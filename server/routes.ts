@@ -37,12 +37,15 @@ import {
   noticesController as notices,
   meetingsController as meetings,
   leadWhatsAppController as leadWhatsApp,
+  demoWhatsAppController as demoWhatsApp,
   crocodialController as crocodial,
+  supportAllocationController as supportAllocation,
   leadTagsController as leadTags,
   searchController as search,
   workReportsController as workReports,
   previousReportsController as previousReports,
   designStudioWeeklyController as dsWeekly,
+  crocodialReportController as crocReports,
   aiDesignStudioController as ads,
   hrReviewsController as hrReviews,
   reportAnalyticsController as reportAnalytics,
@@ -578,6 +581,8 @@ export const routes: RouteDef[] = [
   // (20270401000100) every submitted daily report of the caller's hierarchy, at once, no approval needed; fixed paths before /work-reports/:id
   { method: 'GET', path: '/work-reports/hierarchy', handler: workReports.hierarchy },
   { method: 'GET', path: '/work-reports/hierarchy/reports/:id', handler: workReports.view },
+  // (20270428000100) Task Reports > View Report: one employee's daily reports in full; fixed paths before /work-reports/:id
+  { method: 'GET', path: '/work-reports/employee/:id/daily-reports', handler: workReports.employeeDailyReports },
   { method: 'GET', path: '/work-reports/department', handler: workReports.department },
   { method: 'POST', path: '/work-reports/package', handler: workReports.submitPackage, options: S },
   // daily summary, weekly department report (Department Head -> Operations Head -> HR); fixed paths before /work-reports/:id
@@ -643,16 +648,25 @@ export const routes: RouteDef[] = [
   // global search (Ctrl / Cmd + K): POST so the query is not in the address or access logs; the per-user quota applies
   { method: 'POST', path: '/search', handler: search.search },
   { method: 'GET', path: '/search/records/:type/:id', handler: search.record },
+  // Support allocation: the Super Admin's Sales-to-Support mapping (docs/SUPPORT_ALLOCATION.md)
+  { method: 'GET', path: '/support-allocation/mapping', handler: supportAllocation.overview },
+  { method: 'POST', path: '/support-allocation/mapping/preview', handler: supportAllocation.preview },
+  { method: 'POST', path: '/support-allocation/mapping', handler: supportAllocation.save, options: S },
   { method: 'GET', path: '/crocodial/admin', handler: crocodial.overview },
   { method: 'POST', path: '/crocodial/rollout', handler: crocodial.rolloutSet, options: S },
   { method: 'POST', path: '/crocodial/connections', handler: crocodial.connectionSave, options: S },
   { method: 'GET', path: '/crocodial/connections/:id/account', handler: crocodial.account },
   { method: 'POST', path: '/crocodial/connections/:id/test', handler: crocodial.testConnection, options: S },
+  { method: 'POST', path: '/crocodial/connections/:id/remove', handler: crocodial.connectionRemove, options: S },
   { method: 'POST', path: '/crocodial/connections/:id/key', handler: crocodial.saveKey, options: S },
   { method: 'DELETE', path: '/crocodial/connections/:id/key', handler: crocodial.removeKey, options: S },
+  { method: 'GET', path: '/crocodial/connections/:id/lead-events', handler: crocodial.leadEventsStatus },
+  { method: 'POST', path: '/crocodial/connections/:id/lead-events', handler: crocodial.leadEventsCreate, options: S },
+  { method: 'DELETE', path: '/crocodial/connections/:id/lead-events', handler: crocodial.leadEventsClear, options: S },
   { method: 'POST', path: '/crocodial/department-links', handler: crocodial.departmentLinkSave, options: S },
   // (20270321000100) the Crocodial branch a department link serves
   { method: 'PATCH', path: '/crocodial/department-links/:id/branch', handler: crocodial.departmentLinkBranchSet, options: S },
+  { method: 'DELETE', path: '/crocodial/department-links/:id', handler: crocodial.departmentLinkRemove, options: S },
   // (20270322000100) the Crocodial calls the caller may see, by lead tag, outcome, person and date
   { method: 'GET', path: '/crocodial/calls', handler: crocodial.calls },
   // (20270402000100) the Admin account / branch / department / division filter options
@@ -668,6 +682,7 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/crocodial/activity', handler: crocodial.activity },
   { method: 'GET', path: '/crocodial/team-activity', handler: crocodial.teamActivity },
   { method: 'GET', path: '/crocodial/leads', handler: crocodial.leads },
+  { method: 'POST', path: '/crocodial/leads/:externalId/demo-required', handler: crocodial.leadDemoRequired },
   { method: 'POST', path: '/crocodial/connections/:id/sync', handler: crocodial.syncNow, options: S },
   // the CRM lead pipeline (20270304000100): Super Admin reconciliation, and a lead page's Crocodial activity
   { method: 'GET', path: '/crocodial/connections/:id/reconcile', handler: crocodial.reconcileOverview },
@@ -686,10 +701,24 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/crocodial/refresh', handler: crocodial.refresh, options: S },
   { method: 'GET', path: '/crocodial/refresh/:id', handler: crocodial.refreshStatus },
   { method: 'GET', path: '/crocodial/connection-health', handler: crocodial.connectionHealth },
+  // Crocodial activity reports (20270502000100): Export PDF / Send to HR (Operations Head, Department Head) and HR's Crocodial Activity
+  { method: 'GET', path: '/crocodial/report/access', handler: crocReports.access },
+  { method: 'GET', path: '/crocodial/report/options', handler: crocReports.options },
+  { method: 'GET', path: '/crocodial/report/preview', handler: crocReports.preview },
+  { method: 'GET', path: '/crocodial/report/pdf', handler: crocReports.exportPdf, options: S },
+  { method: 'POST', path: '/crocodial/report/submit', handler: crocReports.submit, options: S },
+  { method: 'GET', path: '/crocodial/reports', handler: crocReports.list },
+  { method: 'GET', path: '/crocodial/reports/filters', handler: crocReports.filters },
+  { method: 'GET', path: '/crocodial/reports/:id/file', handler: crocReports.file, options: S },
   { method: 'GET', path: '/sales/lead-whatsapp/settings', handler: leadWhatsApp.settings },
   { method: 'POST', path: '/sales/lead-whatsapp/settings', handler: leadWhatsApp.setSettings, options: S },
   { method: 'GET', path: '/leads/:id/whatsapp', handler: leadWhatsApp.history },
   { method: 'POST', path: '/leads/:id/whatsapp/retry', handler: leadWhatsApp.resend, options: S },
+  // Demo WhatsApp (20270430000200): the client gets the demo's time, BA and Meet link
+  { method: 'GET', path: '/sales/demo-whatsapp/settings', handler: demoWhatsApp.settings },
+  { method: 'POST', path: '/sales/demo-whatsapp/settings', handler: demoWhatsApp.saveSettings, options: S },
+  { method: 'GET', path: '/ba/demos/:id/whatsapp', handler: demoWhatsApp.forDemo },
+  { method: 'POST', path: '/ba/demos/:id/whatsapp/retry', handler: demoWhatsApp.retry, options: S },
   { method: 'GET', path: '/meetings', handler: meetings.list },
   { method: 'POST', path: '/meetings', handler: meetings.create, options: S },
   { method: 'GET', path: '/meetings/approvals', handler: meetings.approvals },
@@ -1039,6 +1068,7 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/hr/recruitment/careers/documents', handler: career.staffDocument, options: S },
   { method: 'POST', path: '/hr/recruitment/careers/training', handler: career.staffTraining, options: S },
   { method: 'GET', path: '/hr/recruitment/careers/applications', handler: career.staffApplications },
+  { method: 'GET', path: '/hr/recruitment/careers/applications/:id/employee-prefill', handler: career.employeePrefill },
   { method: 'POST', path: '/hr/recruitment/careers/stage', handler: career.stage, options: S },
   { method: 'GET', path: '/hr/recruitment/careers/tests', handler: career.tests },
   { method: 'POST', path: '/hr/recruitment/careers/tests', handler: career.saveTest, options: S },
@@ -1064,10 +1094,16 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/recruiter/applications/:id/stage', handler: recruiter.stage, options: S },
   { method: 'POST', path: '/recruiter/applications/:id/calls', handler: recruiter.saveCall, options: S },
   { method: 'POST', path: '/recruiter/applications/:id/interviews', handler: recruiter.saveInterview, options: S },
+  // interview times, back and forth (the Recruiter of the vacancy and HR staff)
+  { method: 'GET', path: '/recruiter/interview-requests', handler: recruiter.interviewRequests },
+  { method: 'GET', path: '/recruiter/applications/:id/interview-proposals', handler: recruiter.interviewProposals },
+  { method: 'POST', path: '/recruiter/applications/:id/interview-proposals', handler: recruiter.proposeInterview, options: S },
+  { method: 'POST', path: '/recruiter/interview-proposals/:id/reply', handler: recruiter.replyInterview, options: S },
   { method: 'POST', path: '/recruiter/applications/:id/decision', handler: recruiter.decide, options: S },
   { method: 'POST', path: '/recruiter/applications/:id/decision/correction', handler: recruiter.correctDecision, options: S },
   { method: 'GET', path: '/recruiter/tests', handler: recruiter.tests },
   { method: 'POST', path: '/recruiter/applications/:id/assessments', handler: recruiter.invite, options: S },
+  { method: 'GET', path: '/recruiter/applications/:id/assessment-review', handler: recruiter.assessmentReview },
   { method: 'GET', path: '/recruiter/question-bank', handler: recruiter.questionBank },
   { method: 'POST', path: '/recruiter/question-bank', handler: recruiter.saveQuestionSet, options: S },
   { method: 'POST', path: '/recruiter/question-bank/:id/archive', handler: recruiter.archiveQuestionSet, options: S },
@@ -1167,6 +1203,8 @@ export const routes: RouteDef[] = [
 
   { method: 'GET', path: '/telecaller/ba-assignees', handler: ba.assignees },
   { method: 'POST', path: '/telecaller/leads/:id/convert', handler: ba.convertLead, options: S },
+  // the website, Instagram link and requirements for the Business Associate's research (20270425000100)
+  { method: 'POST', path: '/telecaller/leads/:id/handover-details', handler: ba.handoverDetails },
 
   { method: 'GET', path: '/ba/home', handler: ba.home },
   // Telecaller <-> Business Associate synchronisation (20270327000100)
@@ -1176,6 +1214,7 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/ba/contacts/:id/touch', handler: ba.touchContact },
   { method: 'POST', path: '/ba/demos/:id/summary', handler: ba.addDemoSummary },
   { method: 'GET', path: '/telecaller/demos', handler: ba.telecallerDemos },
+  { method: 'GET', path: '/telecaller/demos/appointo-metrics', handler: ba.telecallerAppointoMetrics },
   { method: 'GET', path: '/telecaller/demo-metrics', handler: ba.telecallerDemoMetrics },
   { method: 'POST', path: '/telecaller/leads/:id/demo-required', handler: ba.demoRequired },
   { method: 'GET', path: '/telecaller/ba-links', handler: ba.baLinks },
@@ -1216,6 +1255,7 @@ export const routes: RouteDef[] = [
   // Demo pipeline: a telecaller books a Business Associate demo from a lead (20270316000100)
   { method: 'GET', path: '/demo-pipeline/leads/:id', handler: demoPipe.context },
   { method: 'GET', path: '/demo-pipeline/leads/:id/slots', handler: demoPipe.slots },
+  { method: 'GET', path: '/demo-pipeline/leads/:id/business-associates', handler: demoPipe.baOptions },
   { method: 'POST', path: '/demo-pipeline/leads/:id/book', handler: demoPipe.book, options: S },
   { method: 'PATCH', path: '/demo-pipeline/leads/:id/locale', handler: demoPipe.setCustomerLocale },
   { method: 'GET', path: '/demo-pipeline/mine', handler: demoPipe.mine },

@@ -1,6 +1,7 @@
 import type {
+  InterviewProposal, RecruiterInterviewRequests,
   RecruiterApplicationDetail, RecruiterApplicationPage, RecruiterCall, RecruiterCallLists, RecruiterContext, RecruiterDecisionListItem, RecruiterDecisionResult,
-  RecruiterFilterOptions, RecruiterInterview, RecruiterInterviewListItem, RecruiterOverview, RecruiterPerson, RecruiterPipeline, RecruiterQuestionSet, RecruiterReports,
+  RecruiterFilterOptions, RecruiterInterview, RecruiterInterviewListItem, RecruiterOverview, RecruiterPerson, RecruiterAssessmentReview, RecruiterPipeline, RecruiterQuestionSet, RecruiterReports,
   RecruiterVacancy, RecruiterVacancyDetail, VacancyStatus
 } from '../../../shared/contracts';
 import type { RecruiterFilters, RecruiterQuestionSetInput, RecruiterVacancySaveInput } from '../../../shared/validation';
@@ -36,12 +37,17 @@ export const recruiterApi = {
   decide: (id: string, body: { decision: 'SELECTED' | 'REJECTED'; category?: string; reason?: string }) => api.post<RecruiterDecisionResult>(`/recruiter/applications/${id}/decision`, body),
   correct: (id: string, body: { decision: 'SELECTED' | 'REJECTED'; reason: string }) => api.post<RecruiterDecisionResult>(`/recruiter/applications/${id}/decision/correction`, body),
   tests: () => api.get<{ id: string; title: string; durationMinutes: number; passPercent: number; questions: number; department?: string | null }[]>('/recruiter/tests'),
+  assessmentReview: (id: string) => api.get<RecruiterAssessmentReview[]>(`/recruiter/applications/${id}/assessment-review`),
   questionBank: (archived = false) => api.get<RecruiterQuestionSet[]>('/recruiter/question-bank', archived ? { archived: 'true' } : {}),
   saveQuestionSet: (body: RecruiterQuestionSetInput) => api.post<{ id: string; questions: number }>('/recruiter/question-bank', body),
   archiveQuestionSet: (id: string, archived: boolean) => api.post<{ id: string; archived: boolean }>(`/recruiter/question-bank/${id}/archive`, { archived }),
   pipeline: (posting?: string) => api.get<RecruiterPipeline>('/recruiter/pipeline', posting ? { posting } : {}),
   calls: () => api.get<RecruiterCallLists>('/recruiter/calls'),
   interviews: () => api.get<{ items: RecruiterInterviewListItem[] }>('/recruiter/interviews'),
+  // Interview times, back and forth with the candidate (migration 20270501000300)
+  interviewRequests: () => api.get<RecruiterInterviewRequests>('/recruiter/interview-requests'),
+  proposeInterviewTime: (applicationId: string, body: Record<string, unknown>) => api.post<InterviewProposal>(`/recruiter/applications/${applicationId}/interview-proposals`, body),
+  replyInterviewProposal: (proposalId: string, body: Record<string, unknown>) => api.post<InterviewProposal>(`/recruiter/interview-proposals/${proposalId}/reply`, body),
   decisions: (view: 'READY' | 'DECIDED') => api.get<RecruiterDecisionListItem[]>('/recruiter/decisions', { view }),
   reports: (q: RecruiterQuery = {}) => api.get<RecruiterReports>('/recruiter/reports', clean(q)),
   resumeUrl: (fileId: string) => api.get<{ url: string }>(`/recruiter/resumes/${fileId}/url`)

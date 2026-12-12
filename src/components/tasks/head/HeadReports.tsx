@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { Download } from 'lucide-react';
+import { Download, FileText } from 'lucide-react';
 import { isDirectMemberTask, summarize, type Person, type WorkTask, type WorkTaskData } from '../../../lib/workTasks';
 import { nameOf, ProgressBar } from '../TaskParts';
 import { Avatar, Card, CardHead, ghostBtn, LoadingLine, StatCard, Tabs } from './headParts';
 import { dashboardApi } from '../../../lib/api/endpoints';
+import { EmployeeReportsDrawer } from './EmployeeReportsDrawer';
 
 type Range = 'all' | 'month' | 'week';
 type Row = ReturnType<typeof summarize> & { id: string };
@@ -18,6 +19,9 @@ const csvCell = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
 
 export const HeadReports: React.FC<{ data: WorkTaskData }> = ({ data }) => {
   const [range, setRange] = useState<Range>('all');
+  // View Report: the person whose submitted daily reports are open in the side panel
+  const [viewing, setViewing] = useState<{ id: string; name: string } | null>(null);
+  const onView = (id: string, name: string) => setViewing({ id, name });
   const since = useMemo(() => {
     if (range === 'all') return null;
     const d = new Date();
@@ -100,15 +104,16 @@ export const HeadReports: React.FC<{ data: WorkTaskData }> = ({ data }) => {
               <StatCard label="Team member tasks" value={m.total} foot={`${m.completed} completed`} />
             </div>
           </div>
-          <ReportTable title="By team lead" sub={`${s.completed}/${s.total} completed`} rows={leadRows} people={data.people} />
-          <ReportTable title="By team member" sub={`${m.completed}/${m.total} completed`} rows={memberRows} people={data.people} />
+          <ReportTable title="By team lead" sub={`${s.completed}/${s.total} completed`} rows={leadRows} people={data.people} onView={onView} />
+          <ReportTable title="By team member" sub={`${m.completed}/${m.total} completed`} rows={memberRows} people={data.people} onView={onView} />
         </>
       )}
+      {viewing ? <EmployeeReportsDrawer employeeId={viewing.id} employeeName={viewing.name} initialPeriod={range === 'month' ? 'month' : range === 'week' ? 'week' : 'all'} onClose={() => setViewing(null)} /> : null}
     </div>
   );
 };
 
-const ReportTable: React.FC<{ title: string; sub: string; rows: Row[]; people: Person[] }> = ({ title, sub, rows, people }) => (
+const ReportTable: React.FC<{ title: string; sub: string; rows: Row[]; people: Person[]; onView: (id: string, name: string) => void }> = ({ title, sub, rows, people, onView }) => (
   <Card label={title}>
     <CardHead title={title} hint={sub} />
     {rows.length === 0 ? (
@@ -124,7 +129,8 @@ const ReportTable: React.FC<{ title: string; sub: string; rows: Row[]; people: P
               <th className="py-2.5 px-3 font-semibold text-right">In progress</th>
               <th className="py-2.5 px-3 font-semibold text-right">Not completed</th>
               <th className="py-2.5 px-3 font-semibold text-right">Overdue</th>
-              <th className="py-2.5 pl-3 pr-5 font-semibold w-48">Completion</th>
+              <th className="py-2.5 pl-3 pr-3 font-semibold w-48">Completion</th>
+              <th className="py-2.5 pl-3 pr-5 font-semibold text-right">Action</th>
             </tr>
           </thead>
           <tbody>
@@ -140,13 +146,24 @@ const ReportTable: React.FC<{ title: string; sub: string; rows: Row[]; people: P
                 <td className="py-3 px-3 text-right">{r.open}</td>
                 <td className="py-3 px-3 text-right text-rose-700">{r.notCompleted}</td>
                 <td className="py-3 px-3 text-right text-rose-700">{r.overdue}</td>
-                <td className="py-3 pl-3 pr-5">
+                <td className="py-3 pl-3 pr-3">
                   <div className="flex items-center gap-2">
                     <div className="flex-1">
                       <ProgressBar value={r.pct} label={`Completion of ${nameOf(people, r.id)}`} />
                     </div>
                     <span className="w-10 text-right text-xs font-bold">{r.pct}%</span>
                   </div>
+                </td>
+                <td className="py-3 pl-3 pr-5 text-right">
+                  <button
+                    type="button"
+                    onClick={() => onView(r.id, nameOf(people, r.id))}
+                    aria-label={`View report of ${nameOf(people, r.id)}`}
+                    data-testid="view-report"
+                    className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-blue-600 text-white text-xs font-bold whitespace-nowrap hover:bg-blue-700 transition-colors"
+                  >
+                    <FileText className="w-3.5 h-3.5" aria-hidden="true" /> View Report
+                  </button>
                 </td>
               </tr>
             ))}

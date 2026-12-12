@@ -4,10 +4,12 @@ import type { RecruiterApplicationDetail, RecruiterContext, RecruiterInterview }
 import { errorMessage } from '../../lib/api/client';
 import { recruiterApi } from '../../lib/api/recruiter';
 import { btn, Card, ErrorBanner, Spinner, inputCls } from '../team-member/pipeline/shared';
+import { ProposeTimeDialog } from './InterviewRequests';
 import { CallDialog, CorrectionDialog, DecisionDialog, HoldDialog, InterviewDialog, InterviewResultDialog, InviteDialog } from './Dialogs';
 import { CALL_OUTCOME_LABEL, CATEGORY_LABEL, Empty, MODE_LABEL, RESULT_LABEL, ROUND_LABEL, STAGE_LABEL, STEP_LABEL, StagePill, fmtDate, fmtDateTime, useLoad } from './ui';
 import { confirmAction } from '../feedback/AppFeedback';
 import { Paged } from '../common/Paged';
+import { TestReview } from './TestReview';
 
 type Tab = 'details' | 'resume' | 'history' | 'calls' | 'assessment' | 'interviews' | 'notes';
 const TABS: { id: Tab; label: string }[] = [
@@ -26,7 +28,7 @@ const Row: React.FC<{ label: string; value: React.ReactNode }> = ({ label, value
 export const CandidateProfile: React.FC<{ id: string; ctx: RecruiterContext; onBack: () => void; onChanged: () => void }> = ({ id, ctx, onBack, onChanged }) => {
   const { data: d, error, loading, reload } = useLoad<RecruiterApplicationDetail>(() => recruiterApi.application(id), [id]);
   const [tab, setTab] = useState<Tab>('details');
-  const [dialog, setDialog] = useState<'call' | 'invite' | 'interview' | 'select' | 'reject' | 'correct' | 'hold' | null>(null);
+  const [dialog, setDialog] = useState<'call' | 'invite' | 'interview' | 'propose' | 'select' | 'reject' | 'correct' | 'hold' | null>(null);
   const [resultFor, setResultFor] = useState<RecruiterInterview | null>(null);
   const [reschedule, setReschedule] = useState<RecruiterInterview | null>(null);
   const [busy, setBusy] = useState(false);
@@ -151,16 +153,19 @@ export const CandidateProfile: React.FC<{ id: string; ctx: RecruiterContext; onB
         )}
         {tab === 'assessment' && (
           d.assessments.length === 0 ? <Empty title="No assessment yet" hint="Use “Invite to test” to send the candidate an assessment." /> : (
+            <>
             <ul className="divide-y divide-slate-100">{d.assessments.map(a => (
               <li key={a.id} className="py-2.5 text-sm flex flex-wrap justify-between gap-2">
                 <span><span className="font-semibold">{a.title}</span><span className="block text-[11px] text-slate-500">{a.status === 'COMPLETED' ? `Completed ${fmtDateTime(a.completedAt)}` : a.status === 'IN_PROGRESS' ? 'In progress' : `Invited · available until ${fmtDateTime(a.invitedUntil)}`}</span></span>
                 <span className="text-right">{a.status === 'COMPLETED' ? <><span className="font-bold tabular-nums">{a.score}</span><span className={`block text-[11px] font-semibold ${a.passed ? 'text-emerald-700' : 'text-rose-700'}`}>{a.passed ? 'Passed' : 'Not passed'} (pass mark {a.passPercent}%)</span></> : <span className="text-xs text-slate-500">Pending</span>}</span>
               </li>))}</ul>
+            <TestReview applicationId={id} />
+            </>
           )
         )}
         {tab === 'interviews' && (
           <div className="space-y-3">
-            <div className="flex justify-end"><button type="button" className={btn.secondary} onClick={() => { setReschedule(null); setDialog('interview'); }} disabled={closed}>Schedule interview</button></div>
+            <div className="flex justify-end gap-2"><button type="button" className={btn.secondary} onClick={() => setDialog('propose')} disabled={closed}>Propose a time</button><button type="button" className={btn.secondary} onClick={() => { setReschedule(null); setDialog('interview'); }} disabled={closed}>Schedule interview</button></div>
             {d.interviews.length === 0 ? <Empty title="No interviews yet" /> : <ul className="divide-y divide-slate-100">{d.interviews.map(i => (
               <li key={i.id} className="py-3 text-sm space-y-1">
                 <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-semibold">{ROUND_LABEL[i.round]} · {fmtDateTime(i.scheduledAt)}</p><span className="text-[11px] font-semibold text-slate-600">{i.status === 'SCHEDULED' ? (i.confirmedAt ? 'Confirmed' : 'Scheduled') : i.status === 'COMPLETED' ? 'Completed' : 'Cancelled'}</span></div>
@@ -207,6 +212,7 @@ export const CandidateProfile: React.FC<{ id: string; ctx: RecruiterContext; onB
       {dialog === 'call' && <CallDialog applicationId={id} pendingCallId={pendingCall?.id} onClose={() => setDialog(null)} onDone={done} />}
       {dialog === 'hold' && <HoldDialog applicationId={id} onClose={() => setDialog(null)} onDone={done} />}
       {dialog === 'invite' && <InviteDialog applicationId={id} onClose={() => setDialog(null)} onDone={done} />}
+      {dialog === 'propose' && <ProposeTimeDialog applicationId={id} onClose={() => setDialog(null)} onDone={done} />}
       {dialog === 'interview' && <InterviewDialog applicationId={id} reschedule={reschedule ?? undefined} onClose={() => { setDialog(null); setReschedule(null); }} onDone={done} />}
       {resultFor && <InterviewResultDialog applicationId={id} interview={resultFor} onClose={() => setResultFor(null)} onDone={done} />}
       {(dialog === 'select' || dialog === 'reject') && (

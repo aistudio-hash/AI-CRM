@@ -203,11 +203,17 @@ export const crocodialController = {
   rolloutSet: (async ctx => ok(await svc(ctx).crocodial.rolloutSet(ctx.req.body))) as Handler,
   account: (async ctx => ok(await svc(ctx).crocodial.account(ctx.params.id))) as Handler,
   connectionSave: (async ctx => ok(await svc(ctx).crocodial.connectionSave(ctx.req.body))) as Handler,
+  connectionRemove: (async ctx => ok(await svc(ctx).crocodial.connectionRemove(ctx.params.id, ctx.req.body))) as Handler,
   testConnection: (async ctx => ok(await svc(ctx).crocodial.testConnection(ctx.params.id, ctx.req.headers.host))) as Handler,
   // a Crocodial key: checked, tested and encrypted by the server; the answer carries only its last 4 characters
   saveKey: (async ctx => ok(await svc(ctx).crocodial.saveKeyFromBody(ctx.params.id, ctx.req.body, ctx.actor.id))) as Handler,
   removeKey: (async ctx => ok(await svc(ctx).crocodial.removeKey(ctx.params.id, ctx.actor.id))) as Handler,
+  // the "Lead edited" events link: the key is in the answer to its creation only
+  leadEventsStatus: (async ctx => ok(await svc(ctx).crocodial.leadEventsStatus(ctx.params.id))) as Handler,
+  leadEventsCreate: (async ctx => ok(await svc(ctx).crocodial.leadEventsCreate(ctx.params.id, ctx.actor.id))) as Handler,
+  leadEventsClear: (async ctx => ok(await svc(ctx).crocodial.leadEventsClear(ctx.params.id))) as Handler,
   departmentLinkSave: (async ctx => ok(await svc(ctx).crocodial.departmentLinkSave(ctx.req.body))) as Handler,
+  departmentLinkRemove: (async ctx => ok(await svc(ctx).crocodial.departmentLinkRemove(ctx.params.id))) as Handler,
   departmentLinkBranchSet: (async ctx => ok(await svc(ctx).crocodial.departmentLinkBranchSet(ctx.params.id, ctx.req.body))) as Handler,
   calls: (async ctx => ok(await svc(ctx).crocodial.calls(ctx.req.query))) as Handler,
   filterOptions: (async ctx => ok(await svc(ctx).crocodial.filterOptions())) as Handler,
@@ -234,6 +240,7 @@ export const crocodialController = {
   activity: (async ctx => ok(await svc(ctx).crocodial.activity(ctx.req.query))) as Handler,
   teamActivity: (async ctx => ok(await svc(ctx).crocodial.teamActivity(ctx.req.query))) as Handler,
   leads: (async ctx => ok(await svc(ctx).crocodial.leads(ctx.req.query))) as Handler,
+  leadDemoRequired: (async ctx => ok(await svc(ctx).crocodial.leadDemoRequired(ctx.params.externalId, ctx.req.body))) as Handler,
   refreshCapabilities: (async ctx => ok(await svc(ctx).crocodial.refreshCapabilities())) as Handler,
   // the read of the connections this request started runs after the answer (Cloudflare waitUntil)
   refresh: (async ctx => {
@@ -249,6 +256,13 @@ export const leadWhatsAppController = {
   setSettings: (async ctx => ok(await svc(ctx).leadWhatsApp.setSettings(ctx.req.body))) as Handler,
   history: (async ctx => ok(await svc(ctx).leadWhatsApp.history(ctx.params.id))) as Handler,
   resend: (async ctx => ok(await svc(ctx).leadWhatsApp.resend(ctx.params.id))) as Handler
+};
+// Demo WhatsApp (20270430000200): settings, a demo's message status, Send again
+export const demoWhatsAppController = {
+  settings: (async ctx => ok(await svc(ctx).demoWhatsApp.settings())) as Handler,
+  saveSettings: (async ctx => ok(await svc(ctx).demoWhatsApp.saveSettings(ctx.req.body))) as Handler,
+  forDemo: (async ctx => ok(await svc(ctx).demoWhatsApp.forDemo(ctx.params.id))) as Handler,
+  retry: (async ctx => ok(await svc(ctx).demoWhatsApp.retry(ctx.params.id))) as Handler
 };
 
 export const meetingsController = {
@@ -1129,11 +1143,13 @@ export const businessAssociateController = {
   touchContact: (async ctx => ok(await svc(ctx).ba.touchContact(ctx.params.id, ctx.req.body), 201)) as Handler,
   telecallerDemos: (async ctx => ok(await svc(ctx).ba.telecallerDemos(ctx.req.query))) as Handler,
   telecallerDemoMetrics: (async ctx => ok(await svc(ctx).ba.telecallerDemoMetrics())) as Handler,
+  telecallerAppointoMetrics: (async ctx => ok(await svc(ctx).ba.telecallerAppointoMetrics())) as Handler,
   demoRequired: (async ctx => ok(await svc(ctx).ba.demoRequired(ctx.params.id, ctx.req.body))) as Handler,
   baLinks: (async ctx => ok(await svc(ctx).ba.baLinks())) as Handler,
   setBaLink: (async ctx => ok(await svc(ctx).ba.setBaLink(ctx.params.id, ctx.req.body))) as Handler,
   assignees: (async ctx => ok(await svc(ctx).ba.assignees())) as Handler,
   convertLead: (async ctx => ok(await svc(ctx).ba.convertLead(ctx.params.id, ctx.req.body), 201)) as Handler,
+  handoverDetails: (async ctx => ok(await svc(ctx).ba.handoverDetails(ctx.params.id, ctx.req.body))) as Handler,
   reassign: (async ctx => ok(await svc(ctx).ba.reassign(ctx.params.id, ctx.req.body))) as Handler,
   heldBySalesExecutives: (async ctx => ok(await svc(ctx).ba.heldBySalesExecutives())) as Handler,
   contacts: (async ctx => ok(await svc(ctx).ba.contacts(ctx.req.query))) as Handler,
@@ -1200,6 +1216,7 @@ export const demoPipelineController = {
   duplicate: (async ctx => ok(await svc(ctx).demoPipeline.duplicate(ctx.req.query))) as Handler,
   context: (async ctx => ok(await svc(ctx).demoPipeline.context(ctx.params.id))) as Handler,
   slots: (async ctx => ok(await svc(ctx).demoPipeline.slots(ctx.params.id, ctx.req.query))) as Handler,
+  baOptions: (async ctx => ok(await svc(ctx).demoPipeline.baOptions(ctx.params.id, ctx.req.query))) as Handler,
   book: (async ctx => ok(await svc(ctx).demoPipeline.book(ctx.params.id, ctx.req.body), 201)) as Handler,
   mine: (async ctx => ok(await svc(ctx).demoPipeline.mine(ctx.req.query))) as Handler,
   schedulingRequests: (async ctx => ok(await svc(ctx).demoPipeline.schedulingRequests())) as Handler,
@@ -1285,6 +1302,8 @@ export const workReportsController = {
   // (20270401000100) the hierarchy view and one report in full
   hierarchy: (async ctx => ok(await svc(ctx).workReports.hierarchy(ctx.req.query))) as Handler,
   view: (async ctx => ok(await svc(ctx).workReports.view(ctx.params.id))) as Handler,
+  // (20270428000100) Task Reports > View Report
+  employeeDailyReports: (async ctx => ok(await svc(ctx).workReports.employeeDailyReports(ctx.params.id, ctx.req.query))) as Handler,
   department: (async ctx => ok(await svc(ctx).workReports.department(ctx.req.query))) as Handler,
   submitPackage: (async ctx => ok(await svc(ctx).workReports.submitPackage(ctx.req.body))) as Handler,
   operations: (async ctx => ok(await svc(ctx).workReports.operations(ctx.req.query))) as Handler,
@@ -1310,6 +1329,18 @@ export const previousReportsController = {
 }
 
 // Amuwa Design Studio weekly reports (20270328000100): the Department Head's weekly view, PDFs, forwarding, and the recipients' review
+// Crocodial activity reports (20270502000100): an Operations / Department Head's export and Send to HR, and HR's Crocodial Activity inbox
+export const crocodialReportController = {
+  access: (async ctx => ok(await svc(ctx).crocodialReports.access())) as Handler,
+  options: (async ctx => ok(await svc(ctx).crocodialReports.options())) as Handler,
+  preview: (async ctx => ok(await svc(ctx).crocodialReports.preview(ctx.req.query))) as Handler,
+  exportPdf: (async ctx => ok(await svc(ctx).crocodialReports.exportPdf(ctx.req.query))) as Handler,
+  submit: (async ctx => ok(await svc(ctx).crocodialReports.submit(ctx.req.body), 201)) as Handler,
+  list: (async ctx => ok(await svc(ctx).crocodialReports.list(ctx.req.query))) as Handler,
+  filters: (async ctx => ok(await svc(ctx).crocodialReports.filters())) as Handler,
+  file: (async ctx => ok(await svc(ctx).crocodialReports.file(ctx.params.id, ctx.req.query))) as Handler
+};
+
 export const designStudioWeeklyController = {
   access: (async ctx => ok(await svc(ctx).designStudioWeekly.access())) as Handler,
   weekly: (async ctx => ok(await svc(ctx).designStudioWeekly.weekly(ctx.req.query))) as Handler,
@@ -1518,4 +1549,11 @@ export const aiStudioController = {
   createDailyReport: (async ctx => ok(await svc(ctx).aiStudio.createDailyReport(ctx.req.body), 201)) as Handler,
   updateDailyReport: (async ctx => ok(await svc(ctx).aiStudio.updateDailyReport(ctx.params.id, ctx.req.body))) as Handler,
   taskReports: (async ctx => ok(await svc(ctx).aiStudio.taskReports(ctx.params.id))) as Handler
+};
+
+// Support allocation (20270501000500): the Super Admin's Sales-to-Support mapping (the database checks the role)
+export const supportAllocationController = {
+  overview: (async ctx => ok(await svc(ctx).supportAllocation.overview())) as Handler,
+  preview: (async ctx => ok(await svc(ctx).supportAllocation.preview(ctx.req.body))) as Handler,
+  save: (async ctx => ok(await svc(ctx).supportAllocation.save(ctx.req.body))) as Handler
 };

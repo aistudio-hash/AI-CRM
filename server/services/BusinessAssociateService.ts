@@ -1,12 +1,12 @@
 import { z } from 'zod';
 import type {
-  BaAssignedLeadList, BaAssignee, BaHeldHandover, BaClientResearch, BaDigitalProfile, BaResearchJob, BaResearchPitch, BaVideoPrompt, BaResearchStatus, BaDashboardMetrics, TelecallerBaLink, TelecallerDemoList, TelecallerDemoMetrics, TelecallerDemoRow, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ClientDocumentUrl, ServicePrice, TelecallerLead, TelecallerLeadList, BaResearchGoogle, BaResearchPdf
+  BaAssignedLeadList, BaAssignee, BaHeldHandover, BaClientResearch, BaDigitalProfile, BaResearchJob, BaResearchPitch, BaVideoPrompt, BaResearchStatus, BaDashboardMetrics, TelecallerBaLink, TelecallerDemoList, TelecallerDemoMetrics, TelecallerDemoRow, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ClientDocumentUrl, ServicePrice, TelecallerHandoverDetailsResult, TelecallerLead, TelecallerLeadList, BaResearchGoogle, BaResearchPdf, TelecallerAppointoMetrics,
 } from '../../shared/contracts.js';
 import { quotationContentSchema, scopeContentSchema, type ScopeSection } from '../../shared/baContent.js';
 import {
   baAiExtraSchema, baAssignedLeadsQuerySchema, baContactTouchSchema, baDemoSummarySchema, baDemoWorkflowStatusSchema, telecallerBaLinkSchema, telecallerDemoRequiredSchema, telecallerDemosQuerySchema, baContactUpdateSchema, baDigitalProfileSchema, baContactsQuerySchema, baConvertSchema, baDemoCreateSchema, baDemoStatusSchema, baDemoUpdateSchema, baDemosQuerySchema, baContactLogSchema, baResearchPitchSchema, baVideoPromptSchema, baResearchPdfSchema,
   baDocumentFileQuerySchema, baNoteSchema, baQuotationCreateSchema, baQuotationSchema, baReassignSchema, baScopeAiSchema, baScopeCreateSchema, baScopeSchema, servicePriceSchema,
-  telecallerLeadSchema, telecallerLeadUpdateSchema, telecallerLeadsQuerySchema, uuidSchema
+  telecallerHandoverDetailsSchema, telecallerLeadSchema, telecallerLeadUpdateSchema, telecallerLeadsQuerySchema, uuidSchema
 } from '../../shared/validation.js';
 import { AppError, fromDatabaseError } from '../http/errors.js';
 import { parse } from '../http/validate.js';
@@ -59,6 +59,7 @@ export class BusinessAssociateService {
   touchContact(contactId: unknown, body: unknown) { const b = parse(baContactTouchSchema, body); return this.repo.touchContact(parse(uuidSchema, contactId), b.channel, b.note ?? null); }
   telecallerDemos(query: unknown): Promise<TelecallerDemoList> { return this.repo.telecallerDemos(parse(telecallerDemosQuerySchema, query ?? {})); }
   telecallerDemoMetrics(): Promise<TelecallerDemoMetrics> { return this.repo.telecallerDemoMetrics(); }
+  telecallerAppointoMetrics(): Promise<TelecallerAppointoMetrics | null> { return this.repo.telecallerAppointoMetrics(); }
   demoRequired(leadId: unknown, body: unknown): Promise<TelecallerDemoRow> {
     const b = parse(telecallerDemoRequiredSchema, body ?? {});
     return this.repo.demoRequired(parse(uuidSchema, leadId), b.required, b.note ?? null);
@@ -71,6 +72,10 @@ export class BusinessAssociateService {
   convertLead(leadId: unknown, body: unknown) {
     const i = parse(baConvertSchema, body ?? {});
     return this.repo.convertLead(parse(uuidSchema, leadId), i.assigneeId ?? null, i.note ?? null);
+  }
+  handoverDetails(leadId: unknown, body: unknown): Promise<TelecallerHandoverDetailsResult> {
+    const i = parse(telecallerHandoverDetailsSchema, body ?? {});
+    return this.repo.handoverDetails(parse(uuidSchema, leadId), i.website ?? null, i.instagram ?? null, i.requirements ?? null);
   }
   reassign(contactId: unknown, body: unknown) {
     const i = parse(baReassignSchema, body);

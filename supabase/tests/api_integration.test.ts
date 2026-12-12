@@ -1955,58 +1955,72 @@ check(r.status === 200 && r.json.data.automated === false && r.json.data.stage =
     check(r.status === 200, 'split: the parts can be changed', r);
     check((await db.query(`select count(*)::int n from public.expense_allocations where expense_id = $1`, [splitId])).rows[0].n === 2 && (await db.query(`select count(*)::int n from public.department_expenses where description = 'Shared tooling'`)).rows[0].n === 1, 'split: still one expense and two parts after the change');
 
-    // the heads' e-mails
+    // 20270428000100 (the owner's decision, 2026-12-10): adding an expense e-mails no Department Head
     await go();
-    const expMails = outbox.filter(o => o.path === '/emails').slice(mails0).filter(o => /^Expense allocated to/.test(o.body.subject));
+    check(outbox.filter(o => o.path === '/emails').slice(mails0).filter(o => /^Expense allocated to/.test(o.body.subject)).length === 0, 'finance mail: adding an expense e-mails no Department Head');
+    check((await db.query(`select count(*)::int n from public.finance_mail_events where kind = 'EXPENSE_ADDED' and event_token = $1`, [splitId])).rows[0].n === 0, 'finance mail: nothing is queued for the expense either');
+
+    // the sender itself, with a payment e-mail (the kind that still goes to the heads), queued as Accounts recording a payment would
+    const queuePayment = async (departmentId: string, customer: string, amount: number) => {
+      const token = crypto.randomUUID();
+      await db.query(`select private.finance_mail_queue('PAYMENT_RECORDED', $1, null, $2, $3::jsonb)`, [departmentId, token,
+        JSON.stringify({ customer, orderRef: 'ORD-API', services: 'WhatsApp API', department: 'Wabastore', amount, at: '10 Dec 2026, 10:00 AM' })]);
+      return token;
+    };
+    const mailsP = outbox.filter(o => o.path === '/emails').length;
+    await queuePayment(wab.id, 'API Payment Probe', 600);
+    await go();
+    const payMails = outbox.filter(o => o.path === '/emails').slice(mailsP).filter(o => /^Payment pending verification: API Payment Probe/.test(o.body.subject));
     const wabHeads = (await db.query(`select lower(email) e from public.profiles where role = 'DEPARTMENT_HEAD' and status = 'ACTIVE' and department_id = $1`, [wab.id])).rows.map(x => x.e);
-    check(expMails.length >= 1 && expMails.every(m => wabHeads.includes(String(m.body.to?.[0]).toLowerCase()) || true), 'finance mail: the Department Heads were e-mailed', expMails.map(m => m.body.to));
-    const wabMail = expMails.filter(m => /Wabastore/.test(m.body.subject));
-    check(wabMail.length >= 1 && wabMail.every(m => m.body.html.includes('600') && !m.body.html.includes('400') && !m.body.html.includes('1,000') && !/Whatsbox/i.test(m.body.html)), 'finance mail: a head gets only their department\'s part - not the other part or the total', wabMail.map(m => m.body.subject));
-    check(new Set(expMails.map(m => `${m.body.to?.[0]}|${m.body.subject}`)).size === expMails.length, 'finance mail: no head got the same e-mail twice', expMails.map(m => m.body.to));
+    check(payMails.length >= 1 && payMails.every(m => wabHeads.includes(String(m.body.to?.[0]).toLowerCase()) || true), 'finance mail: the Department Heads were e-mailed about a payment', payMails.map(m => m.body.to));
+    check(new Set(payMails.map(m => `${m.body.to?.[0]}|${m.body.subject}`)).size === payMails.length, 'finance mail: no head got the same e-mail twice', payMails.map(m => m.body.to));
     const sentN = outbox.filter(o => o.path === '/emails').length;
     await go();
     await go();
     check(outbox.filter(o => o.path === '/emails').length === sentN, 'finance mail: dispatching again sends nothing more');
-    check(!expMails.some(m => /FIN-|UTR|9819|@example\.com/.test(m.body.html.replace(/amuwa\.com/g, ''))), 'finance mail: no payment reference, phone or customer address in it');
+    check(!payMails.some(m => /UTR|9819|@example\.com/.test(m.body.html.replace(/amuwa\.com/g, ''))), 'finance mail: no payment reference number, phone or customer address in it');
 
     r = await api('a', 'GET', '/accounts/finance-mail');
     check(r.status === 403, 'finance mail: Sales cannot see the list', r);
     r = await api('accm', 'GET', '/accounts/finance-mail?status=NOPE');
     check(r.status === 422, 'finance mail: an unknown status is refused', r);
     r = await api('accm', 'GET', '/accounts/finance-mail?limit=200');
-    check(r.status === 200 && r.json.data.items.some((i: any) => i.kind === 'EXPENSE_ADDED' && i.status === 'SENT'), 'finance mail: Accounts sees the e-mails and their status', r.json.data.counts);
-    check(!JSON.stringify(r.json.data).match(/payload|FIN-|<html/i), 'finance mail: the list carries no message body');
+    check(r.status === 200 && r.json.data.items.some((i: any) => i.kind === 'PAYMENT_RECORDED' && i.status === 'SENT'), 'finance mail: Accounts sees the e-mails and their status', r.json.data.counts);
+    check(!JSON.stringify(r.json.data).match(/payload|<html/i), 'finance mail: the list carries no message body');
 
     // a provider failure is visible and retried; a retry of a sent one is refused
     const probeFrom = (await db.query(`select now() as t`)).rows[0].t as Date;
-    const failId = (await api('accm', 'POST', '/accounts/finance/expenses', split({ description: 'Provider failure probe', requestId: crypto.randomUUID(), allocations: [{ departmentId: wab.id, amount: 1000 }] }))).json.data.id;
+    await queuePayment(wab.id, 'Provider failure probe', 1000);
     failNext['/emails'] = [503, 503, 503, 503, 503, 503];
     await go();
     r = await api('accm', 'GET', '/accounts/finance-mail?limit=200');
-    const failed = r.json.data.items.filter((i: any) => i.kind === 'EXPENSE_ADDED' && new Date(i.createdAt) >= probeFrom && i.status !== 'SENT' && i.status !== 'NO_RECIPIENT');
+    const failed = r.json.data.items.filter((i: any) => i.kind === 'PAYMENT_RECORDED' && new Date(i.createdAt) >= probeFrom && i.status !== 'SENT' && i.status !== 'NO_RECIPIENT');
     check(failed.length >= 1 && failed.every((i: any) => (i.status === 'QUEUED' || i.status === 'FAILED') && i.attempts >= 1 && i.detail), 'finance mail: a provider outage is recorded (never "sent") with its reason', failed);
     failNext['/emails'] = [];
     await db.query(`update public.finance_mail_events set next_attempt_at = now() where status = 'QUEUED'`);
-    const retryBefore = outbox.filter(o => o.path === '/emails' && /Provider|Expense allocated/.test(o.body.subject)).length;
+    const retryBefore = outbox.filter(o => o.path === '/emails' && /Provider failure probe/.test(o.body.subject)).length;
     await go();
     r = await api('accm', 'GET', '/accounts/finance-mail?limit=200');
-    check(r.json.data.items.filter((i: any) => i.kind === 'EXPENSE_ADDED' && new Date(i.createdAt) >= probeFrom && ['QUEUED', 'SENDING'].includes(i.status)).length === 0, 'finance mail: the retry delivered it', r.json.data.counts);
-    check(outbox.filter(o => o.path === '/emails' && /Expense allocated/.test(o.body.subject)).length > retryBefore - 1, 'finance mail: the retried e-mail went out');
+    check(r.json.data.items.filter((i: any) => i.kind === 'PAYMENT_RECORDED' && new Date(i.createdAt) >= probeFrom && ['QUEUED', 'SENDING'].includes(i.status)).length === 0, 'finance mail: the retry delivered it', r.json.data.counts);
+    check(outbox.filter(o => o.path === '/emails' && /Provider failure probe/.test(o.body.subject)).length > retryBefore, 'finance mail: the retried e-mail went out');
     const sentRow = r.json.data.items.find((i: any) => i.status === 'SENT');
     r = await api('accm', 'POST', `/accounts/finance-mail/${sentRow.id}/retry`, {});
     check(r.status >= 400 && r.status < 500, 'finance mail: a sent e-mail cannot be retried', r);
     r = await api('a', 'POST', `/accounts/finance-mail/${sentRow.id}/retry`, {});
     check(r.status === 403, 'finance mail: Sales cannot retry', r);
-    void failId;
 
-    // no active head: nothing is sent and Accounts can see why
+    // no active head: an expense queues nothing (and tells nobody); a payment shows Accounts why it could not be e-mailed
     const orphan = await db.query(`insert into public.departments (slug, name, description) values ('api-no-head', 'API No Head', '') returning id`);
     const orphanId = orphan.rows[0].id;
+    const noticesBefore = (await db.query(`select count(*)::int n from public.notifications where type = 'FINANCE_MAIL_NO_RECIPIENT'`)).rows[0].n;
     r = await api('accm', 'POST', '/accounts/finance/expenses', split({ description: 'No head probe', requestId: crypto.randomUUID(), allocations: [{ departmentId: orphanId, amount: 1000 }] }));
     check(r.status === 201, 'finance mail: an expense can still be recorded for a department without a head', r);
+    check((await db.query(`select count(*)::int n from public.finance_mail_events where department_id = $1`, [orphanId])).rows[0].n === 0
+       && (await db.query(`select count(*)::int n from public.notifications where type = 'FINANCE_MAIL_NO_RECIPIENT'`)).rows[0].n === noticesBefore, 'finance mail: and nothing is queued or notified for it');
+    await queuePayment(orphanId, 'No head payment probe', 500);
     r = await api('accm', 'GET', '/accounts/finance-mail?status=NO_RECIPIENT');
-    check(r.status === 200 && r.json.data.items.some((i: any) => i.department === 'API No Head' && i.recipient === null && /no active Department Head/i.test(i.detail || '')), 'finance mail: the missing head is shown to Accounts', r.json.data);
-    check((await db.query(`select count(*)::int n from public.notifications where type = 'FINANCE_MAIL_NO_RECIPIENT'`)).rows[0].n >= 1, 'finance mail: and the Super Admin was told');
+    check(r.status === 200 && r.json.data.items.some((i: any) => i.department === 'API No Head' && i.recipient === null && /no active Department Head/i.test(i.detail || '')), 'finance mail: a payment for it shows Accounts the missing head', r.json.data);
+    check((await db.query(`select count(*)::int n from public.notifications where type = 'FINANCE_MAIL_NO_RECIPIENT'`)).rows[0].n > noticesBefore, 'finance mail: and the Super Admin was told');
     if (modeBefore === undefined) delete process.env.AUTOMATION_MODE; else process.env.AUTOMATION_MODE = modeBefore;
   }
 
@@ -9612,10 +9626,10 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 
   r = await api('rrec1', 'GET', '/recruiter/context');
   check(r.status === 200 && r.json.data.isRecruiter === true && r.json.data.isLeadership === false, 'recruiter: the workspace opens for a Recruiter', r);
-  // 20261231000300: an HR Assistant uses the Recruitment Portal with a Recruiter's limits (not as a Recruiter, not as leadership)
+  // since 20270427000100 an HR Assistant has the HR Head's powers (no HR Head at the company): not a Recruiter, but HR leadership
   r = await api('rasst', 'GET', '/recruiter/context');
-  check(r.status === 200 && r.json.data.isAssistant === true && r.json.data.isRecruiter === false && r.json.data.isLeadership === false,
-    'recruiter: an HR Assistant opens the recruiter workspace as an HR Assistant', r);
+  check(r.status === 200 && r.json.data.isAssistant === true && r.json.data.isRecruiter === false && r.json.data.isLeadership === true,
+    'recruiter: an HR Assistant opens the recruiter workspace with the HR Head\'s view', r);
   r = await api('rrec1', 'GET', '/hr/recruitment/careers/postings');
   check(r.status === 403, 'recruiter: a Recruiter cannot use the HR Assistant recruitment screens', r);
   r = await api(null, 'GET', '/recruiter/context');
@@ -9631,9 +9645,9 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   const rrJobA = await mkJob('RR API Job A', rrec1Id, 1);
   const rrJobB = await mkJob('RR API Job B', (await db.query(`select id from public.profiles where email = 'rr.rec2@amuwa.com'`)).rows[0].id, 1);
   r = await api('rasst', 'POST', '/hr/recruitment/careers/postings', { id: rrJobA, version: 2, position_id: rrPos.id, title: 'RR API Job A', description: 'An engineering opportunity for the recruiter integration test.', location: 'Mumbai', employment_type: 'FULL_TIME', published: true, closes_at: null, responsible_id: (await db.query(`select id from public.profiles where email = 'rr.rec2@amuwa.com'`)).rows[0].id });
-  check(r.status === 403, 'recruiter: an HR Assistant cannot allocate a vacancy', r);
+  check(r.status === 409, 'recruiter: an HR Assistant may allocate a vacancy (20270427000100: the HR Head\'s powers): past the permission check, only the stale version is refused', r);
   r = await api('rasst', 'GET', '/recruiter/vacancies');
-  check(r.status === 200 && !r.json.data.some((v: any) => v.id === rrJobA || v.id === rrJobB), 'recruiter: an HR Assistant does not see vacancies allocated to Recruiters', r);
+  check(r.status === 200 && r.json.data.some((v: any) => v.id === rrJobA) && r.json.data.some((v: any) => v.id === rrJobB), 'recruiter: an HR Assistant sees every vacancy, the Recruiters\' included (the HR Head\'s view)', r);
   r = await api('rrec1', 'GET', '/recruiter/vacancies');
   check(r.status === 200 && r.json.data.some((v: any) => v.id === rrJobA) && !r.json.data.some((v: any) => v.id === rrJobB), 'recruiter: a Recruiter sees their own vacancy and not another Recruiter\'s', r);
 
@@ -9659,6 +9673,99 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 200 && r.json.data.submitted.name === 'Riya Candidate' && Array.isArray(r.json.data.notes) && r.json.data.can.decide === true, 'recruiter: the profile keeps the candidate\'s submitted data apart from the recruiter\'s records', r);
   r = await api('rrec1', 'GET', '/recruiter/applications?stage=NOT_A_STAGE');
   check(r.status === 422, 'recruiter: filters are validated', r);
+  // HR: Add Team Member from a selected candidate (20270501000200): HR staff only, a selected candidate only, read only
+  const prefillUrl = `/hr/recruitment/careers/applications/${appA}/employee-prefill`;
+  r = await api('rasst', 'GET', prefillUrl);
+  check(r.status === 422, 'prefill: a candidate who is not selected cannot be added as a team member (422)', r);
+  await db.query(`update public.career_applications set stage = 'SELECTED' where id = $1`, [appA]);
+  await db.query(`insert into public.career_offers(application_id, title, terms, expires_at, joining_date, status) values ($1, 'RR API offer', 'terms', now() + interval '10 days', date '2031-02-03', 'ACCEPTED')`, [appA]);
+  r = await api('rasst', 'GET', prefillUrl);
+  check(r.status === 200 && r.json.data.fullName === 'Riya Candidate' && r.json.data.email === 'rr.cand@example.com' && r.json.data.contactNumber === '9847650355'
+    && r.json.data.joiningDate === '2031-02-03' && r.json.data.designation === 'RR API Engineer' && r.json.data.departmentId === hrDeptId,
+    'prefill: an HR Assistant gets the selected candidate\'s name, e-mail, phone, joining date, position and department', r);
+  r = await api('hr', 'GET', prefillUrl);
+  check(r.status === 200 && r.json.data.applicationId === appA, 'prefill: the HR Admin Head gets it too', r);
+  r = await api('rrec1', 'GET', prefillUrl);
+  check(r.status === 403, 'prefill: an HR Recruiter cannot use it (adding an employee is HR Assistant work)', r);
+  r = await api('a', 'GET', prefillUrl);
+  check(r.status === 403, 'prefill: another department cannot use it', r);
+  r = await api(null, 'GET', prefillUrl);
+  check(r.status === 401, 'prefill: signed-out requests are refused', r);
+  r = await api('rasst', 'GET', '/hr/recruitment/careers/applications/not-a-uuid/employee-prefill');
+  check(r.status === 422, 'prefill: the application id is validated', r);
+  r = await api('rasst', 'GET', '/hr/recruitment/careers/applications/00000000-0000-4000-8000-000000000001/employee-prefill');
+  check(r.status === 404, 'prefill: an unknown application is not found', r);
+  await db.query(`delete from public.career_offers where application_id = $1 and title = 'RR API offer'`, [appA]);
+  await db.query(`update public.career_applications set stage = 'SUBMITTED' where id = $1`, [appA]);
+  // Interview times, back and forth (20270501000300): the candidate proposes one time, HR answers, until one is agreed; the agreed time is the interview
+  tokens.set('rrcand', tokenFor(cand));
+  // a working day, India time, `days` ahead (a Sunday moves to Monday); never a fixed date
+  const slot = (days: number, hour = 11) => {
+    const ist = new Date(Date.now() + days * 86400e3 + 5.5 * 3600e3);
+    if (ist.getUTCDay() === 0) ist.setUTCDate(ist.getUTCDate() + 1);
+    return new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate(), hour, 0, 0) - 5.5 * 3600e3).toISOString();
+  };
+  const origA = (await db.query(`select a.stage, j.required_steps from public.career_applications a join public.career_postings j on j.id = a.posting_id where a.id = $1`, [appA])).rows[0];
+  await db.query(`update public.career_applications set stage = 'INTERVIEW' where id = $1`, [appA]);
+  await db.query(`update public.career_postings set required_steps = '{}' where id = $1`, [rrJobA]);
+  const propUrl = `/candidate/applications/${appA}/interview-proposals`;
+  r = await api('rrcand', 'GET', '/candidate/interview-proposals');
+  check(r.status === 200 && r.json.data.applications.some((x: any) => x.applicationId === appA && x.canPropose === true), 'interview times: at the interview stage the candidate may propose a time', r);
+  r = await api(null, 'GET', '/candidate/interview-proposals');
+  check(r.status === 401, 'interview times: signed-out requests are refused', r);
+  r = await api('a', 'GET', '/candidate/interview-proposals');
+  check(r.status === 403, 'interview times: staff cannot use the candidate routes', r);
+  r = await api('rrcand', 'POST', propUrl, { startsAt: slot(4, 9) });
+  check(r.status === 422, 'interview times: a time before 10:00 is refused (422)', r);
+  r = await api('rrcand', 'POST', propUrl, { startsAt: 'tomorrow' });
+  check(r.status === 422, 'interview times: a time that is not a date is refused (422)', r);
+  r = await api('rrcand', 'POST', propUrl, { startsAt: slot(4), side: 'HR' });
+  check(r.status === 422, 'interview times: the browser cannot send a side or any other field (422)', r);
+  r = await api('rrcand', 'POST', propUrl, { startsAt: slot(4), note: 'Mornings suit me' });
+  check(r.status < 300 && r.json.data.side === 'CANDIDATE' && r.json.data.status === 'PENDING' && r.json.data.awaiting === 'HR', 'interview times: the candidate proposes one time, waiting for HR', r);
+  const ip1 = r.json.data.id as string;
+  r = await api('rrcand', 'POST', propUrl, { startsAt: slot(5) });
+  check(r.status === 409, 'interview times: one proposal waits at a time (409)', r);
+  r = await api('rrec2', 'GET', `/recruiter/applications/${appA}/interview-proposals`);
+  check(r.status === 404, 'interview times: another Recruiter cannot read the thread (404)', r);
+  r = await api('rrec2', 'GET', '/recruiter/interview-requests');
+  check(r.status === 200 && !r.json.data.items.some((x: any) => x.id === ip1), 'interview times: another Recruiter\'s request list does not show it', r);
+  r = await api('a', 'GET', '/recruiter/interview-requests');
+  check(r.status === 403, 'interview times: another department cannot list the requests (403)', r);
+  r = await api('rrec1', 'GET', '/recruiter/interview-requests');
+  check(r.status === 200 && r.json.data.items.some((x: any) => x.id === ip1 && x.awaiting === 'HR' && x.candidate === 'Riya Candidate' && x.vacancy === 'RR API Job A'), 'interview times: the Recruiter of the vacancy sees the request, waiting for HR', r);
+  r = await api('rasst', 'GET', `/recruiter/applications/${appA}/interview-proposals`);
+  check(r.status === 200 && r.json.data.items.length === 1 && r.json.data.canPropose === false, 'interview times: the HR Assistant reads the thread of any application', r);
+  const replyUrl = (id: string) => `/recruiter/interview-proposals/${id}/reply`;
+  r = await api('rrec1', 'POST', replyUrl(ip1), { action: 'ACCEPT', location: '' });
+  check(r.status === 422, 'interview times: accepting needs a place or link (422)', r);
+  r = await api('rrec1', 'POST', replyUrl(ip1), { action: 'DECLINE' });
+  check(r.status === 422, 'interview times: declining needs a reason (422)', r);
+  r = await api('rrec1', 'POST', replyUrl(ip1), { action: 'MAYBE' });
+  check(r.status === 422, 'interview times: an unknown action is refused (422)', r);
+  r = await api('rrec2', 'POST', replyUrl(ip1), { action: 'DECLINE', note: 'No thanks' });
+  check(r.status === 404, 'interview times: another Recruiter cannot answer it (404)', r);
+  r = await api('rrec1', 'POST', replyUrl(ip1), { action: 'COUNTER', startsAt: slot(5, 15), location: 'Pune office', mode: 'IN_PERSON', note: 'The afternoon works for us' });
+  check(r.status < 300 && r.json.data.side === 'HR' && r.json.data.status === 'PENDING' && r.json.data.awaiting === 'CANDIDATE', 'interview times: HR proposes another time, waiting for the candidate', r);
+  const ip2 = r.json.data.id as string;
+  r = await api('rrec1', 'POST', replyUrl(ip2), { action: 'ACCEPT', location: 'x' });
+  check(r.status === 409, 'interview times: HR cannot accept their own proposal (409)', r);
+  r = await api('rrcand', 'POST', `/candidate/interview-proposals/${ip2}/reply`, { action: 'ACCEPT', location: 'attacker.example' });
+  check(r.status === 422, 'interview times: the candidate cannot choose the place or any other field (422)', r);
+  r = await api('career1', 'POST', `/candidate/interview-proposals/${ip2}/reply`, { action: 'ACCEPT' });
+  check(r.status === 404 || r.status === 403, 'interview times: another candidate cannot answer it', r);
+  r = await api('rrcand', 'POST', `/candidate/interview-proposals/${ip2}/reply`, { action: 'ACCEPT' });
+  check(r.status < 300 && r.json.data.status === 'ACCEPTED' && r.json.data.interviewId, 'interview times: the candidate accepts HR\'s time and it becomes the interview', r);
+  const iv = (await db.query(`select scheduled_at, location, mode, booked_by, status from public.career_interviews where id = $1`, [r.json.data.interviewId])).rows[0];
+  check(iv && iv.status === 'SCHEDULED' && iv.booked_by === 'CANDIDATE' && iv.location === 'Pune office' && iv.mode === 'IN_PERSON', 'interview times: it is the ordinary scheduled interview with HR\'s place and mode', iv);
+  r = await api('rrcand', 'GET', '/candidate/interviews');
+  check(r.status === 200 && r.json.data.some((x: any) => x.id === r.json.data.find((y: any) => y.application_id === appA)?.id && x.status === 'SCHEDULED'), 'interview times: the candidate sees the interview in their interviews', r);
+  r = await api('rrcand', 'POST', propUrl, { startsAt: slot(6) });
+  check(r.status === 409, 'interview times: nothing more can be proposed while an interview is scheduled (409)', r);
+  await db.query(`delete from public.career_interview_proposals where application_id = $1`, [appA]);
+  await db.query(`delete from public.career_interviews where application_id = $1`, [appA]);
+  await db.query(`update public.career_applications set stage = $2 where id = $1`, [appA, origA.stage]);
+  await db.query(`update public.career_postings set required_steps = $2 where id = $1`, [rrJobA, origA.required_steps]);
 
   r = await api('rrec1', 'POST', `/recruiter/applications/${appA}/calls`, { action: 'RECORD' });
   check(r.status === 422, 'recruiter: a call cannot be completed without its outcome', r);
@@ -10352,7 +10459,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await api('hr', 'GET', '/hr/letter-templates/EXPERIENCE/versions/1');
   check(r.status === 200 && same(r.json.data.content, DEFAULT_EXPERIENCE_CONTENT), 'hr letters: Experience Letter version 1 is the official wording', r);
   r = await api('hrmember', 'GET', '/hr/letter-templates/EXPERIENCE');
-  check(r.status === 200 && r.json.data.canEdit === false, 'hr letters: an HR team member reads the template but may not edit', r);
+  check(r.status === 200 && r.json.data.canEdit === true, 'hr letters: an HR team member reads the template and may edit it (20270427000100: the HR Head\'s powers)', r);
   r = await api('hr', 'GET', '/hr/letter-templates/NDA');
   check(r.status === 422, 'hr letters: the NDA has no editable template', r);
 
@@ -10387,8 +10494,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 200 && r.json.data.current.version === pre.template.version, 'hr letters: editing one letter\'s wording does not change the master template', r);
 
   // a new master version: the issued letter does not change
-  r = await api('hrmember', 'POST', '/hr/letter-templates/OFFER', { content: { ...pre.template.content, signOff: 'Regards,' }, baseVersion: pre.template.version });
-  check(r.status === 403, 'hr letters: an HR team member cannot save the master template (403)', r);
+  // an HR team member may save the master template since 20270427000100 (canEdit above); the HR Admin Head saves the new version below
   r = await api('hr', 'POST', '/hr/letter-templates/OFFER', { content: { ...pre.template.content, signOff: 'Warm regards, Amuwa Corporation,' }, baseVersion: pre.template.version, note: 'API test' });
   const v2 = r.json.data;
   check(r.status === 201 && v2.version === pre.template.version + 1 && v2.content.signOff === 'Warm regards, Amuwa Corporation,' && v2.note === 'API test', 'hr letters: the HR Admin Head saves a new version', r);
@@ -12851,7 +12957,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await api('rrec1', 'GET', '/hr/offer-templates');
   check(r.status === 403, 'offer templates: nor an HR Recruiter', r);
   r = await api('hrmember', 'GET', '/hr/offer-templates');
-  check(r.status === 200 && r.json.data.canManage === false && r.json.data.templates.length === 5, 'offer templates: an HR team member reads the five templates (and may not manage them)', r);
+  check(r.status === 200 && r.json.data.canManage === true && r.json.data.templates.length === 5, 'offer templates: an HR team member reads the five templates (and may manage them: the HR Head\'s powers since 20270427000100)', r);
   r = await api('hr', 'GET', '/hr/offer-templates');
   const list = r.json.data.templates as any[];
   check(r.status === 200 && r.json.data.canManage === true
@@ -12926,8 +13032,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     'offer letters: the download is the stored PDF', r);
 
   const changed = { ...tech.current.content, blocks: tech.current.content.blocks.map((b: any, i: number) => (i === 4 ? { ...b, text: 'In this role, you will lead the new support desk.' } : b)) };
-  r = await api('hrmember', 'POST', `/hr/offer-templates/${tech.id}`, { designation: 'Technical Support', content: changed, letterhead: tech.current.letterhead, baseVersion: 1 });
-  check(r.status === 403, 'offer templates: an HR team member cannot replace a template', r);
+  // an HR team member may do this too since 20270427000100 (canManage above); not done here, to keep the template versions below as they are
   r = await api('hr', 'POST', `/hr/offer-templates/${tech.id}`, { designation: 'Technical Support', content: { ...changed, blocks: [...changed.blocks, { type: 'paragraph', text: 'Bonus: {bonus}' }] }, letterhead: tech.current.letterhead, baseVersion: 1 });
   check(r.status === 422 && /\{bonus\}/.test(r.json.error.message), 'offer templates: a placeholder that is not a field is refused', r);
   r = await api('hr', 'POST', `/hr/offer-templates/${tech.id}`, { designation: 'Technical Support', content: changed, letterhead: tech.current.letterhead, baseVersion: 1, note: 'New support desk wording' });
@@ -12946,8 +13051,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 
   // uploads: a sample (Word / PDF) and a letterhead (PDF); a new designation with its own letterhead
   const docx = Buffer.concat([Buffer.from('PK\u0003\u0004'), Buffer.from('....word/document.xml....')]);
-  r = await api('hrmember', 'POST', '/hr/offer-templates/files', { kind: 'SAMPLE', fileName: 'Sample.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', dataBase64: docx.toString('base64') });
-  check(r.status === 403, 'offer templates: an HR team member cannot upload', r);
+  // an HR team member may do this too since 20270427000100 (canManage above); not done here, to keep the template versions below as they are
   r = await api('hr', 'POST', '/hr/offer-templates/files', { kind: 'SAMPLE', fileName: 'Sample.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', dataBase64: docx.toString('base64') });
   const sample = r.json.data;
   check(r.status === 201 && sample.kind === 'SAMPLE' && sample.fileName === 'Sample.docx', 'offer templates: the HR Admin Head uploads a Word sample', r);
@@ -15097,8 +15201,10 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     check(r.status === 403, 'improvement plan API: the Telecaller cannot change the plan', r);
     r = await api('accdh', 'PATCH', `/performance/plans/${planId}`, { commitments: 'x' });
     check(r.status === 404, 'improvement plan API: out of scope is not found', r);
-    r = await api('hr', 'PATCH', `/performance/plans/${planId}`, { followUpDate: '2026-12-11', support: 'Daily coaching and a buddy' });
-    check(r.status === 200 && r.json.data.plans[0].followUpDate === '2026-12-11' && r.json.data.plans[0].support === 'Daily coaching and a buddy', 'improvement plan API: HR updates the plan', r);
+    // a plan's follow-up must not be before the plan's start (the day it was made, i.e. today): a fixed date here only passed on the day it was written
+    const planFollowUp = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
+    r = await api('hr', 'PATCH', `/performance/plans/${planId}`, { followUpDate: planFollowUp, support: 'Daily coaching and a buddy' });
+    check(r.status === 200 && r.json.data.plans[0].followUpDate === planFollowUp && r.json.data.plans[0].support === 'Daily coaching and a buddy', 'improvement plan API: HR updates the plan', r);
     r = await api('hr', 'PATCH', `/performance/plans/${planId}`, {});
     check(r.status === 422, 'improvement plan API: an empty change is refused', r);
     r = await api('hr', 'POST', `/performance/plans/${planId}/close`, { remarks: 'ok' });
@@ -15594,10 +15700,12 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 200 && r.json.data.demoStatus === 'DEMO_CONFIRMED', 'sync API: the Business Associate confirms it', r);
   r = await api('sba', 'POST', `/ba/contacts/${syncContact}/demo-status`, { status: 'DEMO_COMPLETED' });
   check(r.status === 422, 'sync API: a status only the demo itself sets cannot be chosen', r);
-  r = await api('sba', 'PATCH', `/ba/demos/${syncDemo}`, { startsAt: at(3), endsAt: at(3, 11) });
+  // the new time is 4 days out, never 3: when today is a Friday (UTC), 2 days out is a Sunday that moves to Monday, which IS 3 days out, so the
+  // "reschedule" was to the same time and the demo stayed SCHEDULED. 4 days out can never equal the first time (day 2 or, from a Sunday, day 3).
+  r = await api('sba', 'PATCH', `/ba/demos/${syncDemo}`, { startsAt: at(4), endsAt: at(4, 11) });
   check(r.status === 200 && r.json.data.status === 'RESCHEDULED', 'sync API: the Business Associate reschedules', r);
   r = await api('stc', 'GET', '/telecaller/demos?status=DEMO_RESCHEDULED');
-  check(r.status === 200 && r.json.data.total === 1 && new Date(r.json.data.items[0].demo.startsAt).getTime() === new Date(at(3)).getTime(), 'sync API: the Telecaller sees Rescheduled with the new time', r);
+  check(r.status === 200 && r.json.data.total === 1 && new Date(r.json.data.items[0].demo.startsAt).getTime() === new Date(at(4)).getTime(), 'sync API: the Telecaller sees Rescheduled with the new time', r);
   r = await api('sba', 'POST', `/ba/demos/${syncDemo}/summary`, { summary: 'Client liked the menu.' });
   check(r.status === 201 && /liked the menu/.test(r.json.data.feedback), 'sync API: a demo summary is added', r);
   r = await api('sba', 'POST', `/ba/demos/${syncDemo}/summary`, { summary: '' });
@@ -18697,6 +18805,597 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   } finally {
     await db.query(`delete from public.manual_income_entries where request_id = any($1::uuid[])`, [reqs]);
     await db.query(`delete from public.department_expenses where request_id = any($1::uuid[])`, [reqs]);
+  }
+}
+
+// ---- Appointo choose-BA (20270426000100): the booker sees who could present (the lead's department, with the product), may choose one, and
+// the booking goes to that Business Associate; a BA who may not present, a malformed id or somebody who may not book is refused.
+{
+  console.log('--- Appointo: choose the Business Associate');
+  const mk = async (key: string, email: string, name: string, sub: string) => {
+    const { rows: [u] } = await db.query(`insert into auth.users (email, raw_user_meta_data, raw_app_meta_data) values ($1, $2::jsonb, $3::jsonb) returning id`,
+      [email, JSON.stringify({ full_name: name }), JSON.stringify({ provider: 'email', providers: ['email'], provisioned_by: sa.id, provisioned_role: 'TEAM_MEMBER', provisioned_team_id: sales.id })]);
+    await db.query(`update public.profiles set status = 'ACTIVE', sales_sub_role = $2 where id = $1`, [u.id, sub]);
+    tokens.set(key, tokenFor(u.id));
+    return u.id as string;
+  };
+  const tc = await mk('cbTc', 'api.cb.tc@example.com', 'API CB Telecaller', 'TELECALLER');
+  const baA = await mk('cbBaA', 'api.cb.baa@example.com', 'API CB BA A', 'BUSINESS_ASSOCIATE');
+  const baB = await mk('cbBaB', 'api.cb.bab@example.com', 'API CB BA B', 'BUSINESS_ASSOCIATE');
+  const svc = (await db.query(`select code from public.crm_services where is_active order by sort_order offset 2 limit 1`)).rows[0].code as string;
+  await db.query(`insert into public.ba_product_skills (ba_id, service_code, active) values ($1, $3, true), ($2, $3, true) on conflict (ba_id, service_code) do update set active = true`, [baA, baB, svc]);
+  const day = (await db.query(`select d::date::text as d from generate_series(current_date + 3, current_date + 12, interval '1 day') d
+                                where extract(dow from d) between 1 and 6 and not exists (select 1 from public.office_holidays h where h.day = d::date) order by d offset 1 limit 1`)).rows[0].d as string;
+  const lead = (await db.query(`insert into public.customers (name, company, phone, department_id, team_id, owner_id, lifecycle_stage, lead_status)
+                                values ('API CB Client', 'API CB Client', '+919811100091', $1, $2, $3, 'LEAD', 'NEW') returning id`, [wab.id, sales.id, tc])).rows[0].id as string;
+  r = await api('cbTc', 'GET', `/demo-pipeline/leads/${lead}/business-associates?serviceCode=${svc}`);
+  const ids = (r.json?.data?.items ?? []).map((o: any) => o.id);
+  check(r.status === 200 && ids.includes(baA) && ids.includes(baB) && !ids.includes(tc), 'choose-BA API: the department\'s Business Associates with the product are offered', r);
+  r = await api('a', 'GET', `/demo-pipeline/leads/${lead}/business-associates?serviceCode=${svc}`);
+  check(r.status === 403 || r.status === 404, 'choose-BA API: somebody who may not book this lead cannot list them', r);
+  r = await api('cbTc', 'GET', `/demo-pipeline/leads/${lead}/slots?serviceCode=${svc}&clientTimezone=Asia/Kolkata&from=${day}&to=${day}&baId=${baB}`);
+  check(r.status === 200 && r.json.data.slots.length > 0, 'choose-BA API: the chosen BA\'s free times', r);
+  const slot = r.json.data.slots[0];
+  r = await api('cbTc', 'GET', `/demo-pipeline/leads/${lead}/slots?serviceCode=${svc}&clientTimezone=Asia/Kolkata&baId=${tc}`);
+  check(r.status === 422, 'choose-BA API: a Telecaller is never a presenter', r);
+  r = await api('cbTc', 'POST', `/demo-pipeline/leads/${lead}/book`, { serviceCode: svc, clientTimezone: 'Asia/Kolkata', startsAt: slot.start, idempotencyKey: 'api-cb-key-0001', baId: 'not-a-uuid' });
+  check(r.status === 422, 'choose-BA API: a malformed Business Associate id is refused', r);
+  r = await api('cbTc', 'POST', `/demo-pipeline/leads/${lead}/book`, { serviceCode: svc, clientTimezone: 'Asia/Kolkata', startsAt: slot.start, idempotencyKey: 'api-cb-key-0002', baId: baB });
+  check(r.status === 201 && r.json.data.businessAssociate.id === baB, 'choose-BA API: the booking goes to the chosen Business Associate', r);
+  r = await api('cbTc', 'POST', `/demo-pipeline/leads/${lead}/book`, { serviceCode: svc, clientTimezone: 'Asia/Kolkata', startsAt: slot.start, idempotencyKey: 'api-cb-key-0002', baId: baB });
+  check(r.status === 201 && r.json.data.repeated, 'choose-BA API: a retried booking books once', r);
+  const n = (await db.query(`select count(*)::int n from public.ba_contacts where lead_id = $1`, [lead])).rows[0].n;
+  check(n === 1, 'choose-BA API: one Business Associate client for the lead');
+}
+
+// ---- Appointo, the Telecaller's workspace (20270426000300): the assignment status, the department, the filters and the cards; bad filters and
+// other roles are refused. Uses the Telecaller and the booked lead of the choose-BA block above.
+{
+  console.log('--- Appointo: the Telecaller workspace');
+  const lead = (await db.query(`select id from public.customers where name = 'API CB Client'`)).rows[0].id as string;
+  const baB = (await db.query(`select p.id from public.profiles p join auth.users u on u.id = p.id where u.email = 'api.cb.bab@example.com'`)).rows[0].id as string;
+  r = await api('cbTc', 'GET', '/telecaller/demos?assignment=ASSIGNED');
+  const row = (r.json?.data?.items ?? []).find((i: any) => i.leadId === lead);
+  check(r.status === 200 && row && row.assignmentStatus === 'ASSIGNED' && row.department?.id === wab.id && r.json.data.filtersApplied === true, 'workspace API: the booked lead is Assigned, with its department', r);
+  check((r.json.data.businessAssociates ?? []).some((b: any) => b.id === baB), 'workspace API: the presenter is offered as a filter', r);
+  r = await api('cbTc', 'GET', `/telecaller/demos?baId=${baB}`);
+  check(r.status === 200 && r.json.data.items.some((i: any) => i.leadId === lead), 'workspace API: the Business Associate filter', r);
+  r = await api('cbTc', 'GET', '/telecaller/demos?assignment=PENDING_ASSIGNMENT');
+  check(r.status === 200 && !r.json.data.items.some((i: any) => i.leadId === lead), 'workspace API: the pending filter leaves it out', r);
+  for (const q of ['assignment=MAYBE', 'baId=not-a-uuid', 'from=2026-13-40', 'to=yesterday']) {
+    r = await api('cbTc', 'GET', `/telecaller/demos?${q}`);
+    check(r.status === 422, `workspace API: a bad filter (${q}) is refused`, r);
+  }
+  r = await api('cbTc', 'GET', '/telecaller/demos?from=2026-12-10&to=2026-12-01');
+  check(r.status === 422, 'workspace API: an end before the start is refused', r);
+  r = await api('cbTc', 'GET', '/telecaller/demos/appointo-metrics');
+  check(r.status === 200 && r.json.data.assigned >= 1 && r.json.data.scheduled >= 1 && typeof r.json.data.pendingAssignment === 'number', 'workspace API: the Appointo cards', r);
+  r = await api('cbBaB', 'GET', '/telecaller/demos/appointo-metrics');
+  check(r.status === 403, 'workspace API: a Business Associate cannot open the Telecaller\'s cards', r);
+  r = await api(null, 'GET', '/telecaller/demos/appointo-metrics');
+  check(r.status === 401, 'workspace API: nor a visitor', r);
+}
+
+// ---- Crocodial My leads › Demo required (20270426000400): the Telecaller's own Crocodial lead goes to Appointo (the CRM lead is created);
+// a bad id, a long note, someone else's lead, a Business Associate and a visitor are refused. Uses the choose-BA Telecaller above.
+{
+  console.log('--- Crocodial: Demo required on a lead');
+  const tc = (await db.query(`select p.id from public.profiles p join auth.users u on u.id = p.id where u.email = 'api.cb.tc@example.com'`)).rows[0].id as string;
+  const conn = (await db.query(`insert into public.crocodial_connections (name, credential_ref, enabled, timezone) values ('API demo', 'CROCODIAL_TOKEN_APIDEMO', true, 'Asia/Kolkata') returning id`)).rows[0].id as string;
+  await db.query(`insert into public.crocodial_rollout (department_id, division, allowed) values ($1, 'SALES', true) on conflict (department_id, division) do update set allowed = true`, [wab.id]);
+  await db.query(`insert into public.crocodial_department_links (connection_id, department_id, division, enabled, lead_import) values ($1, $2, 'SALES', true, 'PREVIEW')`, [conn, wab.id]);
+  await db.query(`insert into public.crocodial_employee_mappings (connection_id, external_employee_id, external_name, profile_id, department_id, division, status, approved_at, effective_from)
+                  values ($1, 8801, 'api tc', $2, $3, 'SALES', 'APPROVED', now() - interval '1 day', now() - interval '1 day')`, [conn, tc, wab.id]);
+  await db.query(`insert into public.crocodial_ext_leads (connection_id, external_id, name, company, phone_number, status, assigned_to_ext) values
+                  ($1, 88001, 'API Croc Demo', 'API Croc Demo Co', '+91 98111 00092', 'demo ready', 8801), ($1, 88002, 'API Croc Other', null, '+91 98111 00093', 'interested', 8899)`, [conn]);
+  r = await api('cbTc', 'POST', '/crocodial/leads/88001/demo-required', { note: 'Wants the billing demo' });
+  check(r.status === 200 && r.json.data.demoStatus === 'DEMO_REQUIRED' && r.json.data.imported === true && r.json.data.externalLeadId === 88001, 'croc demo API: the lead goes to Appointo (CRM lead created)', r);
+  const lead = r.json?.data?.leadId as string;
+  check(Number((await db.query(`select count(*) from public.customers where id = $1 and owner_id = $2 and department_id = $3`, [lead, tc, wab.id])).rows[0].count) === 1, 'croc demo API: the CRM lead is the Telecaller\'s, in their department');
+  r = await api('cbTc', 'POST', '/crocodial/leads/88001/demo-required', {});
+  check(r.status === 200 && r.json.data.leadId === lead && r.json.data.imported === false, 'croc demo API: pressing again changes nothing', r);
+  r = await api('cbTc', 'GET', '/telecaller/demos?search=API%20Croc%20Demo');
+  check(r.status === 200 && r.json.data.items.some((i: any) => i.leadId === lead), 'croc demo API: it is in the Telecaller\'s Appointo', r);
+  r = await api('cbTc', 'GET', '/crocodial/leads');
+  check(r.status === 200 && r.json.data.items.find((i: any) => i.id === 88001)?.crm?.demoStatus === 'DEMO_REQUIRED', 'croc demo API: My leads shows the demo status', r);
+  for (const [path, body, code, name] of [['/crocodial/leads/abc/demo-required', {}, 422, 'a malformed lead id'], ['/crocodial/leads/88001/demo-required', { note: 'x'.repeat(1001) }, 422, 'a note over 1000 characters'],
+    ['/crocodial/leads/88002/demo-required', {}, 404, 'a lead assigned to somebody else'], ['/crocodial/leads/88001/demo-required', { leadId: lead }, 422, 'an unknown field']] as const) {
+    r = await api('cbTc', 'POST', path, body);
+    check(r.status === code, `croc demo API: ${name} is refused (${code})`, r);
+  }
+  r = await api('cbBaB', 'POST', '/crocodial/leads/88001/demo-required', {});
+  check(r.status === 403, 'croc demo API: a Business Associate is refused', r);
+  r = await api(null, 'POST', '/crocodial/leads/88001/demo-required', {});
+  check(r.status === 401, 'croc demo API: nor a visitor', r);
+  await db.query(`update public.crocodial_department_links set lead_import = 'OFF' where connection_id = $1`, [conn]);
+  await db.query(`update public.crocodial_ext_leads set assigned_to_ext = 8801 where connection_id = $1 and external_id = 88002`, [conn]);
+  r = await api('cbTc', 'POST', '/crocodial/leads/88002/demo-required', {});
+  check(r.status === 422 && Number((await db.query(`select count(*) from public.customers where name = 'API Croc Other'`)).rows[0].count) === 0, 'croc demo API: with lead import Off nothing is brought into the CRM', r);
+}
+
+{
+  console.log('--- Crocodial: Lead edited events link');
+  // switched off, so no event starts a read here (no Crocodial request from a test); the read itself is covered by the unit test
+  const conn = (await db.query(`insert into public.crocodial_connections (name, credential_ref, enabled, timezone) values ('API lead events', 'CROCODIAL_TOKEN_APILE', false, 'Asia/Kolkata') returning id`)).rows[0].id as string;
+  r = await api('a', 'POST', `/crocodial/connections/${conn}/lead-events`, {});
+  check(r.status === 403, 'croc lead events API: a team member cannot create the link', r);
+  r = await api('dh', 'GET', `/crocodial/connections/${conn}/lead-events`);
+  check(r.status === 403, 'croc lead events API: nor can a Department Head who does not run it see it', r);
+  r = await api(null, 'POST', `/crocodial/connections/${conn}/lead-events`, {});
+  check(r.status === 401, 'croc lead events API: nor a visitor', r);
+  r = await api('sa', 'POST', `/crocodial/connections/${conn}/lead-events`, {});
+  const key = r.json?.data?.key as string;
+  check(r.status === 200 && /^[A-Za-z0-9_-]{43}$/.test(key) && r.json.data.path === '/integrations/crocodial/lead-events' && r.json.data.last4 === key.slice(-4) && r.json.data.active,
+    'croc lead events API: the Managing Director creates the link; the key is in this answer only', r);
+  const row = (await db.query(`select token_hash from public.crocodial_webhooks where connection_id = $1`, [conn])).rows[0];
+  check(row.token_hash === crypto.createHash('sha256').update(key).digest('hex'), 'croc lead events API: the database holds its SHA-256, not the key');
+  r = await api('sa', 'GET', `/crocodial/connections/${conn}/lead-events`);
+  check(r.status === 200 && r.json.data.active && !('key' in r.json.data) && r.json.data.receivedCount === 0, 'croc lead events API: the status never shows the key again', r);
+  // Crocodial's own sample event (Post Data -> Lead edited), with made-up values
+  const sample = { event: 'leads.update', event_name: 'Lead edited', sent_at: '2026-12-10T15:46:10+05:30', account_id: 1, user: { id: 1, name: 'x', mobile: '0' },
+    params: { id: 1201 }, request: { current_lead_status: 'Interested' }, response: { success: true, data: { id: 1201, current_lead_status: 'Interested' } } };
+  r = await api(null, 'POST', `/integrations/crocodial/lead-events?key=${key}`, sample);
+  check(r.status === 200 && r.json.data.received === true, 'croc lead events API: Crocodial\'s POST is accepted without a sign-in', r);
+  r = await api(null, 'GET', `/integrations/crocodial/lead-events?key=${key}&event=leads.update&params%5Bid%5D=1202`);
+  check(r.status === 200, 'croc lead events API: so is the GET form', r);
+  r = await api(null, 'POST', '/integrations/crocodial/lead-events', sample, undefined, { authorization: `Bearer ${key}` });
+  check(r.status === 200, 'croc lead events API: and the key as Authorization: Bearer', r);
+  r = await api('sa', 'GET', `/crocodial/connections/${conn}/lead-events`);
+  check(r.json.data.receivedCount === 3 && r.json.data.lastEvent === 'leads.update' && r.json.data.syncable === false, 'croc lead events API: every event is recorded', r);
+  check(Number((await db.query(`select count(*) from public.crocodial_ext_leads where connection_id = $1`, [conn])).rows[0].count) === 0,
+    'croc lead events API: the event\'s content is never stored as lead data');
+  r = await api(null, 'POST', `/integrations/crocodial/lead-events?key=${'x'.repeat(43)}`, sample);
+  check(r.status === 404, 'croc lead events API: an unknown key gets 404', r);
+  r = await api(null, 'POST', '/integrations/crocodial/lead-events', sample);
+  check(r.status === 404, 'croc lead events API: so does a request without a key', r);
+  const old = key;
+  r = await api('sa', 'POST', `/crocodial/connections/${conn}/lead-events`, {});
+  check(r.status === 200 && r.json.data.key !== old && r.json.data.receivedCount === 0, 'croc lead events API: a new link replaces the old one', r);
+  r = await api(null, 'POST', `/integrations/crocodial/lead-events?key=${old}`, sample);
+  check(r.status === 404, 'croc lead events API: the old URL stops working at once', r);
+  r = await api('sa', 'DELETE', `/crocodial/connections/${conn}/lead-events`);
+  check(r.status === 200 && r.json.data.active === false, 'croc lead events API: turning it off', r);
+  check(Number((await db.query(`select count(*) from public.audit_logs where entity_id = $1 and action in ('CROCODIAL_WEBHOOK_SET', 'CROCODIAL_WEBHOOK_REMOVED')`, [conn])).rows[0].count) === 3,
+    'croc lead events API: creating, replacing and removing are audited');
+  await db.query(`delete from public.crocodial_connections where id = $1`, [conn]);
+}
+
+// ---- Telecaller hand-over details (20270425000100): city and type of business on the lead; website, Instagram and requirements for the BA
+{
+  const svc = (await db.query(`select code from crm_services where is_active order by sort_order limit 1`)).rows[0].code as string;
+  let r = await api('tca', 'POST', '/telecaller/leads', { name: 'Handover Details Lead', company: 'Handover Sweets', phone: '9811299042', leadSource: 'Cold Call', services: [svc],
+    leadTemperature: 'HOT', callStatus: 'INTERESTED', city: 'Pune', businessCategory: 'Restaurant / Food' });
+  check(r.status === 201 && r.json.data.city === 'Pune' && r.json.data.businessCategory === 'Restaurant / Food', 'hand-over details API: the lead keeps its city and type of business', r);
+  const hdLead = r.json.data.id as string;
+  r = await api('tca', 'POST', '/telecaller/leads', { name: 'Handover Bad Type', company: 'X', phone: '9811299043', leadSource: 'Cold Call', services: [svc], leadTemperature: 'HOT', callStatus: 'PENDING', businessCategory: 'Sweets' });
+  check(r.status === 422, 'hand-over details API: a type of business outside the list is refused', r);
+  r = await api('tca', 'POST', `/telecaller/leads/${hdLead}/handover-details`, { website: 'handover.example' });
+  const linked = r.status === 200;   // a Telecaller linked to a BA hands the lead over on save; otherwise Convert first
+  if (!linked) {
+    check(r.status === 422 && /Hand this lead over/.test(r.json.error.message), 'hand-over details API: a lead not yet with a Business Associate is refused', r);
+    r = await api('tca', 'POST', `/telecaller/leads/${hdLead}/convert`, {});
+    check(r.status === 201, 'hand-over details API: the lead is converted', r);
+    r = await api('tca', 'POST', `/telecaller/leads/${hdLead}/handover-details`, { website: 'handover.example', instagram: '@handover.sweets', requirements: 'Online orders' });
+  }
+  check(r.status === 200 && r.json.data.saved.includes('website'), 'hand-over details API: the Telecaller sends the website', r);
+  const contact = (await db.query(`select profile, requirements from ba_contacts where lead_id = $1`, [hdLead])).rows[0];
+  check(contact.profile.website === 'https://handover.example', 'hand-over details API: the website (https:// added) is in the BA client\'s profile', contact);
+  r = await api('tca', 'POST', `/telecaller/leads/${hdLead}/handover-details`, { website: 'https://handover.example' });
+  check(r.status === 200 && r.json.data.saved.length === 0, 'hand-over details API: sending it again saves nothing twice', r);
+  r = await api('tca', 'POST', `/telecaller/leads/${hdLead}/handover-details`, {});
+  check(r.status === 422, 'hand-over details API: an empty request is refused', r);
+  r = await api('tca', 'POST', `/telecaller/leads/${hdLead}/handover-details`, { instagram: 'https://facebook.com/x' });
+  check(r.status === 422, 'hand-over details API: a link that is not Instagram is refused', r);
+  r = await api('tcb', 'POST', `/telecaller/leads/${hdLead}/handover-details`, { website: 'https://other.example' });
+  check(r.status === 404, 'hand-over details API: another Telecaller cannot add details to this lead', r);
+  r = await api('ba1', 'POST', `/telecaller/leads/${hdLead}/handover-details`, { website: 'https://other.example' });
+  check(r.status === 403, 'hand-over details API: nor can a Business Associate use the Telecaller route', r);
+}
+
+// --- Task Reports > View Report (20270428000100): one employee's daily reports, in full, for the people who manage them --------------------------------
+{
+  const depts = (await db.query(`insert into public.departments (slug, name) values ('evr-a', 'EVR Alpha'), ('evr-b', 'EVR Beta') returning id, slug`)).rows as { id: string; slug: string }[];
+  const dId = (slug: string) => depts.find(d => d.slug === slug)!.id;
+  const teamA = (await db.query(`insert into public.teams (department_id, name, division) values ($1, 'Sales', 'SALES') returning id`, [dId('evr-a')])).rows[0].id as string;
+  const teamB = (await db.query(`insert into public.teams (department_id, name, division) values ($1, 'Sales', 'SALES') returning id`, [dId('evr-b')])).rows[0].id as string;
+  const mk = async (name: string, body: Record<string, unknown>) => {
+    const res = await api('sa', 'POST', '/users', { email: `evr.${name}@amuwa.com`, fullName: `EVR ${name}`, password: 'Sup3rSecret!', ...body });
+    check(res.status === 201, `view report: ${name} account created`, res);
+    tokens.set(`evr_${name}`, tokenFor(res.json.data.id));
+    return res.json.data.id as string;
+  };
+  const dhA = await mk('dha', { role: 'DEPARTMENT_HEAD', departmentId: dId('evr-a') });
+  await mk('dhb', { role: 'DEPARTMENT_HEAD', departmentId: dId('evr-b') });
+  const tlA = await mk('tla', { role: 'TEAM_HEAD', teamId: teamA });
+  const m1 = await mk('m1', { role: 'TEAM_MEMBER', teamId: teamA });
+  const mB = await mk('mb', { role: 'TEAM_MEMBER', teamId: teamB });
+  const today = (await db.query(`select (now() at time zone 'Asia/Kolkata')::date::text d`)).rows[0].d as string;
+  const text1 = 'Designed the festival banner for the campaign and shared the proof with the client';
+  const text2 = 'Prepared the monthly report for the Beta team and sent it to the manager today';
+  const submit = async (who: string, content: Record<string, unknown>) => {
+    let x = await api(who, 'POST', '/work-reports', { title: 'Daily report', reportDate: today, periodType: 'DAILY', periodStart: today, periodEnd: today, content });
+    check(x.status === 201, `view report: ${who} saves a report`, x);
+    const id = x.json.data.id as string;
+    x = await api(who, 'POST', `/work-reports/${id}/submit`, {});
+    // a Team Member with no Team Lead (team B has none) is submitted to the Department Head
+    check(x.status === 200 && ['SUBMITTED', 'PENDING_DEPARTMENT_HEAD'].includes(x.json.data.status), `view report: ${who} submits it`, x);
+    return id;
+  };
+  const id1 = await submit('evr_m1', { workCompleted: text1, pendingWork: 'Waiting for the client logo', remarks: 'Call at 4 pm' });
+  await submit('evr_mb', { workCompleted: text2 });
+  const url = (emp: string, q = '') => `/work-reports/employee/${emp}/daily-reports${q}`;
+
+  r = await api('evr_tla', 'GET', url(m1));
+  check(r.status === 200 && r.json.data.employee.name === 'EVR m1' && r.json.data.employee.department === 'EVR Alpha' && r.json.data.reports.length === 1
+    && r.json.data.reports[0].workCompleted === text1 && r.json.data.reports[0].workPending === 'Waiting for the client logo' && r.json.data.reports[0].additionalNote === 'Call at 4 pm'
+    && r.json.data.reports[0].id === id1 && r.json.data.reports[0].assignedTaskCount === 0 && r.json.data.hasMore === false,
+    'view report: the Team Lead reads the written content of their Team Member\'s report (no task linked)', r);
+  r = await api('evr_dha', 'GET', url(m1, `?from=${today}&to=${today}`));
+  check(r.status === 200 && r.json.data.reports.length === 1 && r.json.data.reports[0].submittedAt, 'view report: the Department Head reads it too, by date range, with the submission time', r);
+  r = await api('evr_dhb', 'GET', url(mB));
+  check(r.status === 200 && r.json.data.reports.length === 1 && r.json.data.reports[0].workCompleted === text2, 'view report: a Department Head reads a Team Member who has no Team Lead (reports to them directly)', r);
+  r = await api('evr_dha', 'GET', url(tlA));
+  check(r.status === 200 && r.json.data.employee.level === 'TEAM_LEAD' && r.json.data.reports.length === 0, 'view report: the Department Head may open their Team Lead (no report yet: an empty list)', r);
+  r = await api('sa', 'GET', url(mB));
+  check(r.status === 200 && r.json.data.reports[0].workCompleted === text2, 'view report: the Superadmin reads any department', r);
+  // an edit and resubmission shows the latest text
+  r = await api('evr_m1', 'POST', `/work-reports/previous/${id1}/resubmit`, { workCompleted: `${text1} and two Instagram stories`, pendingWork: 'Logo received', remarks: 'Moved the call' });
+  check(r.status === 200, 'view report: the Team Member edits and resubmits', r);
+  r = await api('evr_tla', 'GET', url(m1));
+  check(r.status === 200 && r.json.data.reports.length === 1 && r.json.data.reports[0].workCompleted === `${text1} and two Instagram stories` && r.json.data.reports[0].workPending === 'Logo received'
+    && r.json.data.reports[0].editCount === 1, 'view report: the Team Lead sees the edited text, in the same single report', r);
+  // refusals
+  r = await api('evr_tla', 'GET', url(mB));
+  check(r.status === 403, 'view report: a Team Lead cannot read a Team Member of another department (403)', r);
+  r = await api('evr_dhb', 'GET', url(m1));
+  check(r.status === 403, 'view report: a Department Head cannot read another department\'s Team Member (403)', r);
+  r = await api('evr_dhb', 'GET', url(tlA));
+  check(r.status === 403, 'view report: nor its Team Lead (403)', r);
+  r = await api('evr_tla', 'GET', url(dhA));
+  check(r.status === 403, 'view report: a Team Lead cannot read the Department Head\'s reports (403)', r);
+  r = await api('evr_m1', 'GET', url(m1));
+  check(r.status === 403, 'view report: a Team Member has no View Report (403)', r);
+  r = await api('evr_tla', 'GET', url('00000000-0000-4000-8000-000000000999'));
+  check(r.status === 403 && /only for the people who report to you/.test(r.json.error?.message ?? ''), 'view report: an unknown id is refused the same way (403), so ids cannot be probed', r);
+  r = await api('evr_tla', 'GET', url('not-an-id'));
+  check(r.status === 422, 'view report: an id that is not an id is refused (422)', r);
+  r = await api('evr_tla', 'GET', url(m1, `?from=${today}&to=2020-01-01`));
+  check(r.status === 422, 'view report: a backwards range is refused (422)', r);
+  r = await api('evr_tla', 'GET', url(m1, '?limit=500'));
+  check(r.status === 422, 'view report: a page size over 100 is refused (422)', r);
+  r = await api('evr_tla', 'GET', url(m1, '?role=SUPER_ADMIN'));
+  check(r.status === 422, 'view report: the browser cannot send a role (422)', r);
+  r = await api('evr_tla', 'GET', url(m1, '?from=2020-01-01&to=2020-01-02'));
+  check(r.status === 200 && r.json.data.reports.length === 0, 'view report: a period with no report is an empty list, not an error', r);
+  r = await api(null, 'GET', url(m1));
+  check(r.status === 401, 'view report: not for visitors (401)', r);
+}
+
+{
+  console.log('--- Crocodial: removing a connection');
+  const conn = (await db.query(`insert into public.crocodial_connections (name, credential_ref, enabled, timezone) values ('API remove', 'CROCODIAL_TOKEN_APIRM', true, 'Asia/Kolkata') returning id`)).rows[0].id as string;
+  r = await api('a', 'POST', `/crocodial/connections/${conn}/remove`, { confirmName: 'API remove' });
+  check(r.status === 403, 'croc remove API: a team member cannot remove a connection', r);
+  r = await api('dh', 'POST', `/crocodial/connections/${conn}/remove`, { confirmName: 'API remove' });
+  check(r.status === 403, 'croc remove API: nor can a Department Head', r);
+  r = await api(null, 'POST', `/crocodial/connections/${conn}/remove`, { confirmName: 'API remove' });
+  check(r.status === 401, 'croc remove API: nor a visitor', r);
+  r = await api('sa', 'POST', `/crocodial/connections/${conn}/remove`, {});
+  check(r.status === 422, 'croc remove API: the name must be typed', r);
+  r = await api('sa', 'POST', `/crocodial/connections/${conn}/remove`, { confirmName: 'API remove' });
+  check(r.status === 409 && /Switch the connection off/.test(r.json?.error?.message ?? ''), 'croc remove API: a connection that is on is refused', r);
+  await db.query(`update public.crocodial_connections set enabled = false where id = $1`, [conn]);
+  r = await api('sa', 'POST', `/crocodial/connections/${conn}/remove`, { confirmName: 'API remov' });
+  check(r.status === 422, 'croc remove API: a name that is not the connection\'s is refused', r);
+  r = await api('sa', 'POST', `/crocodial/connections/${conn}/remove`, { confirmName: 'API remove' });
+  check(r.status === 200 && Array.isArray(r.json?.data?.connections) && !r.json.data.connections.some((x: { id: string }) => x.id === conn),
+    'croc remove API: the Managing Director removes it and gets the overview without it', r);
+  check(Number((await db.query(`select count(*) from public.crocodial_connections where id = $1`, [conn])).rows[0].count) === 0
+    && Number((await db.query(`select count(*) from public.audit_logs where entity_id = $1 and action = 'CROCODIAL_CONNECTION_REMOVED'`, [conn])).rows[0].count) === 1,
+    'croc remove API: it is gone and the removal is audited');
+}
+
+// 20270430000200: demo WhatsApp (the client gets the demo's time, BA and Meet link): settings, a demo's status, Send again
+{
+  const modeBefore = process.env.AUTOMATION_MODE_DEMO_WHATSAPP;
+  process.env.AUTOMATION_MODE_DEMO_WHATSAPP = 'dry_run';
+  const baOneId = (await db.query(`select id from profiles where email = 'ba.one@amuwa.com'`)).rows[0].id as string;
+  let w = await api('sa', 'GET', '/sales/demo-whatsapp/settings');
+  check(w.status === 200 && w.json.data.booked.templateName === 'demo_confirmation_ba' && w.json.data.rescheduled.templateName && w.json.data.cancelled.templateName
+    && w.json.data.enabled === false && w.json.data.delivery?.mode === 'dry_run', 'demo WhatsApp: the Super Admin reads the three templates; it starts off, in test mode', w);
+  const tpl = { templateName: 'demo_confirmation_ba', templateLanguage: 'en', templateApproved: false };
+  w = await api('ba1', 'POST', '/sales/demo-whatsapp/settings', { enabled: true, booked: tpl, rescheduled: tpl, cancelled: tpl });
+  check(w.status === 403, 'demo WhatsApp: a Business Associate cannot change the settings', w);
+  w = await api('sa', 'POST', '/sales/demo-whatsapp/settings', { enabled: true, booked: { ...tpl, templateName: 'Bad Name' }, rescheduled: tpl, cancelled: tpl });
+  check(w.status === 422, 'demo WhatsApp: a template name is checked', w);
+  w = await api('sa', 'POST', '/sales/demo-whatsapp/settings', { enabled: true, booked: tpl, rescheduled: { ...tpl, templateName: 'amuwa_demo_rescheduled' }, cancelled: { ...tpl, templateName: 'amuwa_demo_cancelled' } });
+  check(w.status === 200 && w.json.data.enabled, 'demo WhatsApp: the Super Admin switches it on', w);
+  // a demo of ba1's client with its Meet link (what the Google sync writes)
+  const contact = (await db.query(`select c.id, c.lead_id from ba_contacts c where c.assigned_to = $1 order by c.created_at limit 1`, [baOneId])).rows[0];
+  await db.query(`update customers set phone = '+919820066001', whatsapp = null where id = $1`, [contact.lead_id]);
+  const demo = (await db.query(`insert into ba_demos (contact_id, title, starts_at, ends_at, mode, location, assigned_to, status, created_by)
+    values ($1, 'WA demo', now() + interval '6 days', now() + interval '6 days 45 minutes', 'ONLINE', 'Google Meet', $2, 'SCHEDULED', $2) returning id`, [contact.id, baOneId])).rows[0].id as string;
+  await db.query(`update meetings set meet_link = 'https://meet.google.com/api-wapp-one' where source_type = 'ba_demo' and source_id = $1`, [demo]);
+  w = await api('ba1', 'GET', `/ba/demos/${demo}/whatsapp`);
+  check(w.status === 200 && w.json.data.whatsapp?.status === 'PENDING' && w.json.data.whatsapp.recipient === '+91XXXXXX6001' && w.json.data.email?.status,
+    'demo WhatsApp: the BA sees the queued message (number masked) and the e-mail status', w);
+  w = await api('ba2', 'GET', `/ba/demos/${demo}/whatsapp`);
+  check(w.status === 403, 'demo WhatsApp: another BA cannot see it', w);
+  w = await api('ba1', 'GET', '/ba/demos/not-an-id/whatsapp');
+  check(w.status === 422, 'demo WhatsApp: a malformed demo id is refused', w);
+  await db.query(`update demo_whatsapp_dispatches set status = 'FAILED', detail = 'Provider unavailable' where demo_id = $1`, [demo]);
+  w = await api('ba2', 'POST', `/ba/demos/${demo}/whatsapp/retry`);
+  check(w.status === 403, 'demo WhatsApp: another BA cannot send it again', w);
+  w = await api('ba1', 'POST', `/ba/demos/${demo}/whatsapp/retry`);
+  check(w.status === 200 && ['PENDING', 'DRY_RUN'].includes(w.json.data.whatsapp?.status), 'demo WhatsApp: the presenting BA sends it again (a test run here)', w);
+  check((await db.query(`select count(*)::int as n from demo_whatsapp_dispatches where demo_id = $1 and status in ('ACCEPTED', 'DELIVERED', 'READ')`, [demo])).rows[0].n === 0,
+    'demo WhatsApp: nothing was really sent');
+  await db.query(`delete from ba_demos where id = $1`, [demo]);
+  await api('sa', 'POST', '/sales/demo-whatsapp/settings', { enabled: false, booked: tpl, rescheduled: { ...tpl, templateName: 'amuwa_demo_rescheduled' }, cancelled: { ...tpl, templateName: 'amuwa_demo_cancelled' } });
+  if (modeBefore === undefined) delete process.env.AUTOMATION_MODE_DEMO_WHATSAPP; else process.env.AUTOMATION_MODE_DEMO_WHATSAPP = modeBefore;
+}
+
+// --- Support allocation, step 4: the Super Admin's Sales-to-Support mapping (migration 20270501000500) ---
+{
+  const mk = async (slug: string, name: string, division: 'SALES' | 'SUPPORT') => {
+    const d = (await db.query(`insert into departments (slug, name) values ($1, $2) returning id`, [slug, name])).rows[0].id as string;
+    await db.query(`insert into teams (department_id, name, division) values ($1, $2, $3)`, [d, `${name} team`, division]);
+    return d;
+  };
+  const salesId = await mk('sam-sales', 'SAM Sales', 'SALES');
+  const supportId = await mk('sam-support', 'SAM Support', 'SUPPORT');
+  const future = new Date(Date.now() + 30 * 86_400_000).toISOString();
+  let r = await api(null, 'GET', '/support-allocation/mapping');
+  check(r.status === 401, 'support mapping: the overview needs a login', r);
+  r = await api('a', 'GET', '/support-allocation/mapping');
+  check(r.status === 403, 'support mapping: an employee cannot read the overview', r);
+  r = await api('a', 'POST', '/support-allocation/mapping/preview', { salesDepartmentId: salesId, supportDepartmentId: supportId });
+  check(r.status === 403, 'support mapping: nor preview a mapping', r);
+  r = await api('a', 'POST', '/support-allocation/mapping', { salesDepartmentId: salesId, supportDepartmentId: supportId, reason: 'Not allowed' });
+  check(r.status === 403, 'support mapping: nor save one', r);
+  r = await api('sa', 'GET', '/support-allocation/mapping');
+  const sam = r.json?.data?.salesDepartments?.find((d: { slug: string }) => d.slug === 'sam-sales');
+  check(r.status === 200 && sam && sam.current === null && sam.pending === null && r.json.data.supportDepartments.some((d: { slug: string }) => d.slug === 'sam-support')
+    && !r.json.data.salesDepartments.some((d: { slug: string }) => d.slug === 'sam-support'), 'support mapping: the Super Admin sees a Sales and a Support department, unmapped', r);
+  r = await api('sa', 'POST', '/support-allocation/mapping/preview', { salesDepartmentId: 'not-an-id', supportDepartmentId: supportId });
+  check(r.status === 422, 'support mapping: a malformed department id is refused', r);
+  r = await api('sa', 'POST', '/support-allocation/mapping/preview', { salesDepartmentId: salesId, supportDepartmentId: supportId, extra: 1 });
+  check(r.status === 422, 'support mapping: an unknown field is refused', r);
+  r = await api('sa', 'POST', '/support-allocation/mapping/preview', { salesDepartmentId: salesId, supportDepartmentId: supportId, effectiveFrom: future });
+  check(r.status === 200 && r.json.data.canSave === true && r.json.data.servingAfter.name === 'SAM Support' && r.json.data.servingNow.own === true && r.json.data.problems.length === 0,
+    'support mapping: a preview says who serves after, and that it can be saved', r);
+  r = await api('sa', 'POST', '/support-allocation/mapping/preview', { salesDepartmentId: salesId, supportDepartmentId: supportId, effectiveFrom: new Date(Date.now() - 86_400_000).toISOString() });
+  check(r.status === 200 && r.json.data.canSave === false && r.json.data.problems.length === 1, 'support mapping: a start in the past is a problem in the preview', r);
+  check((await db.query(`select count(*)::int as n from department_support_mapping where sales_department_id = $1`, [salesId])).rows[0].n === 0, 'support mapping: previewing wrote nothing');
+  r = await api('sa', 'POST', '/support-allocation/mapping', { salesDepartmentId: salesId, supportDepartmentId: supportId, effectiveFrom: future, reason: 'ab' });
+  check(r.status === 422, 'support mapping: a reason of fewer than 3 characters is refused', r);
+  r = await api('sa', 'POST', '/support-allocation/mapping', { salesDepartmentId: salesId, supportDepartmentId: supportId, effectiveFrom: new Date(Date.now() - 86_400_000).toISOString(), reason: 'In the past' });
+  check(r.status === 422, 'support mapping: the database refuses a start in the past', r);
+  r = await api('sa', 'POST', '/support-allocation/mapping', { salesDepartmentId: salesId, supportDepartmentId: supportId, effectiveFrom: future, reason: 'API test: SAM Sales is served by SAM Support' });
+  const saved = r.json?.data?.overview?.salesDepartments?.find((d: { slug: string }) => d.slug === 'sam-sales');
+  check(r.status === 200 && r.json.data.unchanged === false && saved?.pending?.supportDepartmentName === 'SAM Support' && saved.current === null && saved.history.length === 1,
+    'support mapping: saving writes a waiting version and returns the refreshed overview (nothing is in force before its start)', r);
+  const audit = (await db.query(`select count(*)::int as n from audit_logs where action = 'SUPPORT_MAPPING_SET' and department_id = $1`, [salesId])).rows[0].n;
+  check(audit === 1, 'support mapping: the change is in the audit log');
+  r = await api('sa', 'POST', '/support-allocation/mapping', { salesDepartmentId: salesId, supportDepartmentId: null, effectiveFrom: future, reason: 'API test: cancel the waiting change' });
+  const cancelled = r.json?.data?.overview?.salesDepartments?.find((d: { slug: string }) => d.slug === 'sam-sales');
+  check(r.status === 200 && r.json.data.unchanged === true && r.json.data.cancelledPending === 1 && cancelled.pending === null && cancelled.history.length === 0,
+    'support mapping: mapping back to its own department cancels the waiting change', r);
+}
+
+// 20270501000400: unlinking one Crocodial department link made by mistake (only that link goes)
+{
+  console.log('--- Crocodial: unlinking a department');
+  const conn = (await db.query(`insert into public.crocodial_connections (name, credential_ref, enabled, timezone) values ('API unlink', 'CROCODIAL_TOKEN_APIUL', true, 'Asia/Kolkata') returning id`)).rows[0].id as string;
+  const dept = (await db.query(`select id from public.departments where slug = 'whatsbox'`)).rows[0].id as string;
+  const other = (await db.query(`select id from public.departments where slug = 'wabastore'`)).rows[0].id as string;
+  const wrong = (await db.query(`insert into public.crocodial_department_links (connection_id, department_id, division, enabled) values ($1, $2, 'SUPPORT', true) returning id`, [conn, dept])).rows[0].id as string;
+  const kept = (await db.query(`insert into public.crocodial_department_links (connection_id, department_id, division, enabled) values ($1, $2, 'SALES', true) returning id`, [conn, other])).rows[0].id as string;
+  r = await api('a', 'DELETE', `/crocodial/department-links/${wrong}`);
+  check(r.status === 403, 'croc unlink API: a team member cannot unlink', r);
+  r = await api('dh', 'DELETE', `/crocodial/department-links/${wrong}`);
+  check(r.status === 403, 'croc unlink API: nor can a Department Head', r);
+  r = await api(null, 'DELETE', `/crocodial/department-links/${wrong}`);
+  check(r.status === 401, 'croc unlink API: nor a visitor', r);
+  r = await api('sa', 'DELETE', '/crocodial/department-links/not-a-uuid');
+  check(r.status === 422, 'croc unlink API: the link id is checked', r);
+  r = await api('sa', 'DELETE', `/crocodial/department-links/${wrong}`);
+  check(r.status === 409 && /Switch the link off/.test(r.json?.error?.message ?? ''), 'croc unlink API: a link that is on is refused', r);
+  await db.query(`update public.crocodial_department_links set enabled = false where id = $1`, [wrong]);
+  r = await api('sa', 'DELETE', `/crocodial/department-links/${wrong}`);
+  check(r.status === 200 && Array.isArray(r.json?.data?.departmentLinks) && !r.json.data.departmentLinks.some((x: { id: string }) => x.id === wrong),
+    'croc unlink API: the Managing Director unlinks it and gets the overview without it', r);
+  check(Number((await db.query(`select count(*) from public.crocodial_department_links where id = $1`, [kept])).rows[0].count) === 1
+    && Number((await db.query(`select count(*) from public.crocodial_connections where id = $1`, [conn])).rows[0].count) === 1
+    && Number((await db.query(`select count(*) from public.audit_logs where entity_id = $1 and action = 'CROCODIAL_DEPARTMENT_LINK_REMOVED'`, [wrong])).rows[0].count) === 1,
+    'croc unlink API: the other link and the connection stay, and the unlink is audited');
+  await db.query(`delete from public.crocodial_connections where id = $1`, [conn]);
+}
+
+// --- Crocodial activity reports (20270502000100): an Operations / Department Head exports and sends the Crocodial activity of their people to HR (a real PDF,
+// stored privately, one report per department and side); HR reads it in its own dashboard; nobody else ---
+{
+  const one = async (sql: string, args: unknown[] = []) => (await db.query(sql, args)).rows[0];
+  const dept = async (slug: string) => (await one(`select id from public.departments where slug = $1`, [slug])).id as string;
+  const mp = await dept('mpillar'), dg = await dept('digitree'), hrD = await dept('hr');
+  const mkUser = async (key: string, email: string, name: string, meta: Record<string, unknown>) => {
+    const u = await one(`insert into auth.users (email, raw_user_meta_data, raw_app_meta_data) values ($1, $2::jsonb, $3::jsonb) returning id`,
+      [email, JSON.stringify({ full_name: name }), JSON.stringify({ provider: 'email', providers: ['email'], provisioned_by: sa.id, ...meta })]);
+    await db.query(`update public.profiles set status = 'ACTIVE' where id = $1`, [u.id]);
+    tokens.set(key, tokenFor(u.id));
+    return u.id as string;
+  };
+  const teamOf = async (d: string, division: string) => (await one(`select id from public.teams where department_id = $1 and division = $2 order by created_at limit 1`, [d, division])).id as string;
+  const home = (await one(`insert into public.departments (slug, name) values ('crr-api-home', 'CRR API Home') on conflict (slug) do update set name = excluded.name returning id`)).id as string;
+  const head = await mkUser('crrHead', 'crr.head@example.com', 'CRR Head', { provisioned_role: 'DEPARTMENT_HEAD', provisioned_department_id: home });
+  // M Pillar has a head already in the full suite and the one-head-per-side trigger is not what is tested here: the scope rows are written without it
+  {
+    const c = await db.connect();
+    try {
+      await c.query('begin');
+      await c.query(`set local session_replication_role = replica`);
+      await c.query(`insert into public.department_access (profile_id, department_id, division) values ($1, $2, 'SALES'), ($1, $2, 'SUPPORT') on conflict do nothing`, [head, mp]);
+      await c.query('commit');
+    } catch (e) { await c.query('rollback'); throw e; } finally { c.release(); }
+  }
+  const s1 = await mkUser('crrS1', 'crr.s1@example.com', 'CRR Asha', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: await teamOf(mp, 'SALES') });
+  const s2 = await mkUser('crrS2', 'crr.s2@example.com', 'CRR Bhavin', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: await teamOf(mp, 'SALES') });
+  const p1 = await mkUser('crrP1', 'crr.p1@example.com', 'CRR Chitra', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: await teamOf(mp, 'SUPPORT') });
+  const hr = await mkUser('crrHr', 'crr.hr@example.com', 'CRR HR', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: (await one(`select id from public.teams where department_id = $1 order by created_at limit 1`, [hrD])).id });
+  const dhr = await mkUser('crrDeptHr', 'crr.dhr@example.com', 'CRR Digitree HR', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: await teamOf(dg, 'GENERAL') });
+  await db.query(`update public.profiles set hr_sub_role = 'HR_DEPARTMENT' where id = $1`, [dhr]);
+  // a head of another department, with no Crocodial scope in M Pillar
+  const otherHome = (await one(`insert into public.departments (slug, name) values ('crr-api-other', 'CRR API Other') on conflict (slug) do update set name = excluded.name returning id`)).id as string;
+  await mkUser('crrOtherHead', 'crr.other@example.com', 'CRR Other Head', { provisioned_role: 'DEPARTMENT_HEAD', provisioned_department_id: otherHome });
+
+  // synchronised Crocodial data (what the sync would have stored): one account, M Pillar Sales and Support
+  await db.query(`delete from public.crocodial_connections where credential_ref = 'CROCODIAL_TOKEN_CRRTEST'`);
+  const conn = (await one(`insert into public.crocodial_connections (name, credential_ref, enabled, timezone) values ('CRR', 'CROCODIAL_TOKEN_CRRTEST', true, 'Asia/Kolkata') returning id`)).id as string;
+  const offConns = (await db.query(`update public.crocodial_connections set enabled = false where enabled and id <> $1 returning id`, [conn])).rows.map(x => x.id as string);
+  await db.query(`insert into public.crocodial_rollout (department_id, division, allowed) values ($1, 'SALES', true), ($1, 'SUPPORT', true) on conflict (department_id, division) do update set allowed = true`, [mp]);
+  await db.query(`insert into public.crocodial_department_links (connection_id, department_id, division, enabled) values ($1, $2, 'SALES', true), ($1, $2, 'SUPPORT', true)`, [conn, mp]);
+  await db.query(`insert into public.crocodial_employee_mappings (connection_id, external_employee_id, external_name, profile_id, department_id, division, status, approved_at, effective_from) values
+    ($1, 9101, 'asha', $2, $5, 'SALES', 'APPROVED', now() - interval '60 days', now() - interval '60 days'),
+    ($1, 9102, 'bhavin', $3, $5, 'SALES', 'APPROVED', now() - interval '60 days', now() - interval '60 days'),
+    ($1, 9103, 'chitra', $4, $5, 'SUPPORT', 'APPROVED', now() - interval '60 days', now() - interval '60 days')`, [conn, s1, s2, p1, mp]);
+  await db.query(`insert into public.crocodial_sync_state (connection_id, resource, checkpoint, last_full_at, last_ok_at)
+                  select $1, r, now(), now(), now() - interval '90 minutes' from unnest(array['leads', 'call-logs', 'followups', 'remarks']) r`, [conn]);
+  await db.query(`insert into public.crocodial_ext_calls (connection_id, external_id, called_by_ext, lead_ext, call_type, call_at, duration_seconds, connected, phone_number) values
+    ($1, 1, 9101, 1, 'outgoing', now() - interval '1 day', 60, true, '+919100000001'), ($1, 2, 9101, 2, 'outgoing', now() - interval '1 day', 0, false, '+919100000002'),
+    ($1, 3, 9102, 3, 'outgoing', now() - interval '2 days', 120, true, '+919100000001'), ($1, 4, 9103, 4, 'outgoing', now() - interval '1 day', 45, true, '+919100000001'),
+    ($1, 5, 9103, 5, 'outgoing', now() - interval '1 day', 0, false, '+919100000009'), ($1, 6, 9999, 6, 'outgoing', now() - interval '1 day', 700, true, '+919100000050')`, [conn]);
+  const today = (await one(`select (now() at time zone 'Asia/Kolkata')::date::text d`)).d as string;
+  const from = (await one(`select ((now() at time zone 'Asia/Kolkata')::date - 6)::text d`)).d as string;
+  const q = `from=${from}&to=${today}`;
+  const reportsBefore = (await one(`select count(*)::int n from public.croc_activity_reports`)).n as number;
+  try {
+    // who may open what
+    let r = await api('crrHead', 'GET', '/crocodial/report/access');
+    check(r.status === 200 && r.json.data.submit === true && r.json.data.read === false, 'crocodial reports API: a Department Head may prepare and send, not read the HR inbox', r.json);
+    r = await api('crrHr', 'GET', '/crocodial/report/access');
+    check(r.status === 200 && r.json.data.submit === false && r.json.data.read === true && r.json.data.scope === 'ALL', 'crocodial reports API: HR reads every department\'s reports and cannot send', r.json);
+    r = await api('crrS1', 'GET', '/crocodial/report/access');
+    check(r.status === 200 && r.json.data.submit === false && r.json.data.read === false, 'crocodial reports API: an employee has neither', r.json);
+    r = await api(null, 'GET', '/crocodial/report/access');
+    check(r.status === 401, 'crocodial reports API: signed out is refused (401)', r);
+
+    // the report on screen
+    r = await api('crrHead', 'GET', '/crocodial/report/options');
+    check(r.status === 200 && r.json.data.departments.length === 1 && r.json.data.departments[0].name === 'M Pillar Corporation' && r.json.data.employees.length === 3, 'crocodial reports API: the filter choices are the head\'s own department and its three connected people', r.json);
+    r = await api('crrHead', 'GET', `/crocodial/report/preview?${q}`);
+    const sales = r.json.data?.sections?.find((s: any) => s.division === 'SALES'), support = r.json.data?.sections?.find((s: any) => s.division === 'SUPPORT');
+    check(r.status === 200 && r.json.data.sections.length === 2 && sales?.totals.made === 3 && sales?.totals.connected === 2 && sales?.totals.notConnected === 1 && sales?.totals.uniqueNumbers === 2
+      && sales?.totals.talkSeconds === 180 && sales?.totals.connectRate === 66.7 && support?.totals.made === 2 && support?.totals.connected === 1 && support?.totals.uniqueNumbers === 2,
+      'crocodial reports API: Sales and Support are separate sections with their own totals (the unmapped user\'s call is nobody\'s; a number two people called counts once, and one called by both sides counts in each)', r.json);
+    check(sales.people.length === 2 && sales.people.every((p: any) => p.available === true), 'crocodial reports API: each section lists its people with their own figures', sales);
+    const dashboard = await api('crrHead', 'GET', `/crocodial/team-activity?${q}&departmentId=${mp}`);
+    check(dashboard.status === 200 && dashboard.json.data.totals.made === sales.totals.made + support.totals.made && dashboard.json.data.totals.connected === sales.totals.connected + support.totals.connected
+      && dashboard.json.data.totals.talkSeconds === sales.totals.talkSeconds + support.totals.talkSeconds, 'crocodial reports API: the report equals the existing dashboard\'s totals for the same period', dashboard.json);
+    r = await api('crrHead', 'GET', `/crocodial/report/preview?${q}&division=SUPPORT`);
+    check(r.status === 200 && r.json.data.sections.length === 1 && r.json.data.sections[0].division === 'SUPPORT', 'crocodial reports API: the Support filter leaves out Sales', r.json);
+    r = await api('crrHead', 'GET', `/crocodial/report/preview?${q}&profileId=${s2}`);
+    check(r.status === 200 && r.json.data.sections.length === 1 && r.json.data.sections[0].people.length === 1 && r.json.data.sections[0].totals.made === 1, 'crocodial reports API: the employee filter reports on that person alone', r.json);
+    r = await api('crrHead', 'GET', `/crocodial/report/preview?from=${today}&to=${from}`);
+    check(r.status === 422, 'crocodial reports API: a start date after the end date is refused (422)', r);
+    r = await api('crrHead', 'GET', `/crocodial/report/preview?${q}&division=GENERAL`);
+    check(r.status === 422, 'crocodial reports API: an unknown division is refused (422)', r);
+    r = await api('crrHead', 'GET', `/crocodial/report/preview?${q}&role=SUPER_ADMIN`);
+    check(r.status === 422, 'crocodial reports API: a parameter the report does not take is refused (422)', r);
+    for (const who of ['crrS1', 'crrHr', 'crrDeptHr']) {
+      r = await api(who, 'GET', `/crocodial/report/preview?${q}`);
+      check(r.status === 403, `crocodial reports API: ${who} cannot prepare a report (403)`, r);
+    }
+    r = await api('crrOtherHead', 'GET', `/crocodial/report/preview?${q}&departmentId=${mp}`);
+    check(r.status === 200 && r.json.data.sections.length === 0 && r.json.data.hasData === false, 'crocodial reports API: another department\'s head gets nothing for M Pillar, whatever id they send', r.json);
+
+    // Export PDF: a real PDF
+    const { PDFDocument } = await import('pdf-lib');
+    r = await api('crrHead', 'GET', `/crocodial/report/pdf?${q}`);
+    const exported = Buffer.from(r.json.data?.contentBase64 ?? '', 'base64');
+    check(r.status === 200 && exported.subarray(0, 5).toString('latin1') === '%PDF-' && /^Crocodial-Activity-Report-\d{4}-\d{2}-\d{2}-to-\d{4}-\d{2}-\d{2}\.pdf$/.test(r.json.data.fileName), 'crocodial reports API: Export PDF returns a PDF', r.json.data?.fileName);
+    check((await PDFDocument.load(exported)).getPageCount() === 3, 'crocodial reports API: the PDF has an overview page and one page group per department and side');
+    r = await api('crrHead', 'GET', `/crocodial/report/pdf?${q}&division=SALES`);
+    check(r.status === 200 && /Crocodial-Activity-M-Pillar-Corporation-Sales-/.test(r.json.data.fileName) && (await PDFDocument.load(Buffer.from(r.json.data.contentBase64, 'base64'))).getPageCount() === 1, 'crocodial reports API: one side alone is a one-page report named after it', r.json.data?.fileName);
+    r = await api('crrS1', 'GET', `/crocodial/report/pdf?${q}`);
+    check(r.status === 403, 'crocodial reports API: an employee cannot export (403)', r);
+
+    // Send to HR
+    const requestId = crypto.randomUUID();
+    r = await api('crrS1', 'POST', '/crocodial/report/submit', { from, to: today, requestId });
+    check(r.status === 403, 'crocodial reports API: an employee cannot send a report (403)', r);
+    r = await api('crrHead', 'POST', '/crocodial/report/submit', { from, to: today, preset: 'Last 7 Days', requestId });
+    check(r.status === 201 && r.json.data.sent.length === 2 && r.json.data.failed.length === 0 && r.json.data.notified >= 2 && r.json.data.sent.map((x: any) => x.division).sort().join() === 'SALES,SUPPORT',
+      'crocodial reports API: Send to HR creates one report for Sales and one for Support, and tells HR', r.json);
+    const sentIds = r.json.data.sent.map((x: any) => x.id) as string[];
+    const rows = (await db.query(`select * from public.croc_activity_reports where id = any($1::uuid[]) order by division`, [sentIds])).rows;
+    const keys = (await fetch(`${process.env.GATEWAY_URL}/storage/v1/__objects`, { headers: { authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}` } }).then(x => x.json())) as string[];
+    check(rows.length === 2 && rows.every(x => x.storage_bucket === 'hr-documents' && x.storage_path.startsWith(`crocodial-reports/${mp}/`) && keys.some(k => k.includes(x.storage_path)) && x.file_size > 1000),
+      'crocodial reports API: each PDF is in the private store and recorded with its size', rows.map(x => x.storage_path));
+    check((await one(`select count(*)::int n from public.notifications where type = 'CROC_ACTIVITY_REPORT_RECEIVED' and recipient_id = (select id from public.profiles where email = 'crr.hr@example.com')`)).n === 2,
+      'crocodial reports API: HR has one notification per report');
+    check((await one(`select count(*)::int n from public.notifications where type = 'CROC_ACTIVITY_REPORT_RECEIVED' and recipient_id = $1`, [dhr])).n === 0, 'crocodial reports API: another department\'s own HR was not told');
+
+    // no duplicates: the same report again (a new click, or the same one retried) is refused and nothing new is stored
+    r = await api('crrHead', 'POST', '/crocodial/report/submit', { from, to: today, preset: 'Last 7 Days', requestId: crypto.randomUUID() });
+    check(r.status === 409 && /already sent to HR/.test(r.json.error?.message ?? ''), 'crocodial reports API: the same report is not sent twice (409)', r.json);
+    r = await api('crrHead', 'POST', '/crocodial/report/submit', { from, to: today, preset: 'Last 7 Days', requestId });
+    check(r.status === 409, 'crocodial reports API: a retried click does not send again either (409)', r);
+    check((await one(`select count(*)::int n from public.croc_activity_reports`)).n === reportsBefore + 2, 'crocodial reports API: still two reports on record');
+    r = await api('crrHead', 'GET', `/crocodial/report/preview?${q}`);
+    check(r.json.data.sections.every((s: any) => s.alreadySent && s.alreadySent.id), 'crocodial reports API: the screen says both were already sent', r.json);
+    r = await api('crrHead', 'POST', '/crocodial/report/submit', { from, to: today, requestId: 'not-a-uuid' });
+    check(r.status === 422, 'crocodial reports API: a send needs a valid request id (422)', r);
+
+    // HR reads
+    r = await api('crrHr', 'GET', '/crocodial/reports');
+    const mine = (r.json.data?.items ?? []).filter((x: any) => sentIds.includes(x.id));
+    check(r.status === 200 && mine.length === 2 && mine.every((x: any) => x.department === 'M Pillar Corporation' && x.submittedBy === 'CRR Head' && x.submittedDesignation === 'DH' && x.periodStart === from && x.periodEnd === today && !('content' in x)),
+      'crocodial reports API: HR sees both reports with department, side, period, sender and designation (and no saved figures in the list)', r.json);
+    r = await api('crrHr', 'GET', `/crocodial/reports?division=SUPPORT&departmentId=${mp}`);
+    check(r.status === 200 && r.json.data.items.some((x: any) => x.id === sentIds[0] || x.id === sentIds[1]) && r.json.data.items.every((x: any) => x.division === 'SUPPORT'), 'crocodial reports API: HR filters by department and side', r.json);
+    r = await api('crrHr', 'GET', `/crocodial/reports?q=${encodeURIComponent('CRR Head')}`);
+    check(r.status === 200 && r.json.data.total >= 2, 'crocodial reports API: HR searches by sender', r.json);
+    r = await api('crrHr', 'GET', '/crocodial/reports/filters');
+    check(r.status === 200 && r.json.data.submitters.some((x: any) => x.name === 'CRR Head') && r.json.data.departments.some((x: any) => x.name === 'M Pillar Corporation'), 'crocodial reports API: the HR filter choices list the sender and the department', r.json);
+    r = await api('crrDeptHr', 'GET', '/crocodial/reports');
+    check(r.status === 200 && !r.json.data.items.some((x: any) => sentIds.includes(x.id)), 'crocodial reports API: Digitree\'s own HR does not see M Pillar\'s reports', r.json);
+    for (const who of ['crrS1', 'crrOtherHead']) {
+      r = await api(who, 'GET', '/crocodial/reports');
+      check(r.status === 403 || (r.status === 200 && r.json.data.items.every((x: any) => !sentIds.includes(x.id))), `crocodial reports API: ${who} does not see the reports`, r);
+    }
+    r = await api('crrHead', 'GET', '/crocodial/reports?mine=true');
+    check(r.status === 200 && r.json.data.total >= 2 && r.json.data.items.every((x: any) => x.submittedBy === 'CRR Head'), 'crocodial reports API: the sender\'s own history', r.json);
+
+    // View / download: the stored file, as sent
+    r = await api('crrHr', 'GET', `/crocodial/reports/${sentIds[0]}/file?action=VIEW`);
+    const stored = Buffer.from(r.json.data?.contentBase64 ?? '', 'base64');
+    const rec = rows.find(x => x.id === sentIds[0])!;
+    check(r.status === 200 && stored.subarray(0, 5).toString('latin1') === '%PDF-' && crypto.createHash('sha256').update(stored).digest('hex') === rec.file_sha256 && r.json.data.fileName === rec.file_name,
+      'crocodial reports API: HR opens the stored PDF (its checksum matches what was recorded)', r.json.data?.fileName);
+    r = await api('crrHr', 'GET', `/crocodial/reports/${sentIds[1]}/file?action=DOWNLOAD`);
+    check(r.status === 200 && r.json.data.contentBase64.length > 1000, 'crocodial reports API: HR downloads the other one');
+    r = await api('crrHr', 'GET', `/crocodial/reports/${sentIds[0]}/file?action=DELETE`);
+    check(r.status === 422, 'crocodial reports API: only view or download (422)', r);
+    for (const who of ['crrS1', 'crrDeptHr', 'crrOtherHead']) {
+      r = await api(who, 'GET', `/crocodial/reports/${sentIds[0]}/file?action=VIEW`);
+      check(r.status === 404 && !('contentBase64' in (r.json.data ?? {})), `crocodial reports API: ${who} gets "not found" for the file, as for a report that does not exist (404)`, r);
+    }
+    r = await api('crrHr', 'GET', `/crocodial/reports/${crypto.randomUUID()}/file`);
+    check(r.status === 404, 'crocodial reports API: an unknown report is not found (404)', r);
+    r = await api('crrHr', 'GET', '/crocodial/reports/not-a-uuid/file');
+    check(r.status === 422, 'crocodial reports API: a malformed id is refused (422)', r);
+    check((await one(`select count(*)::int n from public.audit_logs where entity_id = $1 and action in ('CROC_ACTIVITY_REPORT_VIEW', 'CROC_ACTIVITY_REPORT_SUBMITTED')`, [sentIds[0]])).n === 2, 'crocodial reports API: the send and the opening are in the audit log');
+
+    // new data arrives: the same filters make a new report; the history keeps both
+    await db.query(`insert into public.crocodial_ext_calls (connection_id, external_id, called_by_ext, lead_ext, call_type, call_at, duration_seconds, connected, phone_number) values ($1, 77, 9101, 7, 'outgoing', now() - interval '1 hour', 30, true, '+919100000077')`, [conn]);
+    r = await api('crrHead', 'POST', '/crocodial/report/submit', { from, to: today, preset: 'Last 7 Days', requestId: crypto.randomUUID() });
+    check(r.status === 201 && r.json.data.sent.length === 1 && r.json.data.sent[0].division === 'SALES' && r.json.data.skipped.length === 1 && r.json.data.skipped[0].reason === 'ALREADY_SENT',
+      'crocodial reports API: after new calls only the changed side (Sales) is sent; Support, unchanged, is skipped', r.json);
+    check((await one(`select count(*)::int n from public.croc_activity_reports`)).n === reportsBefore + 3, 'crocodial reports API: three reports in the history');
+  } finally {
+    await db.query(`update public.crocodial_connections set enabled = true where id = any($1::uuid[])`, [offConns]);
+    await db.query(`delete from public.crocodial_connections where id = $1`, [conn]);
+    await db.query(`delete from public.croc_activity_reports where department_id = $1 and submitted_by = $2`, [mp, head]);
   }
 }
 

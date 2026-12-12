@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
-  BaAssignedLeadList, BaAssignee, BaHeldHandover, BaClientResearch, BaDigitalProfile, BaResearchJob, BaResearchPitch, BaVideoPrompt, BaResearchStatus, BaDashboardMetrics, TelecallerBaLink, TelecallerDemoList, TelecallerDemoMetrics, TelecallerDemoRow, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ServicePrice, TelecallerLead, TelecallerLeadList
+  BaAssignedLeadList, BaAssignee, BaHeldHandover, BaClientResearch, BaDigitalProfile, BaResearchJob, BaResearchPitch, BaVideoPrompt, BaResearchStatus, BaDashboardMetrics, TelecallerBaLink, TelecallerDemoList, TelecallerDemoMetrics, TelecallerDemoRow, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ServicePrice, TelecallerHandoverDetailsResult, TelecallerLead, TelecallerLeadList, TelecallerAppointoMetrics,
 } from '../../shared/contracts.js';
 import { unwrap } from './base.js';
 
@@ -22,10 +22,21 @@ export class BusinessAssociateRepository {
   setDemoWorkflowStatus(contactId: string, status: string, note: string | null) { return this.rpc<TelecallerDemoRow>('ba_demo_status_set', { p_contact: contactId, p_status: status, p_note: note }); }
   addDemoSummary(demoId: string, summary: string) { return this.rpc<BaDemo>('ba_demo_summary_add', { p_demo: demoId, p_summary: summary }); }
   touchContact(contactId: string, channel: string, note: string | null) { return this.rpc<{ contactId: string; channel: string }>('ba_contact_touch', { p_contact: contactId, p_channel: channel, p_note: note }); }
-  telecallerDemos(i: { search?: string; status?: string; page: number; pageSize: number }) {
-    return this.rpc<TelecallerDemoList>('telecaller_demos_list', { p_status: i.status ?? null, p_search: i.search || null, p_page: i.page, p_page_size: i.pageSize });
+  /** The Telecaller's Appointo list (20270426000300); before that migration the older list answers, without the new filters and columns. */
+  async telecallerDemos(i: { search?: string; status?: string; page: number; pageSize: number; assignment?: string; baId?: string; from?: string; to?: string }): Promise<TelecallerDemoList> {
+    const { data, error } = await this.db.rpc('telecaller_appointo_list', { p_status: i.status ?? null, p_search: i.search || null, p_assignment: i.assignment ?? null,
+      p_ba: i.baId ?? null, p_from: i.from ?? null, p_to: i.to ?? null, p_page: i.page, p_page_size: i.pageSize });
+    if (!(error && (error.code === 'PGRST202' || /Could not find the function/i.test(error.message || '')))) return { ...(unwrap({ data, error }) as TelecallerDemoList), filtersApplied: true };
+    const old = await this.rpc<TelecallerDemoList>('telecaller_demos_list', { p_status: i.status ?? null, p_search: i.search || null, p_page: i.page, p_page_size: i.pageSize });
+    return { ...old, filtersApplied: !(i.assignment || i.baId || i.from || i.to) };
   }
   telecallerDemoMetrics() { return this.rpc<TelecallerDemoMetrics>('telecaller_demo_metrics'); }
+  /** Appointo counts (20270426000300); null before that migration is run. */
+  async telecallerAppointoMetrics(): Promise<TelecallerAppointoMetrics | null> {
+    const { data, error } = await this.db.rpc('telecaller_appointo_metrics');
+    if (error && (error.code === 'PGRST202' || /Could not find the function/i.test(error.message || ''))) return null;
+    return unwrap({ data, error }) as TelecallerAppointoMetrics;
+  }
   demoRequired(leadId: string, required: boolean, note: string | null) { return this.rpc<TelecallerDemoRow>('telecaller_lead_demo_required', { p_lead: leadId, p_required: required, p_note: note }); }
   baLinks() { return this.rpc<TelecallerBaLink[]>('telecaller_ba_links_list'); }
   setBaLink(telecallerId: string, baId: string | null) { return this.rpc<{ telecallerId: string; baId: string | null; baName?: string }>('telecaller_ba_link_set', { p_telecaller: telecallerId, p_ba: baId }); }
@@ -33,6 +44,9 @@ export class BusinessAssociateRepository {
   heldBySalesExecutives() { return this.rpc<BaHeldHandover[]>('ba_contacts_held_by_sales_executives'); }
   convertLead(leadId: string, assigneeId: string | null, note: string | null) {
     return this.rpc<{ contactId: string; assignedTo: string; assigneeName: string }>('telecaller_lead_convert', { p_lead: leadId, p_assignee: assigneeId, p_note: note });
+  }
+  handoverDetails(leadId: string, website: string | null, instagram: string | null, requirements: string | null) {
+    return this.rpc<TelecallerHandoverDetailsResult>('telecaller_lead_handover_details', { p_lead: leadId, p_website: website, p_instagram: instagram, p_requirements: requirements });
   }
   reassign(contactId: string, assigneeId: string, reason: string | null) {
     return this.rpc<{ contactId: string; assignedTo: string }>('ba_contact_reassign', { p_contact: contactId, p_assignee: assigneeId, p_reason: reason });

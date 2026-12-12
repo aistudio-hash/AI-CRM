@@ -3793,6 +3793,10 @@ export interface TelecallerLead {
   email: string | null;
   address: string | null;
   leadSource: string | null;
+  /** Absent until 20270425000100 runs. */
+  city?: string | null;
+  /** One of AI_WEBSITE_BUSINESS_TYPES, or older free text. Absent until 20270425000100 runs. */
+  businessCategory?: string | null;
   leadTemperature: LeadTemperature | null;
   callStatus: CallStatus | null;
   followUpDate: string | null;
@@ -3804,6 +3808,9 @@ export interface TelecallerLead {
   /** Set once a Telecaller has converted the lead into a contact for a Business Associate. */
   converted?: { contactId: string; convertedAt: string; businessAssociate: string | null } | null;
 }
+/** What `telecaller_lead_handover_details` (20270425000100) saved for the Business Associate, and what it kept because the BA already had their own. */
+export type TelecallerHandoverDetail = 'website' | 'instagram' | 'requirements';
+export interface TelecallerHandoverDetailsResult { contactId: string; saved: TelecallerHandoverDetail[]; kept: TelecallerHandoverDetail[] }
 // ---------------------------------------------------------------------------
 // Field Visit (Sales: Telecaller, Business Associate, Sales Team Member)
 // ---------------------------------------------------------------------------
@@ -7431,8 +7438,12 @@ export interface CrocodialLeads {
     id: number; name: string | null; company: string | null; city: string | null; status: string | null; source: string | null; phone: string | null;
     called: boolean | null; dialerOutcome: string | null; remarkCount: number | null; nextFollowupAt: string | null; followUpDue: boolean | null;
     lastInteractionAt: string | null; createdAt: string | null; calls: number;
+    /** the linked CRM lead and its demo (20270426000300); absent before that migration or when the lead is not linked */
+    crm?: { leadId: string | null; linkStatus: string; demoStatus: string | null; businessAssociate: string | null; demoStartsAt: string | null } | null;
   }[];
 }
+/** Crocodial My leads › Demo required (20270426000400): the lead as Appointo shows it, with the Crocodial lead and whether it was imported now. */
+export type CrocodialLeadDemoRequired = TelecallerDemoRow & { externalLeadId: number; imported: boolean };
 export interface CrocodialTeamActivity {
   connectedEmployees: number;
   label: string;
@@ -8545,6 +8556,10 @@ export interface InvoiceSeriesSetResult { type: 'GST' | 'NON_GST'; fy: string; l
 // ---- Demo pipeline (20270316000100)
 export interface DemoSlot { start: string; end: string; localStart: string; localLabel: string; needsInterpreter: boolean }
 export interface DemoSlots { slots: DemoSlot[]; durationMinutes: number; clientTimezone: string; reason: string | null }
+/** Appointo choose-BA (20270426000100): who could present this lead's demo (the lead's department, with the product), ranked like the allocation.
+ *  `unavailable` is true before that migration is run: the dialog then lets the system choose. */
+export interface DemoBaOption { id: string; name: string; speaks: boolean; preferred: boolean; weekLoad: number; upcoming: number }
+export interface DemoBaOptions { items: DemoBaOption[]; reason: string | null; unavailable?: boolean }
 export interface PipelineDemo {
   id: string;
   contactId: string;
@@ -8654,6 +8669,10 @@ export interface DemoDayItem extends PipelineDemo {
   next: { id: string; title: string; startsAt: string } | null;
   canStart: boolean;
   canHandBack: boolean;
+  /** (20270501000600; absent before it runs, then treated as online / unknown) ONLINE or IN_PERSON */
+  mode?: 'ONLINE' | 'IN_PERSON';
+  /** (20270501000600) how the Google Meet link of this demo is doing: PENDING (being made), SYNCED, FAILED (Google refused), NOT_CONNECTED (the presenter's Google is not connected), SKIPPED */
+  meetSync?: 'PENDING' | 'SYNCED' | 'FAILED' | 'NOT_CONNECTED' | 'SKIPPED' | null;
 }
 export interface DemoDay { day: string; timezone: string; items: DemoDayItem[] }
 
@@ -8745,7 +8764,7 @@ export type DemoWorkflowStatus = (typeof DEMO_WORKFLOW_STATUSES)[number];
 export const BA_SETTABLE_DEMO_STATUSES = ['DEMO_PENDING', 'DEMO_PROPOSED', 'DEMO_CONFIRMED', 'FOLLOW_UP_REQUIRED'] as const;
 export const DEMO_WORKFLOW_LABEL: Record<DemoWorkflowStatus, string> = {
   DEMO_REQUIRED: 'Demo Required', DEMO_PENDING: 'Demo Pending', DEMO_PROPOSED: 'Demo Proposed', DEMO_SCHEDULED: 'Demo Scheduled', DEMO_CONFIRMED: 'Demo Confirmed',
-  DEMO_RESCHEDULED: 'Demo Rescheduled', DEMO_COMPLETED: 'Demo Completed', DEMO_CANCELLED: 'Demo Cancelled', CLIENT_NO_SHOW: 'Client No-show', FOLLOW_UP_REQUIRED: 'Follow-up Required'
+  DEMO_RESCHEDULED: 'Demo Rescheduled', DEMO_COMPLETED: 'Demo Done', DEMO_CANCELLED: 'Demo Cancelled', CLIENT_NO_SHOW: 'Client No-show', FOLLOW_UP_REQUIRED: 'Follow-up Required'
 };
 /** Stored HOT / WARM / COLD; the screens say Hot, Mediocre, Cold. */
 export const QUALIFICATION_LABEL: Record<LeadTemperature, string> = { HOT: 'Hot', WARM: 'Mediocre', COLD: 'Cold' };
@@ -8773,8 +8792,17 @@ export interface TelecallerDemoRow {
   id: string; leadId: string; clientName: string; businessName: string | null; phone: string | null; email: string | null; leadTemperature: LeadTemperature | null;
   demoStatus: DemoWorkflowStatus | null; demoStatusChangedAt: string | null; businessAssociate: { id: string; name: string } | null; demo: SyncedDemo | null;
   followUpDate: string | null; lastUpdated: string;
+  // Appointo, the Telecaller's workspace (20270426000300): absent before that migration is run
+  department?: { id: string; name: string } | null;
+  crocodial?: { status: string | null; lastRemark: string | null; demoReadyAt: string | null } | null;
+  demoReadyAt?: string | null;
+  assignmentStatus?: TelecallerAssignmentStatus;
+  handoverNote?: string | null;
 }
-export interface TelecallerDemoList { total: number; page: number; pageSize: number; items: TelecallerDemoRow[] }
+export const TELECALLER_ASSIGNMENT_STATUSES = ['PENDING_ASSIGNMENT', 'ASSIGNED'] as const;
+export type TelecallerAssignmentStatus = (typeof TELECALLER_ASSIGNMENT_STATUSES)[number];
+export interface TelecallerDemoList { total: number; page: number; pageSize: number; items: TelecallerDemoRow[]; businessAssociates?: { id: string; name: string }[]; filtersApplied?: boolean }
+export interface TelecallerAppointoMetrics { demoReady: number; pendingAssignment: number; assigned: number; scheduled: number; completed: number; cancelled: number }
 export interface TelecallerDemoMetrics { totalLeads: number; myDemos: number; demosRequired: number; demosScheduled: number; demosCompleted: number; demosCancelled: number }
 export interface TelecallerBaLink { telecallerId: string; telecaller: string; baId: string; businessAssociate: string; departmentId: string; updatedAt: string }
 // ---- (20270323000100) Accounts desk: the authorised accountant's manual income, finance e-mail address, expense sides, GST and customers
@@ -10446,3 +10474,282 @@ export interface RecruiterQuestionSet {
   departmentId: string | null; department: string | null; durationMinutes: number; passPercent: number; questions: number;
   source: 'MANUAL' | 'EXCEL'; archived: boolean; createdAt: string; createdBy: string | null; timesUsed: number;
 }
+
+// --- HR Recruiter: how a portal test went (migration 20270424000300) -------------------------------------------------------------
+export interface RecruiterAssessmentReview {
+  attemptId: string; title: string; startedAt: string; submittedAt: string | null; score: number | null; passed: boolean | null;
+  passPercent: number; questionCount: number;
+  /** leave-full-screen / tab / window events, counted by the CRM (the limit submits the test) */
+  warnings: number; events: { kind: 'LEFT_FULLSCREEN' | 'TAB_HIDDEN' | 'WINDOW_BLUR' | 'NO_FULLSCREEN' | 'BLOCKED_KEY'; at: string }[];
+  /** how it ended: the candidate pressed Submit, the time ran out, or the warning limit submitted it; null while it is still running */
+  submittedBy: 'MANUAL' | 'TIME_UP' | 'WARNINGS' | null;
+  answers: { number: number; prompt: string; options: string[]; correct: number; chosen: number | null; isCorrect: boolean }[];
+}
+
+// ---------------------------------------------------------------------------
+// Crocodial "Lead edited" events (migration 20270427000200)
+// ---------------------------------------------------------------------------
+/** An Admin account's link for Crocodial's "Lead edited" events. Never the key itself, only its last 4 characters. */
+export interface CrocodialLeadEventsLink {
+  connectionId: string;
+  active: boolean;
+  last4: string | null;
+  createdAt: string | null;
+  lastReceivedAt: string | null;
+  receivedCount: number;
+  lastEvent: string | null;
+  /** an event is waiting for its read */
+  pending: boolean;
+  /** the connection may be synced now (switched on, linked to a rolled-out department) */
+  syncable: boolean;
+}
+/** A new link: the key is in the answer this once (the database keeps only its hash). */
+export interface CrocodialLeadEventsCreated extends CrocodialLeadEventsLink { key: string; path: string }
+
+// ---------------------------------------------------------------------------
+// HR: "Add Team Member" from a selected candidate (migration 20270501000200): what the Employee Requests form starts from
+// (GET /hr/recruitment/careers/applications/:id/employee-prefill). Read only; HR staff only.
+// ---------------------------------------------------------------------------
+export interface CareerEmployeePrefill {
+  applicationId: string;
+  stage: string;
+  fullName: string;
+  email: string;
+  contactNumber: string;
+  /** The title of the position the candidate was selected for */
+  designation: string | null;
+  departmentId: string | null;
+  department: string | null;
+  /** The joining date of the candidate's offer (an accepted one first); null when there is no offer */
+  joiningDate: string | null;
+  offerStatus: string | null;
+}
+
+// ---------------------------------------------------------------------------
+// Interview times, back and forth (migration 20270501000300): the candidate and HR propose one time at a time until one is agreed
+// ---------------------------------------------------------------------------
+export type InterviewProposalSide = 'CANDIDATE' | 'HR';
+export type InterviewProposalStatus = 'PENDING' | 'ACCEPTED' | 'COUNTERED' | 'DECLINED' | 'WITHDRAWN' | 'CANCELLED';
+export interface InterviewProposal {
+  id: string;
+  applicationId: string;
+  /** Who proposed this time */
+  side: InterviewProposalSide;
+  startsAt: string;
+  round: 'HR' | 'DEPARTMENT_HEAD' | 'MANAGEMENT';
+  location: string | null;
+  mode: 'IN_PERSON' | 'PHONE' | 'VIDEO' | 'OTHER' | null;
+  note: string | null;
+  status: InterviewProposalStatus;
+  /** Why it was declined, countered or withdrawn */
+  reason: string | null;
+  respondedAt: string | null;
+  /** The interview an accepted proposal became */
+  interviewId: string | null;
+  createdAt: string;
+  /** The side that has to answer a waiting proposal; null once it is answered */
+  awaiting: InterviewProposalSide | null;
+}
+/** GET /candidate/interview-proposals */
+export interface CandidateInterviewProposals {
+  /** The candidate's applications that are at the interview stage */
+  applications: { applicationId: string; vacancy: string; stage: string; canPropose: boolean; awaiting: InterviewProposalSide | null }[];
+  items: InterviewProposal[];
+}
+/** GET /recruiter/applications/:id/interview-proposals */
+export interface RecruiterInterviewProposals { applicationId: string; stage: string; canPropose: boolean; items: InterviewProposal[] }
+/** GET /recruiter/interview-requests: every proposal still waiting, for the applications this person may work on */
+export interface InterviewRequest extends InterviewProposal { candidate: string; vacancy: string }
+export interface RecruiterInterviewRequests { items: InterviewRequest[] }
+
+// ---------------------------------------------------------------------------
+// Task Reports > View Report (20270428000100): one employee's submitted daily reports (GET /work-reports/employee/:id/daily-reports)
+// ---------------------------------------------------------------------------
+export interface EmployeeDailyReport {
+  id: string;
+  /** The day the report is for (YYYY-MM-DD) */
+  reportDate: string;
+  title: string;
+  status: string;
+  revision: number;
+  /** The three written fields; null when the employee left one empty */
+  workCompleted: string | null;
+  workPending: string | null;
+  additionalNote: string | null;
+  /** When the report was first submitted (an edit and resubmission keeps it) */
+  submittedAt: string | null;
+  lastEditedAt: string | null;
+  editCount: number;
+  /** How many assigned tasks the report links (0: written without an assigned task) */
+  assignedTaskCount: number;
+}
+export interface EmployeeDailyReports {
+  employee: { id: string; name: string; designation: string | null; department: string | null; team: string | null; level: 'DEPARTMENT_HEAD' | 'TEAM_LEAD' | 'MEMBER' };
+  from: string | null;
+  to: string | null;
+  offset: number;
+  limit: number;
+  /** A next page exists */
+  hasMore: boolean;
+  reports: EmployeeDailyReport[];
+}
+
+// ---------------------------------------------------------------------------
+// Demo WhatsApp (migration 20270430000200; docs/DEMO_WHATSAPP.md): the client gets the demo's date, time, Business Associate and Meet link
+// ---------------------------------------------------------------------------
+export type DemoWhatsAppStatus = 'PENDING' | 'PROCESSING' | 'DRY_RUN' | 'ACCEPTED' | 'DELIVERED' | 'READ' | 'RETRY' | 'FAILED' | 'SKIPPED' | 'SUPERSEDED';
+export interface DemoWhatsAppTemplate { templateName: string | null; templateLanguage: string; templateApproved: boolean }
+export interface DemoWhatsAppSettings {
+  enabled: boolean;
+  booked: DemoWhatsAppTemplate;
+  rescheduled: DemoWhatsAppTemplate;
+  cancelled: DemoWhatsAppTemplate;
+  updatedAt: string | null;
+  updatedBy: string | null;
+  counts: { queued: number; sent: number; failed: number; skipped: number; dryRun: number };
+  /** What the SERVER does with a message right now (its configuration, not these switches). */
+  delivery?: { mode: 'off' | 'dry_run' | 'live'; ready: boolean; note: string };
+}
+export interface DemoWhatsAppMessage {
+  id: string; intent: 'ANNOUNCE' | 'CANCEL'; kind: 'BOOKED' | 'RESCHEDULED' | 'CANCELLED' | null; status: DemoWhatsAppStatus;
+  /** masked: +91XXXXXX1234 */
+  recipient: string | null; startsAt: string; attempts: number; detail: string | null; nextAttemptAt: string | null;
+  acceptedAt: string | null; deliveredAt: string | null; failedAt: string | null; createdAt: string; updatedAt: string;
+  /** the caller may use "Send again" (the presenting Business Associate or their manager, on a failed, skipped or test-run message) */
+  canRetry?: boolean;
+}
+/** A demo's messages to the client. The e-mail is independent of WhatsApp: NOT_AVAILABLE when the client has no address (never "failed"). */
+export interface DemoMessageStatus {
+  whatsapp: DemoWhatsAppMessage | null;
+  email: { status: 'NOT_AVAILABLE' | 'NONE' | 'PENDING' | 'SENDING' | 'SENT' | 'FAILED' | 'SKIPPED'; kind?: string; at?: string };
+}
+
+// ---------------------------------------------------------------------------
+// Support allocation: the Super Admin's Sales-to-Support mapping screen (migration 20270501000500; docs/SUPPORT_ALLOCATION.md)
+// ---------------------------------------------------------------------------
+/** One version of a Sales department's mapping. supportDepartmentId null = "no mapping": its own department serves its customers. */
+export interface SupportMappingVersion {
+  mappingId: string;
+  version: number;
+  supportDepartmentId: string | null;
+  supportDepartmentName: string | null;
+  effectiveFrom: string;
+  reason: string;
+  setBy: string | null;
+  setAt: string;
+  /** Only in the history: false while the change waits for its start date. */
+  started?: boolean;
+}
+export interface SupportStaffing {
+  departmentHead: string | null;
+  departmentHeads: number;
+  teamLeads: number;
+  teamMembers: number;
+  consultants: number;
+}
+export interface SupportMappingSalesDepartment {
+  id: string;
+  name: string;
+  slug: string;
+  current: SupportMappingVersion | null;
+  pending: SupportMappingVersion | null;
+  history: SupportMappingVersion[];
+  routedAway: number;
+  servedByItself: number;
+}
+export interface SupportMappingSupportDepartment {
+  id: string;
+  name: string;
+  slug: string;
+  staffing: SupportStaffing;
+  servedFromOthers: number;
+}
+export interface SupportMappingOverview {
+  asOf: string;
+  salesDepartments: SupportMappingSalesDepartment[];
+  supportDepartments: SupportMappingSupportDepartment[];
+}
+export interface SupportMappingPreview {
+  salesDepartment: { id: string; name: string };
+  servingNow: { id: string; name: string; own: boolean };
+  servingAfter: { id: string; name: string; own: boolean };
+  effectiveFrom: string;
+  unchanged: boolean;
+  pendingChangeReplaced: boolean;
+  existingCustomersKept: number;
+  staffing: SupportStaffing;
+  receivesVia: 'TEAM_LEAD' | 'DEPARTMENT_HEAD' | 'NOBODY';
+  problems: string[];
+  warnings: string[];
+  canSave: boolean;
+}
+export interface SupportMappingSaved {
+  unchanged: boolean;
+  cancelledPending: number;
+  overview: SupportMappingOverview;
+}
+
+// ---- Crocodial activity reports (migration 20270502000100) ----
+// An Operations Head / Department Head exports the Crocodial activity of the people under them as a PDF and sends it to HR; HR reads it in its own
+// dashboard. One database function builds the report (CrocReport) for the screen, the PDF and the saved copy, so they show the same figures.
+export type CrocReportDivision = 'SALES' | 'SUPPORT';
+export type CrocReportDesignationFilter = 'DEPARTMENT_HEAD' | 'TEAM_HEAD' | 'TEAM_MEMBER';
+/** What the caller may open: `submit` (prepare, export and send), `read` (HR's Crocodial Activity inbox; `scope` ALL = every department). */
+export interface CrocReportAccess { submit: boolean; read: boolean; scope: 'ALL' | 'DEPARTMENT' | null }
+export interface CrocReportOptions {
+  departments: { id: string; name: string; divisions: CrocReportDivision[] }[];
+  employees: { id: string; name: string; designation: string; role: CrocReportDesignationFilter; departmentId: string; division: CrocReportDivision }[];
+}
+export interface CrocReportCalls {
+  made: number; connected: number; notConnected: number;
+  /** outgoing calls whose connection Crocodial left empty: in neither column, never counted as failed */
+  unknownStatus: number;
+  connectRate: number | null; talkSeconds: number; uniqueNumbers: number; incoming: number; missed: number;
+}
+export interface CrocReportFollowups { scheduled: number; completed: number; pending: number; overdue: number; completionRate: number | null }
+export interface CrocReportPerson {
+  profileId: string; name: string; role: CrocReportDesignationFilter; designation: string; roleDetail: string | null; teamName: string | null; timezone: string;
+  departmentId: string; departmentName: string; division: CrocReportDivision;
+  /** false: Crocodial data has not been read for this person yet: no figures (never zeros) */
+  available: boolean; stale: boolean; lastSyncAt: string | null;
+  calls: CrocReportCalls | null; followups: CrocReportFollowups | null;
+}
+export interface CrocReportTotals {
+  made: number; connected: number; notConnected: number; unknownStatus: number; connectRate: number | null; talkSeconds: number; uniqueNumbers: number;
+  incoming: number; missed: number; followupsScheduled: number; followupsCompleted: number; followupsPending: number; followupsOverdue: number;
+}
+/** One department and one side. Sales and Support are never added together. */
+export interface CrocReportSection {
+  departmentId: string; departmentName: string; division: CrocReportDivision;
+  connectedEmployees: number; unavailable: number; anyStale: boolean;
+  /** the oldest complete read among the people whose data is available */
+  lastSyncAt: string | null; timezone: string | null; timezoneMixed: boolean;
+  dataHash: string; totals: CrocReportTotals; people: CrocReportPerson[];
+  /** the same report (same filters and figures) this person already sent to HR */
+  alreadySent: { id: string; sentAt: string } | null;
+}
+export interface CrocReport {
+  from: string; to: string; timezone: string; generatedAt: string;
+  filters: { departmentId: string | null; division: CrocReportDivision | null; designation: CrocReportDesignationFilter | null; profileId: string | null };
+  caller: { id: string; name: string; designation: 'OH' | 'DH'; designationName: string };
+  hasData: boolean; sections: CrocReportSection[];
+}
+/** A submitted report as the lists show it (the saved figures and the file stay on the server). */
+export interface CrocSubmittedReport {
+  id: string; departmentId: string; department: string; division: CrocReportDivision; periodStart: string; periodEnd: string; periodPreset: string | null;
+  designationFilter: CrocReportDesignationFilter | null; employeeFilterId: string | null; employeeFilterName: string | null;
+  submittedById: string | null; submittedBy: string; submittedDesignation: 'OH' | 'DH'; submittedAt: string;
+  lastSyncAt: string | null; fileName: string; fileSize: number;
+  summary: { totals: CrocReportTotals; employees: number; unavailable: number };
+}
+export interface CrocSubmittedReportPage { total: number; page: number; pageSize: number; items: CrocSubmittedReport[] }
+export interface CrocReportFilterChoices { departments: { id: string; name: string }[]; submitters: { id: string; name: string }[] }
+export interface CrocReportSubmitResult {
+  sent: CrocSubmittedReport[];
+  /** sections not sent: already sent unchanged, or nobody's data has been read yet */
+  skipped: { departmentName: string; division: CrocReportDivision; reason: 'ALREADY_SENT' | 'NO_DATA'; sentAt?: string }[];
+  failed: { departmentName: string; division: CrocReportDivision; message: string }[];
+  notified: number;
+}
+/** A PDF as the API returns it: base64 inside the usual JSON answer. */
+export interface CrocReportFile { fileName: string; contentBase64: string }

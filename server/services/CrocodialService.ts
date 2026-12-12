@@ -1,10 +1,12 @@
 import type {
-  CrocodialAccount, CrocodialHealthReport, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialRuntimeReport, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncRunResult, CrocodialSyncStatus, CrocodialTestResult, CrocodialActivity, CrocodialLeads, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialLeadActivity, CrocodialReconcileRun, CrocodialTeamLeads, CrocodialDemoReady
+  CrocodialAccount, CrocodialHealthReport, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialRuntimeReport, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncRunResult, CrocodialSyncStatus, CrocodialTestResult, CrocodialActivity, CrocodialLeads, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialLeadActivity, CrocodialReconcileRun, CrocodialTeamLeads, CrocodialDemoReady, CrocodialLeadEventsLink, CrocodialLeadEventsCreated,
+  CrocodialLeadDemoRequired,
 } from '../../shared/contracts.js';
 import {
-  crocodialActivityQuerySchema, crocodialConnectionSaveSchema, crocodialCountFromSchema, crocodialLeadsQuerySchema, crocodialTeamActivityQuerySchema, crocodialCallsQuerySchema, crocodialDepartmentLinkSchema, crocodialLinkBranchSchema, crocodialMappingSchema, crocodialRevokeSchema, crocodialRolloutSchema, crocodialRefreshSchema, uuidSchema,
+  crocodialActivityQuerySchema, crocodialConnectionRemoveSchema, crocodialConnectionSaveSchema, crocodialCountFromSchema, crocodialLeadsQuerySchema, crocodialTeamActivityQuerySchema, crocodialCallsQuerySchema, crocodialDepartmentLinkSchema, crocodialLinkBranchSchema, crocodialMappingSchema, crocodialRevokeSchema, crocodialRolloutSchema, crocodialRefreshSchema, uuidSchema,
   crocodialLeadImportSchema, crocodialStatusMappingSchema, crocodialLinksQuerySchema, crocodialLinkResolveSchema, crocodialTeamLeadsQuerySchema,
-  crocodialKeySchema, crocodialMappingCandidatesQuerySchema, crocodialDemoReadySchema, crocodialScheduleStatusesSchema
+  crocodialKeySchema, crocodialMappingCandidatesQuerySchema, crocodialDemoReadySchema, crocodialScheduleStatusesSchema,
+  crocodialLeadIdSchema, crocodialLeadDemoRequiredSchema
 } from '../../shared/validation.js';
 import { crocodialToken, type ClientOptions } from '../crocodial/client.js';
 import { KEY_UNREADABLE_MESSAGE, keyFingerprint, keyLast4, keySecret, normaliseKey, openKey, sealKey } from '../crocodial/keys.js';
@@ -13,6 +15,7 @@ import { enforce, type Bucket } from '../http/rateLimit.js';
 import { getServiceClient, hasServiceClient } from '../db/supabase.js';
 import { testCrocodialConnection } from '../crocodial/directory.js';
 import { reconcileLeads, runCrocodialSync } from '../crocodial/sync.js';
+import { LEAD_EVENTS_PATH, newWebhookKey } from '../crocodial/webhook.js';
 import { AppError } from '../http/errors.js';
 import { parse } from '../http/validate.js';
 import { CrocodialRepository } from '../repositories/CrocodialRepository.js';
@@ -103,6 +106,12 @@ export class CrocodialService {
     const b = parse(crocodialConnectionSaveSchema, body);
     return this.withCredential(await this.repo.connectionSave({ ...b, externalAccountLabel: b.externalAccountLabel ?? null }));
   }
+  /** (20270428000300) Remove a connection to set it up again: Super Admin, switched off, never counted anything; the database checks all of it. */
+  async connectionRemove(id: string, body: unknown): Promise<CrocodialAdminOverview> {
+    const b = parse(crocodialConnectionRemoveSchema, body);
+    await this.repo.connectionRemove(parse(uuidSchema, id), b.confirmName);
+    return this.overview();
+  }
   async testConnection(id: string, host?: string | null): Promise<CrocodialTestResult> {
     // the database checks the caller is the Super Admin and returns the setting's NAME; the server reads the token from its own environment
     const c = await this.repo.connection(parse(uuidSchema, id));
@@ -127,6 +136,11 @@ export class CrocodialService {
   /** (20270402000100) the options of the Admin account / branch / department / division filters (real combinations, for the people the caller may see) */
   filterOptions() { return this.repo.filterOptions(); }
   /** The Crocodial branch a department link serves (only that branch's users can then be mapped into the department). */
+  /** (20270501000400) Unlink one department mapped by mistake: only the link row goes; the database checks the caller and the rules. */
+  async departmentLinkRemove(id: string): Promise<CrocodialAdminOverview> {
+    await this.repo.departmentLinkRemove(parse(uuidSchema, id));
+    return this.overview();
+  }
   departmentLinkBranchSet(id: unknown, body: unknown) {
     return this.repo.departmentLinkBranchSet(parse(uuidSchema, id), parse(crocodialLinkBranchSchema, body).branchExternalId);
   }
@@ -156,6 +170,18 @@ export class CrocodialService {
     return this.repo.mappingRevoke(parse(uuidSchema, id), parse(crocodialRevokeSchema, body ?? {}).reason ?? null);
   }
   myStatus(): Promise<CrocodialMyStatus> { return this.repo.myStatus(); }
+
+  /** (20270427000200) the account's "Lead edited" link, for the people who manage the connection (the database checks). */
+  leadEventsStatus(id: string): Promise<CrocodialLeadEventsLink> { return this.repo.leadEventsStatus(parse(uuidSchema, id)); }
+  /** A new link (replaces the old one). The key is made here and returned once; the database keeps its SHA-256 and last 4 characters. */
+  async leadEventsCreate(id: string, actorId: string): Promise<CrocodialLeadEventsCreated> {
+    const connectionId = parse(uuidSchema, id);
+    await (this.deps.limit ?? (b => enforce(b, 'shared')))([{ key: 'croc-lead-events:' + actorId, limit: 10, window: 600 }]);
+    const k = newWebhookKey();
+    const status = await this.repo.leadEventsSet(connectionId, k.hash, k.last4);
+    return { ...status, key: k.key, path: LEAD_EVENTS_PATH };
+  }
+  leadEventsClear(id: string): Promise<CrocodialLeadEventsLink> { return this.repo.leadEventsClear(parse(uuidSchema, id)); }
 
   /** Which refresh buttons the signed-in person has (decided by the database from their role, scopes and approved mappings). */
   refreshCapabilities(): Promise<CrocodialRefreshCapabilities> { return this.repo.refreshCapabilities(); }
@@ -220,6 +246,12 @@ export class CrocodialService {
   leads(query: unknown): Promise<CrocodialLeads> {
     const q = parse(crocodialLeadsQuerySchema, query ?? {});
     return this.repo.leads(q.profileId ?? null, q.search || null, q.filter ?? 'ALL', q.page ?? 1, q.pageSize ?? 25);
+  }
+  /** Demo required on one of the caller's Crocodial leads (Crocodial is not written to): the database checks the lead is assigned to them. */
+  leadDemoRequired(externalId: unknown, body: unknown): Promise<CrocodialLeadDemoRequired> {
+    const id = parse(crocodialLeadIdSchema, externalId);
+    const b = parse(crocodialLeadDemoRequiredSchema, body ?? {});
+    return this.repo.leadDemoRequired(id, b.note || null);
   }
   /** One person's activity: the caller's own, or (profileId) someone the database lets the caller see. */
   activity(query: unknown): Promise<CrocodialActivity> {
