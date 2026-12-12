@@ -19127,6 +19127,183 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     && Number((await db.query(`select count(*) from public.audit_logs where entity_id = $1 and action = 'CROCODIAL_DEPARTMENT_LINK_REMOVED'`, [wrong])).rows[0].count) === 1,
     'croc unlink API: the other link and the connection stay, and the unlink is audited');
   await db.query(`delete from public.crocodial_connections where id = $1`, [conn]);
+
+// --- Crocodial activity reports (20270502000100): an Operations / Department Head exports and sends the Crocodial activity of their people to HR (a real PDF,
+// stored privately, one report per department and side); HR reads it in its own dashboard; nobody else ---
+{
+  const one = async (sql: string, args: unknown[] = []) => (await db.query(sql, args)).rows[0];
+  const dept = async (slug: string) => (await one(`select id from public.departments where slug = $1`, [slug])).id as string;
+  const mp = await dept('mpillar'), dg = await dept('digitree'), hrD = await dept('hr');
+  const mkUser = async (key: string, email: string, name: string, meta: Record<string, unknown>) => {
+    const u = await one(`insert into auth.users (email, raw_user_meta_data, raw_app_meta_data) values ($1, $2::jsonb, $3::jsonb) returning id`,
+      [email, JSON.stringify({ full_name: name }), JSON.stringify({ provider: 'email', providers: ['email'], provisioned_by: sa.id, ...meta })]);
+    await db.query(`update public.profiles set status = 'ACTIVE' where id = $1`, [u.id]);
+    tokens.set(key, tokenFor(u.id));
+    return u.id as string;
+  };
+  const teamOf = async (d: string, division: string) => (await one(`select id from public.teams where department_id = $1 and division = $2 order by created_at limit 1`, [d, division])).id as string;
+  const home = (await one(`insert into public.departments (slug, name) values ('crr-api-home', 'CRR API Home') on conflict (slug) do update set name = excluded.name returning id`)).id as string;
+  const head = await mkUser('crrHead', 'crr.head@example.com', 'CRR Head', { provisioned_role: 'DEPARTMENT_HEAD', provisioned_department_id: home });
+  await db.query(`insert into public.department_access (profile_id, department_id, division) values ($1, $2, 'SALES'), ($1, $2, 'SUPPORT') on conflict do nothing`, [head, mp]);
+  const s1 = await mkUser('crrS1', 'crr.s1@example.com', 'CRR Asha', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: await teamOf(mp, 'SALES') });
+  const s2 = await mkUser('crrS2', 'crr.s2@example.com', 'CRR Bhavin', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: await teamOf(mp, 'SALES') });
+  const p1 = await mkUser('crrP1', 'crr.p1@example.com', 'CRR Chitra', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: await teamOf(mp, 'SUPPORT') });
+  const hr = await mkUser('crrHr', 'crr.hr@example.com', 'CRR HR', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: (await one(`select id from public.teams where department_id = $1 order by created_at limit 1`, [hrD])).id });
+  const dhr = await mkUser('crrDeptHr', 'crr.dhr@example.com', 'CRR Digitree HR', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: await teamOf(dg, 'GENERAL') });
+  await db.query(`update public.profiles set hr_sub_role = 'HR_DEPARTMENT' where id = $1`, [dhr]);
+  // a head of another department, with no Crocodial scope in M Pillar
+  const otherHome = (await one(`insert into public.departments (slug, name) values ('crr-api-other', 'CRR API Other') on conflict (slug) do update set name = excluded.name returning id`)).id as string;
+  await mkUser('crrOtherHead', 'crr.other@example.com', 'CRR Other Head', { provisioned_role: 'DEPARTMENT_HEAD', provisioned_department_id: otherHome });
+
+  // synchronised Crocodial data (what the sync would have stored): one account, M Pillar Sales and Support
+  await db.query(`delete from public.crocodial_connections where credential_ref = 'CROCODIAL_TOKEN_CRRTEST'`);
+  const conn = (await one(`insert into public.crocodial_connections (name, credential_ref, enabled, timezone) values ('CRR', 'CROCODIAL_TOKEN_CRRTEST', true, 'Asia/Kolkata') returning id`)).id as string;
+  const offConns = (await db.query(`update public.crocodial_connections set enabled = false where enabled and id <> $1 returning id`, [conn])).rows.map(x => x.id as string);
+  await db.query(`insert into public.crocodial_rollout (department_id, division, allowed) values ($1, 'SALES', true), ($1, 'SUPPORT', true) on conflict (department_id, division) do update set allowed = true`, [mp]);
+  await db.query(`insert into public.crocodial_department_links (connection_id, department_id, division, enabled) values ($1, $2, 'SALES', true), ($1, $2, 'SUPPORT', true)`, [conn, mp]);
+  await db.query(`insert into public.crocodial_employee_mappings (connection_id, external_employee_id, external_name, profile_id, department_id, division, status, approved_at, effective_from) values
+    ($1, 9101, 'asha', $2, $5, 'SALES', 'APPROVED', now() - interval '60 days', now() - interval '60 days'),
+    ($1, 9102, 'bhavin', $3, $5, 'SALES', 'APPROVED', now() - interval '60 days', now() - interval '60 days'),
+    ($1, 9103, 'chitra', $4, $5, 'SUPPORT', 'APPROVED', now() - interval '60 days', now() - interval '60 days')`, [conn, s1, s2, p1, mp]);
+  await db.query(`insert into public.crocodial_sync_state (connection_id, resource, checkpoint, last_full_at, last_ok_at)
+                  select $1, r, now(), now(), now() - interval '90 minutes' from unnest(array['leads', 'call-logs', 'followups', 'remarks']) r`, [conn]);
+  await db.query(`insert into public.crocodial_ext_calls (connection_id, external_id, called_by_ext, lead_ext, call_type, call_at, duration_seconds, connected, phone_number) values
+    ($1, 1, 9101, 1, 'outgoing', now() - interval '1 day', 60, true, '+919100000001'), ($1, 2, 9101, 2, 'outgoing', now() - interval '1 day', 0, false, '+919100000002'),
+    ($1, 3, 9102, 3, 'outgoing', now() - interval '2 days', 120, true, '+919100000001'), ($1, 4, 9103, 4, 'outgoing', now() - interval '1 day', 45, true, '+919100000001'),
+    ($1, 5, 9103, 5, 'outgoing', now() - interval '1 day', 0, false, '+919100000009'), ($1, 6, 9999, 6, 'outgoing', now() - interval '1 day', 700, true, '+919100000050')`, [conn]);
+  const today = (await one(`select (now() at time zone 'Asia/Kolkata')::date::text d`)).d as string;
+  const from = (await one(`select ((now() at time zone 'Asia/Kolkata')::date - 6)::text d`)).d as string;
+  const q = `from=${from}&to=${today}`;
+  const reportsBefore = (await one(`select count(*)::int n from public.croc_activity_reports`)).n as number;
+  try {
+    // who may open what
+    let r = await api('crrHead', 'GET', '/crocodial/report/access');
+    check(r.status === 200 && r.json.data.submit === true && r.json.data.read === false, 'crocodial reports API: a Department Head may prepare and send, not read the HR inbox', r.json);
+    r = await api('crrHr', 'GET', '/crocodial/report/access');
+    check(r.status === 200 && r.json.data.submit === false && r.json.data.read === true && r.json.data.scope === 'ALL', 'crocodial reports API: HR reads every department\'s reports and cannot send', r.json);
+    r = await api('crrS1', 'GET', '/crocodial/report/access');
+    check(r.status === 200 && r.json.data.submit === false && r.json.data.read === false, 'crocodial reports API: an employee has neither', r.json);
+    r = await api(null, 'GET', '/crocodial/report/access');
+    check(r.status === 401, 'crocodial reports API: signed out is refused (401)', r);
+
+    // the report on screen
+    r = await api('crrHead', 'GET', '/crocodial/report/options');
+    check(r.status === 200 && r.json.data.departments.length === 1 && r.json.data.departments[0].name === 'M Pillar Corporation' && r.json.data.employees.length === 3, 'crocodial reports API: the filter choices are the head\'s own department and its three connected people', r.json);
+    r = await api('crrHead', 'GET', `/crocodial/report/preview?${q}`);
+    const sales = r.json.data?.sections?.find((s: any) => s.division === 'SALES'), support = r.json.data?.sections?.find((s: any) => s.division === 'SUPPORT');
+    check(r.status === 200 && r.json.data.sections.length === 2 && sales?.totals.made === 3 && sales?.totals.connected === 2 && sales?.totals.notConnected === 1 && sales?.totals.uniqueNumbers === 2
+      && sales?.totals.talkSeconds === 180 && sales?.totals.connectRate === 66.7 && support?.totals.made === 2 && support?.totals.connected === 1 && support?.totals.uniqueNumbers === 2,
+      'crocodial reports API: Sales and Support are separate sections with their own totals (the unmapped user\'s call is nobody\'s; a number two people called counts once, and one called by both sides counts in each)', r.json);
+    check(sales.people.length === 2 && sales.people.every((p: any) => p.available === true), 'crocodial reports API: each section lists its people with their own figures', sales);
+    const dashboard = await api('crrHead', 'GET', `/crocodial/team-activity?${q}&departmentId=${mp}`);
+    check(dashboard.status === 200 && dashboard.json.data.totals.made === sales.totals.made + support.totals.made && dashboard.json.data.totals.connected === sales.totals.connected + support.totals.connected
+      && dashboard.json.data.totals.talkSeconds === sales.totals.talkSeconds + support.totals.talkSeconds, 'crocodial reports API: the report equals the existing dashboard\'s totals for the same period', dashboard.json);
+    r = await api('crrHead', 'GET', `/crocodial/report/preview?${q}&division=SUPPORT`);
+    check(r.status === 200 && r.json.data.sections.length === 1 && r.json.data.sections[0].division === 'SUPPORT', 'crocodial reports API: the Support filter leaves out Sales', r.json);
+    r = await api('crrHead', 'GET', `/crocodial/report/preview?${q}&profileId=${s2}`);
+    check(r.status === 200 && r.json.data.sections.length === 1 && r.json.data.sections[0].people.length === 1 && r.json.data.sections[0].totals.made === 1, 'crocodial reports API: the employee filter reports on that person alone', r.json);
+    r = await api('crrHead', 'GET', `/crocodial/report/preview?from=${today}&to=${from}`);
+    check(r.status === 422, 'crocodial reports API: a start date after the end date is refused (422)', r);
+    r = await api('crrHead', 'GET', `/crocodial/report/preview?${q}&division=GENERAL`);
+    check(r.status === 422, 'crocodial reports API: an unknown division is refused (422)', r);
+    r = await api('crrHead', 'GET', `/crocodial/report/preview?${q}&role=SUPER_ADMIN`);
+    check(r.status === 422, 'crocodial reports API: a parameter the report does not take is refused (422)', r);
+    for (const who of ['crrS1', 'crrHr', 'crrDeptHr']) {
+      r = await api(who, 'GET', `/crocodial/report/preview?${q}`);
+      check(r.status === 403, `crocodial reports API: ${who} cannot prepare a report (403)`, r);
+    }
+    r = await api('crrOtherHead', 'GET', `/crocodial/report/preview?${q}&departmentId=${mp}`);
+    check(r.status === 200 && r.json.data.sections.length === 0 && r.json.data.hasData === false, 'crocodial reports API: another department\'s head gets nothing for M Pillar, whatever id they send', r.json);
+
+    // Export PDF: a real PDF
+    const { PDFDocument } = await import('pdf-lib');
+    r = await api('crrHead', 'GET', `/crocodial/report/pdf?${q}`);
+    const exported = Buffer.from(r.json.data?.contentBase64 ?? '', 'base64');
+    check(r.status === 200 && exported.subarray(0, 5).toString('latin1') === '%PDF-' && /^Crocodial-Activity-Report-\d{4}-\d{2}-\d{2}-to-\d{4}-\d{2}-\d{2}\.pdf$/.test(r.json.data.fileName), 'crocodial reports API: Export PDF returns a PDF', r.json.data?.fileName);
+    check((await PDFDocument.load(exported)).getPageCount() === 3, 'crocodial reports API: the PDF has an overview page and one page group per department and side');
+    r = await api('crrHead', 'GET', `/crocodial/report/pdf?${q}&division=SALES`);
+    check(r.status === 200 && /Crocodial-Activity-M-Pillar-Corporation-Sales-/.test(r.json.data.fileName) && (await PDFDocument.load(Buffer.from(r.json.data.contentBase64, 'base64'))).getPageCount() === 1, 'crocodial reports API: one side alone is a one-page report named after it', r.json.data?.fileName);
+    r = await api('crrS1', 'GET', `/crocodial/report/pdf?${q}`);
+    check(r.status === 403, 'crocodial reports API: an employee cannot export (403)', r);
+
+    // Send to HR
+    const requestId = crypto.randomUUID();
+    r = await api('crrS1', 'POST', '/crocodial/report/submit', { from, to: today, requestId });
+    check(r.status === 403, 'crocodial reports API: an employee cannot send a report (403)', r);
+    r = await api('crrHead', 'POST', '/crocodial/report/submit', { from, to: today, preset: 'Last 7 Days', requestId });
+    check(r.status === 201 && r.json.data.sent.length === 2 && r.json.data.failed.length === 0 && r.json.data.notified >= 2 && r.json.data.sent.map((x: any) => x.division).sort().join() === 'SALES,SUPPORT',
+      'crocodial reports API: Send to HR creates one report for Sales and one for Support, and tells HR', r.json);
+    const sentIds = r.json.data.sent.map((x: any) => x.id) as string[];
+    const rows = (await db.query(`select * from public.croc_activity_reports where id = any($1::uuid[]) order by division`, [sentIds])).rows;
+    const keys = (await fetch(`${process.env.GATEWAY_URL}/storage/v1/__objects`, { headers: { authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}` } }).then(x => x.json())) as string[];
+    check(rows.length === 2 && rows.every(x => x.storage_bucket === 'hr-documents' && x.storage_path.startsWith(`crocodial-reports/${mp}/`) && keys.some(k => k.includes(x.storage_path)) && x.file_size > 1000),
+      'crocodial reports API: each PDF is in the private store and recorded with its size', rows.map(x => x.storage_path));
+    check((await one(`select count(*)::int n from public.notifications where type = 'CROC_ACTIVITY_REPORT_RECEIVED' and recipient_id = (select id from public.profiles where email = 'crr.hr@example.com')`)).n === 2,
+      'crocodial reports API: HR has one notification per report');
+    check((await one(`select count(*)::int n from public.notifications where type = 'CROC_ACTIVITY_REPORT_RECEIVED' and recipient_id = $1`, [dhr])).n === 0, 'crocodial reports API: another department\'s own HR was not told');
+
+    // no duplicates: the same report again (a new click, or the same one retried) is refused and nothing new is stored
+    r = await api('crrHead', 'POST', '/crocodial/report/submit', { from, to: today, preset: 'Last 7 Days', requestId: crypto.randomUUID() });
+    check(r.status === 409 && /already sent to HR/.test(r.json.error?.message ?? ''), 'crocodial reports API: the same report is not sent twice (409)', r.json);
+    r = await api('crrHead', 'POST', '/crocodial/report/submit', { from, to: today, preset: 'Last 7 Days', requestId });
+    check(r.status === 409, 'crocodial reports API: a retried click does not send again either (409)', r);
+    check((await one(`select count(*)::int n from public.croc_activity_reports`)).n === reportsBefore + 2, 'crocodial reports API: still two reports on record');
+    r = await api('crrHead', 'GET', `/crocodial/report/preview?${q}`);
+    check(r.json.data.sections.every((s: any) => s.alreadySent && s.alreadySent.id), 'crocodial reports API: the screen says both were already sent', r.json);
+    r = await api('crrHead', 'POST', '/crocodial/report/submit', { from, to: today, requestId: 'not-a-uuid' });
+    check(r.status === 422, 'crocodial reports API: a send needs a valid request id (422)', r);
+
+    // HR reads
+    r = await api('crrHr', 'GET', '/crocodial/reports');
+    const mine = (r.json.data?.items ?? []).filter((x: any) => sentIds.includes(x.id));
+    check(r.status === 200 && mine.length === 2 && mine.every((x: any) => x.department === 'M Pillar Corporation' && x.submittedBy === 'CRR Head' && x.submittedDesignation === 'DH' && x.periodStart === from && x.periodEnd === today && !('content' in x)),
+      'crocodial reports API: HR sees both reports with department, side, period, sender and designation (and no saved figures in the list)', r.json);
+    r = await api('crrHr', 'GET', `/crocodial/reports?division=SUPPORT&departmentId=${mp}`);
+    check(r.status === 200 && r.json.data.items.some((x: any) => x.id === sentIds[0] || x.id === sentIds[1]) && r.json.data.items.every((x: any) => x.division === 'SUPPORT'), 'crocodial reports API: HR filters by department and side', r.json);
+    r = await api('crrHr', 'GET', `/crocodial/reports?q=${encodeURIComponent('CRR Head')}`);
+    check(r.status === 200 && r.json.data.total >= 2, 'crocodial reports API: HR searches by sender', r.json);
+    r = await api('crrHr', 'GET', '/crocodial/reports/filters');
+    check(r.status === 200 && r.json.data.submitters.some((x: any) => x.name === 'CRR Head') && r.json.data.departments.some((x: any) => x.name === 'M Pillar Corporation'), 'crocodial reports API: the HR filter choices list the sender and the department', r.json);
+    r = await api('crrDeptHr', 'GET', '/crocodial/reports');
+    check(r.status === 200 && !r.json.data.items.some((x: any) => sentIds.includes(x.id)), 'crocodial reports API: Digitree\'s own HR does not see M Pillar\'s reports', r.json);
+    for (const who of ['crrS1', 'crrOtherHead']) {
+      r = await api(who, 'GET', '/crocodial/reports');
+      check(r.status === 403 || (r.status === 200 && r.json.data.items.every((x: any) => !sentIds.includes(x.id))), `crocodial reports API: ${who} does not see the reports`, r);
+    }
+    r = await api('crrHead', 'GET', '/crocodial/reports?mine=true');
+    check(r.status === 200 && r.json.data.total >= 2 && r.json.data.items.every((x: any) => x.submittedBy === 'CRR Head'), 'crocodial reports API: the sender\'s own history', r.json);
+
+    // View / download: the stored file, as sent
+    r = await api('crrHr', 'GET', `/crocodial/reports/${sentIds[0]}/file?action=VIEW`);
+    const stored = Buffer.from(r.json.data?.contentBase64 ?? '', 'base64');
+    const rec = rows.find(x => x.id === sentIds[0])!;
+    check(r.status === 200 && stored.subarray(0, 5).toString('latin1') === '%PDF-' && crypto.createHash('sha256').update(stored).digest('hex') === rec.file_sha256 && r.json.data.fileName === rec.file_name,
+      'crocodial reports API: HR opens the stored PDF (its checksum matches what was recorded)', r.json.data?.fileName);
+    r = await api('crrHr', 'GET', `/crocodial/reports/${sentIds[1]}/file?action=DOWNLOAD`);
+    check(r.status === 200 && r.json.data.contentBase64.length > 1000, 'crocodial reports API: HR downloads the other one');
+    r = await api('crrHr', 'GET', `/crocodial/reports/${sentIds[0]}/file?action=DELETE`);
+    check(r.status === 422, 'crocodial reports API: only view or download (422)', r);
+    for (const who of ['crrS1', 'crrDeptHr', 'crrOtherHead']) {
+      r = await api(who, 'GET', `/crocodial/reports/${sentIds[0]}/file?action=VIEW`);
+      check(r.status === 404 && !('contentBase64' in (r.json.data ?? {})), `crocodial reports API: ${who} gets "not found" for the file, as for a report that does not exist (404)`, r);
+    }
+    r = await api('crrHr', 'GET', `/crocodial/reports/${crypto.randomUUID()}/file`);
+    check(r.status === 404, 'crocodial reports API: an unknown report is not found (404)', r);
+    r = await api('crrHr', 'GET', '/crocodial/reports/not-a-uuid/file');
+    check(r.status === 422, 'crocodial reports API: a malformed id is refused (422)', r);
+    check((await one(`select count(*)::int n from public.audit_logs where entity_id = $1 and action in ('CROC_ACTIVITY_REPORT_VIEW', 'CROC_ACTIVITY_REPORT_SUBMITTED')`, [sentIds[0]])).n === 2, 'crocodial reports API: the send and the opening are in the audit log');
+
+    // new data arrives: the same filters make a new report; the history keeps both
+    await db.query(`insert into public.crocodial_ext_calls (connection_id, external_id, called_by_ext, lead_ext, call_type, call_at, duration_seconds, connected, phone_number) values ($1, 77, 9101, 7, 'outgoing', now() - interval '1 hour', 30, true, '+919100000077')`, [conn]);
+    r = await api('crrHead', 'POST', '/crocodial/report/submit', { from, to: today, preset: 'Last 7 Days', requestId: crypto.randomUUID() });
+    check(r.status === 201 && r.json.data.sent.length === 1 && r.json.data.sent[0].division === 'SALES' && r.json.data.skipped.length === 1 && r.json.data.skipped[0].reason === 'ALREADY_SENT',
+      'crocodial reports API: after new calls only the changed side (Sales) is sent; Support, unchanged, is skipped', r.json);
+    check((await one(`select count(*)::int n from public.croc_activity_reports`)).n === reportsBefore + 3, 'crocodial reports API: three reports in the history');
+  } finally {
+    await db.query(`update public.crocodial_connections set enabled = true where id = any($1::uuid[])`, [offConns]);
+    await db.query(`delete from public.crocodial_connections where id = $1`, [conn]);
+    await db.query(`delete from public.croc_activity_reports where department_id = $1 and submitted_by = $2`, [mp, head]);
+  }
 }
 
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
