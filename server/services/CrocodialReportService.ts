@@ -98,8 +98,11 @@ export class CrocodialReportService {
         if (!(e instanceof AppError)) console.error('[crocodial-report] send failed', { department: s.departmentId, division: s.division });
       }
     }
-    // nothing was sent and something failed: tell the person what, instead of a success screen
-    if (result.sent.length === 0 && result.failed.length > 0) throw new AppError('SERVICE_UNAVAILABLE', result.failed[0].message);
+    // nothing was sent: tell the person why (an error or a duplicate caught by the database), never a success screen with zero reports
+    if (result.sent.length === 0) {
+      if (result.failed.length > 0) throw new AppError('SERVICE_UNAVAILABLE', result.failed[0].message);
+      throw new AppError('CONFLICT', 'This report was already sent to HR and nothing has changed since.');
+    }
     return result;
   }
 
