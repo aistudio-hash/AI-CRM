@@ -282,6 +282,19 @@ export class AccountsDeskRepository {
     return unwrap(r) as OtherTransaction;
   }
 
+  /** (20270428000200) The Other card's name; 'Other' before the migration or before it was renamed */
+  async otherLabel(): Promise<string> {
+    const r = await this.db.rpc('accounts_other_label');
+    if (missingFunction(r.error)) return 'Other';
+    return unwrap(r) as string;
+  }
+
+  async otherLabelSave(label: string): Promise<string> {
+    const r = await this.db.rpc('accounts_other_label_save', { p_label: label });
+    if (missingFunction(r.error)) throw new AppError('CONFLICT', 'Renaming needs the latest database update (20270428000200). Ask the administrator to run it.');
+    return unwrap(r) as string;
+  }
+
   async otherTransactions(q: { kind?: OtherKind; search?: string; from?: string; to?: string; page: number; pageSize: number }): Promise<OtherTransactionsPage> {
     const r = await this.db.rpc('accounts_other_transactions', {
       p_kind: q.kind ?? null,

@@ -21,7 +21,8 @@ export interface AccountsMenuOptions {
 
 type P = AccountsPage;
 type W = NavWorkspace<P>;
-const tab = (page: P, label: string, badge?: number) => ({ page, label, segment: '', ...(badge ? { badge } : {}) });
+// the first tab of a workspace has the workspace's own address; every other tab adds its page id, so each page has its own URL
+const tab = (page: P, label: string, badge?: number, segment = '') => ({ page, label, segment, ...(badge ? { badge } : {}) });
 const one = (id: W['id'], page: P): W => ({ id, tabs: [tab(page, '')] });
 const sum = (...n: (number | undefined)[]) => n.reduce<number>((a, b) => a + (b || 0), 0) || undefined;
 
@@ -36,15 +37,16 @@ export function accountsMenu(o: AccountsMenuOptions): RoleMenu<P> {
       { workspaces: [
         one('home', 'overview'),
         { id: 'payments', badge: sum(o.confirmations, o.verification, o.partPayments, o.recharges), tabs: [tab('confirmations', 'Confirmation', o.confirmations),
-          tab('client-logins', 'Client logins'), tab('business-verification', 'Business verification', o.verification), tab('part-payments', 'Part payment', o.partPayments),
-          tab('invoices', 'Invoices'), tab('recharges', 'Recharge verification', o.recharges), tab('plans', 'Monthly plans')] },
-        { id: 'finance', badge: o.payouts || undefined, tabs: [tab('income', 'Income'), tab('department-income', 'Department income'), tab('income-attribution', 'Income by division'),
-          tab('customer-revenue', 'Customer revenue'), tab('expenses', 'Expenses'), tab('payouts', 'Payout requests', o.payouts), tab('wallet-admin', 'Wallet credits')] },
-        // Customers and GST (the accountant's desk) and the finance e-mails are their own sidebar entries, in this order after Finance
-        // (20270422000100), so each opens its own page, not Finance's first tab
-        ...(o.desk ? [one('customers', 'customers'), one('gst', 'gst')] : []),
+          tab('client-logins', 'Client logins', undefined, 'client-logins'), tab('business-verification', 'Business verification', o.verification, 'business-verification'),
+          tab('part-payments', 'Part payment', o.partPayments, 'part-payments'), tab('invoices', 'Invoices', undefined, 'invoices'), tab('recharges', 'Recharge verification', o.recharges, 'recharges'),
+          tab('plans', 'Monthly plans', undefined, 'plans')] },
+        { id: 'finance', badge: o.payouts || undefined, tabs: [tab('income', 'Income'), tab('department-income', 'Department Income', undefined, 'department-income'), tab('income-attribution', 'Income by Division', undefined, 'income-by-division'),
+          tab('customer-revenue', 'Customer Revenue', undefined, 'customer-revenue'), tab('expenses', 'Expenses', undefined, 'expenses'), tab('payouts', 'Payout Requests', o.payouts, 'payout-requests'),
+          tab('wallet-admin', 'Wallet Credits', undefined, 'wallet-credits')] },
+        // Finance Email, Reports, then GST and Customers (the accountant's desk): each a primary sidebar entry of its own that opens its own page
         one('finance-email', 'finance-mails'),
-        { id: 'reports', badge: o.reportsBadge || undefined, tabs: [tab('business-reports', 'Business reports'), tab('work-reports', 'Daily reports', o.reportsBadge)] }
+        { id: 'reports', badge: o.reportsBadge || undefined, tabs: [tab('business-reports', 'Business reports'), tab('work-reports', 'Daily reports', o.reportsBadge, 'work-reports')] },
+        ...(o.desk ? [one('gst', 'gst'), one('customers', 'customers')] : [])
       ] },
       { label: 'Help', workspaces: [{ ...one('notifications', 'notifications'), badge: o.notificationsUnread || undefined }, { ...one('chat', 'chat'), badge: o.chatUnread || undefined },
         one('raise-issue', 'raise-issue')] }
