@@ -133,7 +133,11 @@ export const CustomerForm: React.FC<CustomerFormProps> = ({ initial, people, sub
   const categories = [...new Set(services.map(s => s.category))];
   const taken = new Set(form.services.map(x => x.serviceCode));
   const wa = draftDetails;
-  const assigneeOptions = isLead ? team : [{ id: profile?.id || '', fullName: profile?.fullName || 'Me' }];
+  const assigneeOptions: Person[] = isLead ? [...team] : [{ id: profile?.id || '', fullName: profile?.fullName || 'Me' } as Person];
+  // a Support-side Department Head may look after customers themselves (20270503000100; the database checks it again)
+  if (profile?.role === 'DEPARTMENT_HEAD' && profile.headDivision === 'SUPPORT' && profile.id && !assigneeOptions.some(p => p.id === profile.id)) {
+    assigneeOptions.unshift({ id: profile.id, fullName: `${profile.fullName || 'Me'}, Department Head` } as Person);   // shown as "<name>, Department Head (me)"
+  }
   // When editing someone else's customer, keep the current owner selectable.
   if (form.assigneeId && !assigneeOptions.some(p => p.id === form.assigneeId)) {
     const owner = people.find(p => p.id === form.assigneeId);

@@ -41,3 +41,9 @@ check and save as **Import Customers** (`POST /customers/import-existing`, `impo
 
 The older CSV (`Name, Company, Phone, Email, Type, Status, Service, Requirement, Channel, Notes`) is still accepted exactly as before (the "CSV template" link).
 Reader: `parseExistingCustomers` in `src/lib/existingCustomerImport.ts` (format `customer-rows`); tests in `supabase/tests/import_template.test.ts`.
+
+## The one customer sheet (2026-12-11)
+
+The Add Customer template is now the only customer sheet the CRM offers (Import Customers and the Google Sheet sync use it too). A Support-side
+Department Head may write their own name as the Relationship Manager, and the Add Customer form offers them "Me (Department Head)". Details:
+`docs/EXISTING_CUSTOMERS_IMPORT.md`, section "One customer sheet, and a Support-side head as Relationship Manager".

@@ -121,5 +121,38 @@ select p.full_name as "Support Team Member", case p.role when 'TEAM_HEAD' then '
  order by t.name, p.role desc, p.full_name;
 ```
 
-Only active Support Team Members and Team Leads can look after customers; the Department Head uploads the file and
-names them. The upload rules above are unchanged.
+Only active Support Team Members and Team Leads can look after customers (and, since `20270503000100`, a Support-side
+Department Head themselves, see the next section); the Department Head uploads the file and names them. The upload rules above are unchanged.
+
+## One customer sheet, and a Support-side head as Relationship Manager (migration `20270503000100_head_owned_customers.sql`)
+
+Design: `docs/superpowers/specs/2026-12-10-customer-sheet-head-owners-cover-credit-design.md` (5.2, 5.3, decisions of 2026-12-11).
+
+- **One sheet everywhere.** Import Customers now offers only the Add Customer template (`public/templates/Customer_Upload_Template.xlsx`, one row
+  per customer). The one-sheet file (`Existing_Customers_One_Sheet.xlsx`) and the multi-tab file are still **read** when uploaded, with the notice
+  "This is the old customer sheet. It was read, but next time use the one-row-per-customer sheet (Download template).", but are no longer offered.
+  Usage data (WhatsApp account, campaigns, AI calls, RCS and voice, monthly deliverables) is entered on the customer's page.
+- **A Support-side Department Head can be the Relationship Manager** (`private.head_owns_customers`: an active head whose side is Support, in a
+  department with a Support team; a CEO with that side included).
+  - Only the head themselves (their name or CRM e-mail) or the Super Admin may name the head. A Team Lead, a Team Member or another head may not.
+  - A head whose side is Sales or not set gets: "Your side isn't set to Support. Ask the Managing Director to set it, or name a Support team member."
+  - A name the head shares with one of their Support team members asks for the CRM e-mail.
+  - The customer is placed in a Support team of the department (the existing rule for a head's own records, `private.lead_team_of`, or the
+    department the head is working in, see below), so tickets and recharges find it; recharges credit the head as Relationship Manager.
+  - **Who sees it:** the head, the department's Department Heads, the CEO and the Super Admin, as for every customer of the department. The
+    department's Support Team Leads and Members see it **only while the Support desk is switched on** (`support_desk_department_wide`, switched
+    off on the live CRM since `20270114000100`). Opening a head's customers to the Support team with the desk off is pull request 3.
+  - "Brought by" may name the head too (their side is the division).
+  - A head whose side later changes keeps their customers; new rows naming them are refused with the message above (to the Super Admin it names
+    the head: "<name>'s side isn't set to Support. Set it first, or name a Support team member."). A Support-side head whose department has no
+    Support team is told that instead.
+  - **A head who works in several departments** (owner's decision of 2026-12-12): the head's own customer goes to the Support team of the
+    department the head is **working in** (the department chosen in the dashboard, where their access covers its Support side;
+    `private.head_scope_team`), else to their home Support team. A later edit keeps it there; it is not pulled back to the home department
+    (`private.tg_customers_before_write`). The Google Sheet sync runs without a chosen department, so it uses the home department. In a
+    department where they do not work the Support side they get "You can be the Relationship Manager only in a department where you work the
+    Support side. Switch to one, or name a Support team member here."
+  - A head whose own department is a facet such as Wabatalk: their customers are stored in the department of their team (D Talk), and the
+    "same mobile / same e-mail" checks look there too (`private.customer_department_of`), so a second upload or sync updates and never adds twice.
+  - For the Super Admin, a Support member who shares a full name with any active head now needs the CRM e-mail (before, the member was chosen).
+- Tests: `supabase/tests/head_owned_customers_test.sql`, the "head sheet sync" block of `api_integration.test.ts`, `ui_customer_sheet.test.mjs`.
