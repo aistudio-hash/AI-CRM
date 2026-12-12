@@ -193,9 +193,13 @@ reason; phone width.
   Director to set it, or name a Support team member." (On 2026-12-11 the live database had 4 Support-side heads and 1 Support-side CEO; 3 heads
   and 2 CEOs with no side.)
 - **Where a head's customer sits:** as the CRM already does for a head's own leads (`private.lead_team_of`, `tg_customers_before_write`), the
-  customer is placed in the department's first Support team (the head's side). This replaces "no team" in 5.3: team lists, the Support desk,
-  tickets and recharges (`private.support_member_of` returns the head) then work without new rules.
+  customer is placed in the department's first Support team (the head's side). This replaces "no team" in 5.3: tickets and recharges
+  (`private.support_member_of` returns the head) then work without new rules. The Support team sees these customers only while the Support desk
+  switch is on; it has been off on the live CRM since `20270114000100`, so pull request 3 opens them with the desk off (5.4).
 - **Who may name the head:** the head themselves and the Super Admin. A Team Lead, a Team Member or another head of the same department may not.
 - **Google Sheet sync:** verified that the sync script has not changed since 2026-11-26 and every copy already reads the Add Customer template
   (tab "Import", else any tab with its headings). The sync failed for the same reason as the upload (the head's own name). **The script is not
   changed**, so nobody has to copy a new one; the "older script" notice of 5.2 is dropped.
+- **A head who covers several departments (owner's decision of 2026-12-12, option a):** as 5.3 says, the head's own customer goes to the
+  department the head is working in (its Support team), where their access covers that department's Support side; a later edit keeps it there.
+  The Google Sheet sync has no chosen department and uses the home department.

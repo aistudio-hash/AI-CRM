@@ -69,12 +69,14 @@ select test.check((select import_customer_data((select j from hoc where k = 'lea
 reset role;
 update profiles p set full_name = n.full_name from hoc_name n where p.id = n.id;
 
-\echo '   the Support team sees the head''s customers'
+\echo '   with the Support desk switched ON, the Support team sees the head''s customers (desk off: pull request 3)'
+create temp table hoc_desk as select support_desk_department_wide as v from access_settings where id;
+update access_settings set support_desk_department_wide = true where id;
 set role authenticated;
 select test.login('sup_th');
-select test.check((select count(*) = 1 from customers where id = (select id from hoc_c where name = 'HOC Own Name')), 'the Support Team Lead sees the head''s customer');
+select test.check((select count(*) = 1 from customers where id = (select id from hoc_c where name = 'HOC Own Name')), 'the Support Team Lead sees the head''s customer (desk on)');
 select test.login('sup_plain');
-select test.check((select count(*) = 1 from customers where id = (select id from hoc_c where name = 'HOC Own Name')), 'a Support Team Member sees it too (the Support desk)');
+select test.check((select count(*) = 1 from customers where id = (select id from hoc_c where name = 'HOC Own Name')), 'a Support Team Member sees it too (desk on)');
 
 \echo '   who may not name the head, and which heads may not own customers'
 select test.login('sup_th');
@@ -126,22 +128,42 @@ select test.check((select import_customer_data((select j from hoc where k = 'lat
 reset role;
 update profiles p set head_division = s.head_division from hoc_side s where p.id = s.id;
 
-\echo '   a head who works in several departments (the shared Support head: Wabastar home, Whatsbox and Wabatalk)'
+\echo '   a head who works in several departments (the shared Support head: Wabastar home, Whatsbox and Wabatalk; owner decision of 2026-12-12)'
 set role authenticated;
 select test.login('wt_p');
 select test.hdr(test.dept('whatsbox'), 'SUPPORT');
-select test.check((select import_customer_data((select j from hoc where k = 'wt_other'), false) -> 'errors' -> 0 ->> 'message'
-                   = 'You can be the Relationship Manager only while you work in ' || (select name from departments where id = test.dept('wabastar'))
-                     || '. Switch to it, or name a Support team member here.'),
-  'working in another department, the head is told to switch (not a bare FORBIDDEN)');
-select test.must_fail($$select create_support_customer('HOC Form Other', 'HOC Form Other Co', '+91 98450 70714', 'hoc.form.other@example.com', 'RETAIL', 'ACTIVE',
-  '[{"serviceCode":"AI_CRM"}]'::jsonb, null, 'Phone', null, test.id('wt_p'))$$, 'Add Customer: the same in the form', 'only while you work in');
+select test.check((select (import_customer_data((select j from hoc where k = 'wt_other'), true) ->> 'committed')::boolean),
+  'working in Whatsbox, the head can be the Relationship Manager');
+insert into hoc_f select 'form_other', create_support_customer('HOC Form Other', 'HOC Form Other Co', '+91 98450 70714', 'hoc.form.other@example.com', 'RETAIL', 'ACTIVE',
+  '[{"serviceCode":"AI_CRM"}]'::jsonb, null, 'Phone', null, test.id('wt_p'));
+select test.check((select (r -> 'summary' ->> 'updated')::int = 1 and (r -> 'summary' ->> 'added')::int = 0
+                     from (select import_customer_data((select j from hoc where k = 'wt_other'), true) r) x), 'a second import there updates it');
 select test.hdr(test.dept('wabastar'), 'SUPPORT');
-select test.check((select (import_customer_data((select j from hoc where k = 'wt_home'), true) ->> 'committed')::boolean), 'in their own department it is saved');
+select test.check((select (import_customer_data((select j from hoc where k = 'wt_home'), true) ->> 'committed')::boolean), 'and in their own department too');
 reset role;
-select test.check((select owner_id = test.id('wt_p') and department_id = test.dept('wabastar') from customers where private.mobile10(phone) = '9311700019'),
-  'and the customer is the head''s, in that department');
+select test.check((select count(*) = 2 and bool_and(owner_id = test.id('wt_p') and department_id = test.dept('whatsbox') and team_id = test.team('whatsbox', 'Support'))
+                     from customers where private.mobile10(phone) in ('9311700020', '9845070714')),
+  'the import and the form put the customer in the Support team of the department the head was working in');
+select test.check((select owner_id = test.id('wt_p') and department_id = test.dept('wabastar') and team_id = test.team('wabastar', 'Support')
+                     from customers where private.mobile10(phone) = '9311700019'),
+  'in the home department, the home Support team');
+select test.check((select private.support_member_of(id) = test.id('wt_p') from customers where private.mobile10(phone) = '9311700020'), 'recharges find the head there too');
 select test.nohdr();
+update customers set notes = 'edited later' where private.mobile10(phone) = '9311700020';
+select test.check((select department_id = test.dept('whatsbox') and team_id = test.team('whatsbox', 'Support') from customers where private.mobile10(phone) = '9311700020'),
+  'a later edit keeps it in Whatsbox (it is not pulled back to the head''s home department)');
+set role authenticated;
+select test.login('wx_p');
+select test.check((select count(*) = 1 from customers where private.mobile10(phone) = '9311700020'), 'Whatsbox''s Support team sees it (desk on)');
+select test.login('wt_p');
+select test.hdr(test.dept('whatsbox'), 'SUPPORT');
+select test.check((select count(*) = 1 from customers where private.mobile10(phone) = '9311700020'), 'and so does the head, working in Whatsbox');
+select test.nohdr();
+select test.login('sup_th');
+select test.check((select import_customer_data(jsonb_build_object('customers', jsonb_build_array(jsonb_build_object('row', 3, 'mobile', '9311700024', 'name', 'HOC TL WT',
+                     'businessName', 'HOC TLWT (TEST)', 'member', 'wt.p@amuwa.com'))), false) -> 'errors' -> 0 ->> 'message' ilike '%was not found%'),
+  'a Team Lead still cannot name that head');
+reset role;
 
 \echo '   a head whose own department is Wabatalk (its customers are D Talk''s): no duplicates on a second import'
 select test.check((select private.customer_department_of(test.id('hoc_wt')) = test.dept('dtalk') and private.customer_department_of(test.id('sup_plain')) = department_id
@@ -162,3 +184,4 @@ reset role;
 select test.check((select count(*) = 2 and bool_and(department_id = test.dept('dtalk') and owner_id = test.id('hoc_wt')) from customers
                     where private.mobile10(phone) in ('9311700021', '9311700022')),
   'one customer per mobile, in D Talk, the head''s');
+update access_settings a set support_desk_department_wide = d.v from hoc_desk d where a.id;

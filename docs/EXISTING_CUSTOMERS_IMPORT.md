@@ -137,16 +137,21 @@ Design: `docs/superpowers/specs/2026-12-10-customer-sheet-head-owners-cover-cred
   - Only the head themselves (their name or CRM e-mail) or the Super Admin may name the head. A Team Lead, a Team Member or another head may not.
   - A head whose side is Sales or not set gets: "Your side isn't set to Support. Ask the Managing Director to set it, or name a Support team member."
   - A name the head shares with one of their Support team members asks for the CRM e-mail.
-  - The customer is placed in the department's Support team (the existing rule for a head's own records, `private.lead_team_of`), so the Support
-    desk, Team Lead lists, tickets and recharges find it; recharges credit the head as Relationship Manager.
+  - The customer is placed in a Support team of the department (the existing rule for a head's own records, `private.lead_team_of`, or the
+    department the head is working in, see below), so tickets and recharges find it; recharges credit the head as Relationship Manager.
+  - **Who sees it:** the head, the department's Department Heads, the CEO and the Super Admin, as for every customer of the department. The
+    department's Support Team Leads and Members see it **only while the Support desk is switched on** (`support_desk_department_wide`, switched
+    off on the live CRM since `20270114000100`). Opening a head's customers to the Support team with the desk off is pull request 3.
   - "Brought by" may name the head too (their side is the division).
   - A head whose side later changes keeps their customers; new rows naming them are refused with the message above (to the Super Admin it names
     the head: "<name>'s side isn't set to Support. Set it first, or name a Support team member."). A Support-side head whose department has no
     Support team is told that instead.
-  - **Known limit (owner to decide):** a head who works in several departments can be the Relationship Manager only while working in their own
-    (home) department, because the existing assignment rule (`private.can_assign_customer_owner`) compares the head's home department with the
-    active one. In another department they get "You can be the Relationship Manager only while you work in <home department>. Switch to it, or
-    name a Support team member here." Placing the customer in the active department instead would change that rule and the customer trigger.
+  - **A head who works in several departments** (owner's decision of 2026-12-12): the head's own customer goes to the Support team of the
+    department the head is **working in** (the department chosen in the dashboard, where their access covers its Support side;
+    `private.head_scope_team`), else to their home Support team. A later edit keeps it there; it is not pulled back to the home department
+    (`private.tg_customers_before_write`). The Google Sheet sync runs without a chosen department, so it uses the home department. In a
+    department where they do not work the Support side they get "You can be the Relationship Manager only in a department where you work the
+    Support side. Switch to one, or name a Support team member here."
   - A head whose own department is a facet such as Wabatalk: their customers are stored in the department of their team (D Talk), and the
     "same mobile / same e-mail" checks look there too (`private.customer_department_of`), so a second upload or sync updates and never adds twice.
   - For the Super Admin, a Support member who shares a full name with any active head now needs the CRM e-mail (before, the member was chosen).

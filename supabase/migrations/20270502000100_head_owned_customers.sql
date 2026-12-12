@@ -16,6 +16,9 @@
 --  * private.import_set_acquisition ("Brought by"): a head counts on their side.
 --  * private.head_owner_refusal(profile): why a head cannot be named right now, in plain words (side not Support, no Support team, or working
 --    in a department the existing assignment rule does not let them own customers in), so nobody sees the bare FORBIDDEN of the trigger.
+--  * private.head_scope_team / head_customer_team (owner's decision of 2026-12-12, option a): a head's own customer goes to the Support team
+--    of the department the head is WORKING IN (a head who covers several departments), where their access covers its Support side; else their
+--    home Support team. private.tg_customers_before_write (copied) places it so and keeps it there on later edits.
 --  * private.customer_department_of(profile): the department a customer of this owner is stored in, the same rule as tg_customers_before_write
 --    (a head: the department of their team, e.g. D Talk for a Wabatalk head; anyone else: their own). The duplicate checks use it.
 --
@@ -23,18 +26,42 @@
 -- only where a head is concerned. Nothing is deleted. Safe to run twice. Run after 20270501000300_career_interview_proposals.sql.
 -- =============================================================================
 
+-- The Support team of the department the head is working in NOW (owner's decision of 2026-12-12, option a): only for the head's own
+-- customer (the head is the signed-in person), only a Support-side head, and only where their access covers that department's Support side.
+-- Null otherwise; then the head's home Support team is used, as for every head's own record (private.lead_team_of).
+create or replace function private.head_scope_team(p_owner uuid)
+returns uuid language sql stable security definer set search_path = '' as $$
+  select t.id
+    from public.profiles p
+    join public.teams t on t.department_id = private.base_department(private.active_department_id())
+                       and not t.is_pool and t.division = 'SUPPORT'
+   where p.id = p_owner and p.id = auth.uid() and p.status = 'ACTIVE' and p.role = 'DEPARTMENT_HEAD'
+     and p.team_id is null and p.head_division = 'SUPPORT'
+     and private.scope_covers(p.id, private.active_department_id(), 'SUPPORT')
+   order by t.created_at, t.id
+   limit 1
+$$;
+revoke all on function private.head_scope_team(uuid) from public, anon, authenticated;
+
+-- the team a customer of this head goes to: the department they are working in, else their home Support team
+create or replace function private.head_customer_team(p_owner uuid)
+returns uuid language sql stable security definer set search_path = '' as $$
+  select coalesce(private.head_scope_team(p_owner), private.lead_team_of(p_owner))
+$$;
+revoke all on function private.head_customer_team(uuid) from public, anon, authenticated;
+
 create or replace function private.head_owns_customers(p_profile uuid)
 returns boolean language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.profiles p
                   where p.id = p_profile and p.status = 'ACTIVE' and p.role = 'DEPARTMENT_HEAD' and p.head_division = 'SUPPORT')
-     and private.lead_team_of(p_profile) is not null
+     and private.head_customer_team(p_profile) is not null
 $$;
 revoke all on function private.head_owns_customers(uuid) from public, anon, authenticated;
 
 -- the department a customer of this owner is stored in (mirrors private.tg_customers_before_write)
 create or replace function private.customer_department_of(p_owner uuid)
 returns uuid language sql stable security definer set search_path = '' as $$
-  select case when p.team_id is null then (select t.department_id from public.teams t where t.id = private.lead_team_of(p.id))
+  select case when p.team_id is null then (select t.department_id from public.teams t where t.id = private.head_customer_team(p.id))
               else p.department_id end
     from public.profiles p where p.id = p_owner
 $$;
@@ -56,17 +83,70 @@ begin
     return case when v_self then 'Your side isn''t set to Support. Ask the Managing Director to set it, or name a Support team member.'
                 else format('%s''s side isn''t set to Support. Set it first, or name a Support team member.', h.full_name) end;
   end if;
-  if private.lead_team_of(h.id) is null then
+  if private.head_customer_team(h.id) is null then
     return case when v_self then 'Your department has no Support team yet. Ask the Managing Director to add one, or name a Support team member.'
                 else format('%s''s department has no Support team yet. Add one first, or name a Support team member.', h.full_name) end;
   end if;
-  if not private.can_assign_customer_owner(h.id) then
-    return format('You can be the Relationship Manager only while you work in %s. Switch to it, or name a Support team member here.',
-                  coalesce((select d.name from public.departments d where d.id = h.department_id), 'your own department'));
+  if not private.can_assign_customer_owner(h.id) and private.head_scope_team(h.id) is null then
+    return 'You can be the Relationship Manager only in a department where you work the Support side. Switch to one, or name a Support team member here.';
   end if;
   return null;
 end $$;
 revoke all on function private.head_owner_refusal(uuid) from public, anon, authenticated;
+
+-- Copy of private.tg_customers_before_write (latest: 20261220000200_department_head_leads.sql), changed only for a head's own customer:
+-- it goes to the Support team of the department the head is working in (private.head_customer_team), and a later edit keeps it there
+-- instead of pulling it back to the head's home department. Everyone else, and a Sales head's own leads, are placed exactly as before.
+create or replace function private.tg_customers_before_write()
+returns trigger language plpgsql security definer set search_path = '' as $$
+declare
+  v_owner public.profiles;
+begin
+  if tg_op = 'INSERT' then
+    new.owner_id := coalesce(new.owner_id, auth.uid());
+    new.created_at := now();
+    new.created_by := (select id from public.profiles where id = auth.uid());
+  else
+    new.id := old.id;
+    new.created_at := old.created_at;
+    -- Keep the creator, unless their account was just removed (FK sets it to null).
+    new.created_by := case
+      when new.created_by is null and not exists (select 1 from public.profiles where id = old.created_by) then null
+      else old.created_by end;
+  end if;
+
+  if tg_op = 'INSERT' or new.owner_id is distinct from old.owner_id then
+    select * into v_owner from public.profiles where id = new.owner_id;
+    if v_owner.id is null or v_owner.status <> 'ACTIVE' or (v_owner.team_id is null and private.head_customer_team(v_owner.id) is null) then
+      raise exception 'VALIDATION_ERROR: Customer owner must be an active user who belongs to a team.'
+        using errcode = 'P0001';
+    end if;
+    if auth.uid() is not null and not private.can_assign_customer_owner(new.owner_id) and private.head_scope_team(new.owner_id) is null then
+      raise exception 'FORBIDDEN: You cannot assign customers to this user.' using errcode = '42501';
+    end if;
+  else
+    select * into v_owner from public.profiles where id = new.owner_id;
+  end if;
+  -- Organisational context always mirrors the owner's current placement.
+  if v_owner.team_id is null and private.head_customer_team(v_owner.id) is null then
+    raise exception 'VALIDATION_ERROR: Customer owner no longer belongs to a team.' using errcode = 'P0001';
+  end if;
+  new.team_id := case
+    -- 20270502000100: a Support-side head's customer stays in the Support team it was put in, while the head still works that department's Support side
+    when tg_op = 'UPDATE' and new.owner_id is not distinct from old.owner_id and v_owner.team_id is null and v_owner.head_division = 'SUPPORT'
+         and exists (select 1 from public.teams t where t.id = old.team_id and not t.is_pool and t.division = 'SUPPORT'
+                       and private.scope_covers(v_owner.id, t.department_id, 'SUPPORT'))
+      then old.team_id
+    else coalesce(v_owner.team_id, private.head_customer_team(v_owner.id)) end;
+  -- a head's own lead sits in the department that owns the team (a head of a Sales / Support side department such as Wabatalk leads the base department's team)
+  new.department_id := case when v_owner.team_id is null then (select t.department_id from public.teams t where t.id = new.team_id) else v_owner.department_id end;
+
+  new.email := nullif(lower(trim(new.email)), '');
+  new.phone := nullif(trim(new.phone), '');
+  new.updated_at := now();
+  new.updated_by := coalesce((select id from public.profiles where id = auth.uid()), new.updated_by);
+  return new;
+end $$;
 
 -- "Brought by": a head counts on their side
 create or replace function private.import_set_acquisition(p_customer uuid, p_type text, p_name text)
@@ -560,7 +640,7 @@ begin
      and not exists (select 1 from public.teams t where t.id = owner.team_id and (t.division = 'SUPPORT' or private.team_unified(t.id))) then
     raise exception 'VALIDATION_ERROR: Assign the customer to a member of the Support team.' using errcode = 'P0001';
   end if;
-  if not private.can_assign_customer_owner(owner.id) then
+  if not private.can_assign_customer_owner(owner.id) and private.head_scope_team(owner.id) is null then
     raise exception 'FORBIDDEN: You cannot assign customers to this user.' using errcode = '42501';
   end if;
   perform private.check_support_customer_fields(p_name, p_email, p_phone, p_segment, p_status, v_service);
