@@ -17,10 +17,13 @@ together and nothing is totalled across departments.
 
 ## One source of figures
 
-`public.croc_report_build(from, to, department, division, designation, profile)` builds the report. It calls `public.croc_activity` for each person (the same
-call `croc_team_activity`, the existing dashboard, makes) and the same helpers (`private.croc_person_calls`, `croc_number_key`, `croc_window`), so for the same period
-and people the figures are identical (`supabase/tests/crocodial_activity_reports_test.sql` proves person by person and total by total, including a one-side
-department where connection rate and unique numbers must match exactly). The screen shows that object, the PDF is drawn from it
+`public.croc_report_build(from, to, department, division, designation, profile)` builds the report. Per person it uses the same helpers `public.croc_activity` (and so
+`croc_team_activity`, the existing dashboard) uses: `private.croc_person_state`, `croc_window`, `croc_call_summary`, `croc_person_calls`, `croc_number_key`, and a copy of
+`croc_activity`'s follow-up logic (`private.croc_report_followups`). It skips what a report never shows (the per-day chart, recent calls, lead counts), which is most of
+`croc_activity`'s cost: measured on the 2,000,000-call scale seed (25 people), 90 days took about 6.5 s against about 40 s for `croc_team_activity` (7 days: 0.5 s against 1.2 s).
+So for the same period and people the figures are identical: `supabase/tests/crocodial_activity_reports_test.sql` compares them person by person (calls, unique numbers,
+incoming / missed, follow-ups, last synchronisation, freshness) and total by total, including a one-side department where connection rate and unique numbers must match exactly.
+**If `croc_activity`'s call or follow-up rules ever change, change `croc_report_followups` with them: that test will fail until you do.** The screen shows that object, the PDF is drawn from it
 (`server/crocodial/reportPdf.ts` formats, it computes nothing), and the saved copy is that object. Facts this relies on, all unchanged:
 
 * attribution only through an approved mapping in effect at the call's time; unmapped users' calls are nobody's; rows Crocodial no longer returns (`missing_since`) are not counted;
@@ -69,3 +72,5 @@ is reached only through the functions.
 * The PDF uses the standard fonts: names with characters outside Latin-1 (for example Devanagari) cannot be drawn and are left out of the PDF (they show on screen).
 * Which HR members count as "the respective HR" is the existing rule (all non-Recruiter HR members; a Department HR for their department). There is no per-department HR assignment table.
 * A person with two approved Crocodial mappings is reported in the department and side of the latest one (their calls are counted across all their mappings, as on the dashboard).
+
+* Observed (not changed here): `croc_team_activity`, the existing dashboard function, takes about 40 s for 90 days on the 2,000,000-call scale seed (per-day chart per person); the report does not have that cost.

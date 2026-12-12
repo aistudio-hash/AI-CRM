@@ -3,8 +3,9 @@
 -- sends it to HR; HR reads the reports in its own dashboard ("Crocodial Activity").
 --
 -- Read-only towards Crocodial: nothing here reads from or writes to Crocodial. Every figure comes from the copy the sync already keeps, through the
--- same helpers the dashboards use (public.croc_activity, private.croc_person_calls, private.croc_number_key), so the screen, the PDF and the saved
--- copy show the same numbers for the same filters and the same data.
+-- same helpers the dashboards use (private.croc_person_state, croc_window, croc_call_summary, croc_person_calls, croc_number_key; the follow-up figures are
+-- those of public.croc_activity), so the screen, the PDF and the saved copy show the same numbers for the same filters and the same data. The report
+-- leaves out what a report never shows (the per-day chart, the recent calls, the lead counts), which is most of croc_activity's cost.
 --
 --   public.croc_report_access()       what the caller may open (submit reports / read the HR inbox)
 --   public.croc_report_options()      the departments, divisions and employees the caller may report on (for the filters)
@@ -197,11 +198,37 @@ begin
   );
 end $$;
 
+-- The follow-up figures of one person for the period, exactly as public.croc_activity computes them (20270117000200): the follow-ups the person created
+-- under an approved mapping in effect when it was created; scheduled / completed by the scheduled date inside the period; overdue = not done and past
+-- its date now (not windowed). crocodial_activity_reports_test.sql compares them with croc_team_activity person by person.
+create or replace function private.croc_report_followups(p_profile uuid, p_start timestamptz, p_end timestamptz)
+returns jsonb language sql stable security definer set search_path = '' as $$
+  with maps as (
+    select m.connection_id, m.external_employee_id as ext, m.effective_from as f, coalesce(m.ended_at, 'infinity'::timestamptz) as t
+      from public.crocodial_employee_mappings m
+     where m.profile_id = p_profile and m.status in ('APPROVED', 'REVOKED') and m.effective_from is not null
+  ),
+  fups as (
+    select x.* from public.crocodial_ext_followups x join maps on maps.connection_id = x.connection_id and maps.ext = x.created_by_ext
+     where x.missing_since is null and coalesce(x.external_created_at, x.scheduled_at) >= maps.f and coalesce(x.external_created_at, x.scheduled_at) < maps.t
+  )
+  select jsonb_build_object(
+    'scheduled', count(*) filter (where scheduled_at >= p_start and scheduled_at < p_end),
+    'completed', count(*) filter (where scheduled_at >= p_start and scheduled_at < p_end and done),
+    'completionRate', case when count(*) filter (where scheduled_at >= p_start and scheduled_at < p_end) > 0
+                           then round(100.0 * count(*) filter (where scheduled_at >= p_start and scheduled_at < p_end and done)
+                                      / count(*) filter (where scheduled_at >= p_start and scheduled_at < p_end), 1) end,
+    'overdue', count(*) filter (where not coalesce(done, false) and scheduled_at < now()))
+  from fups
+$$;
+revoke all on function private.croc_report_followups(uuid, timestamptz, timestamptz) from public, anon, authenticated;
+
 -- ---------------------------------------------------------------------------
 -- 5. THE report
 -- ---------------------------------------------------------------------------
 -- One section per (department, division). A person is in exactly one section (the department and side of their approved mapping), so nothing is
 -- counted twice and Sales never mixes with Support. Per person the figures are those of public.croc_activity (the same call the dashboard makes).
+-- (The per-person calls come from private.croc_call_summary, which public.croc_activity itself uses.)
 -- Section totals follow public.croc_team_activity: only people whose Crocodial data has been read are added up; the others are listed as "not
 -- available", never as zero. uniqueNumbers counts each phone number once across the section's people.
 create or replace function public.croc_report_build(p_from date default null, p_to date default null, p_department uuid default null, p_division text default null,
@@ -212,8 +239,8 @@ declare
   me public.profiles;
   w record;
   pw record;
+  st record;
   r record;
-  v_a jsonb;
   v_c jsonb;
   v_f jsonb;
   v_avail boolean;
@@ -239,14 +266,18 @@ begin
   select * into w from private.croc_window('Asia/Kolkata', p_from, p_to);
 
   for r in select * from private.croc_report_roster(p_department, p_division, p_designation, p_profile) loop
-    v_a := public.croc_activity(r.profile_id, w.o_from, w.o_to);
-    v_avail := coalesce((v_a ->> 'available')::boolean, false);
-    v_c := v_a -> 'calls';
-    v_f := v_a -> 'followups';
+    -- connected (an approved mapping, switched on), synced, stale and the account's time zone: as public.croc_activity reads them
+    select * into st from private.croc_person_state(r.profile_id);
+    v_avail := coalesce(st.o_enabled and st.o_available, false);
     v_sk := r.department_id::text || ':' || r.division;
+    v_c := null;
+    v_f := null;
     if v_avail then
-      -- the phone numbers this person called, once each, for the section's unique count (their own account's time zone, as the dashboard does)
-      select * into pw from private.croc_window(r.tz, w.o_from, w.o_to);
+      -- the person's days in their own account's time zone, both ends included (private.croc_window)
+      select * into pw from private.croc_window(st.o_tz, w.o_from, w.o_to);
+      v_c := private.croc_call_summary(r.profile_id, pw.o_start, pw.o_end);
+      v_f := private.croc_report_followups(r.profile_id, pw.o_start, pw.o_end);
+      -- the phone numbers this person called, once each, for the section's unique count
       select coalesce(jsonb_agg(k), '[]'::jsonb) into v_keys
         from (select distinct private.croc_number_key(x.phone_number) as k
                 from private.croc_person_calls(r.profile_id, pw.o_start, pw.o_end) x
@@ -255,16 +286,16 @@ begin
     end if;
     v_people := v_people || jsonb_build_object(
       'profileId', r.profile_id, 'name', r.full_name, 'role', r.role, 'designation', private.croc_report_designation(r.role, r.is_oh),
-      'roleDetail', private.croc_report_role_detail(r.sales_sub_role), 'teamName', r.team_name, 'timezone', r.tz,
+      'roleDetail', private.croc_report_role_detail(r.sales_sub_role), 'teamName', r.team_name, 'timezone', coalesce(st.o_tz, r.tz),
       'departmentId', r.department_id, 'departmentName', r.department_name, 'division', r.division,
-      'available', v_avail, 'stale', coalesce((v_a ->> 'stale')::boolean, true), 'lastSyncAt', v_a -> 'lastSyncAt',
+      'available', v_avail, 'stale', coalesce(st.o_stale, true), 'lastSyncAt', st.o_last_ok,
       'calls', case when v_avail then jsonb_build_object(
           'made', (v_c ->> 'made')::int, 'connected', (v_c ->> 'connected')::int, 'notConnected', (v_c ->> 'notConnected')::int,
           -- an outgoing call whose "connected" Crocodial left empty is in neither column: shown, so made = connected + not connected + unknown
           'unknownStatus', (v_c ->> 'made')::int - (v_c ->> 'connected')::int - (v_c ->> 'notConnected')::int,
           'connectRate', v_c -> 'connectRate', 'talkSeconds', (v_c ->> 'talkSeconds')::int, 'uniqueNumbers', (v_c ->> 'uniqueNumbers')::int,
           'incoming', (v_c ->> 'incoming')::int, 'missed', (v_c ->> 'missed')::int) end,
-      'followups', case when v_avail and v_f is not null then jsonb_build_object(
+      'followups', case when v_avail then jsonb_build_object(
           'scheduled', (v_f ->> 'scheduled')::int, 'completed', (v_f ->> 'completed')::int,
           'pending', greatest((v_f ->> 'scheduled')::int - (v_f ->> 'completed')::int, 0),
           'overdue', (v_f ->> 'overdue')::int, 'completionRate', v_f -> 'completionRate') end);

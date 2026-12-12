@@ -19,6 +19,10 @@ reset role;
 delete from crocodial_connections where credential_ref like 'CROCODIAL_TOKEN_RRTEST%';
 delete from croc_activity_reports;
 delete from notifications where type = 'CROC_ACTIVITY_REPORT_RECEIVED';
+-- the audit log is append-only: count against what is there already, so the file can be run again
+create temp table rr_audit0 as select action, count(*) as n from audit_logs where action like 'CROC_ACTIVITY_REPORT%' group by 1;
+grant all on rr_audit0 to authenticated;
+create function pg_temp.audit_n(p_action text) returns bigint language sql as $$ select (select count(*) from audit_logs where action = p_action) - coalesce((select n from rr_audit0 where action = p_action), 0) $$;
 
 -- each head gets a home department of their own (one head per department); what they may report on comes from their department access / OH assignments
 insert into departments (slug, name) values ('rr-home-mp', 'RR Home MPillar'), ('rr-home-oh', 'RR Home Operations') on conflict (slug) do nothing;
@@ -181,9 +185,15 @@ select test.check((select (select count(*) from jsonb_array_elements(r.v -> 'sec
                             join jsonb_array_elements(ta.x -> 'people') q on q ->> 'profileId' = p ->> 'profileId'
                            where (p -> 'calls') is not null and (p -> 'calls' ->> 'made') = (q -> 'calls' ->> 'made') and (p -> 'calls' ->> 'connected') = (q -> 'calls' ->> 'connected')
                              and (p -> 'calls' ->> 'notConnected') = (q -> 'calls' ->> 'notConnected') and (p -> 'calls' ->> 'talkSeconds') = (q -> 'calls' ->> 'talkSeconds')
-                             and (p -> 'calls' ->> 'uniqueNumbers') = (q -> 'calls' ->> 'uniqueNumbers')) = 4
+                             and (p -> 'calls' ->> 'uniqueNumbers') = (q -> 'calls' ->> 'uniqueNumbers')
+                             and (p -> 'calls' ->> 'incoming') = (q -> 'calls' ->> 'incoming') and (p -> 'calls' ->> 'missed') = (q -> 'calls' ->> 'missed')
+                             and (p -> 'followups' ->> 'scheduled') = (q -> 'followups' ->> 'scheduled') and (p -> 'followups' ->> 'completed') = (q -> 'followups' ->> 'completed')
+                             and (p -> 'followups' ->> 'overdue') = (q -> 'followups' ->> 'overdue') and (p -> 'followups' ->> 'completionRate') is not distinct from (q -> 'followups' ->> 'completionRate')
+                             and (p -> 'lastSyncAt') = (q -> 'lastSyncAt') and (p ->> 'stale') = (q ->> 'stale')) = 4
                      from rq r, ta where r.k = 'mp'),
-  'each person''s figures are exactly the dashboard''s (made, connected, not connected, talk time, unique numbers)');
+  'each person''s figures are exactly the dashboard''s (calls, unique numbers, incoming / missed, follow-ups, last synchronisation, freshness)');
+select test.check((select (select count(*) from jsonb_array_elements(r.v -> 'sections' -> 0 -> 'people') p where not (p ->> 'available')::boolean) = (select count(*) from jsonb_array_elements(ta.x -> 'people') q where not (q ->> 'available')::boolean and q ->> 'name' in ('RR Chetan'))
+                     from rq r, ta where r.k = 'mp'), 'and the people the dashboard calls "not available" are the report''s');
 select test.check((select (s -> 'totals' ->> 'made') = (tb.x -> 'totals' ->> 'made') and (s -> 'totals' ->> 'connected') = (tb.x -> 'totals' ->> 'connected')
                           and (s -> 'totals' ->> 'uniqueNumbers') = (tb.x -> 'totals' ->> 'uniqueNumbers') and (s -> 'totals' ->> 'connectRate') = (tb.x -> 'totals' ->> 'connectRate')
                           and (s -> 'totals' ->> 'talkSeconds') = (tb.x -> 'totals' ->> 'talkSeconds')
@@ -261,7 +271,7 @@ select test.check((select (v -> 'report' ->> 'division') = 'SALES' and v -> 'rep
 select test.check((select count(*) >= 2 from notifications where type = 'CROC_ACTIVITY_REPORT_RECEIVED' and recipient_id in (test.id('hr_head'), test.id('rr_hr2'))), 'central HR members got a notification');
 select test.check((select count(*) = 0 from notifications where type = 'CROC_ACTIVITY_REPORT_RECEIVED' and recipient_id in (test.id('rr_rec'), test.id('rr_s1'), test.id('rr_dhr'))),
   'a Recruiter, an employee and another department''s HR were not told (M Pillar report)');
-select test.check((select count(*) = 1 from audit_logs where action = 'CROC_ACTIVITY_REPORT_SUBMITTED'), 'the submission is in the audit log');
+select test.check(pg_temp.audit_n('CROC_ACTIVITY_REPORT_SUBMITTED') = 1, 'the submission is in the audit log');
 select test.check((select content -> 'people' -> 0 ->> 'name' is not null and (summary -> 'totals' ->> 'made')::int = 8 from croc_activity_reports limit 1), 'the figures sent are saved with the report');
 set role authenticated;
 select test.login('rr_dh_mp');
@@ -389,7 +399,7 @@ select test.must_fail($$select * from public.croc_activity_reports$$, 'the table
 select test.login('sa');
 select test.check((select (public.croc_reports_list() ->> 'total')::int = 4), 'the Super Admin reads everything');
 reset role;
-select test.check((select count(*) = 1 from audit_logs where action = 'CROC_ACTIVITY_REPORT_DOWNLOAD') and (select count(*) >= 2 from audit_logs where action = 'CROC_ACTIVITY_REPORT_VIEW'), 'opening and downloading are audited');
+select test.check(pg_temp.audit_n('CROC_ACTIVITY_REPORT_DOWNLOAD') = 1 and pg_temp.audit_n('CROC_ACTIVITY_REPORT_VIEW') >= 2, 'opening and downloading are audited');
 
 -- the signed-out role and the table's grants ---------------------------------------------------------------------------------------------------------
 select test.check(not has_table_privilege('authenticated', 'public.croc_activity_reports', 'select') and not has_table_privilege('anon', 'public.croc_activity_reports', 'select'),
