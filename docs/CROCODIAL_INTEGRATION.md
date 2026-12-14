@@ -1214,5 +1214,9 @@ end of the list, each with **Unhide**.
 * **Where it is kept:** this browser, per signed-in person (`amuwa.crocodial.hiddenConnections.<user id>`, as the remembered page is kept). It
   survives a refresh and signing out and in. Another computer or browser shows every connection. Unhiding the last one removes the setting.
 * To stop a connection from working, use **Switch off**. To delete one, use **Remove connection**. Hide does neither.
+* **Connection health uses the same setting.** Each connection in Connection health (Super Admin page) has the same **⋮ > Hide connection**
+  and its own **Hidden connections** list with **Unhide**. Hiding or unhiding in either place changes both: `CrocodialAdminPage` holds the
+  one `useHiddenConnections` state and passes it to `CrocodialConnectionHealth`. The health check, background checks, alerts and sync still
+  run for a hidden connection; only the card is left out of the screen.
 
 Code: `src/components/crocodial/CrocodialHiddenConnections.tsx`. Test: `supabase/tests/ui_crocodial.test.mjs` (the "Hide connection" checks).
