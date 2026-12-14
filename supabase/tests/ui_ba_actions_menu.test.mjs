@@ -73,6 +73,10 @@ try {
   const btn = page.locator('[data-testid="assigned-leads-table"]').getByRole('button', { name: 'Actions for Siya Test' });
   await btn.waitFor();
   await btn.scrollIntoViewIfNeeded();
+  // keep the button near the bottom of the window (the cards above the table are gone), so the menu has no room below it
+  const bb = await btn.boundingBox();
+  await page.setViewportSize({ width: 1366, height: Math.min(640, Math.ceil(bb.y + bb.height + 60)) });
+  await btn.scrollIntoViewIfNeeded();
   await btn.click();
   const menu = page.getByRole('menu', { name: 'Actions for Siya Test' });
   await menu.waitFor();
@@ -83,7 +87,7 @@ try {
     await menu.getByRole('menuitem', { name: /^Mark (Demo Pending|Demo Proposed|Demo Confirmed|Follow-up Required)$/ }).count() === 0);
   check('the whole menu is on screen and every item can be clicked', (await allClickable(page)) === 'ok');
   const b = await btn.boundingBox(), m = await menu.boundingBox();
-  const roomBelow = 640 - (b.y + b.height);
+  const roomBelow = page.viewportSize().height - (b.y + b.height);
   check('the menu sits next to its button', Math.abs(m.y - (b.y + b.height)) < 12 || Math.abs(m.y + m.height - b.y) < 12);
   if (roomBelow < m.height) check('with no room below, the menu opens above the button', m.y + m.height <= b.y + 1);
   check('the button says the menu is open', await btn.getAttribute('aria-expanded') === 'true');
