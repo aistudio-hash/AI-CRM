@@ -6098,6 +6098,20 @@ export const employeeTransferCreateSchema = employeeTransferPlanSchema
   })
   .strict();
 export const employeeTransferCancelSchema = z.object({ note: optionalText(500) }).strict();
+
+// ---- Employee transfer, part 3: Reassign work (docs/EMPLOYEE_TRANSFER.md). One colleague per kind of work; a kind with none chosen goes to the queue. ----
+export const employeeReassignWorkSchema = z
+  .object({
+    toMemberId: uuidSchema.nullable().optional(),
+    toLeadId: uuidSchema.nullable().optional(),
+    toVerifierId: uuidSchema.nullable().optional(),
+    toOwnerId: uuidSchema.nullable().optional(),
+    toTicketAssigneeId: uuidSchema.nullable().optional(),
+    reason: z.string().trim().min(3, 'Give the reason for reassigning this work.').max(500, 'The reason is too long (500 characters at most).'),
+    confirm: z.literal(true, { errorMap: () => ({ message: 'Confirm the reassignment after checking the summary.' }) })
+  })
+  .strict();
+export type EmployeeReassignWorkInput = z.infer<typeof employeeReassignWorkSchema>;
 export const employeeTransferEmployeesQuerySchema = z
   .object({
     search: z.string().trim().max(120).optional(),

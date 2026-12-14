@@ -661,6 +661,8 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/employee-transfers/preview', handler: employeeTransfer.preview },
   { method: 'POST', path: '/employee-transfers', handler: employeeTransfer.create, options: S },
   { method: 'POST', path: '/employee-transfers/:id/cancel', handler: employeeTransfer.cancel, options: S },
+  { method: 'GET', path: '/employee-transfers/work/:id', handler: employeeTransfer.reassignImpact },
+  { method: 'POST', path: '/employee-transfers/work/:id/reassign', handler: employeeTransfer.reassignWork, options: S },
   { method: 'GET', path: '/crocodial/admin', handler: crocodial.overview },
   { method: 'POST', path: '/crocodial/rollout', handler: crocodial.rolloutSet, options: S },
   { method: 'POST', path: '/crocodial/connections', handler: crocodial.connectionSave, options: S },

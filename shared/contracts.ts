@@ -10859,6 +10859,36 @@ export interface EmployeeTransferHistoryItem {
 }
 export interface EmployeeTransferHistoryList { items: EmployeeTransferHistoryItem[]; total: number; page: number; pageSize: number }
 
+// ---- Employee transfer, part 3: Reassign work (migration 20270504000200; docs/EMPLOYEE_TRANSFER.md) ----
+export interface EmployeeReassignWorkItem { id: string; label: string }
+export interface EmployeeReassignWorkCounts {
+  customersOwned: number;
+  customersAsMember: number;
+  customersAsLead: number;
+  customersAsVerifier: number;
+  openTickets: number;
+}
+export interface EmployeeReassignWorkImpact {
+  employee: { id: string; name: string; role: Role; status: string; department: string | null; team: string | null };
+  counts: EmployeeReassignWorkCounts;
+  /** The first 100 of each kind, by name. */
+  items: Record<keyof EmployeeReassignWorkCounts, EmployeeReassignWorkItem[]>;
+  /** Items of this person already waiting in the Reassignment Required queue. */
+  waitingInQueue: number;
+  /** Active colleagues who could take the work (the offboarding candidates): never chosen automatically. */
+  candidates: { id: string; name: string; role: string }[];
+  /** Only an active employee's work is reassigned here. */
+  canReassign: boolean;
+}
+export interface EmployeeReassignWorkResult {
+  moved: { owner: number; member: number; lead: number; verifier: number; tickets: number };
+  /** Items waiting in the queue: nothing was chosen for them, or the colleague could not take them. They stay with the person until a manager resolves them. */
+  queued: number;
+  remaining: EmployeeReassignWorkCounts;
+  /** The person still holds work, so a transfer is still blocked. */
+  stillBlocks: boolean;
+}
+
 // Talent pool (migration 20270504000100): candidates who asked to be e-mailed when a matching role opens
 // ---------------------------------------------------------------------------
 export type TalentJobType = 'FULL_TIME' | 'INTERNSHIP' | 'ANY';

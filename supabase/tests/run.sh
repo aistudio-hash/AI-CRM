@@ -386,6 +386,7 @@ $PSQL -d "$DB" -o /dev/null -f supabase/tests/chat_unread_summary_test.sql 2>&1 
 # the staging database script (docs/TESTING_ENVIRONMENT.md): builds from empty, refuses production and a database that has the CRM
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/staff_placement_change_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/employee_transfer_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
+$PSQL -d "$DB" -o /dev/null -f supabase/tests/employee_reassign_work_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 bash supabase/tests/employee_transfer_concurrency_test.sh
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/delete_crm_profile_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/oh_lead_filter_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"

@@ -1,5 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
+  EmployeeReassignWorkImpact,
+  EmployeeReassignWorkResult,
   EmployeeTransferDestinations,
   EmployeeTransferHistoryList,
   EmployeeTransferImpact,
@@ -7,7 +9,7 @@ import type {
   EmployeeTransferPlan,
   EmployeeTransferResult
 } from '../../shared/contracts.js';
-import type { EmployeeTransferCreateInput, EmployeeTransferEmployeesQuery, EmployeeTransferHistoryQuery, EmployeeTransferPlanInput } from '../../shared/validation.js';
+import type { EmployeeReassignWorkInput, EmployeeTransferCreateInput, EmployeeTransferEmployeesQuery, EmployeeTransferHistoryQuery, EmployeeTransferPlanInput } from '../../shared/validation.js';
 import { unwrap } from './base.js';
 
 /** The employee-transfer functions of the database (20270503000100), called with the signed-in user's own login: only the Super Admin passes their check. */
@@ -68,4 +70,18 @@ export class EmployeeTransferRepository {
     });
   }
   cancel(id: string, note: string | null) { return this.rpc<EmployeeTransferResult>('employee_transfer_cancel', { p_transfer: id, p_note: note }); }
+  // part 3: Reassign work (20270504000200)
+  reassignImpact(profileId: string) { return this.rpc<EmployeeReassignWorkImpact>('employee_reassign_work_impact', { p_profile: profileId }); }
+  reassignWork(profileId: string, b: EmployeeReassignWorkInput) {
+    return this.rpc<EmployeeReassignWorkResult>('employee_reassign_work', {
+      p_profile: profileId,
+      p_to_member: b.toMemberId ?? null,
+      p_to_lead: b.toLeadId ?? null,
+      p_to_verifier: b.toVerifierId ?? null,
+      p_to_owner: b.toOwnerId ?? null,
+      p_to_tickets: b.toTicketAssigneeId ?? null,
+      p_reason: b.reason,
+      p_confirm: b.confirm
+    });
+  }
 }
