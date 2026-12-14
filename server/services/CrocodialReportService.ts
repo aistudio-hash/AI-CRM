@@ -1,8 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type {
-  CrocReport, CrocReportAccess, CrocReportFile, CrocReportFilterChoices, CrocReportOptions, CrocReportSection, CrocReportSubmitResult, CrocSubmittedReport, CrocSubmittedReportPage
+  CrocHrEmployeeActivity, CrocHrOptions, CrocReport, CrocReportAccess, CrocReportFile, CrocReportFilterChoices, CrocReportOptions, CrocReportSection, CrocReportSubmitResult, CrocSubmittedReport, CrocSubmittedReportPage
 } from '../../shared/contracts.js';
-import { crocReportFileQuerySchema, crocReportQuerySchema, crocReportsListQuerySchema, crocReportSubmitSchema, uuidSchema } from '../../shared/validation.js';
+import { crocHrEmployeePdfQuerySchema, crocHrEmployeeQuerySchema, crocReportFileQuerySchema, crocReportQuerySchema, crocReportsListQuerySchema, crocReportSubmitSchema, uuidSchema } from '../../shared/validation.js';
 import { AppError } from '../http/errors.js';
 import { parse } from '../http/validate.js';
 import type { CrocodialReportRepository } from '../repositories/CrocodialReportRepository.js';
@@ -13,6 +13,8 @@ const pdf = () => import('../crocodial/reportPdf.js');
 
 /** The private bucket the HR documents already use (20261229000200); the reports live under their own folder in it. */
 export const CROC_REPORT_BUCKET = 'hr-documents';
+/** The most calls one employee's PDF lists (the newest; the page says when there were more). */
+export const HR_PDF_MAX_CALLS = 5000;
 const NONE: CrocReportAccess = { submit: false, read: false, scope: null };
 
 /** A section whose figures can be sent: at least one of its people has Crocodial data. */
@@ -41,12 +43,34 @@ export class CrocodialReportService {
 
   /** The PDF of the report for the chosen filters (one page group per department and side). Nothing is saved or sent. */
   async exportPdf(query: unknown): Promise<CrocReportFile> {
-    const q = parse(crocReportQuerySchema, query);
-    const report = await this.repo.build(q);
+    return this.reportPdf(await this.repo.build(parse(crocReportQuerySchema, query)));
+  }
+
+  private async reportPdf(report: CrocReport): Promise<CrocReportFile> {
     if (!report.hasData) throw new AppError('VALIDATION_ERROR', 'There is no Crocodial activity to export for this selection.');
     const m = await pdf();
     const bytes = await m.renderCrocodialReportPdf(report);
     return { fileName: m.crocReportFileName(report, report.sections.length === 1 ? report.sections[0] : undefined), contentBase64: Buffer.from(bytes).toString('base64') };
+  }
+
+  // ---- HR's direct access (20270503000100): no report has to be sent; the database decides who may read what ----
+  hrActivity(query: unknown): Promise<CrocReport> { return this.repo.hrActivity(parse(crocReportQuerySchema, query)); }
+  hrOptions(): Promise<CrocHrOptions> { return this.repo.hrOptions(); }
+  /** The consolidated PDF (department by department, Sales and Support apart) of what HR is looking at: the same drawing as the heads' export. */
+  async hrPdf(query: unknown): Promise<CrocReportFile> {
+    return this.reportPdf(await this.repo.hrActivity(parse(crocReportQuerySchema, query)));
+  }
+  hrEmployee(query: unknown): Promise<CrocHrEmployeeActivity> {
+    const q = parse(crocHrEmployeeQuerySchema, query);
+    return this.repo.hrEmployee(q.profileId, q.from, q.to, q.pageSize, (q.page - 1) * q.pageSize);
+  }
+  /** One employee's PDF: their figures, every call of the period (the newest 5,000 at most, said on the page when there are more) and their follow-ups. */
+  async hrEmployeePdf(query: unknown): Promise<CrocReportFile> {
+    const q = parse(crocHrEmployeePdfQuerySchema, query);
+    const detail = await this.repo.hrEmployee(q.profileId, q.from, q.to, HR_PDF_MAX_CALLS, 0);
+    const m = await pdf();
+    const bytes = await m.renderCrocodialEmployeePdf(detail);
+    return { fileName: m.crocEmployeeFileName(detail), contentBase64: Buffer.from(bytes).toString('base64') };
   }
 
   /**

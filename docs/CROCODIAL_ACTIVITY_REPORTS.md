@@ -1,3 +1,22 @@
+# Crocodial activity: HR's direct access (migration `20270503000100`)
+
+**Update (supersedes the "Send to HR" flow below).** HR no longer waits for a head to send anything. **HR > Crocodial Activity** reads the synchronised Crocodial
+data directly, for any period of up to 93 days, so history stays reachable (Daily / Weekly / Monthly with Previous / Next, or a custom range).
+
+* **Employee activity** (default tab): employees department by department, Sales and Support apart; filters: department, designation, employee name (instant, in the page)
+  and period. Columns: Employee Name, Department, Designation, Activity Date (the day of the person's latest call in the period), Actions. **View Activity** opens the
+  figures, every call (time in India, type, masked number, duration, status; paged) and the follow-ups. **Download PDF** is that employee's report (up to the newest
+  5,000 calls, said on the page when there are more); **Department PDF** and **Consolidated PDF** reuse the heads' PDF drawing.
+* **Sent reports (archive)**: the reports sent before this change, unchanged and downloadable.
+* **Heads** (Operations Head, Department Head): the **Send to HR** button is gone; **Export PDF** stays. The old send endpoint and table are left in place, unused by any screen.
+* **Database**: `private.croc_report_core` is the report builder (moved unchanged out of `public.croc_report_build`, plus each person's `lastActivityAt`); the heads' function and
+  `public.croc_hr_activity` are thin wrappers, so HR's figures are the heads' and the dashboard's. `croc_hr_options`, `croc_hr_employee_activity` are new. Scope: `private.is_hr_leadership()`
+  (Super Admin and every non-Recruiter HR member: all departments) or `private.department_hr_scope()` (a Department HR: their own department); anyone else is refused
+  (403), an employee outside the scope is "not found". Read-only; nothing is stored. Heads' own visibility is unchanged (`private.croc_report_visible` = `croc_can_view` or HR scope).
+* API: `GET /crocodial/hr/activity | options | employee | pdf | employee/pdf`.
+
+---
+
 # Crocodial activity reports (Export PDF · Send to HR · HR "Crocodial Activity")
 
 Migration `20270502000100_crocodial_activity_reports.sql`. **Not run by the code: the owner runs it in the Supabase SQL editor.** Until it is run the
