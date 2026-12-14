@@ -19439,6 +19439,78 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(jobs === 5, 'employee transfer: every step is in the audit log (one done, two scheduled, one cancelled, one done)', jobs);
 }
 
+// --- Employee transfer, part 3: Reassign work (migration 20270504000100): the Super Admin clears a person's tickets before a transfer ---
+{
+  const d = (await db.query(`insert into departments (slug, name) values ('rwx-a', 'RWX Alpha') returning id`)).rows[0].id as string;
+  const sup = (await db.query(`insert into teams (department_id, name, division) values ($1, 'Support', 'SUPPORT') returning id`, [d])).rows[0].id as string;
+  let x = await api('sa', 'POST', '/users', { email: 'rwx.lead@amuwa.com', fullName: 'RWX Lead', password: 'Sup3rSecret!', role: 'TEAM_HEAD', teamId: sup });
+  const lead = x.json.data.id as string;
+  x = await api('sa', 'POST', '/users', { email: 'rwx.one@amuwa.com', fullName: 'RWX One', password: 'Sup3rSecret!', role: 'TEAM_MEMBER', teamId: sup });
+  const one = x.json.data.id as string;
+  x = await api('sa', 'POST', '/users', { email: 'rwx.two@amuwa.com', fullName: 'RWX Two', password: 'Sup3rSecret!', role: 'TEAM_MEMBER', teamId: sup });
+  const two = x.json.data.id as string;
+  x = await api('sa', 'POST', '/users', { email: 'rwx.three@amuwa.com', fullName: 'RWX Three', password: 'Sup3rSecret!', role: 'TEAM_MEMBER', teamId: sup });
+  const three = x.json.data.id as string;
+  // one and two report to the same Team Lead (the colleague rule of the offboarding); three has nobody to take the work
+  await db.query(`update profiles set manager_id = $1 where id = any($2::uuid[])`, [lead, [one, two]]);
+  await db.query(`update profiles set manager_id = null where id = $1`, [three]);
+  const admin = (await db.query(`select id from profiles where role = 'SUPER_ADMIN' and status = 'ACTIVE' limit 1`)).rows[0].id as string;
+  const cust = (await db.query(`insert into customers (owner_id, name, phone, lifecycle_stage) values ($1, 'RWX customer', '+919855000001', 'CUSTOMER') returning id`, [lead])).rows[0].id as string;
+  const ticket = async (who: string, subject: string) => (await db.query(
+    `insert into support_tickets (customer_id, department_id, team_id, subject, priority, assignee_id, created_by) values ($1, $2, $3, $4, 'LOW', $5, $6) returning id`, [cust, d, sup, subject, who, admin])).rows[0].id as string;
+  const t1 = await ticket(one, 'RWX ticket one');
+  const t3 = await ticket(three, 'RWX ticket three');
+  const work = (who: string) => `/employee-transfers/work/${who}`;
+  const body = (extra: Record<string, unknown> = {}) => ({ toTicketAssigneeId: two, reason: 'API test: moving to another department', confirm: true, ...extra });
+
+  for (const [m, pth, b] of [['GET', work(one)], ['POST', `${work(one)}/reassign`, body()]] as [string, string, unknown?][]) {
+    x = await api(null, m, pth, b);
+    check(x.status === 401, `reassign work: ${m} ${pth.replace(one, ':id')} needs a login`, x);
+    for (const who of ['dh', 'th', 'a']) {
+      x = await api(who, m, pth, b);
+      check(x.status === 403, `reassign work: ${who} cannot ${m} ${pth.replace(one, ':id')}`, x);
+    }
+  }
+  check((await db.query(`select assignee_id from support_tickets where id = $1`, [t1])).rows[0].assignee_id === one, 'reassign work: the refused calls changed nothing');
+
+  x = await api('sa', 'GET', work(one));
+  check(x.status === 200 && x.json.data.counts.openTickets === 1 && x.json.data.items.openTickets[0].label.includes('RWX ticket one') && x.json.data.canReassign === true
+    && x.json.data.candidates.some((c: any) => c.id === two) && !x.json.data.candidates.some((c: any) => c.id === lead), 'reassign work: the summary names the ticket and the colleagues who could take it', x);
+  x = await api('sa', 'GET', work('not-an-id'));
+  check(x.status === 422, 'reassign work: a malformed id is refused', x);
+  x = await api('sa', 'GET', work('00000000-0000-4000-8000-000000000000'));
+  check(x.status === 404, 'reassign work: an unknown employee is not found', x);
+  x = await api('sa', 'GET', `/employee-transfers/impact/${one}`);
+  check(x.status === 200 && x.json.data.blocksTransfer === true && x.json.data.openTickets === 1, 'reassign work: the transfer is blocked by the ticket', x);
+
+  x = await api('sa', 'POST', `${work(one)}/reassign`, body({ confirm: false }));
+  check(x.status === 422, 'reassign work: without the confirmation nothing happens', x);
+  x = await api('sa', 'POST', `${work(one)}/reassign`, body({ reason: '' }));
+  check(x.status === 422, 'reassign work: the reason is mandatory', x);
+  x = await api('sa', 'POST', `${work(one)}/reassign`, { ...body(), isAdmin: true });
+  check(x.status === 422, 'reassign work: an unknown field is refused', x);
+  x = await api('sa', 'POST', `${work(one)}/reassign`, body({ toTicketAssigneeId: 'nobody' }));
+  check(x.status === 422, 'reassign work: a colleague must be an id', x);
+  x = await api('sa', 'POST', `${work(one)}/reassign`, body({ toTicketAssigneeId: lead }));
+  check(x.status === 422, 'reassign work: a colleague who is not in the summary list is refused (the database checks, not the screen)', x);
+  check((await db.query(`select assignee_id from support_tickets where id = $1`, [t1])).rows[0].assignee_id === one, 'reassign work: the refusals changed nothing');
+
+  x = await api('sa', 'POST', `${work(one)}/reassign`, body());
+  check((x.status === 200 || x.status === 201) && x.json.data.moved.tickets === 1 && x.json.data.queued === 0 && x.json.data.stillBlocks === false, 'reassign work: the ticket moves to the chosen colleague', x);
+  check((await db.query(`select assignee_id from support_tickets where id = $1`, [t1])).rows[0].assignee_id === two, 'reassign work: the ticket is the colleague\'s now');
+  check((await db.query(`select count(*)::int as n from audit_logs where action = 'EMPLOYEE_WORK_REASSIGNED' and entity_id = $1`, [one])).rows[0].n === 1, 'reassign work: the reassignment is audited');
+  x = await api('sa', 'GET', `/employee-transfers/impact/${one}`);
+  check(x.status === 200 && x.json.data.blocksTransfer === false, 'reassign work: the transfer is no longer blocked', x);
+  x = await api('sa', 'POST', `${work(one)}/reassign`, body());
+  check((x.status === 200 || x.status === 201) && x.json.data.moved.tickets === 0 && x.json.data.queued === 0, 'reassign work: repeating it moves nothing', x);
+
+  // nobody can take three's work: it goes to the queue and stays with three, who is still blocked
+  x = await api('sa', 'POST', `${work(three)}/reassign`, { reason: 'API test: nobody chosen', confirm: true });
+  check((x.status === 200 || x.status === 201) && x.json.data.queued === 1 && x.json.data.moved.tickets === 0 && x.json.data.stillBlocks === true, 'reassign work: with nobody chosen the ticket is queued', x);
+  check((await db.query(`select assignee_id from support_tickets where id = $1`, [t3])).rows[0].assignee_id === three, 'reassign work: the queued ticket stays with its holder');
+  check((await db.query(`select count(*)::int as n from reassignment_queue where kind = 'TICKET' and entity_id = $1 and resolved_at is null`, [t3])).rows[0].n === 1, 'reassign work: one TICKET item waits in the Reassignment Required queue');
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

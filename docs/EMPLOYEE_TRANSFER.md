@@ -1,6 +1,6 @@
 # Employee transfer between departments (Super Admin)
 
-Status: **parts 1 and 2 built** (database, API, tests; the screen under Super Admin → Company → Employee transfer). Part 3 (the separate "Reassign work" step) is a separate change.
+Status: **parts 1 and 2 built** (database, API, tests; the screen under Super Admin → Company → Employee transfer). **Part 3, "Reassign work": database and API built** (migration `20270504000100_employee_reassign_work.sql`); its screen is a separate change.
 Migration: `supabase/migrations/20270503000100_employee_transfer.sql`. Tests: `supabase/tests/employee_transfer_test.sql`, `employee_transfer_concurrency_test.sh`,
 `employee_transfer_validation.test.ts`, and a block in `api_integration.test.ts`. Screen test: `supabase/tests/ui_employee_transfer.test.mjs` (harness `supabase/tests/ui/employee_transfer_harness.tsx`).
 
@@ -56,8 +56,8 @@ when the migration has not been run.
 * The code works before the migration is run (the endpoints then answer "needs a database update"); the migration changes nothing that exists.
 * The CRM has no employee-number column: the screen shows the first 8 characters of the account id plus the e-mail.
 * Known limit: the CEO shown for a person is the one the department has for their function; a Department Head with no side shows the department-level CEO.
-* Not built yet: the explicit, authorized reassignment of customers, tickets, Relationship Manager and onboarding work (part 3, reusing the
-  offboarding scan and the reassignment queue).
+* Not built yet: the screen for Reassign work (part 3 has its database and API), and the reassignment of Relationship Manager assignments and onboarding work other
+  than the Support Team Member / Team Lead / Meta verifier of a customer (those do not block a transfer today).
 
 ## The screen (part 2)
 
@@ -80,3 +80,29 @@ the database refuse anybody else, so hiding it is not the protection.
   cancelled it, the reason for a rejection or a cancellation, and the access that was revoked. Search and filters (status, department, CEO) are made by the server.
   A Pending row has *Cancel transfer* with an optional note.
 * **Before the migration is run** the screen shows the error and says which migration is missing, and offers nothing to change.
+
+## Part 3: Reassign work (database and API)
+
+Migration `20270504000100_employee_reassign_work.sql` (run after `20270503000100`; safe to run twice). Tests: `supabase/tests/employee_reassign_work_test.sql` (78 checks),
+the 15 reassign-work checks in `employee_transfer_validation.test.ts`, and a block in `api_integration.test.ts`.
+
+The transfer refuses a person who still owns customers, looks after customers or has open tickets. **Reassign work** is the separate, explicit step that clears them. It
+moves nothing by itself and never picks a colleague: the Super Admin chooses.
+
+* `GET /employee-transfers/work/:id` (`employee_reassign_work_impact`): what the person holds (counts and the first 100 of each kind), how many items of theirs already
+  wait in the Reassignment Required queue, and the colleagues who could take the work (the same candidates as the offboarding: same kind, same team, same Team Lead).
+* `POST /employee-transfers/work/:id/reassign` (`employee_reassign_work`), body `{ toMemberId?, toLeadId?, toVerifierId?, toOwnerId?, toTicketAssigneeId?, reason, confirm: true }`:
+  one colleague per kind of work, a mandatory reason (3 to 500 characters) and the confirmation. Super Admin only, for an **active** employee (someone leaving the company uses Offboard).
+* **One transaction.** Each item is checked and moved by `private.work_item_apply`. An item whose kind has no colleague chosen, or whose colleague cannot take it, is put in the
+  existing Reassignment Required queue and **stays with the person** until a manager resolves it, so nothing is ever left without a holder. The result says how many moved, how many are
+  queued, what the person still holds (`remaining`) and whether the transfer is still blocked (`stillBlocks`). A failure part-way undoes every move.
+* **Rules (decision of the owner, 2026-12).** An **owner** changes only to a colleague of the customer's own team: the customer's team and department follow its owner, so nothing about
+  the customer's placement changes, and revenue attribution (`customers.acquisition_department_id`) is not touched. Accounts' payment owner is a different field and is not touched.
+  A Support Team Member / Team Lead must be of the same department as the person and of a Support team; a Meta verifier must cover the customer; a ticket (only an open one) goes to a
+  Support colleague of the same department. A closed ticket is left as it was.
+* **The queue** (`reassignment_resolve`) resolves the two new kinds, `CUSTOMER_OWNER` and `TICKET`, with the same item rules. The old kinds are unchanged.
+* **Audit and notices.** `EMPLOYEE_WORK_REASSIGNED` (reason, counts, who took what), the ticket's own assignment record and `TICKET_ASSIGNED` audit row, a note on each customer's
+  timeline, a notice to each new holder, and `REASSIGNMENT_REQUIRED` to the department's heads when items were queued.
+* **Before the migration is run** the endpoints answer "needs a database update"; the transfer itself is not affected.
+* Known limit: the Support Team Member / Team Lead rule uses the person's own department, so a customer a Sales department routes to a Support department is moved within that
+  Support department. A queued item is resolved by that department's heads.

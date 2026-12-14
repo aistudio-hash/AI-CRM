@@ -1,4 +1,6 @@
 import type {
+  EmployeeReassignWorkImpact,
+  EmployeeReassignWorkResult,
   EmployeeTransferDestinations,
   EmployeeTransferHistoryList,
   EmployeeTransferImpact,
@@ -7,6 +9,7 @@ import type {
   EmployeeTransferResult
 } from '../../shared/contracts.js';
 import {
+  employeeReassignWorkSchema,
   employeeTransferCancelSchema,
   employeeTransferCreateSchema,
   employeeTransferEmployeesQuerySchema,
@@ -59,5 +62,15 @@ export class EmployeeTransferService {
     this.admin(actor);
     const b = parse(employeeTransferCancelSchema, body ?? {});
     return this.repo.cancel(parse(uuidSchema, id), b.note ?? null);
+  }
+
+  // part 3: Reassign work. The same Super Admin check; the database checks the colleagues and applies every move in one transaction.
+  reassignImpact(actor: Actor, profileId: string): Promise<EmployeeReassignWorkImpact> {
+    this.admin(actor);
+    return this.repo.reassignImpact(parse(uuidSchema, profileId));
+  }
+  reassignWork(actor: Actor, profileId: string, body: unknown): Promise<EmployeeReassignWorkResult> {
+    this.admin(actor);
+    return this.repo.reassignWork(parse(uuidSchema, profileId), parse(employeeReassignWorkSchema, body));
   }
 }

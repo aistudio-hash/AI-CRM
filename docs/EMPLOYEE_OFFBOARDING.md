@@ -11,7 +11,7 @@ attached to someone who had left and nothing listed them.
 2. **Offboard** (`POST /users/:id/offboard { replacementId?, status: SUSPENDED | REVOKED, reason }`) - ONE database transaction: the work moves to the chosen colleague (an item the replacement cannot take, such as a verification of a department they do not cover,
    or all of it when nobody is chosen, goes to the **Reassignment Required queue**), then the account is closed and the offboarding is audited (what moved, what was queued). A failure moves nothing and leaves the account as it was. The API then blocks sign-in as for any status change.
 3. **Reassignment Required queue** (`GET /reassignment-queue`, `POST /reassignment-queue/:id/resolve { toId }`): visible to the Super Admin, the Department Head of the department and the Operations Head who owns it; each item is assigned to an eligible colleague
-   (a Support Team Member / Team Lead of the customer's department, a verifier who covers it, a Team Lead for a member, anybody of the department for a task) and the assignment is audited.
+   (a Support Team Member / Team Lead of the customer's department, a verifier who covers it, a Team Lead for a member, anybody of the department for a task) and the assignment is audited. Since `20270504000100_employee_reassign_work.sql` the queue also holds customer-owner and ticket items (from *Reassign work* before an employee transfer, docs/EMPLOYEE_TRANSFER.md).
 
 ## What moves, by role
 

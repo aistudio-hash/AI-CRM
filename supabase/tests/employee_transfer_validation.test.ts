@@ -2,7 +2,7 @@
 // who goes where, the mandatory reason and confirmation, the date, the list filters and the page limits. The role of the person making the
 // request is never part of the input.
 import {
-  employeeTransferCancelSchema, employeeTransferCreateSchema, employeeTransferEmployeesQuerySchema, employeeTransferHistoryQuerySchema, employeeTransferPlanSchema
+  employeeReassignWorkSchema, employeeTransferCancelSchema, employeeTransferCreateSchema, employeeTransferEmployeesQuerySchema, employeeTransferHistoryQuerySchema, employeeTransferPlanSchema
 } from '../../shared/validation.js';
 import { EmployeeTransferService } from '../../server/services/EmployeeTransferService.js';
 
@@ -61,4 +61,25 @@ check(calls === 0, 'and the database was never called for them');
 await svc.create(asRole('SUPER_ADMIN'), body);
 check(calls === 1, 'the Super Admin reaches the database');
 check(await (async () => { try { await svc.create(asRole('SUPER_ADMIN'), { ...body, confirm: false }); return false; } catch { return calls === 1; } })(), 'an unconfirmed transfer never reaches the database');
+
+// ---- part 3: Reassign work ----
+const rw = { toMemberId: ID, toTicketAssigneeId: ID2, reason: 'Moving to another department', confirm: true };
+check(employeeReassignWorkSchema.safeParse(rw).success, 'reassign work: a colleague per kind, a reason and the confirmation');
+check(employeeReassignWorkSchema.safeParse({ reason: 'Nobody chosen: queue it', confirm: true }).success, 'reassign work: no colleague at all is valid (everything goes to the queue)');
+check(employeeReassignWorkSchema.safeParse({ ...rw, toOwnerId: null, toLeadId: null }).success, 'reassign work: a kind can be left empty with null');
+check(!employeeReassignWorkSchema.safeParse({ ...rw, confirm: false }).success && !employeeReassignWorkSchema.safeParse({ reason: 'Moving to another department' }).success, 'reassign work: the confirmation is required');
+check(!employeeReassignWorkSchema.safeParse({ ...rw, reason: '' }).success && !employeeReassignWorkSchema.safeParse({ ...rw, reason: 'ab' }).success && !employeeReassignWorkSchema.safeParse({ ...rw, reason: 'x'.repeat(501) }).success, 'reassign work: the reason is 3 to 500 characters');
+check(!employeeReassignWorkSchema.safeParse({ ...rw, toMemberId: 'nobody' }).success, 'reassign work: a colleague is an id');
+check(!employeeReassignWorkSchema.safeParse({ ...rw, isAdmin: true }).success && !employeeReassignWorkSchema.safeParse({ ...rw, status: 'COMPLETED' }).success, 'reassign work: no other field is accepted');
+const before = calls;
+for (const role of ['DEPARTMENT_HEAD', 'TEAM_HEAD', 'TEAM_MEMBER', 'CLIENT']) {
+  const a = asRole(role);
+  const all = await Promise.all([refused(() => svc.reassignImpact(a, ID)), refused(() => svc.reassignWork(a, ID, rw))]);
+  check(all.every(Boolean), `${role}: both reassign-work endpoints are refused`);
+}
+check(calls === before, 'reassign work: the database was never called for them');
+await svc.reassignWork(asRole('SUPER_ADMIN'), ID, rw);
+check(calls === before + 1, 'reassign work: the Super Admin reaches the database');
+check(await (async () => { try { await svc.reassignWork(asRole('SUPER_ADMIN'), ID, { ...rw, confirm: false }); return false; } catch { return calls === before + 1; } })(), 'reassign work: an unconfirmed reassignment never reaches the database');
+check(await (async () => { try { await svc.reassignImpact(asRole('SUPER_ADMIN'), 'not-an-id'); return false; } catch { return calls === before + 1; } })(), 'reassign work: a malformed id never reaches the database');
 console.log(`=== EMPLOYEE TRANSFER VALIDATION TESTS PASSED (${passed}) ===`);

@@ -1568,5 +1568,7 @@ export const employeeTransferController = {
   impact: (async ctx => ok(await svc(ctx).employeeTransfer.impact(ctx.actor, ctx.params.id))) as Handler,
   preview: (async ctx => ok(await svc(ctx).employeeTransfer.preview(ctx.actor, ctx.req.body))) as Handler,
   create: (async ctx => ok(await svc(ctx).employeeTransfer.create(ctx.actor, ctx.req.body))) as Handler,
-  cancel: (async ctx => ok(await svc(ctx).employeeTransfer.cancel(ctx.actor, ctx.params.id, ctx.req.body))) as Handler
+  cancel: (async ctx => ok(await svc(ctx).employeeTransfer.cancel(ctx.actor, ctx.params.id, ctx.req.body))) as Handler,
+  reassignImpact: (async ctx => ok(await svc(ctx).employeeTransfer.reassignImpact(ctx.actor, ctx.params.id))) as Handler,
+  reassignWork: (async ctx => ok(await svc(ctx).employeeTransfer.reassignWork(ctx.actor, ctx.params.id, ctx.req.body))) as Handler
 };
