@@ -19456,7 +19456,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await api('a', 'GET', '/recruiter/talent-pool');
   check(r.status === 403, 'talent pool API: another department cannot read the pool (403)', r);
   r = await api('rrcand', 'GET', '/recruiter/talent-pool');
-  check(r.status === 403, 'talent pool API: a candidate cannot read the pool (403)', r);
+  // a candidate account has no staff profile: the staff routes refuse it before the database is asked (401), like every staff route
+  check((r.status === 401 || r.status === 403) && !r.json.data, 'talent pool API: a candidate cannot read the pool (refused)', r);
   for (const who of ['rrec1', 'rasst']) {
     r = await api(who, 'GET', '/recruiter/talent-pool?q=cricket');
     check(r.status === 200 && r.json.data.items.length >= 1 && r.json.data.items.every((x: any) => !('phone' in x) && !('email' in x)) && r.json.data.items.some((x: any) => x.hobbies === 'cricket'),
