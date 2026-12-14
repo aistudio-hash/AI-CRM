@@ -1201,3 +1201,18 @@ not the same as removing the whole connection.
 
 Function: `public.croc_department_link_remove(p_link uuid)`. API: `DELETE /api/v1/crocodial/department-links/:id`, which returns the
 admin overview. Until the migration is run, the button gets an error from the server and nothing changes.
+
+## Hiding a connection from your list (screen only, no migration)
+
+On Crocodial Integration > Connections, each connection card has a **⋮** menu with **Hide connection**. It takes only that connection out of
+the signed-in person's own list. All other connections stay as they are. Hidden connections are listed under **Hidden connections** at the
+end of the list, each with **Unhide**.
+
+* **It is a view setting only.** Nothing is sent to the server. The connection stays on or off as it was. Its key, setting name, department
+  links, branch mappings, people mappings and sync are not touched, and it keeps working for everyone.
+* **Who it affects:** only the person who hid it. Another person, including another Super Admin or a CEO, still sees it.
+* **Where it is kept:** this browser, per signed-in person (`amuwa.crocodial.hiddenConnections.<user id>`, as the remembered page is kept). It
+  survives a refresh and signing out and in. Another computer or browser shows every connection. Unhiding the last one removes the setting.
+* To stop a connection from working, use **Switch off**. To delete one, use **Remove connection**. Hide does neither.
+
+Code: `src/components/crocodial/CrocodialHiddenConnections.tsx`. Test: `supabase/tests/ui_crocodial.test.mjs` (the "Hide connection" checks).
