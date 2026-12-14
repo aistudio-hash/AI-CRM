@@ -138,17 +138,18 @@ select test.must_fail($$insert into public.employee_transfers (employee_name, em
 
 -- ---------------------------------------------------------------------------------------------------------------------------------------------
 \echo '   the screen: list, filters, search, pagination, destinations'
-select test.check((employee_transfer_employees(p_search => 'et.')->>'total')::int = 21, 'the list shows the ET employees (the two CEOs too, not transferable)');
-select test.check((select count(*) = 2 from jsonb_array_elements(employee_transfer_employees(p_search => 'et.', p_page_size => 100)->'items') i where not (i->>'canTransfer')::boolean), 'only the two CEOs cannot be transferred');
+-- 'ET ' also matches other tests' people ('Budget Head', ...) in the full run, so these three count only this file's own e-mail addresses
+select test.check((select count(*) = 21 from jsonb_array_elements(employee_transfer_employees(p_search => 'ET ', p_page_size => 100)->'items') i where i->>'email' like 'et.%@example.com'), 'the list shows the ET employees (the two CEOs too, not transferable)');
+select test.check((select count(*) = 2 from jsonb_array_elements(employee_transfer_employees(p_search => 'ET ', p_page_size => 100)->'items') i where not (i->>'canTransfer')::boolean and i->>'email' like 'et.%@example.com'), 'only the two CEOs cannot be transferred');
 select test.check((employee_transfer_employees(p_search => 'tma1')->'items'->0->>'name') = 'ET tma1', 'search finds by name');
 select test.check((employee_transfer_employees(p_search => 'et.tma1@')->>'total')::int = 1, 'search finds by e-mail');
-select test.check((employee_transfer_employees(p_search => 'et.', p_department => test.et_dept('et-a'))->>'total')::int = 8, 'the department filter: et-a has 8 people');
-select test.check((employee_transfer_employees(p_search => 'et.', p_ceo => test.id('et_ceob'))->>'total')::int = 5, 'the CEO filter: ceob oversees 5 people (et-b)');
-select test.check((employee_transfer_employees(p_search => 'et.', p_ceo => test.id('et_ceoa'), p_role => 'TEAM_MEMBER')->>'total')::int = 4, 'CEO and role filters together');
-select test.check((employee_transfer_employees(p_search => 'et.', p_team => test.et_team('et-a', 'Support'))->>'total')::int = 2, 'the team filter');
-select test.check((employee_transfer_employees(p_search => 'et.', p_status => 'SUSPENDED')->>'total')::int = 0, 'the status filter');
-select test.check((employee_transfer_employees(p_search => 'et.', p_page => 2, p_page_size => 5)->'items') is not null
-  and jsonb_array_length(employee_transfer_employees(p_search => 'et.', p_page => 2, p_page_size => 5)->'items') = 5, 'pagination: the second page of five');
+select test.check((employee_transfer_employees(p_search => 'ET ', p_department => test.et_dept('et-a'))->>'total')::int = 8, 'the department filter: et-a has 8 people');
+select test.check((employee_transfer_employees(p_search => 'ET ', p_ceo => test.id('et_ceob'))->>'total')::int = 5, 'the CEO filter: ceob oversees 5 people (et-b)');
+select test.check((employee_transfer_employees(p_search => 'ET ', p_ceo => test.id('et_ceoa'), p_role => 'TEAM_MEMBER')->>'total')::int = 4, 'CEO and role filters together');
+select test.check((employee_transfer_employees(p_search => 'ET ', p_team => test.et_team('et-a', 'Support'))->>'total')::int = 2, 'the team filter');
+select test.check((select count(*) = 0 from jsonb_array_elements(employee_transfer_employees(p_search => 'ET ', p_status => 'SUSPENDED', p_page_size => 100)->'items') i where i->>'email' like 'et.%@example.com'), 'the status filter');
+select test.check((employee_transfer_employees(p_search => 'ET ', p_page => 2, p_page_size => 5)->'items') is not null
+  and jsonb_array_length(employee_transfer_employees(p_search => 'ET ', p_page => 2, p_page_size => 5)->'items') = 5, 'pagination: the second page of five');
 select test.check((select i->>'employeeId' = upper(left(test.id('et_tma1')::text, 8)) and i->'ceo'->>'name' = 'ET ceoa' and i->'teamLead'->>'name' = 'ET tla' and i->>'team' = 'Sales'
                       and i->'departmentHead'->>'name' = 'ET dha'
                      from jsonb_array_elements(employee_transfer_employees(p_search => 'et.tma1@')->'items') i),

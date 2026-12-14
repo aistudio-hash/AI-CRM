@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { getServiceClient, hasServiceClient } from '../db/supabase.js';
 import { WabastoreClient, wabastoreConfig, type MessageOutcome, type WabastoreFetch } from '../automations/subscriptionMessages.js';
 import { automationSettings } from '../automations/config.js';
-import { guardPhone } from '../security/stagingGuard.js';
+import { isStaging } from '../security/stagingGuard.js';
 
 /**
  * Demo WhatsApp: the client of a Business Associate demo gets the date, time, Business Associate and Google Meet link (docs/DEMO_WHATSAPP.md).
@@ -233,11 +233,10 @@ export class WebhookDemoSender implements DemoWhatsAppSender {
   constructor(private readonly url: string, private readonly doFetch: WebhookFetch = (u, i) => fetch(u, i), private readonly timeoutMs = 10_000) {}
   async send(job: DemoWhatsAppJob): Promise<MessageOutcome> {
     if (!/^\+91[6-9]\d{9}$/.test(job.to)) return { outcome: 'FAILED', detail: 'The client has no valid Indian mobile number, so nothing was sent.' };
-    // the staging allow-list, as for every WhatsApp the CRM sends (AUTOMATION_TEST_RECIPIENTS)
+    // The owner asked (Dec 2026) for the demo confirmation to reach every client on the test site too, as on the live CRM, so the staging
+    // allow-list (guardPhone) is not applied here. Every other sender keeps it. Outside staging AUTOMATION_TEST_RECIPIENTS still limits it.
     const tests = automationSettings().testRecipients;
-    const staging = guardPhone(job.to, tests);
-    if (!staging.allowed) return { outcome: 'SKIPPED', detail: staging.detail };
-    if (tests && !tests.phones.has(job.to.slice(-10))) return { outcome: 'SKIPPED', detail: 'Not sent: this number is not in AUTOMATION_TEST_RECIPIENTS.' };
+    if (!isStaging() && tests && !tests.phones.has(job.to.slice(-10))) return { outcome: 'SKIPPED', detail: 'Not sent: this number is not in AUTOMATION_TEST_RECIPIENTS.' };
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), this.timeoutMs);
     try {

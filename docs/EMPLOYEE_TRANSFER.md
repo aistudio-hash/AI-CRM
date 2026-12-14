@@ -1,8 +1,8 @@
 # Employee transfer between departments (Super Admin)
 
-Status: **part 1 built** (database, API, tests). Part 2 (the screen under Super Admin → Company) and part 3 (the separate "Reassign work" step) are separate changes.
+Status: **parts 1 and 2 built** (database, API, tests; the screen under Super Admin → Company → Employee transfer). Part 3 (the separate "Reassign work" step) is a separate change.
 Migration: `supabase/migrations/20270503000100_employee_transfer.sql`. Tests: `supabase/tests/employee_transfer_test.sql`, `employee_transfer_concurrency_test.sh`,
-`employee_transfer_validation.test.ts`, and a block in `api_integration.test.ts`.
+`employee_transfer_validation.test.ts`, and a block in `api_integration.test.ts`. Screen test: `supabase/tests/ui_employee_transfer.test.mjs` (harness `supabase/tests/ui/employee_transfer_harness.tsx`).
 
 ## What it does
 
@@ -56,5 +56,27 @@ when the migration has not been run.
 * The code works before the migration is run (the endpoints then answer "needs a database update"); the migration changes nothing that exists.
 * The CRM has no employee-number column: the screen shows the first 8 characters of the account id plus the e-mail.
 * Known limit: the CEO shown for a person is the one the department has for their function; a Department Head with no side shows the department-level CEO.
-* Not built yet: the screen (part 2) and the explicit, authorized reassignment of customers, tickets, Relationship Manager and onboarding work (part 3, reusing the
+* Not built yet: the explicit, authorized reassignment of customers, tickets, Relationship Manager and onboarding work (part 3, reusing the
   offboarding scan and the reassignment queue).
+
+## The screen (part 2)
+
+Super Admin → Company → **Employee transfer** (`src/components/superadmin/EmployeeTransfer.tsx`). It is routed and listed for the Super Admin only; the API and
+the database refuse anybody else, so hiding it is not the protection.
+
+* **Employees:** ID (first 8 characters of the account id), name, e-mail, CEO, department, role, Department Head, Team Lead, team and status. Search (name, e-mail,
+  ID) and filters (CEO, department, role, team, status) are made by the server; the list is paged (20 a page). *Transfer* is off for a CEO, for someone who is not
+  active and for someone who already has a Pending transfer.
+* **Transfer form:** destination CEO (narrows the departments), department (never the one the person is in), role (Department Head, Team Lead, Team Member), team,
+  Team Lead (chosen for you when the team has one), the Team Lead who takes over their Team Members (when a Team Lead leaves), Sales role, the side of a Department
+  Head, the effective date (today or later) and a mandatory reason (3 to 500 characters) with optional remarks. The CEO sent is the one the department shows for
+  that function; the database checks it again.
+* **Summary first:** *Show summary* calls the preview and shows from and to, the errors that stop it, the blockers with their counts (customers, tickets), warnings,
+  the work counts, and says that customers, Sales department attribution, revenue attribution, Support customers, Relationship Manager assignments, tickets, onboarding
+  ownership and sales, payment and invoice records do not change. It says whether the transfer applies at once (dated today) or is saved Pending (a later date).
+  Any change to the placement drops the summary; the confirmation box and *Transfer employee* / *Schedule transfer* work only on a summary with no error and no
+  blocker, with a reason written.
+* **History:** every transfer with status (Pending, Completed, Cancelled, Rejected), from and to, effective date, reason, who started it and who completed or
+  cancelled it, the reason for a rejection or a cancellation, and the access that was revoked. Search and filters (status, department, CEO) are made by the server.
+  A Pending row has *Cancel transfer* with an optional note.
+* **Before the migration is run** the screen shows the error and says which migration is missing, and offers nothing to change.
