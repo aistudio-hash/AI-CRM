@@ -108,7 +108,7 @@ try {
   p3.on('pageerror', e => errors.push(String(e)));
   await p3.goto(base);
   await p3.evaluate(() => window.mountCorrections());
-  await p3.getByRole('region', { name: 'Waiting for my decision' }).getByText('Esha Early').waitFor();
+  await p3.getByRole('region', { name: 'Waiting for my decision' }).getByText('Esha Early').first().waitFor();
   await p3.getByTestId('new-correction').click();
   const sheet = p3.getByTestId('correction-form');
   await sheet.waitFor();
