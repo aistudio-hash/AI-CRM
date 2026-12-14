@@ -358,6 +358,37 @@ try {
     await page.getByTestId('croc-connection').filter({ hasText: 'Spare account' }).waitFor();
     check(await hb.getByTestId('croc-health-connection').count() === 2 && await page.getByTestId('croc-hidden-connections').count() === 0,
       `${label}: Unhide in Connection health brings it back to both lists`);
+    // with two hidden, Unhide opens that card exactly where its entry was (above the other entry, inside Hidden connections), in both sections
+    for (const n of [first.name, 'Spare account']) {
+      await page.getByTestId('croc-connection').filter({ hasText: n }).getByTestId('croc-connection-menu').click();
+      await page.getByRole('menuitem', { name: /Hide connection/ }).click();
+      await page.getByTestId('croc-connection').filter({ hasText: n }).waitFor({ state: 'detached' });
+    }
+    for (const box of [page.getByTestId('croc-hidden-connections').last(), hb.getByTestId('croc-hidden-connections')]) {
+      const toggle = box.getByRole('button', { name: /Hidden connections/ });
+      if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
+    }
+    const order = box => box.evaluate(el => [...el.querySelectorAll(':scope > ul > li')].map(li => `${li.dataset.testid}:${li.textContent.includes('Spare account') ? 'spare' : 'first'}`).join(','));
+    const listBox = page.getByTestId('croc-hidden-connections').last();
+    await listBox.getByTestId('croc-hidden-connection').filter({ hasText: first.name }).getByTestId('croc-connection-unhide').click();
+    await listBox.getByTestId('croc-restored-connection').waitFor();
+    check(await order(listBox) === 'croc-restored-connection:first,croc-hidden-connection:spare'
+      && await order(hb.getByTestId('croc-hidden-connections')) === 'croc-restored-connection:first,croc-hidden-connection:spare'
+      && await listBox.getByTestId('croc-hidden-count').textContent() === '1' && await hb.getByTestId('croc-hidden-count').textContent() === '1'
+      && await listBox.getByTestId('croc-restored-connection').getByTestId('croc-connection').filter({ hasText: first.name }).count() === 1
+      && await page.getByTestId('croc-connection').count() === 1
+      && state.calls.filter(c => c.method !== 'GET').length === writesBefore,
+      `${label}: Unhide puts the full card right where its entry was, in both sections, and the hidden count drops to 1`);
+    await page.reload();
+    await page.evaluate(() => window.mount());
+    await page.getByRole('heading', { name: 'Crocodial Integration' }).waitFor();
+    await page.getByTestId('croc-hidden-connections').last().waitFor();
+    check(await page.getByTestId('croc-restored-connection').count() === 0 && await page.getByTestId('croc-connection').count() === 1
+      && await page.getByTestId('croc-connection').filter({ hasText: first.name }).count() === 1 && await page.getByTestId('croc-hidden-count').last().textContent() === '1',
+      `${label}: after a reload the unhidden one is in its usual place in the list and the other stays hidden`);
+    await page.getByTestId('croc-hidden-connections').last().getByRole('button', { name: /Hidden connections/ }).click();
+    await page.getByTestId('croc-hidden-connections').last().getByTestId('croc-connection-unhide').click();
+    await page.getByTestId('croc-connection').filter({ hasText: 'Spare account' }).waitFor();
     state.o.connections = state.o.connections.filter(c => c.name !== 'Spare account');
     await page.getByRole('button', { name: 'Refresh' }).first().click();
     await page.getByTestId('croc-connection').filter({ hasText: 'Spare account' }).waitFor({ state: 'detached' });

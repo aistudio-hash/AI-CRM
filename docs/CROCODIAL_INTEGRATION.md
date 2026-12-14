@@ -1218,5 +1218,8 @@ end of the list, each with **Unhide**.
   and its own **Hidden connections** list with **Unhide**. Hiding or unhiding in either place changes both: `CrocodialAdminPage` holds the
   one `useHiddenConnections` state and passes it to `CrocodialConnectionHealth`. The health check, background checks, alerts and sync still
   run for a hidden connection; only the card is left out of the screen.
+* **Unhide opens the card in place.** The full card (with its details, branch, departments and status) appears exactly where its entry was
+  in Hidden connections, in both sections, and the hidden count drops at once. The setting is saved straight away; after a reload the card
+  is back in its usual place in the list.
 
 Code: `src/components/crocodial/CrocodialHiddenConnections.tsx`. Test: `supabase/tests/ui_crocodial.test.mjs` (the "Hide connection" checks).
