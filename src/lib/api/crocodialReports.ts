@@ -1,5 +1,5 @@
 import type {
-  CrocReport, CrocReportAccess, CrocReportDesignationFilter, CrocReportDivision, CrocReportFile, CrocReportFilterChoices, CrocReportOptions, CrocReportSubmitResult,
+  CrocHrEmployeeActivity, CrocHrOptions, CrocReport, CrocReportAccess, CrocReportDesignationFilter, CrocReportDivision, CrocReportFile, CrocReportFilterChoices, CrocReportOptions, CrocReportSubmitResult,
   CrocSubmittedReport, CrocSubmittedReportPage
 } from '../../../shared/contracts';
 import { api } from './client';
@@ -20,6 +20,12 @@ export const crocReportApi = {
   exportPdf: (f: CrocReportFilter) => api.get<CrocReportFile>('/crocodial/report/pdf', { ...f }),
   submit: (f: CrocReportFilter & { preset?: string; requestId: string }) => api.post<CrocReportSubmitResult>('/crocodial/report/submit', { ...f }),
   list: ({ mine, ...f }: CrocReportsListFilter = {}) => api.get<CrocSubmittedReportPage>('/crocodial/reports', { ...f, ...(mine ? { mine: 'true' } : {}) }),
+  // HR's direct access (20270503000100)
+  hrActivity: (f: CrocReportFilter) => api.get<CrocReport>('/crocodial/hr/activity', { ...f }),
+  hrOptions: () => api.get<CrocHrOptions>('/crocodial/hr/options'),
+  hrPdf: (f: CrocReportFilter) => api.get<CrocReportFile>('/crocodial/hr/pdf', { ...f }),
+  hrEmployee: (profileId: string, from: string, to: string, page = 1, pageSize = 50) => api.get<CrocHrEmployeeActivity>('/crocodial/hr/employee', { profileId, from, to, page, pageSize }),
+  hrEmployeePdf: (profileId: string, from: string, to: string) => api.get<CrocReportFile>('/crocodial/hr/employee/pdf', { profileId, from, to }),
   filters: () => api.get<CrocReportFilterChoices>('/crocodial/reports/filters'),
   file: (id: string, action: 'VIEW' | 'DOWNLOAD') => api.get<CrocReportFile & { report: CrocSubmittedReport }>(`/crocodial/reports/${id}/file`, { action })
 };
