@@ -22,7 +22,8 @@
 -- ba_assigned_leads and ba_demo_board keep their argument lists; the filters are in ba_assigned_leads_by_source and ba_demo_board_by_source
 -- (one core each, as demo_slots / demo_slots_for_ba), which the API calls only when a filter is chosen, so the screens work before this
 -- migration is run and re-running an older migration cannot create an ambiguous second version. Deletes nothing. Safe to run twice.
--- Needs 20270327000100, 20270411000200, 20270419000100, 20270423000100 and 20270426000100.
+-- Needs 20270327000100, 20270411000200, 20270419000100, 20270423000100, 20270426000100 and 20270502000200 (its private.profile_instagram;
+-- this migration's ba_lead_row replaces that one and keeps its city, address, website and Instagram keys).
 -- =============================================================================
 
 do $$
@@ -30,8 +31,9 @@ begin
   if to_regprocedure('private.demo_book_core(uuid, text, text, text, timestamptz, text, jsonb, text, boolean, uuid)') is null
      or to_regprocedure('private.ba_handover_eligible(uuid)') is null
      or to_regprocedure('private.lead_origin(uuid, public.ba_contacts)') is null
-     or to_regprocedure('private.demo_presenter_of(uuid)') is null then
-    raise exception 'This migration (20270502000200) needs these migrations to be run first: 20270327000100_telecaller_ba_sync.sql, 20270411000200_ba_handover_business_associates_only.sql, 20270419000100_demo_allocation_and_ba_availability.sql, 20270423000100_appointo_hybrid_allocation.sql, 20270426000100_appointo_telecaller_choose_ba.sql.';
+     or to_regprocedure('private.demo_presenter_of(uuid)') is null
+     or to_regprocedure('private.profile_instagram(jsonb)') is null then
+    raise exception 'This migration (20270502000400) needs these migrations to be run first: 20270327000100_telecaller_ba_sync.sql, 20270411000200_ba_handover_business_associates_only.sql, 20270419000100_demo_allocation_and_ba_availability.sql, 20270423000100_appointo_hybrid_allocation.sql, 20270426000100_appointo_telecaller_choose_ba.sql, 20270502000200_demo_business_details.sql.';
   end if;
 end $$;
 
@@ -314,6 +316,9 @@ returns jsonb language sql stable security definer set search_path = '' as $$
   select jsonb_build_object(
     'id', c.id, 'leadId', l.id, 'clientName', l.name, 'businessName', l.company, 'phone', l.phone, 'email', l.email,
     'location', nullif(concat_ws(', ', nullif(btrim(l.address), ''), nullif(btrim(l.city), '')), ''), 'businessCategory', l.business_category,
+    -- city, address, website and Instagram: kept from 20270502000200_demo_business_details (this body replaces that one, so it carries them)
+    'city', nullif(btrim(l.city), ''), 'address', nullif(btrim(l.address), ''),
+    'website', nullif(btrim(c.profile ->> 'website'), ''), 'instagram', private.profile_instagram(c.profile),
     'requirements', c.requirements, 'callRemarks', l.notes, 'handoverNote', c.handover_note,
     'interestedServices', coalesce((select jsonb_agg(cs.name order by cs.name) from public.customer_services s join public.crm_services cs on cs.code = s.service_code where s.customer_id = l.id), '[]'::jsonb),
     'leadTemperature', l.lead_temperature, 'callStatus', l.call_status, 'stage', c.stage,

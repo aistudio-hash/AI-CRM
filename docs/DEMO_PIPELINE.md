@@ -192,3 +192,34 @@ Sales Executives booking demos for the field leads they added, and duplicate che
 - **The interpreter's own incentive share** (phase 3 follow-up): the interpreter is always the telecaller who booked the demo, and they already earn the telecaller share of the demo incentive. A separate CEO-set interpreter amount needs a new incentive event type.
 - **Automatic lead distribution to telecallers by language** (the design's recommended next project, now that language data exists).
 - **International payouts** (a separate project; earnings already carry a currency).
+
+## Booking form: business details for the Business Research (20270502000200)
+
+The Telecaller's and the Sales Executive's demo form (`BookDemoDialog`, also the Assign Business Associate form) collects the few details the
+**existing** Business Research reads, so the Business Associate does not have to ask the client again. Nothing about the research changes: its
+n8n workflow, algorithms, providers and cost controls are untouched, **no research starts automatically** (it runs once per client and is paid;
+only the Business Associate's Generate button starts it).
+
+| Detail | Where it is kept | Asked when | Research reads it |
+| --- | --- | --- | --- |
+| Customer name, contact number, business name | the lead (`customers`) | never (shown) | business name |
+| Business category | `customers.business_category` | missing: **required** | yes (picks the engine's business type) |
+| City | `customers.city` | missing: **required** | yes (competitor lookup and map search need it) |
+| Area / address | `customers.address` | missing: optional | yes |
+| Website | the client's profile (`ba_contacts.profile.website`) | missing: optional | yes |
+| Instagram | the client's "digital presence" text | missing: optional | no (shown to the Business Associate) |
+| Customer requirements | `ba_contacts.requirements` | optional | no (shown to the Business Associate) |
+
+* **Prefill:** `demo_booking_context` returns a `business` block with what the lead already has; the form shows it and asks only for the rest.
+  A database without the migration returns none and the form shows nothing new.
+* **Save:** `POST /demo-pipeline/leads/:id/business-details` (`demo_business_details_save`), for whoever may book the demo for that lead
+  (Telecaller, Sales Executive, Super Admin, the client's own Business Associate). **Only empty fields are filled; a value already there is kept**
+  and reported; the website a Business Associate already has stays; requirements and Instagram are added to the text there, never twice. No lead
+  and no contact is created. The category and city are required by the database too. The form saves before the booking (a refusal stops it: the
+  research runs once, so it must not start from weak details) and again after it, when the Business Associate's client record exists (a failure
+  there never undoes the booking).
+* **Business Associate:** *Assigned Leads › View Lead* has a **Business details** section and **View Business Research**. The research page
+  shows **Business details the research will use** before it is started, and the client's own Business Associate can complete what is missing
+  (the same function; nothing is overwritten). An alternate demo presenter reads only (`presenterOnly`) and ownership does not move.
+* **Tests:** `demo_business_details_test.sql` (database, including that `ba_research_start` receives the collected values unchanged),
+  `demo_business_details.test.ts` (request schema), `ui_book_demo_business`, `ui_ba_business_details`, `ui_ba_research_inputs` (browser).

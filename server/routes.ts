@@ -1259,6 +1259,7 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/demo-pipeline/leads/:id/slots', handler: demoPipe.slots },
   { method: 'GET', path: '/demo-pipeline/leads/:id/business-associates', handler: demoPipe.baOptions },
   { method: 'POST', path: '/demo-pipeline/leads/:id/book', handler: demoPipe.book, options: S },
+  { method: 'POST', path: '/demo-pipeline/leads/:id/business-details', handler: demoPipe.saveBusinessDetails, options: S },
   { method: 'PATCH', path: '/demo-pipeline/leads/:id/locale', handler: demoPipe.setCustomerLocale },
   { method: 'GET', path: '/demo-pipeline/mine', handler: demoPipe.mine },
   { method: 'GET', path: '/demo-pipeline/scheduling-requests', handler: demoPipe.schedulingRequests },
@@ -1294,7 +1295,7 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/demo-pipeline/contacts/:id/crocodial', handler: demoPipe.contactCrocodial },
   { method: 'GET', path: '/demo-pipeline/assigned-calls', handler: demoPipe.assignedCalls },
   { method: 'GET', path: '/demo-pipeline/lead-duplicates', handler: demoPipe.duplicate },
-  // Appointo: Sales Executive → Appointo → Business Associate (20270502000200)
+  // Appointo: Sales Executive → Appointo → Business Associate (20270502000400)
   { method: 'POST', path: '/demo-pipeline/leads/:id/send-to-appointo', handler: demoPipe.sendToAppointo },
   { method: 'GET', path: '/demo-pipeline/appointo/status', handler: demoPipe.appointoStatus },
   { method: 'GET', path: '/demo-pipeline/appointo/mine', handler: demoPipe.appointoMine },

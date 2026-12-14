@@ -110,7 +110,7 @@ export const MyDemosPage: React.FC<{ highlightLeadId?: string }> = ({ highlightL
         </div>
       )}
       <Card>
-        {/* the three Appointo statuses shared with the Sales Executive's and the Business Associate's Appointo (20270502000200); the detailed
+        {/* the three Appointo statuses shared with the Sales Executive's and the Business Associate's Appointo (20270502000400); the detailed
             statuses (pending, proposed, rescheduled, cancelled, no-show, follow-up) stay in the select beside them */}
         <div className="px-4 pt-4 flex flex-wrap items-center gap-2" role="group" aria-label="Appointo status">
           {APPOINTO_QUICK.map(([label, st]) => (

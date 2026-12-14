@@ -1215,7 +1215,7 @@ export const demoPipelineController = {
   contactCrocodial: (async ctx => ok(await svc(ctx).demoPipeline.contactCrocodial(ctx.params.id))) as Handler,
   assignedCalls: (async ctx => ok(await svc(ctx).demoPipeline.assignedCalls(ctx.req.query))) as Handler,
   duplicate: (async ctx => ok(await svc(ctx).demoPipeline.duplicate(ctx.req.query))) as Handler,
-  // Appointo: Sales Executive → Appointo → Business Associate (20270502000200)
+  // Appointo: Sales Executive → Appointo → Business Associate (20270502000400)
   sendToAppointo: (async ctx => ok(await svc(ctx).demoPipeline.sendToAppointo(ctx.params.id, ctx.req.body))) as Handler,
   appointoStatus: (async ctx => ok(await svc(ctx).demoPipeline.appointoStatus(ctx.req.query))) as Handler,
   appointoMine: (async ctx => ok(await svc(ctx).demoPipeline.appointoMine(ctx.req.query))) as Handler,
@@ -1223,6 +1223,7 @@ export const demoPipelineController = {
   slots: (async ctx => ok(await svc(ctx).demoPipeline.slots(ctx.params.id, ctx.req.query))) as Handler,
   baOptions: (async ctx => ok(await svc(ctx).demoPipeline.baOptions(ctx.params.id, ctx.req.query))) as Handler,
   book: (async ctx => ok(await svc(ctx).demoPipeline.book(ctx.params.id, ctx.req.body), 201)) as Handler,
+  saveBusinessDetails: (async ctx => ok(await svc(ctx).demoPipeline.saveBusinessDetails(ctx.params.id, ctx.req.body))) as Handler,
   mine: (async ctx => ok(await svc(ctx).demoPipeline.mine(ctx.req.query))) as Handler,
   schedulingRequests: (async ctx => ok(await svc(ctx).demoPipeline.schedulingRequests())) as Handler,
   config: (async ctx => ok(await svc(ctx).demoPipeline.config())) as Handler,

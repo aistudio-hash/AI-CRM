@@ -4190,6 +4190,10 @@ export interface BaScopeRow {
   createdBy: string | null;
 }
 export interface BaContactDetail extends BaContactRow {
+  // (20270502000200) the lead's own city and category (what the research reads) and the Instagram link on the client; absent before it is run
+  city?: string | null; businessCategory?: string | null; instagram?: string | null;
+  /** an alternate demo presenter's read-only view (20270423000100) */
+  presenterOnly?: boolean;
   address: string | null;
   notes: string | null;
   leadTemperature: LeadTemperature | null;
@@ -8598,7 +8602,21 @@ export interface DemoConfig {
   canEditHeadline: boolean;
   products: DemoProductSetting[];
 }
+/** (20270502000200) what the lead already has for the booking form's business details; the form asks only for what is missing */
+export interface DemoBusinessInfo {
+  name: string | null;
+  category: string | null;
+  city: string | null;
+  address: string | null;
+  email: string | null;
+  website: string | null;
+  instagram: string | null;
+  hasContact: boolean;
+}
+export interface DemoBusinessDetailsResult { saved: string[]; kept: string[]; contact: boolean }
 export interface DemoBookingContext {
+  /** absent before 20270502000200 is run: the form then asks for nothing new */
+  business?: DemoBusinessInfo;
   lead: { id: string; name: string; company: string | null; phone: string | null; language: string | null; country: string | null; timezone: string | null };
   services: string[];
   products: DemoProductSetting[];
@@ -8779,15 +8797,17 @@ export interface SyncedDemo {
 export interface BaAssignedLead {
   id: string; leadId: string; clientName: string; businessName: string | null; phone: string | null; email: string | null; location: string | null; businessCategory: string | null;
   requirements: string | null; callRemarks: string | null; handoverNote: string | null; interestedServices: string[];
+  // (20270502000200) the business details from the booking form; absent before it is run
+  city?: string | null; address?: string | null; website?: string | null; instagram?: string | null;
   leadTemperature: LeadTemperature | null; callStatus: string | null; stage: BaStage;
   demoRequired: boolean; demoStatus: DemoWorkflowStatus | null; demoStatusChangedAt: string | null; demo: SyncedDemo | null;
   followUpDate: string | null; sourceTelecaller: { id: string; name: string } | null; assignedBa: { id: string; name: string } | null; assignedAt: string; lastUpdated: string;
-  // Appointo: Sales Executive (20270502000200): absent before that migration is run
+  // Appointo: Sales Executive (20270502000400): absent before that migration is run
   request?: DemoRequestInfo; appointoStatus?: AppointoStatusOrOther | null;
 }
 export interface BaAssignedLeadList {
   total: number; page: number; pageSize: number; demoStatusCounts: Partial<Record<DemoWorkflowStatus, number>>; items: BaAssignedLead[];
-  // Appointo: Sales Executive (20270502000200): absent before that migration is run
+  // Appointo: Sales Executive (20270502000400): absent before that migration is run
   appointoCounts?: Partial<Record<AppointoStatusOrOther, number>>; sourceCounts?: Partial<Record<DemoRequestSourceKind, number>>;
 }
 export interface BaDashboardMetrics {
@@ -10385,7 +10405,7 @@ export interface BaDemoBoardItem {
   fieldVisit: { count: number; lastAt: string | null; lastOutcome: string | null; lastNotes: string | null } | null;
   crocodial: { calls: number; connected: number; talkSeconds: number; lastCallAt: string | null; externalStatus: string | null } | null;
   allocationReason: string | null;
-  /** Appointo: Sales Executive (20270502000200): absent before that migration is run */
+  /** Appointo: Sales Executive (20270502000400): absent before that migration is run */
   request?: DemoRequestInfo;
 }
 export type BaDemoBoardFilter = 'ALL' | 'TELECALLER' | 'FIELD_VISIT' | 'TODAY' | 'UPCOMING' | 'COMPLETED' | 'PENDING' | 'RESCHEDULED' | 'CANCELLED' | 'CONVERTED' | 'HOT' | 'WARM' | 'COLD';
@@ -10480,7 +10500,7 @@ export interface CrocodialLeadEventsLink {
 export interface CrocodialLeadEventsCreated extends CrocodialLeadEventsLink { key: string; path: string }
 
 // ---------------------------------------------------------------------------
-// Appointo: Sales Executive → Appointo → Business Associate (20270502000200)
+// Appointo: Sales Executive → Appointo → Business Associate (20270502000400)
 // ---------------------------------------------------------------------------
 /** The three statuses the Appointo dashboards share; the stored demo statuses are unchanged. OTHER: cancelled, no-show, follow-up without a demo. */
 export const APPOINTO_STATUSES = ['DEMO_READY', 'DEMO_SCHEDULED', 'DEMO_DONE'] as const;

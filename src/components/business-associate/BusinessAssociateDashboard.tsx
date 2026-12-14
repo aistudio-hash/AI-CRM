@@ -128,7 +128,7 @@ export const BusinessAssociateDashboard: React.FC = () => {
   useOpenIssuesRequest(React.useCallback(() => open('raise-issue'), [userId, menu])); // eslint-disable-line react-hooks/exhaustive-deps
   useOpenChatRequest(React.useCallback(() => open('chat'), [userId, menu])); // eslint-disable-line react-hooks/exhaustive-deps
   useOpenReportsRequest(React.useCallback(() => open('work-reports'), [userId, menu])); // eslint-disable-line react-hooks/exhaustive-deps
-  // a Sales Executive's Appointo (20270502000200): the notification of a demo change, and View in Appointo on a lead
+  // a Sales Executive's Appointo (20270502000400): the notification of a demo change, and View in Appointo on a lead
   useOpenSyncRequest('ba', React.useCallback(d => (d.page === 'appointments' ? open('appointments', { leadId: d.leadId })
     : open(d.page === 'demo-management' ? 'demo-management' : 'assigned-leads', { contactId: d.contactId })), [userId, menu])); // eslint-disable-line react-hooks/exhaustive-deps
 

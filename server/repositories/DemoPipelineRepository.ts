@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { BaAssignedCalls, BaAvailability, BaAvailabilityBlock, BaContactCrocodial, BaDemoBoard, DemoAllocation, LeadDemoStatus, LeadDuplicate } from '../../shared/contracts.js';
 import type { SeAppointoList, SeAppointoSendResult, SeAppointoStatus } from '../../shared/contracts.js';
-import type { CrocodialSchedulingRequest, DemoBaOptions, DemoBookingContext, DemoConfig, DemoDay, DemoDayItem, DemoLanguageGap, DemoPerformance, DemoSlots, PipelineDemo, StaffLocale } from '../../shared/contracts.js';
+import type { CrocodialSchedulingRequest, DemoBaOptions, DemoBookingContext, DemoBusinessDetailsResult, DemoConfig, DemoDay, DemoDayItem, DemoLanguageGap, DemoPerformance, DemoSlots, PipelineDemo, StaffLocale } from '../../shared/contracts.js';
 import { unwrap } from './base.js';
 
 /** PostgREST's answer for a function the database does not have yet (a migration not run). */
@@ -16,6 +16,7 @@ export class DemoPipelineRepository {
   }
 
   context(lead: string) { return this.rpc<DemoBookingContext>('demo_booking_context', { p_lead: lead }); }
+  saveBusinessDetails(lead: string, details: Record<string, unknown>) { return this.rpc<DemoBusinessDetailsResult>('demo_business_details_save', { p_lead: lead, p: details }); }
   candidates(lead: string, service: string, language: string | null) { return this.rpc<string[]>('demo_candidate_ids', { p_lead: lead, p_service: service, p_language: language }); }
   slots(lead: string, i: { service: string; language: string | null; tz: string; from: string | null; to: string | null; busy: Record<string, unknown>; ba?: string | null }) {
     // a chosen Business Associate (20270426000100) uses its own function, so a search without one keeps working before that migration is run
@@ -78,12 +79,12 @@ export class DemoPipelineRepository {
   deleteBlock(id: string) { return this.rpc<{ id: string; removed: boolean }>('ba_availability_block_delete', { p_id: id }); }
   board(filter: string, search: string | null, page: number, pageSize: number, source?: string | null) {
     const args = { p_filter: filter, p_search: search, p_page: page, p_page_size: pageSize };
-    // the request source filter (20270502000200) uses its own function, so the board keeps working before that migration is run
+    // the request source filter (20270502000400) uses its own function, so the board keeps working before that migration is run
     if (source && source !== 'ALL') return this.rpc<BaDemoBoard>('ba_demo_board_by_source', { ...args, p_source: source });
     return this.rpc<BaDemoBoard>('ba_demo_board', args);
   }
 
-  // ---- Appointo: Sales Executive → Appointo → Business Associate (20270502000200)
+  // ---- Appointo: Sales Executive → Appointo → Business Associate (20270502000400)
   sendToAppointo(lead: string, note: string | null) { return this.rpc<SeAppointoSendResult>('se_lead_send_to_appointo', { p_lead: lead, p_note: note }); }
   /** My Leads: the caller's own leads' Appointo state; before that migration is run nobody gets the trigger (enabled = false). */
   async appointoStatus(leads: string[]): Promise<SeAppointoStatus> {

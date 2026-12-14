@@ -17,7 +17,7 @@ export class BusinessAssociateRepository {
   // ---- Telecaller <-> Business Associate synchronisation (20270327000100)
   assignedLeads(i: { search?: string; temperature?: string; demoStatus?: string; demoOnly?: boolean; page: number; pageSize: number; source?: string; appointo?: string }) {
     const args = { p_search: i.search || null, p_temperature: i.temperature ?? null, p_demo_status: i.demoStatus ?? null, p_demo_only: i.demoOnly ?? false, p_page: i.page, p_page_size: i.pageSize };
-    // the request source / Appointo status filters (20270502000200) use their own function, so the list keeps working before that migration is run
+    // the request source / Appointo status filters (20270502000400) use their own function, so the list keeps working before that migration is run
     if (i.source || i.appointo) return this.rpc<BaAssignedLeadList>('ba_assigned_leads_by_source', { ...args, p_source: i.source ?? null, p_appointo: i.appointo ?? null });
     return this.rpc<BaAssignedLeadList>('ba_assigned_leads', args);
   }

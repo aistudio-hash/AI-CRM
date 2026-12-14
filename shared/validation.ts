@@ -2066,6 +2066,21 @@ export const telecallerHandoverDetailsSchema = z
   .refine(v => !!(v.website || v.instagram || v.requirements), { message: 'Add the website, the Instagram link or the client\'s requirements.' });
 export type TelecallerHandoverDetailsInput = z.infer<typeof telecallerHandoverDetailsSchema>;
 
+// ---- Appointo booking form: the business details Business Research reads (20270502000200). Website and Instagram follow the hand-over rules above. ----
+// The database requires the category and city (what the research looks the business up by) and fills only what the lead has empty.
+export const demoBusinessDetailsSchema = z
+  .object({
+    company: optionalText(200),
+    category: optionalText(120),
+    city: optionalText(120),
+    address: optionalText(500),
+    website: handoverWebsite,
+    instagram: handoverInstagram,
+    requirements: optionalText(5000)
+  })
+  .strict();
+export type DemoBusinessDetailsInput = z.infer<typeof demoBusinessDetailsSchema>;
+
 const money = (max: number) => z.coerce.number().min(0).max(max);
 export const baQuotationLineSchema = z
   .object({
@@ -4695,7 +4710,7 @@ export const baAssignedLeadsQuerySchema = z
     temperature: z.enum(LEAD_TEMPERATURES).optional(),
     demoStatus: z.enum(DEMO_WORKFLOW_STATUSES).optional(),
     demoOnly: z.enum(['true', 'false', '1', '0']).transform(v => v === 'true' || v === '1').optional(),
-    // Appointo: Sales Executive (20270502000200): the request source and the Appointo status, independent filters
+    // Appointo: Sales Executive (20270502000400): the request source and the Appointo status, independent filters
     source: z.enum(['TELECALLER', 'SALES_EXECUTIVE']).optional(),
     appointo: z.enum(['DEMO_READY', 'DEMO_SCHEDULED', 'DEMO_DONE']).optional(),
     ...syncPageParams
@@ -5898,7 +5913,7 @@ export const baDemoBoardQuerySchema = z
   .object({
     filter: z.enum(['ALL', 'TELECALLER', 'FIELD_VISIT', 'TODAY', 'UPCOMING', 'COMPLETED', 'PENDING', 'RESCHEDULED', 'CANCELLED', 'CONVERTED', 'HOT', 'WARM', 'COLD']).default('ALL'),
     search: z.string().trim().max(100).optional(),
-    // Appointo: Sales Executive (20270502000200): who asked for the demo, separate from the status filter
+    // Appointo: Sales Executive (20270502000400): who asked for the demo, separate from the status filter
     source: z.enum(['ALL', 'TELECALLER', 'SALES_EXECUTIVE']).optional(),
     page: z.coerce.number().int().min(1).max(10000).default(1),
     pageSize: z.coerce.number().int().min(1).max(50).default(20)
@@ -5928,7 +5943,7 @@ export const recruiterQuestionSetSchema = z
 export type RecruiterQuestionSetInput = z.infer<typeof recruiterQuestionSetSchema>;
 export const recruiterQuestionSetArchiveSchema = z.object({ archived: z.boolean() }).strict();
 
-// --- Appointo: Sales Executive → Appointo → Business Associate (migration 20270502000200) ---------------------------------------------
+// --- Appointo: Sales Executive → Appointo → Business Associate (migration 20270502000400) ---------------------------------------------
 export const seSendToAppointoSchema = z.object({ note: optionalText(1000) }).strict();
 /** My Leads: the ids of the page's leads (comma separated), at most 100. */
 export const seAppointoStatusQuerySchema = z
