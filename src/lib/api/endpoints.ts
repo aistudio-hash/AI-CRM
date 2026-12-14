@@ -39,7 +39,7 @@ import type {
   DepartmentEmployeeDirectory, EmployeeRequest, OperationsActivityEntry, OperationsDashboard, OperationsDepartmentDetail, OperationsFunction, OperationsHeadAdmin, OperationsHeadsAdmin, OperationsScopeItem, TeamAssignmentRecord, UnifiedSupervision, UnifiedSupervisionSection,
   ClientAccessMethod, PanelDetails, TcFollowUp, VerificationNote, VerificationRouteReviewItem, WorkflowSettings,
   BaAssignee, BaHeldHandover, BaClientResearch, BaDigitalProfile, BaResearchJob, BaResearchPitch, BaVideoPrompt, BaResearchStatus, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ServicePrice, BaResearchGoogle, BaResearchPdf,
-  CrocodialSchedulingRequest, DemoBaOptions, DemoBookingContext, DemoConfig, DemoDay, DemoDayItem, DemoLanguageGap, DemoPerformance, DemoSlots, PipelineDemo, StaffLocale,
+  CrocodialSchedulingRequest, DemoBaOptions, DemoBookingContext, DemoBusinessDetailsResult, DemoConfig, DemoDay, DemoDayItem, DemoLanguageGap, DemoPerformance, DemoSlots, PipelineDemo, StaffLocale,
   QuotationDetail, QuotationList, QuotationSendResult,
   SalesSubRole,
   HeadDivision,
@@ -859,6 +859,9 @@ export const demoPipelineApi = {
   baOptions: (leadId: string, q: { serviceCode: string; language?: string }) => api.get<DemoBaOptions>(`/demo-pipeline/leads/${leadId}/business-associates`, { ...q }),
   book: (leadId: string, body: { serviceCode: string; language?: string; clientTimezone: string; startsAt: string; idempotencyKey: string; note?: string; interpreterConfirmed?: boolean; baId?: string }) =>
     api.post<PipelineDemo>(`/demo-pipeline/leads/${leadId}/book`, body),
+  /** (20270502000200) the booking form's business details; the database fills only what the lead has empty */
+  saveBusinessDetails: (leadId: string, body: { company?: string | null; category?: string | null; city?: string | null; address?: string | null; website?: string | null; instagram?: string | null; requirements?: string | null }) =>
+    api.post<DemoBusinessDetailsResult>(`/demo-pipeline/leads/${leadId}/business-details`, body),
   setClientLocale: (leadId: string, body: { language?: string | null; country?: string | null; timezone?: string | null }) => api.patch<{ customerId: string }>(`/demo-pipeline/leads/${leadId}/locale`, body),
   mine: (page = 1, pageSize = 10) => api.get<{ total: number; items: PipelineDemo[] }>('/demo-pipeline/mine', { page, pageSize }),
   schedulingRequests: () => api.get<CrocodialSchedulingRequest[]>('/demo-pipeline/scheduling-requests'),

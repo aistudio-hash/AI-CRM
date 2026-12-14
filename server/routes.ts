@@ -1259,6 +1259,7 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/demo-pipeline/leads/:id/slots', handler: demoPipe.slots },
   { method: 'GET', path: '/demo-pipeline/leads/:id/business-associates', handler: demoPipe.baOptions },
   { method: 'POST', path: '/demo-pipeline/leads/:id/book', handler: demoPipe.book, options: S },
+  { method: 'POST', path: '/demo-pipeline/leads/:id/business-details', handler: demoPipe.saveBusinessDetails, options: S },
   { method: 'PATCH', path: '/demo-pipeline/leads/:id/locale', handler: demoPipe.setCustomerLocale },
   { method: 'GET', path: '/demo-pipeline/mine', handler: demoPipe.mine },
   { method: 'GET', path: '/demo-pipeline/scheduling-requests', handler: demoPipe.schedulingRequests },
