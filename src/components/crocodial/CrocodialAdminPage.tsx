@@ -354,6 +354,9 @@ export const CrocodialAdminPage: React.FC<{ scope?: 'MD' | 'CEO'; userId?: strin
   const isMd = scope === 'MD';
   // hiding a connection is this person's view only (kept in this browser); it never changes the connection
   const { hidden, hide, unhide } = useHiddenConnections(userId);
+  // one setting for both lists: hiding here or in Connection health hides it in both
+  const hideConn = (c: CrocodialConnection) => { hide(c.id); setFlash(`${c.name} is hidden from your list. It keeps working; find it under Hidden connections.`); };
+  const unhideConn = (c: CrocodialConnection) => { unhide(c.id); setFlash(`${c.name} is back in your list.`); };
   const [data, setData] = useState<CrocodialAdminOverview | null>(null);
   const [error, setError] = useState('');
   const [flash, setFlash] = useState('');
@@ -414,7 +417,7 @@ export const CrocodialAdminPage: React.FC<{ scope?: 'MD' | 'CEO'; userId?: strin
       {flash ? <p className="flex items-start gap-2.5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-[13px] text-emerald-800" role="status"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /><span className="min-w-0">{flash}</span></p> : null}
       {error ? <ErrorBanner message={error} onRetry={load} /> : null}
 
-      {isMd ? <CrocodialConnectionHealth reloadKey={reloads} /> : null}
+      {isMd ? <CrocodialConnectionHealth reloadKey={reloads} hidden={hidden} onHide={hideConn} onUnhide={unhideConn} /> : null}
 
       {isMd ? (
         <section className={card}>
@@ -559,7 +562,7 @@ export const CrocodialAdminPage: React.FC<{ scope?: 'MD' | 'CEO'; userId?: strin
                       <Power className="h-3.5 w-3.5" aria-hidden />{c.enabled ? 'Switch off' : 'Switch on'}
                     </button> : null}
                     <button type="button" className={ui.btn.ghostSm} onClick={() => setEditing(c.id)}><Pencil className="h-3.5 w-3.5" aria-hidden />Edit</button>
-                    <ConnectionMenu connection={c} onHide={() => { hide(c.id); setFlash(`${c.name} is hidden from your list. It keeps working; find it under Hidden connections.`); }} />
+                    <ConnectionMenu connection={c} onHide={() => hideConn(c)} />
                   </div>
                 </div>
               )}
@@ -717,7 +720,7 @@ export const CrocodialAdminPage: React.FC<{ scope?: 'MD' | 'CEO'; userId?: strin
             </article>
           );
         })}
-        <HiddenConnections connections={data.connections.filter(c => hidden.includes(c.id))} onUnhide={id => { unhide(id); setFlash(`${data.connections.find(c => c.id === id)?.name ?? 'The connection'} is back in your list.`); }} />
+        <HiddenConnections connections={data.connections.filter(c => hidden.includes(c.id))} onUnhide={id => { const c = data.connections.find(x => x.id === id); if (c) unhideConn(c); }} />
       </div>
 
       <section className={card}>
