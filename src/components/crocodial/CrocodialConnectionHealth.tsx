@@ -60,8 +60,8 @@ const Row: React.FC<{ k: string; children: React.ReactNode }> = ({ k, children }
 
 /** hidden / onHide / onUnhide: the page's one hide setting (CrocodialHiddenConnections), shared with the Connections list; hiding only changes what is shown. */
 export const CrocodialConnectionHealth: React.FC<{
-  reloadKey?: number; hidden?: string[]; onHide?: (c: CrocodialConnection) => void; onUnhide?: (c: CrocodialConnection) => void;
-}> = ({ reloadKey, hidden = [], onHide, onUnhide }) => {
+  reloadKey?: number; hidden?: string[]; restored?: string[]; onHide?: (c: CrocodialConnection) => void; onUnhide?: (c: CrocodialConnection) => void;
+}> = ({ reloadKey, hidden = [], restored = [], onHide, onUnhide }) => {
   const [report, setReport] = useState<CrocodialHealthReport | null>(null);
   const [error, setError] = useState('');
   const load = useCallback(() => {
@@ -85,7 +85,9 @@ export const CrocodialConnectionHealth: React.FC<{
       {report.connections.length > 0 && report.connections.every(h => hidden.includes(h.connection.id)) ? (
         <p className="text-xs text-slate-500" data-testid="croc-health-all-hidden">Every connection is hidden from your list. Unhide one below to see its health here.</p>
       ) : null}
-      {report.connections.filter(h => !hidden.includes(h.connection.id)).map(h => {
+      {(() => {
+      // one connection's health: in the list, or in place of its Hidden connections entry right after Unhide (kept indented as before)
+      const healthCard = (h: CrocodialHealthReport['connections'][number]) => {
         const cat = healthCategory(h);
         const mix = serverMismatch(h.runtimes);
         return (
@@ -139,11 +141,16 @@ export const CrocodialConnectionHealth: React.FC<{
             </div>
           </div>
         );
-      })}
-      {onUnhide ? (
-        <HiddenConnections connections={report.connections.map(h => h.connection).filter(c => hidden.includes(c.id))}
-          onUnhide={id => { const c = report.connections.find(h => h.connection.id === id)?.connection; if (c) onUnhide(c); }} />
-      ) : null}
+      };
+      return <>
+        {report.connections.filter(h => !hidden.includes(h.connection.id) && !(onUnhide && restored.includes(h.connection.id))).map(healthCard)}
+        {onUnhide ? (
+          <HiddenConnections connections={report.connections.map(h => h.connection).filter(c => hidden.includes(c.id) || restored.includes(c.id))} hidden={hidden}
+            renderRestored={c => { const h = report.connections.find(x => x.connection.id === c.id); return h ? healthCard(h) : null; }}
+            onUnhide={id => { const c = report.connections.find(h => h.connection.id === id)?.connection; if (c) onUnhide(c); }} />
+        ) : null}
+      </>;
+      })()}
     </section>
   );
 };

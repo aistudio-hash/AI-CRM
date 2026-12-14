@@ -32,12 +32,15 @@ export function writeHidden(userId: string, ids: string[]): void {
 /** The hidden ids of this person, kept in step with the browser. Ids of connections that no longer exist are simply never shown. */
 export function useHiddenConnections(userId: string) {
   const [hidden, setHidden] = useState<string[]>(() => readHidden(userId));
-  useEffect(() => setHidden(readHidden(userId)), [userId]);
+  // unhidden on this visit: shown where its Hidden connections entry was, so it does not jump; after a reload it is back in its place in the list
+  const [restored, setRestored] = useState<string[]>([]);
+  useEffect(() => { setHidden(readHidden(userId)); setRestored([]); }, [userId]);
   const set = (ids: string[]) => { writeHidden(userId, ids); setHidden(ids); };
   return {
     hidden,
-    hide: (id: string) => set([...hidden.filter(x => x !== id), id]),
-    unhide: (id: string) => set(hidden.filter(x => x !== id))
+    restored,
+    hide: (id: string) => { set([...hidden.filter(x => x !== id), id]); setRestored(r => r.filter(x => x !== id)); },
+    unhide: (id: string) => { set(hidden.filter(x => x !== id)); setRestored(r => [...r.filter(x => x !== id), id]); }
   };
 }
 
@@ -74,22 +77,32 @@ export const ConnectionMenu: React.FC<{ connection: CrocodialConnection; onHide:
   );
 };
 
-/** The connections this person hid, each with Unhide. Shown only while there is one. */
-export const HiddenConnections: React.FC<{ connections: CrocodialConnection[]; onUnhide: (id: string) => void }> = ({ connections, onUnhide }) => {
+/**
+ * The connections this person hid, each with Unhide, in list order. `connections` also holds the ones unhidden on this visit (not in `hidden`):
+ * each is drawn with renderRestored exactly where its entry was, so Unhide opens the full card in place.
+ */
+export const HiddenConnections: React.FC<{
+  connections: CrocodialConnection[]; hidden: string[]; renderRestored: (c: CrocodialConnection) => React.ReactNode; onUnhide: (id: string) => void;
+}> = ({ connections, hidden, renderRestored, onUnhide }) => {
   const [open, setOpen] = useState(false);
+  const count = connections.filter(c => hidden.includes(c.id)).length;
   if (!connections.length) return null;
+  const rows = connections.filter(c => open || !hidden.includes(c.id));
+  if (!count) return <div className="space-y-6">{rows.map(c => <div key={c.id} data-testid="croc-restored-connection">{renderRestored(c)}</div>)}</div>;
   return (
     <section className="rounded-xl border border-slate-200 bg-white" data-testid="croc-hidden-connections">
       <button type="button" className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left sm:px-6" aria-expanded={open} onClick={() => setOpen(o => !o)}>
         <span className="flex items-center gap-2 text-sm font-semibold text-slate-900">
           <EyeOff className="h-4 w-4 text-slate-500" aria-hidden />Hidden connections
-          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">{connections.length}</span>
+          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600" data-testid="croc-hidden-count">{count}</span>
         </span>
         <span className="text-[13px] text-slate-500">{open ? 'Collapse' : 'Show'}</span>
       </button>
-      {open ? (
+      {rows.length ? (
         <ul className="divide-y divide-slate-100 border-t border-slate-200">
-          {connections.map(c => (
+          {rows.map(c => !hidden.includes(c.id) ? (
+            <li key={c.id} className="bg-slate-50 p-3 sm:p-4" data-testid="croc-restored-connection">{renderRestored(c)}</li>
+          ) : (
             <li key={c.id} className="flex flex-wrap items-center gap-3 px-4 py-3 sm:px-6" data-testid="croc-hidden-connection">
               <span className="min-w-0 flex-1 basis-48 break-words text-sm">
                 <span className="font-medium text-slate-900">{c.name}</span>

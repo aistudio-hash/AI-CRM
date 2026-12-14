@@ -1,6 +1,6 @@
 # Employee transfer between departments (Super Admin)
 
-Status: **parts 1 and 2 built** (database, API, tests; the screen under Super Admin → Company → Employee transfer). **Part 3, "Reassign work": database and API built** (migration `20270504000100_employee_reassign_work.sql`); its screen is a separate change.
+Status: **parts 1 and 2 built** (database, API, tests; the screen under Super Admin → Company → Employee transfer). **Part 3, "Reassign work": database and API built** (migration `20270504000200_employee_reassign_work.sql`); its screen is a separate change.
 Migration: `supabase/migrations/20270503000100_employee_transfer.sql`. Tests: `supabase/tests/employee_transfer_test.sql`, `employee_transfer_concurrency_test.sh`,
 `employee_transfer_validation.test.ts`, and a block in `api_integration.test.ts`. Screen test: `supabase/tests/ui_employee_transfer.test.mjs` (harness `supabase/tests/ui/employee_transfer_harness.tsx`).
 
@@ -83,7 +83,7 @@ the database refuse anybody else, so hiding it is not the protection.
 
 ## Part 3: Reassign work (database and API)
 
-Migration `20270504000100_employee_reassign_work.sql` (run after `20270503000100`; safe to run twice). Tests: `supabase/tests/employee_reassign_work_test.sql` (78 checks),
+Migration `20270504000200_employee_reassign_work.sql` (run after `20270503000100`; safe to run twice). Tests: `supabase/tests/employee_reassign_work_test.sql` (78 checks),
 the 15 reassign-work checks in `employee_transfer_validation.test.ts`, and a block in `api_integration.test.ts`.
 
 The transfer refuses a person who still owns customers, looks after customers or has open tickets. **Reassign work** is the separate, explicit step that clears them. It

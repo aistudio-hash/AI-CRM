@@ -70,7 +70,7 @@ export class EmployeeTransferRepository {
     });
   }
   cancel(id: string, note: string | null) { return this.rpc<EmployeeTransferResult>('employee_transfer_cancel', { p_transfer: id, p_note: note }); }
-  // part 3: Reassign work (20270504000100)
+  // part 3: Reassign work (20270504000200)
   reassignImpact(profileId: string) { return this.rpc<EmployeeReassignWorkImpact>('employee_reassign_work_impact', { p_profile: profileId }); }
   reassignWork(profileId: string, b: EmployeeReassignWorkInput) {
     return this.rpc<EmployeeReassignWorkResult>('employee_reassign_work', {

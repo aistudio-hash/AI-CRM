@@ -19439,7 +19439,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(jobs === 5, 'employee transfer: every step is in the audit log (one done, two scheduled, one cancelled, one done)', jobs);
 }
 
-// --- Employee transfer, part 3: Reassign work (migration 20270504000100): the Super Admin clears a person's tickets before a transfer ---
+// --- Employee transfer, part 3: Reassign work (migration 20270504000200): the Super Admin clears a person's tickets before a transfer ---
 {
   const d = (await db.query(`insert into departments (slug, name) values ('rwx-a', 'RWX Alpha') returning id`)).rows[0].id as string;
   const sup = (await db.query(`insert into teams (department_id, name, division) values ($1, 'Support', 'SUPPORT') returning id`, [d])).rows[0].id as string;
@@ -19509,6 +19509,42 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check((x.status === 200 || x.status === 201) && x.json.data.queued === 1 && x.json.data.moved.tickets === 0 && x.json.data.stillBlocks === true, 'reassign work: with nobody chosen the ticket is queued', x);
   check((await db.query(`select assignee_id from support_tickets where id = $1`, [t3])).rows[0].assignee_id === three, 'reassign work: the queued ticket stays with its holder');
   check((await db.query(`select count(*)::int as n from reassignment_queue where kind = 'TICKET' and entity_id = $1 and resolved_at is null`, [t3])).rows[0].n === 1, 'reassign work: one TICKET item waits in the Reassignment Required queue');
+}
+
+// Talent pool (20270504000100): the candidate joins or leaves on their own row; every HR staff member reads the pool; nobody else does
+{
+  let r = await api('rrcand', 'GET', '/candidate/talent-pool');
+  check(r.status === 200 && r.json.data.member === false, 'talent pool API: a candidate starts outside the pool', r);
+  r = await api(null, 'GET', '/candidate/talent-pool');
+  check(r.status === 401, 'talent pool API: signed-out requests are refused (401)', r);
+  r = await api('a', 'POST', '/candidate/talent-pool', { join: true });
+  check(r.status === 403, 'talent pool API: staff cannot use the candidate route (403)', r);
+  r = await api('rrcand', 'POST', '/candidate/talent-pool', { join: true, applicantId: '00000000-0000-0000-0000-000000000000' });
+  check(r.status === 422, 'talent pool API: no id or other field can be sent (422)', r);
+  r = await api('rrcand', 'POST', '/candidate/talent-pool', { join: true, jobType: 'CEO' });
+  check(r.status === 422, 'talent pool API: the job type is one of three (422)', r);
+  r = await api('rrcand', 'POST', '/candidate/talent-pool', { join: true, interests: 'graphic design', hobbies: 'cricket', jobType: 'FULL_TIME' });
+  check(r.status < 300 && r.json.data.member === true && r.json.data.interests === 'graphic design' && r.json.data.hobbies === 'cricket', 'talent pool API: the candidate joins with interests and hobbies', r);
+  r = await api('a', 'GET', '/recruiter/talent-pool');
+  check(r.status === 403, 'talent pool API: another department cannot read the pool (403)', r);
+  r = await api('rrcand', 'GET', '/recruiter/talent-pool');
+  // a candidate account has no staff profile: the staff routes refuse it before the database is asked (401), like every staff route
+  check((r.status === 401 || r.status === 403) && !r.json.data, 'talent pool API: a candidate cannot read the pool (refused)', r);
+  for (const who of ['rrec1', 'rasst']) {
+    r = await api(who, 'GET', '/recruiter/talent-pool?q=cricket');
+    check(r.status === 200 && r.json.data.items.length >= 1 && r.json.data.items.every((x: any) => !('phone' in x) && !('email' in x)) && r.json.data.items.some((x: any) => x.hobbies === 'cricket'),
+      `talent pool API: ${who} reads the pool, without phone or e-mail`, r.json);
+  }
+  r = await api('rrec1', 'GET', '/recruiter/talent-pool?q=' + 'x'.repeat(101));
+  check(r.status === 422, 'talent pool API: an over-long search is refused (422)', r);
+  r = await api('rrec1', 'GET', `/recruiter/talent-pool/resumes/${crypto.randomUUID()}/url`);
+  check(r.status === 404, 'talent pool API: an unknown resume is not found (404)', r);
+  r = await api('a', 'GET', `/recruiter/talent-pool/resumes/${crypto.randomUUID()}/url`);
+  check(r.status === 403, 'talent pool API: another department cannot open pool resumes (403)', r);
+  r = await api('rrcand', 'POST', '/candidate/talent-pool', { join: false });
+  check(r.status < 300 && r.json.data.member === false, 'talent pool API: the candidate leaves', r);
+  r = await api('rrec1', 'GET', '/recruiter/talent-pool?q=cricket');
+  check(r.status === 200 && r.json.data.total === 0, 'talent pool API: after leaving they are no longer in the pool', r.json);
 }
 
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);

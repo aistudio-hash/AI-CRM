@@ -1,5 +1,5 @@
 -- =============================================================================
--- Employee transfer, part 3: "Reassign work" (migration 20270504000100_employee_reassign_work): Managing Director (Super Admin) only.
+-- Employee transfer, part 3: "Reassign work" (migration 20270504000200_employee_reassign_work): Managing Director (Super Admin) only.
 -- Synthetic departments rw-a (Support and Sales teams) and rw-b (Support), people rl1/rl2 (Support Team Leads), rm1/rm2 (members of rl1), rm3 (member of rl2),
 -- rv1/rv2 (Meta verifiers), rs1/rs2 (Sales members of one team, one Team Lead rsl), rdh (Department Head of rw-a), rbm/rbl in rw-b.
 -- Every call is made as the signed-in person. Nothing is sent: notifications are rows.
@@ -9,8 +9,8 @@
 \echo '--- employee transfer, part 3: reassign work (Super Admin)'
 reset role;
 \i supabase/migrations/20270503000100_employee_transfer.sql
-\i supabase/migrations/20270504000100_employee_reassign_work.sql
-\i supabase/migrations/20270504000100_employee_reassign_work.sql
+\i supabase/migrations/20270504000200_employee_reassign_work.sql
+\i supabase/migrations/20270504000200_employee_reassign_work.sql
 
 drop trigger if exists rw_boom on public.support_tickets;
 delete from public.reassignment_queue where label like 'RW %' or label like 'RWT-%';
