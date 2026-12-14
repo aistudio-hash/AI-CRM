@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Eye, Inbox, Pencil, Plus, Search } from 'lucide-react';
+import { CalendarPlus, Eye, Inbox, Pencil, Plus, Search } from 'lucide-react';
+import { BookDemoDialog } from '../../demo-pipeline/BookDemo';
 import type { InboundLead, LeadAccountsFilter, LeadScope, LeadScopeRow, LeadStatus, Paginated, PipelineCounts, PipelineCustomer, TeamDivision } from '../../../../shared/contracts';
 import { LEAD_STATUSES } from '../../../../shared/contracts';
 import { WorkflowBadge } from '../../payments/PaymentBits';
@@ -100,7 +101,10 @@ export const LeadsView: React.FC<{
   mine?: boolean;
   /** Business Associate: the five filters (All Leads, My Leads, Department Leads, To Accounts, Returned by Accounts) above the list. */
   leadFilters?: boolean;
-}> = ({ counts, showInbound = true, onAdd, onEdit, scope, leadFilters = false, mine = false }) => {
+  /** Sales Executive: "Send to Appointo" next to Edit opens the same demo booking form as the Telecaller's (20270502000200); the lead stays here. */
+  appointo?: boolean;
+}> = ({ counts, showInbound = true, onAdd, onEdit, scope, leadFilters = false, mine = false, appointo = false }) => {
+  const [appointoLead, setAppointoLead] = useState<string | null>(null);
   const [lscope, setLscope] = useState<LeadScope>('ALL');
   const { counts: scopeCounts, error: scopeCountsError, refresh: refreshScopeCounts } = useLeadScopeCounts();
   const [statusCounts, setStatusCounts] = useState<Partial<Record<LeadStatus, number>>>({});
@@ -286,6 +290,7 @@ export const LeadsView: React.FC<{
       </div>
 
       {showInbound && <InboundStrip onClaimed={id => onEdit(id)} />}
+      {appointoLead && <BookDemoDialog leadId={appointoLead} assign={{}} onClose={() => setAppointoLead(null)} />}
 
       <Card className="overflow-hidden">
         <div className="p-4 space-y-3">
@@ -498,6 +503,11 @@ export const LeadsView: React.FC<{
                           {scope || (l.scopeRow && !l.scopeRow.isMine) ? <Eye className="w-3.5 h-3.5" /> : <Pencil className="w-3.5 h-3.5" />}{' '}
                           {scope ? scope.actionLabel || 'View' : l.scopeRow && !l.scopeRow.isMine ? 'View' : l.paymentWorkflow === 'PENDING_PAYMENT_CONFIRMATION' ? 'Open' : 'Edit'}
                         </button>
+                        {appointo && !scope && !(l.scopeRow && !l.scopeRow.isMine) && !l.paymentWorkflow && (
+                          <button type="button" className={`${btn.secondary} ml-2`} onClick={() => setAppointoLead(l.id)} aria-label={`Send ${l.name} to Appointo`}>
+                            <CalendarPlus className="w-3.5 h-3.5" /> Send to Appointo
+                          </button>
+                        )}
                       </td>
                     </tr>
                     {rowWithAccounts(l) && (
