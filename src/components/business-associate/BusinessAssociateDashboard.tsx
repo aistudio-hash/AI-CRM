@@ -195,7 +195,7 @@ export const BusinessAssociateDashboard: React.FC = () => {
           {page === 'demos-done' && <AssignedLeadsPage key={key} mode="demos" go={go} initialContactId={target.contactId} initialDemoStatus="DEMO_COMPLETED" />}
           {page === 'tasks' && <TasksPage key={key} go={go} initialContactId={target.contactId} initialStage={target.stage} initialFilter={target.filter} />}
           {(page === 'leads' || page === 'potential' || page === 'onboarding' || page === 'part-payments') && (
-            <PipelineWorkspace section={page} counts={pipelineCounts} leadFilters startWithAdd={page === 'leads' && !!target.addLead} resetKey={target.n} onNavigate={(next: string) => open(next)} />
+            <PipelineWorkspace section={page} counts={pipelineCounts} leadFilters appointo startWithAdd={page === 'leads' && !!target.addLead} resetKey={target.n} onNavigate={(next: string) => open(next)} />
           )}
           {memberSection && (
             <MemberSections key={key} section={memberSection} currentUserId={userId} userName={displayName} workspace={workspace} onOpenInvoices={() => open('invoices')} />
