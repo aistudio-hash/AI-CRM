@@ -9,10 +9,12 @@ import { businessAssociateApi } from '../../lib/api/endpoints';
 import { PageTitle } from '../layout/shell';
 import { Avatar, Dialog, ErrorBanner, Field, Pager, Spinner, useDebounced } from '../team-member/pipeline/shared';
 import { Card, CardHead, Tabs } from '../tasks/head/headParts';
-import { CallStatusBadge, EmptyState, StatCard, TemperatureBadge, dateText, dateTimeText, tcBtn, tcInput, tcSelect } from '../telecaller/ui';
+import { CallStatusBadge, EmptyState, TemperatureBadge, dateText, dateTimeText, tcBtn, tcInput, tcSelect } from '../telecaller/ui';
 import type { BaNavigate } from './BusinessAssociateDashboard';
 import { BA_CHANGED, DocBadge, StageBadge, inr, notifyBaChanged, openFile } from './ui';
 import { Paged } from '../common/Paged';
+import { useLiveReload } from '../../lib/useLiveReload';
+import { nextStep, type NextStepKind } from './nextStep';
 
 const FILTER_LABELS: Record<BaLeadFilter, string> = {
   ALL: 'All assigned', HOT: 'Hot', MEDIOCRE: 'Mediocre', COLD: 'Cold', NEW: 'Newly assigned', CONTACT_PENDING: 'Contact pending',
@@ -61,10 +63,8 @@ const ContactList: React.FC<{ go: BaNavigate; initialStage?: string; initialFilt
   }, [query, stage, filter, page, pageSize, view]);
   useEffect(load, [load]);
   useEffect(() => setPage(1), [query, stage, filter, pageSize]);
-  useEffect(() => {
-    window.addEventListener(BA_CHANGED, load);
-    return () => window.removeEventListener(BA_CHANGED, load);
-  }, [load]);
+  // the BA's main list (Sales pipeline › My clients): a Telecaller's hand-over or a demo change appears without a refresh
+  useLiveReload(load, ['ba_contacts', 'ba_demos', 'customers'], [BA_CHANGED]);
 
   const fc = data?.filterCounts ?? {};
   const n = (f: BaLeadFilter) => fc[f] ?? 0;
@@ -81,6 +81,17 @@ const ContactList: React.FC<{ go: BaNavigate; initialStage?: string; initialFilt
     </div>
   );
 
+  // the one button that tells the Business Associate what to do now (nextStep.ts); "Open" and the rest stay in Actions
+  const stepButton = (c: BaContactRow) => {
+    const s = nextStep(c);
+    if (!s) return <span className="text-xs text-slate-400">-</span>;
+    const run: Record<NextStepKind, () => void> = {
+      demo: () => go('demos', { contactId: c.id }), research: () => go('research', { contactId: c.id }), quotation: () => go('quotation', { contactId: c.id }),
+      contact: () => setLogFor(c), schedule: () => go('demos', { contactId: c.id, newDemo: true })
+    };
+    return <button type="button" className={`${tcBtn.row} !border-blue-600 !text-blue-700 whitespace-nowrap`} onClick={e => { e.stopPropagation(); run[s.kind](); }} aria-label={`${s.label}: ${c.company || c.name}`}>{s.label}</button>;
+  };
+
   const openRows = rows.filter(r => !r.converted);
   const columns = [
     ...BA_STAGES.filter(s => KANBAN_ALWAYS.includes(s) || openRows.some(r => r.stage === s)).map(s => ({ id: s as string, label: BA_STAGE_LABELS[s], items: openRows.filter(r => r.stage === s) })),
@@ -89,16 +100,9 @@ const ContactList: React.FC<{ go: BaNavigate; initialStage?: string; initialFilt
 
   return (
     <div className="space-y-5">
-      <PageTitle title="Lead Pipeline" subtitle="Leads your Telecallers qualified and handed over to you. One record per client, shared with the Telecaller." />
+      <PageTitle title="My clients" subtitle="The clients your Telecallers handed over to you, each with its next step. One record per client, shared with the Telecaller." />
       {error && <ErrorBanner message={error} onRetry={load} />}
-      <section aria-label="Summary" className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
-        <StatCard label="Total Assigned" value={n('ALL')} tone="blue" onClick={() => { setFilter('ALL'); setStage(''); }} />
-        <StatCard label="Hot" value={n('HOT')} tone="red" onClick={() => setFilter('HOT')} />
-        <StatCard label="Mediocre" value={n('MEDIOCRE')} tone="amber" onClick={() => setFilter('MEDIOCRE')} />
-        <StatCard label="Cold" value={n('COLD')} tone="blue" onClick={() => setFilter('COLD')} />
-        <StatCard label="Contact Pending" value={n('CONTACT_PENDING')} tone="amber" onClick={() => setFilter('CONTACT_PENDING')} />
-        <StatCard label="Follow-up Required" value={n('FOLLOW_UP')} tone="red" onClick={() => setFilter('FOLLOW_UP')} />
-      </section>
+      {/* no number cards here: the filter tabs below carry the same counts */}
 
       <Card className="overflow-hidden">
         <div className="p-4 flex flex-col gap-3 border-b border-slate-100">
@@ -158,7 +162,7 @@ const ContactList: React.FC<{ go: BaNavigate; initialStage?: string; initialFilt
               <table className="w-full text-left text-sm min-w-[1500px]" aria-busy={loading}>
                 <thead>
                   <tr className="text-left text-[11px] text-slate-500 bg-slate-50/60">
-                    {['Business', 'Contact', 'Category', 'Location', 'Temperature', 'Stage', 'Telecaller', 'Assigned', 'Last contacted', 'Research', 'Follow-up', 'Demo', 'Actions'].map(h => (
+                    {['Business', 'Contact', 'Next step', 'Category', 'Location', 'Temperature', 'Stage', 'Telecaller', 'Assigned', 'Last contacted', 'Research', 'Follow-up', 'Demo', 'Actions'].map(h => (
                       <th key={h} scope="col" className="px-4 py-2.5 font-medium whitespace-nowrap">{h}</th>
                     ))}
                   </tr>
@@ -174,6 +178,7 @@ const ContactList: React.FC<{ go: BaNavigate; initialStage?: string; initialFilt
                           {c.email ? <span className="text-slate-500"> · {c.email}</span> : null}
                         </div>
                       </td>
+                      <td className="px-4 py-3">{stepButton(c)}</td>
                       <td className="px-4 py-3 text-slate-600 whitespace-nowrap">{c.category || '-'}</td>
                       <td className="px-4 py-3 text-slate-600 max-w-[180px]"><span className="block truncate" title={c.location || undefined}>{c.location || '-'}</span></td>
                       <td className="px-4 py-3"><TemperatureBadge value={c.leadTemperature} /></td>
@@ -198,6 +203,7 @@ const ContactList: React.FC<{ go: BaNavigate; initialStage?: string; initialFilt
                     {c.converted ? <span className="text-emerald-700 text-xs font-bold">Converted</span> : <StageBadge stage={c.stage} />}
                   </div>
                   <div className="flex flex-wrap items-center gap-2"><TemperatureBadge value={c.leadTemperature} /><span className="text-xs text-slate-500">Research: {researchText(c)}</span></div>
+                  <div>{stepButton(c)}</div>
                   <div className="text-xs text-slate-500">
                     From {c.telecaller || 'a Telecaller'} · Assigned {dateText(c.assignedAt)} · Last contacted {c.lastContactedAt ? dateText(c.lastContactedAt) : 'not yet'}
                     {c.nextFollowUp ? ` · Follow-up ${dateText(c.nextFollowUp)}` : ''}

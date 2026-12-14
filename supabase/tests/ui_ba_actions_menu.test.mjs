@@ -49,7 +49,7 @@ async function api(route) {
 let failed = 0, passed = 0;
 const check = (name, cond) => { if (cond) { passed++; console.log(`ok - ${name}`); } else { failed++; console.log(`FAIL - ${name}`); } };
 const browser = await chromium.launch();
-const ITEMS = ['Open client', 'Business Research', 'View Lead', 'Contact Client', 'Schedule Demo', 'Schedule Follow-up'];
+const ITEMS = ['Open client', 'Business Research', 'Quick look', 'Contact Client', 'Schedule Demo', 'Schedule Follow-up'];
 // every item is inside the window and is what a click at its centre would hit (nothing covers or clips it)
 const allClickable = page => page.evaluate(names => {
   const menu = document.querySelector('[data-testid="ba-actions-menu"]');

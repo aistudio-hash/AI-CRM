@@ -99,8 +99,8 @@ await login(tcPage, TC, 'text=Today\'s Focus');
 await login(baPage, BA, 'nav button');
 ok('QA Telecaller and QA Business Associate are signed in, each in a separate browser context');
 await menu(baPage, 'Assigned Leads');
-await baPage.getByRole('heading', { name: 'Assigned Leads' }).waitFor({ timeout: 15000 });
-await baPage.getByText('No assigned leads yet').waitFor({ timeout: 15000 }).catch(() => fail('the Business Associate does not start with an empty Assigned Leads page'));
+await baPage.getByRole('heading', { name: 'My clients' }).waitFor({ timeout: 15000 });
+await baPage.getByText('No leads have been handed over to you yet').waitFor({ timeout: 15000 }).catch(() => fail('the Business Associate does not start with an empty Assigned Leads page'));
 ok('the Business Associate starts with no assigned leads');
 
 // the Department Head / Super Admin link the Telecaller to the Business Associate (the panel is covered by ui_telecaller_links.test.mjs; here: the API they call)
@@ -161,7 +161,7 @@ await tcPage.locator('#rd-note').fill('Wants to see the QR menu');
 await tcPage.getByRole('button', { name: 'Request demo' }).dblclick();
 await tcPage.getByText('Demo requested').first().waitFor({ timeout: 15000 });
 await menu(baPage, 'Demo Management');
-await baPage.getByRole('heading', { name: 'Demo Management' }).waitFor({ timeout: 15000 });
+await baPage.getByRole('heading', { name: 'Demos to schedule' }).waitFor({ timeout: 15000 });
 await waitRow(baPage, 'QA Hot Lead', 'Demo Ready').catch(() => fail('Demo Required did not reach Demo Management'));
 ok('the Telecaller\'s "Demo required" shows as Demo Ready in the Business Associate\'s Demo Management');
 await allDemoStatuses(baPage);
@@ -212,7 +212,7 @@ await baPage.getByText('The demo summary was saved.').waitFor({ timeout: 10000 }
 await expect((await q('select feedback from ba_demos where contact_id = (select id from ba_contacts where lead_id = $1)', [hot.id]))[0].feedback.includes('liked the QR menu'), 'the demo summary is saved on the demo');
 await q(`update ba_demos set starts_at = now() - interval '2 hours', ends_at = now() - interval '1 hour' where contact_id = (select id from ba_contacts where lead_id = $1)`, [hot.id]);
 await baPage.reload();
-await baPage.getByRole('heading', { name: 'Demo Management' }).waitFor({ timeout: 15000 });
+await baPage.getByRole('heading', { name: 'Demos to schedule' }).waitFor({ timeout: 15000 });
 await allDemoStatuses(baPage);
 await row(baPage, 'QA Hot Lead').getByRole('button', { name: 'Actions for QA Hot Lead' }).click();
 await baPage.getByRole('menuitem', { name: 'Mark Demo Done' }).click();
@@ -278,7 +278,7 @@ await tcPage.screenshot({ path: `${OUT}/sync-3-telecaller-dashboard.png`, fullPa
 // ------------------------------------------------------------------ notifications open the right page
 await baPage.locator('header').getByRole('button', { name: /^Notifications/ }).click();   // the bell (the menu has a Notifications entry too)
 await baPage.getByRole('button', { name: /Demo required/ }).first().click();
-await baPage.getByRole('heading', { name: 'Demo Management' }).waitFor({ timeout: 15000 }).catch(() => fail('a Business Associate notification did not open Demo Management'));
+await baPage.getByRole('heading', { name: 'Demos to schedule' }).waitFor({ timeout: 15000 }).catch(() => fail('a Business Associate notification did not open Demo Management'));
 ok('clicking the Business Associate\'s notification opens Demo Management');
 await tcPage.locator('header').getByRole('button', { name: /^Notifications/ }).click();
 await tcPage.getByRole('button', { name: /Demo cancelled|Demo completed/ }).first().click();
@@ -288,7 +288,7 @@ ok('clicking the Telecaller\'s notification opens My Demos');
 // ------------------------------------------------------------------ 6. refresh, sign out and in again, duplicates, other people
 await tcPage.reload(); await baPage.reload();
 await tcPage.getByRole('heading', { name: 'My Demos' }).waitFor({ timeout: 15000 });
-await baPage.getByRole('heading', { name: 'Demo Management' }).waitFor({ timeout: 15000 });
+await baPage.getByRole('heading', { name: 'Demos to schedule' }).waitFor({ timeout: 15000 });
 await allDemoStatuses(baPage);
 await waitRow(tcPage, 'QA Hot Lead', 'Demo Done'); await waitRow(baPage, 'QA Hot Lead', 'Demo Done');
 await waitRow(tcPage, 'QA Cancel Lead', 'Demo Cancelled'); await waitRow(baPage, 'QA Cancel Lead', 'Demo Cancelled');
@@ -308,8 +308,8 @@ await tcFresh.close(); await baFresh.close();
 const ba2Page = await newContext();
 await login(ba2Page, BA2, 'nav button');
 await menu(ba2Page, 'Assigned Leads');
-await ba2Page.getByRole('heading', { name: 'Assigned Leads' }).waitFor({ timeout: 15000 });
-await ba2Page.getByText('No assigned leads yet').waitFor({ timeout: 15000 });
+await ba2Page.getByRole('heading', { name: 'My clients' }).waitFor({ timeout: 15000 });
+await ba2Page.getByText('No leads have been handed over to you yet').waitFor({ timeout: 15000 });
 await expect(!/QA Hot Lead|QA Cancel Lead|QA Existing Lead/.test(await ba2Page.locator('main').innerText()), 'another Business Associate sees none of these leads');
 const other = await api(ba2.id, 'POST', `/ba/contacts/${(await q('select id from ba_contacts where lead_id = $1', [hot.id]))[0].id}/demo-status`, { status: 'FOLLOW_UP_REQUIRED' });
 await expect(other.status === 404, 'and cannot change them through the API (404)', other);

@@ -26,16 +26,20 @@ type W = NavWorkspace<BaSection>;
 const one = (id: W['id'], page: BaSection): W => ({ id, tabs: [{ page, label: '', segment: '' }] });
 
 const home = one('home', 'home');
-const pipeline: W = { id: 'pipeline', tabs: [
-  { page: 'leads', label: 'Leads', segment: '' }, { page: 'potential', label: 'Potential customers', segment: 'potential-customers' },
+const pipelineTabs = [ { page: 'potential', label: 'Potential customers', segment: 'potential-customers' },
   { page: 'onboarding', label: 'Onboarding', segment: 'onboarding' }, { page: 'part-payments', label: 'Payment status', segment: 'payment-status' }
-] };
+] as const;
+// a Business Associate opens Sales pipeline on their own handed-over clients (owner, 14 Dec 2026); a Sales Executive opens on Leads
+const pipeline = (ba: boolean): W => ({ id: 'pipeline', tabs: ba
+  ? [{ page: 'tasks', label: 'My clients', segment: '' }, { page: 'leads', label: 'Leads', segment: 'leads' }, ...pipelineTabs]
+  : [{ page: 'leads', label: 'Leads', segment: '' }, ...pipelineTabs] });
 const fieldVisits = fieldVisitsWorkspace<BaSection>({ leadsIAdded: true }) as W;
 // Appointo (Appointo V1): the addresses of the tabs are unchanged; "Scheduled" reads "Upcoming" and "Done" reads "History"
 const demos = (withScope: boolean, ba: boolean): W => ({ id: 'demos', tabs: [
   { page: 'demos-to-schedule', label: 'To schedule', segment: '' }, { page: 'demos', label: 'Upcoming', segment: 'scheduled' },
-  { page: 'demos-done', label: 'History', segment: 'done' }, { page: 'assigned-leads', label: 'All handovers', segment: 'all-handovers' },
-  { page: 'tasks', label: 'Board', segment: 'board' },
+  { page: 'demos-done', label: 'History', segment: 'done' },
+  // a Business Associate's handed-over leads are Sales pipeline › My clients; a Sales Executive who held a hand-over keeps these two tabs
+  ...(!ba ? [{ page: 'assigned-leads' as const, label: 'All handovers', segment: 'all-handovers' }, { page: 'tasks' as const, label: 'Board', segment: 'board' }] : []),
   // Business Associate: every demo booked with them, with the lead's source and why it was given to them, and when they can be booked
   ...(ba ? [{ page: 'demo-board' as const, label: 'Dashboard', segment: 'dashboard' }, { page: 'availability' as const, label: 'My availability', segment: 'availability' }] : []),
   ...(withScope ? [{ page: 'scope' as const, label: 'Project scope', segment: 'project-scope' }] : []),
@@ -67,14 +71,14 @@ export function baMenu(o: { businessAssociate: boolean; showDemos: boolean }): R
   const withDemos = o.businessAssociate || o.showDemos;
   const groups: NavGroup<BaSection>[] = o.businessAssociate
     ? [
-        { workspaces: [home, pipeline, demos(false, true), one('research', 'research'), crocodial(true), one('my-tasks', 'work-tasks')] },
+        { workspaces: [home, pipeline(true), demos(false, true), one('research', 'research'), crocodial(true), one('my-tasks', 'work-tasks')] },
         { label: 'Selling', workspaces: [quotations(true), one('customers', 'customers'), one('follow-ups', 'follow-ups'), fieldVisits, one('calendar', 'calendar')] },
         billing,
         { label: 'Me', workspaces: [one('daily-reports', 'work-reports'), one('demo-languages', 'demo-languages')] },
         help
       ]
     : [
-        { workspaces: [home, fieldVisits, pipeline, withDemos ? demos(true, false) : appointments, crocodial(false), one('my-tasks', 'work-tasks')] },
+        { workspaces: [home, fieldVisits, pipeline(false), withDemos ? demos(true, false) : appointments, crocodial(false), one('my-tasks', 'work-tasks')] },
         { label: 'Customers', workspaces: [one('customers', 'customers'), one('follow-ups', 'follow-ups'), quotations(withDemos), one('calendar', 'calendar')] },
         billing,
         { label: 'Me', workspaces: [one('daily-reports', 'work-reports')] },
@@ -88,7 +92,7 @@ export function baMenu(o: { businessAssociate: boolean; showDemos: boolean }): R
          { workspace: 'my-tasks', label: 'Tasks' }],
     // a Sales Executive's old "Quotation" (their hand-over quotations) is part of Quotations
     // a Business Associate has no Scope of Project (owner, 9 Dec 2026: the research report replaces it); old links open Business research
-    aliases: o.businessAssociate ? { ...ALIASES, scope: 'research', 'scope-of-project': 'research', 'project-scope': 'research' }
+    aliases: o.businessAssociate ? { ...ALIASES, 'assigned-leads': 'tasks', scope: 'research', 'scope-of-project': 'research', 'project-scope': 'research' }
       : withDemos ? ALIASES : { ...ALIASES, quotation: 'quotations' },
     extraPages: [
       { page: 'fv-add', segment: 'add-lead' }, { page: 'digital-profile', segment: 'digital-profile' },

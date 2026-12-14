@@ -149,7 +149,7 @@ export const HomePage: React.FC<HomeProps> = ({ go, workspace, pipelineCounts, o
               <Card label="Upcoming demos">
                 <CardHead title="Upcoming demos" />
                 {data.upcoming.length === 0 ? (
-                  <EmptyState title="No demo is scheduled">Book a demo from a contact's page, or from Demo Schedule.</EmptyState>
+                  <EmptyState title="No demo is scheduled">Book a demo from a client's page, or from Appointo › Upcoming.</EmptyState>
                 ) : (
                   <ul className="divide-y divide-slate-100 border-t border-slate-100">
                     {data.upcoming.map(d => (
@@ -170,7 +170,7 @@ export const HomePage: React.FC<HomeProps> = ({ go, workspace, pipelineCounts, o
               <Card label="Recent activity">
                 <CardHead title="Recent activity" hint="The latest hand-overs and updates on your contacts." />
                 {data.recent.length === 0 ? (
-                  <EmptyState title="No activity yet">When a Telecaller hands a contact over, it appears here and in Tasks.</EmptyState>
+                  <EmptyState title="No activity yet">When a Telecaller hands a client over, it appears here and in Sales pipeline › My clients.</EmptyState>
                 ) : (
                   <Paged items={data.recent} pageSize={5} noun="updates">{rows => (
                   <ul className="divide-y divide-slate-100 border-t border-slate-100">

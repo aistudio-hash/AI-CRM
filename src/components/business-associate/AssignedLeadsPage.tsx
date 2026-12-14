@@ -89,7 +89,8 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
     } catch (err) { setError(errorMessage(err)); } finally { setBusy(null); }
   };
 
-  const title = mode === 'leads' ? 'Assigned Leads' : 'Demo Management';
+  // each Appointo tab's title matches its tab: To schedule / History (a Sales Executive's All handovers keeps Assigned Leads)
+  const title = mode === 'leads' ? 'Assigned Leads' : initialDemoStatus === 'DEMO_COMPLETED' ? 'Demo history' : 'Demos to schedule';
   const subtitle = mode === 'leads'
     ? 'The leads your Telecallers handed to you. Their qualification, remarks and demo status update here as soon as they change.'
     : 'Coordinate each demo with the client: schedule it, send the Google Meet link, record how it went. The Telecaller sees every status change.';
@@ -110,7 +111,7 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
       {([
         ['Open client', () => go('tasks', { contactId: l.id }), true],
         ['Business Research', () => go('research', { contactId: l.id }), true],
-        ['View Lead', () => setDlg({ kind: 'view', lead: l }), true],
+        ['Quick look', () => setDlg({ kind: 'view', lead: l }), true],
         ['Contact Client', () => setDlg({ kind: 'contact', lead: l }), true],
         ['Schedule Demo', () => setDlg({ kind: 'schedule', lead: l }), !live(l)],
         ['Reschedule Demo', () => void withDemo(l, d => ({ kind: 'reschedule', lead: l, demo: d })), live(l)],

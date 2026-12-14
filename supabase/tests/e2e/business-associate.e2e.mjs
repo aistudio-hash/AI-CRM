@@ -77,7 +77,7 @@ const login = async (email, viewport, ready) => {
 const navItem = (p, label) => p.locator('nav button').filter({ has: p.locator('span', { hasText: new RegExp(`^${label}$`) }) }).first();
 // the Sales dashboard's menu since pull request 1.1 (src/components/business-associate/baNav.ts): an old page name -> [menu entry, tab]
 const SALES_MENU = {
-  'Dashboard': ['Home'], 'Lead Pipeline': ['Appointo', 'Board'], 'Assigned Leads': ['Appointo', 'All handovers'], 'Demo Management': ['Appointo', 'To schedule'],
+  'Dashboard': ['Home'], 'Lead Pipeline': ['Sales pipeline', 'My clients'], 'Assigned Leads': ['Sales pipeline', 'My clients'], 'Demo Management': ['Appointo', 'To schedule'],
   'Demo Schedule': ['Appointo', 'Upcoming'], 'Quotation': ['Quotations', 'Mine'], 'Scope of Project': ['Project scope'], 'My Customers': ['Customers'],
   'Tasks & Follow-ups': ['Customer follow-ups'], 'Delivery Queue': ['Service delivery'], 'Notification Center': ['Notifications'], 'My Languages': ['Demo languages']
 };
@@ -95,6 +95,8 @@ const menu = async (p, label) => {
   let [entry, tab] = map[label];
   // a Sales Executive has no Project scope entry: theirs is a tab of Appointo
   if (entry === 'Project scope' && !(await navItem(p, 'Project scope').count())) [entry, tab] = ['Appointo', 'Project scope'];
+  // a Sales Executive (no Business research in the menu) keeps the hand-overs in Appointo; a Business Associate has them in Sales pipeline › My clients
+  if (tab === 'My clients' && !(await navItem(p, 'Business research').count())) [entry, tab] = label === 'Assigned Leads' ? ['Appointo', 'All handovers'] : ['Appointo', 'Board'];
   await navItem(p, entry).click();
   await openTab(p, entry, tab);
 };
@@ -103,7 +105,7 @@ const PIPE = { 'Leads': 'Leads', 'Potential': 'Potential customers', 'Customer o
 const pipeStep = async (p, label) => {
   await openMenu(p);
   await navItem(p, 'Sales pipeline').click();
-  await openTab(p, 'Sales pipeline', PIPE[label] === 'Leads' ? null : PIPE[label]);
+  await openTab(p, 'Sales pipeline', PIPE[label]);
 };
 const menuTexts = async p => (await p.locator('aside nav button').allInnerTexts()).map(s => s.split('\n')[0].trim());
 const text = p => p.locator('main').innerText();
@@ -250,9 +252,9 @@ await b1.screenshot({ path: `${OUT}/ba-3-home.png`, fullPage: true });
 await menu(b1, 'Lead Pipeline');
 await b1.locator('tbody tr', { hasText: 'Meera Kapoor' }).waitFor({ timeout: 15000 });
 const heads = (await b1.locator('thead th').allInnerTexts()).map(s => s.trim().toLowerCase());
-await expect(heads.join('|') === 'business|contact|category|location|temperature|stage|telecaller|assigned|last contacted|research|follow-up|demo|actions', 'Lead Pipeline: the thirteen columns', heads);
+await expect(heads.join('|') === 'business|contact|next step|category|location|temperature|stage|telecaller|assigned|last contacted|research|follow-up|demo|actions', 'Lead Pipeline: the thirteen columns', heads);
 // the page's own filters (not the Demos workspace's tabs above the page, pull request 1.1)
-const tabs = (await b1.getByRole('tab').allInnerTexts()).map(s => s.replace(/\s*\d+$/, '').trim()).filter(t => !['To schedule', 'Scheduled', 'Done', 'All handovers', 'Board', 'Project scope'].includes(t));
+const tabs = (await b1.getByRole('tab').allInnerTexts()).map(s => s.replace(/\s*\d+$/, '').trim()).filter(t => !['To schedule', 'Scheduled', 'Done', 'All handovers', 'Board', 'Project scope', 'My clients', 'Leads', 'Potential customers', 'Onboarding', 'Payment status'].includes(t));
 await expect(tabs.join('|') === 'All assigned|Hot|Mediocre|Cold|Newly assigned|Contact pending|Research pending|Research completed|Demo scheduled|Follow-up required|Converted', 'Lead Pipeline: the eleven filters', tabs);
 const row = await b1.locator('tbody tr', { hasText: 'Meera Kapoor' }).innerText();
 await expect(/Tele One/.test(row) && /Newly Assigned/.test(row) && /Not yet/.test(row) && /Pending/.test(row), 'Lead Pipeline: the row shows the Telecaller, the stage, not contacted yet and research pending', row);
@@ -338,7 +340,7 @@ await b1.screenshot({ path: `${OUT}/ba-6-quotation-revision.png`, fullPage: true
 
 // ------------------------------------------------------------------ 5. Demo Schedule
 await menu(b1, 'Demo Schedule');
-await b1.getByRole('heading', { name: 'Demo Schedule' }).waitFor({ timeout: 15000 });
+await b1.getByRole('heading', { name: 'Upcoming demos' }).waitFor({ timeout: 15000 });
 await expect(/Google Meet link on the presenting Business Associate's Google Calendar/.test(await text(b1)), 'Demo Schedule: says where the Meet link comes from');
 await b1.getByRole('button', { name: 'Schedule demo' }).first().click();
 const dm = b1.getByRole('dialog');
@@ -594,7 +596,7 @@ await menu(ph, 'Lead Pipeline'); await ph.locator('ul li').first().waitFor({ tim
 await pipeStep(ph, 'Leads'); await ph.getByRole('heading', { name: 'Leads' }).first().waitFor({ timeout: 10000 }); await noSideways('Leads');
 await menu(ph, 'Quotation'); await ph.getByRole('heading', { name: 'Quotation' }).first().waitFor({ timeout: 10000 }); await noSideways('Quotation');
 await ph.screenshot({ path: `${OUT}/ba-10-phone-quotation.png`, fullPage: true });
-await menu(ph, 'Demo Schedule'); await ph.getByRole('heading', { name: 'Demo Schedule' }).waitFor({ timeout: 10000 }); await noSideways('Demo Schedule');
+await menu(ph, 'Demo Schedule'); await ph.getByRole('heading', { name: 'Upcoming demos' }).waitFor({ timeout: 10000 }); await noSideways('Demo Schedule');
 await ph.locator('main').getByRole('button', { name: 'Calendar' }).click(); await noSideways('the calendar');
 await menu(ph, 'Assigned Leads'); await ph.locator('main ul li').first().waitFor({ timeout: 10000 }); await noSideways('All handovers (cards on a phone)');
 await ph.close();
