@@ -323,22 +323,41 @@ try {
     check(await page.getByTestId('croc-connection').filter({ hasText: first.name }).count() === 1 && await page.getByTestId('croc-connection').count() === 1
       && state.calls.filter(c => c.method !== 'GET').length === writesBefore && state.o.connections.find(c => c.name === 'Spare account').enabled,
       `${label}: Hide connection takes only that connection out of the list, writes nothing, and the connection stays on`);
-    const hiddenBox = page.getByTestId('croc-hidden-connections');
+    // the Connections list's own section (Connection health, higher on the page, has one too)
+    const hiddenBox = page.getByTestId('croc-hidden-connections').last();
     await hiddenBox.getByRole('button', { name: /Hidden connections/ }).click();
     check(await hiddenBox.getByTestId('croc-hidden-connection').count() === 1 && await hiddenBox.getByText('Spare account').isVisible(),
       `${label}: Hidden connections lists it`);
+    const healthBox = page.getByTestId('croc-health');
+    check(await healthBox.getByTestId('croc-health-connection').count() === 1 && await healthBox.getByTestId('croc-health-connection').filter({ hasText: 'Spare account' }).count() === 0
+      && await healthBox.getByTestId('croc-hidden-connections').getByText(/Hidden connections/).isVisible(),
+      `${label}: the same setting hides it in Connection health too, which lists it as hidden`);
     await page.reload();
     await page.evaluate(() => window.mount());
     await page.getByRole('heading', { name: 'Crocodial Integration' }).waitFor();
-    await page.getByTestId('croc-hidden-connections').waitFor();
+    await page.getByTestId('croc-hidden-connections').last().waitFor();
     check(await page.getByTestId('croc-connection').filter({ hasText: 'Spare account' }).count() === 0 && await page.getByTestId('croc-connection').filter({ hasText: first.name }).count() === 1,
       `${label}: it stays hidden after the page is loaded again`);
-    await page.getByTestId('croc-hidden-connections').getByRole('button', { name: /Hidden connections/ }).click();
-    await page.getByTestId('croc-connection-unhide').click();
+    await page.getByTestId('croc-hidden-connections').last().getByRole('button', { name: /Hidden connections/ }).click();
+    await page.getByTestId('croc-hidden-connections').last().getByTestId('croc-connection-unhide').click();
     await page.getByTestId('croc-connection').filter({ hasText: 'Spare account' }).waitFor();
     check(await page.getByTestId('croc-hidden-connections').count() === 0 && await page.getByTestId('croc-connection').count() === 2
       && await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('amuwa.crocodial.hiddenConnections.')).length) === 0,
       `${label}: Unhide brings it back and forgets the setting`);
+    // and the other way round: hidden from Connection health, it leaves the Connections list too; Unhide there brings it back to both
+    const hb = page.getByTestId('croc-health');
+    await hb.getByTestId('croc-health-connection').filter({ hasText: 'Spare account' }).waitFor();
+    await hb.getByTestId('croc-health-connection').filter({ hasText: 'Spare account' }).getByTestId('croc-connection-menu').click();
+    await page.getByRole('menuitem', { name: /Hide connection/ }).click();
+    await page.getByTestId('croc-connection').filter({ hasText: 'Spare account' }).waitFor({ state: 'detached' });
+    check(await hb.getByTestId('croc-health-connection').count() === 1 && await hb.getByTestId('croc-health-connection').filter({ hasText: first.name }).count() === 1
+      && await page.getByTestId('croc-connection').count() === 1 && state.calls.filter(c => c.method !== 'GET').length === writesBefore,
+      `${label}: Hide connection in Connection health hides only that one, in both lists, and writes nothing`);
+    await hb.getByTestId('croc-hidden-connections').getByRole('button', { name: /Hidden connections/ }).click();
+    await hb.getByTestId('croc-connection-unhide').click();
+    await page.getByTestId('croc-connection').filter({ hasText: 'Spare account' }).waitFor();
+    check(await hb.getByTestId('croc-health-connection').count() === 2 && await page.getByTestId('croc-hidden-connections').count() === 0,
+      `${label}: Unhide in Connection health brings it back to both lists`);
     state.o.connections = state.o.connections.filter(c => c.name !== 'Spare account');
     await page.getByRole('button', { name: 'Refresh' }).first().click();
     await page.getByTestId('croc-connection').filter({ hasText: 'Spare account' }).waitFor({ state: 'detached' });
