@@ -10,6 +10,7 @@ import type { NotificationHealthDetail, NotificationHealthReport, NotificationTe
 import type { EmailHistoryDetail, EmailHistoryPage, EmailOverview, EmailProviderCheck, EmailRule, EmailRulePreview, EmailSettings, EmailSuppression } from '../../../shared/contracts';
 import type { CrocodialLeadEventsCreated, CrocodialLeadEventsLink } from '../../../shared/contracts';
 import type { CareerEmployeePrefill } from '../../../shared/contracts';
+import type { EmployeeTransferDestinations, EmployeeTransferHistoryList, EmployeeTransferImpact, EmployeeTransferList, EmployeeTransferPlan, EmployeeTransferResult } from '../../../shared/contracts';
 import type { PaidLeaveBalance, PaidLeaveDetail, PaidLeaveList, PaidLeavePolicy } from '../../../shared/contracts';
 import type { OnboardingReviewScope } from '../../../shared/contracts';
 import type { DemoMessageStatus, DemoWhatsAppSettings, DemoWhatsAppTemplate } from '../../../shared/contracts';
@@ -1517,4 +1518,22 @@ export const supportAllocationApi = {
     api.post<SupportMappingPreview>('/support-allocation/mapping/preview', body),
   save: (body: { salesDepartmentId: string; supportDepartmentId: string | null; effectiveFrom?: string | null; reason: string }) =>
     api.post<SupportMappingSaved>('/support-allocation/mapping', body)
+};
+
+/** Employee transfer between departments: the Super Admin's screen (migration 20270503000100; the database checks the role and every rule) */
+export type EmployeeTransferPlacement = {
+  profileId: string; role: 'DEPARTMENT_HEAD' | 'TEAM_HEAD' | 'TEAM_MEMBER'; ceoId?: string | null; departmentId?: string | null; teamId?: string | null;
+  teamLeadId?: string | null; successorLeadId?: string | null; salesSubRole?: string | null; headDivision?: 'SALES' | 'SUPPORT' | null; effectiveDate?: string | null;
+};
+export const employeeTransferApi = {
+  employees: (q: { search?: string; ceoId?: string; departmentId?: string; role?: string; teamId?: string; status?: string; page?: number; pageSize?: number } = {}) =>
+    api.get<EmployeeTransferList>('/employee-transfers/employees', { ...q }),
+  destinations: () => api.get<EmployeeTransferDestinations>('/employee-transfers/destinations'),
+  impact: (profileId: string) => api.get<EmployeeTransferImpact>(`/employee-transfers/impact/${profileId}`),
+  history: (q: { profileId?: string; search?: string; ceoId?: string; departmentId?: string; status?: string; page?: number; pageSize?: number } = {}) =>
+    api.get<EmployeeTransferHistoryList>('/employee-transfers/history', { ...q }),
+  /** the summary the Super Admin confirms; nothing is saved */
+  preview: (body: EmployeeTransferPlacement) => api.post<EmployeeTransferPlan>('/employee-transfers/preview', body),
+  create: (body: EmployeeTransferPlacement & { reason: string; remarks?: string | null; confirm: true }) => api.post<EmployeeTransferResult>('/employee-transfers', body),
+  cancel: (id: string, note?: string | null) => api.post<EmployeeTransferResult>(`/employee-transfers/${id}/cancel`, note ? { note } : {})
 };
