@@ -20,7 +20,7 @@ apply" comes later; interests are used for matching, hobbies are kept for HR to 
 5. **The e-mail** names the role and links to it when `CAREERS_SITE_URL` is set on the server, for example `https://careers-test.amuwacorporation.com`. Without it, the e-mail asks the candidate to sign in. Sending follows `CAREER_EMAIL_MODE` (`off`, a dry run, or `live`), as every candidate e-mail does.
 6. **HR's view:** Recruiter portal → Recruitment → **Talent Pool**. It lists name, city, education, experience, skills, interests, hobbies, job type, the date joined, the alerts sent and the resume. It has no phone or e-mail.
 
-## Database (migration `20270503000100_career_talent_pool.sql`)
+## Database (migration `20270504000100_career_talent_pool.sql`)
 
 - **`career_applicants`:** `talent_pool_at`, `talent_pool_left_at`, `talent_interests`, `talent_hobbies`, `talent_job_type`.
 - **`career_talent_alerts`:** RLS on, no grants.

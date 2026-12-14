@@ -1,5 +1,5 @@
 -- =============================================================================
--- Talent pool (migration 20270503000100): a candidate joins or leaves on their own row only; every HR staff member reads the pool, nobody
+-- Talent pool (migration 20270504000100): a candidate joins or leaves on their own row only; every HR staff member reads the pool, nobody
 -- else does; the daily run e-mails a match once per vacancy, at most 3 per week, never for a role already applied to, never from hobbies,
 -- and stops when the candidate leaves.
 -- Runs after recruiter_workflow_test.sql (same database): reuses its users rr_rec1 (Recruiter), rr_asst (HR Assistant), tm_a (another
@@ -9,8 +9,8 @@
 \set QUIET 1
 \echo '--- Talent pool: own choice only, HR staff only, matching, the weekly limit, leaving'
 reset role;
-\i supabase/migrations/20270503000100_career_talent_pool.sql
-\i supabase/migrations/20270503000100_career_talent_pool.sql
+\i supabase/migrations/20270504000100_career_talent_pool.sql
+\i supabase/migrations/20270504000100_career_talent_pool.sql
 
 create temp table tp (k text primary key, v uuid);
 grant all on tp to authenticated, service_role;

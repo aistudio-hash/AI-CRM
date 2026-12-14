@@ -46,7 +46,7 @@ export const recruiterApi = {
   interviews: () => api.get<{ items: RecruiterInterviewListItem[] }>('/recruiter/interviews'),
   // Interview times, back and forth with the candidate (migration 20270501000300)
   interviewRequests: () => api.get<RecruiterInterviewRequests>('/recruiter/interview-requests'),
-  // Talent pool (migration 20270503000100)
+  // Talent pool (migration 20270504000100)
   talentPool: (q: string, page = 1) => api.get<RecruiterTalentPool>('/recruiter/talent-pool', q ? { q, page } : { page }),
   talentResumeUrl: (fileId: string) => api.get<{ url: string }>(`/recruiter/talent-pool/resumes/${fileId}/url`),
   proposeInterviewTime: (applicationId: string, body: Record<string, unknown>) => api.post<InterviewProposal>(`/recruiter/applications/${applicationId}/interview-proposals`, body),

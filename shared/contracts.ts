@@ -10740,7 +10740,126 @@ export interface CrocReportSubmitResult {
 export interface CrocReportFile { fileName: string; contentBase64: string }
 
 // ---------------------------------------------------------------------------
-// Talent pool (migration 20270503000100): candidates who asked to be e-mailed when a matching role opens
+// Employee transfer between departments (Super Admin; migration 20270503000100)
+// ---------------------------------------------------------------------------
+export type EmployeeTransferStatus = 'PENDING' | 'COMPLETED' | 'CANCELLED' | 'REJECTED';
+export interface EmployeeTransferPerson { id: string; name: string }
+export interface EmployeeTransferRow {
+  id: string;
+  /** The first 8 characters of the account id: the CRM keeps no separate employee number. */
+  employeeId: string;
+  name: string;
+  email: string;
+  role: Role;
+  status: string;
+  isCeo: boolean;
+  departmentId: string;
+  department: string;
+  teamId: string | null;
+  team: string | null;
+  division: 'SALES' | 'SUPPORT' | null;
+  ceo: EmployeeTransferPerson | null;
+  departmentHead: EmployeeTransferPerson | null;
+  teamLead: EmployeeTransferPerson | null;
+  canTransfer: boolean;
+  pendingTransfer: boolean;
+}
+export interface EmployeeTransferList { items: EmployeeTransferRow[]; total: number; page: number; pageSize: number }
+export interface EmployeeTransferDestinationTeam {
+  id: string;
+  name: string;
+  division: 'SALES' | 'SUPPORT' | 'GENERAL';
+  ceo: EmployeeTransferPerson | null;
+  leads: EmployeeTransferPerson[];
+}
+export interface EmployeeTransferDestinations {
+  departments: {
+    id: string;
+    name: string;
+    ceoSales: EmployeeTransferPerson | null;
+    ceoSupport: EmployeeTransferPerson | null;
+    ceo: EmployeeTransferPerson | null;
+    teams: EmployeeTransferDestinationTeam[];
+  }[];
+}
+export interface EmployeeTransferImpact {
+  employee: { id: string; name: string; role: Role; status: string };
+  customersOwned: number;
+  customersAsMember: number;
+  customersAsLead: number;
+  customersAsVerifier: number;
+  openTickets: number;
+  openTasks: number;
+  directReports: number;
+  reportsToReview: number;
+  conversations: number;
+  /** Customers and tickets block the transfer: reassign them first (nothing moves with the person). */
+  blocksTransfer: boolean;
+}
+export interface EmployeeTransferSide {
+  ceo: EmployeeTransferPerson | null;
+  departmentId: string | null;
+  department: string | null;
+  role: Role | null;
+  teamId: string | null;
+  team: string | null;
+  division: 'SALES' | 'SUPPORT' | null;
+  departmentHead: EmployeeTransferPerson | null;
+  teamLead: EmployeeTransferPerson | null;
+  salesRole: string | null;
+  headDivision?: 'SALES' | 'SUPPORT' | null;
+}
+export interface EmployeeTransferPlan {
+  ok: boolean;
+  errors: string[];
+  warnings: string[];
+  blockers: { kind: string; count: number; message: string }[];
+  impact: Omit<EmployeeTransferImpact, 'employee' | 'blocksTransfer'>;
+  effectiveDate: string;
+  /** The effective date is today: the transfer is applied at once. A later date is saved as Pending. */
+  applyNow: boolean;
+  employee: { id: string; name: string; email: string; status: string };
+  from: EmployeeTransferSide;
+  to: EmployeeTransferSide;
+}
+export interface EmployeeTransferResult {
+  id: string;
+  status: EmployeeTransferStatus;
+  profileId: string;
+  effectiveDate?: string;
+  departmentId?: string | null;
+  teamId?: string | null;
+  role?: Role;
+}
+export interface EmployeeTransferHistoryItem {
+  id: string;
+  profileId: string | null;
+  employeeName: string;
+  employeeEmail: string;
+  status: EmployeeTransferStatus;
+  fromCeo: EmployeeTransferPerson | null;
+  toCeo: EmployeeTransferPerson | null;
+  fromDepartment: string | null;
+  toDepartment: string | null;
+  fromRole: string | null;
+  toRole: string;
+  fromTeam: string | null;
+  toTeam: string | null;
+  fromTeamLead: EmployeeTransferPerson | null;
+  toTeamLead: EmployeeTransferPerson | null;
+  reason: string;
+  remarks: string | null;
+  effectiveDate: string;
+  initiatedBy: EmployeeTransferPerson | null;
+  initiatedAt: string;
+  decidedBy: EmployeeTransferPerson | null;
+  decidedAt: string | null;
+  statusReason: string | null;
+  accessRevoked: { departmentId: string; division: string }[] | null;
+}
+export interface EmployeeTransferHistoryList { items: EmployeeTransferHistoryItem[]; total: number; page: number; pageSize: number }
+
+// Talent pool (migration 20270504000100): candidates who asked to be e-mailed when a matching role opens
 // ---------------------------------------------------------------------------
 export type TalentJobType = 'FULL_TIME' | 'INTERNSHIP' | 'ANY';
 /** GET/POST /candidate/talent-pool: the candidate's own choice */

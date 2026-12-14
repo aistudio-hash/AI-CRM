@@ -1559,3 +1559,14 @@ export const supportAllocationController = {
   preview: (async ctx => ok(await svc(ctx).supportAllocation.preview(ctx.req.body))) as Handler,
   save: (async ctx => ok(await svc(ctx).supportAllocation.save(ctx.req.body))) as Handler
 };
+
+/** Employee transfer between departments (Super Admin; docs/EMPLOYEE_TRANSFER.md) */
+export const employeeTransferController = {
+  employees: (async ctx => ok(await svc(ctx).employeeTransfer.employees(ctx.actor, ctx.req.query))) as Handler,
+  destinations: (async ctx => ok(await svc(ctx).employeeTransfer.destinations(ctx.actor))) as Handler,
+  history: (async ctx => ok(await svc(ctx).employeeTransfer.history(ctx.actor, ctx.req.query))) as Handler,
+  impact: (async ctx => ok(await svc(ctx).employeeTransfer.impact(ctx.actor, ctx.params.id))) as Handler,
+  preview: (async ctx => ok(await svc(ctx).employeeTransfer.preview(ctx.actor, ctx.req.body))) as Handler,
+  create: (async ctx => ok(await svc(ctx).employeeTransfer.create(ctx.actor, ctx.req.body))) as Handler,
+  cancel: (async ctx => ok(await svc(ctx).employeeTransfer.cancel(ctx.actor, ctx.params.id, ctx.req.body))) as Handler
+};
