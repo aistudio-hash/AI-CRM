@@ -1,6 +1,6 @@
 # Employee transfer between departments (Super Admin)
 
-Status: **parts 1 and 2 built** (database, API, tests; the screen under Super Admin → Company → Employee transfer). **Part 3, "Reassign work": database and API built** (migration `20270504000200_employee_reassign_work.sql`); its screen is a separate change.
+Status: **parts 1 and 2 built** (database, API, tests; the screen under Super Admin → Company → Employee transfer). **Part 3, "Reassign work": built** (database and API: migration `20270504000200_employee_reassign_work.sql`; the dialog: part 3b, below).
 Migration: `supabase/migrations/20270503000100_employee_transfer.sql`. Tests: `supabase/tests/employee_transfer_test.sql`, `employee_transfer_concurrency_test.sh`,
 `employee_transfer_validation.test.ts`, and a block in `api_integration.test.ts`. Screen test: `supabase/tests/ui_employee_transfer.test.mjs` (harness `supabase/tests/ui/employee_transfer_harness.tsx`).
 
@@ -56,7 +56,7 @@ when the migration has not been run.
 * The code works before the migration is run (the endpoints then answer "needs a database update"); the migration changes nothing that exists.
 * The CRM has no employee-number column: the screen shows the first 8 characters of the account id plus the e-mail.
 * Known limit: the CEO shown for a person is the one the department has for their function; a Department Head with no side shows the department-level CEO.
-* Not built yet: the screen for Reassign work (part 3 has its database and API), and the reassignment of Relationship Manager assignments and onboarding work other
+* Not built yet: the reassignment of Relationship Manager assignments and onboarding work other
   than the Support Team Member / Team Lead / Meta verifier of a customer (those do not block a transfer today).
 
 ## The screen (part 2)
@@ -106,3 +106,20 @@ moves nothing by itself and never picks a colleague: the Super Admin chooses.
 * **Before the migration is run** the endpoints answer "needs a database update"; the transfer itself is not affected.
 * Known limit: the Support Team Member / Team Lead rule uses the person's own department, so a customer a Sales department routes to a Support department is moved within that
   Support department. A queued item is resolved by that department's heads.
+
+## Part 3b: the Reassign work dialog
+
+`src/components/superadmin/EmployeeReassignWork.tsx`, opened from the Employee transfer screen. Browser test: `supabase/tests/ui_employee_reassign_work.test.mjs` (62 checks, desktop and phone width).
+
+* **Where it opens.** A **Reassign work** button on each row of the employee list (off for a CEO and for someone who is not active), and a **Reassign work** button inside the blockers of a
+  transfer summary (it closes the transfer form and opens the dialog for the same person; open Transfer again afterwards).
+* **What it shows.** Each kind the person holds, with its count and the first items (customers owned, as Support Team Member, as Support Team Lead, unfinished Meta verifications, open
+  tickets), the rule for that kind, and one colleague select per kind. The select starts on "Nobody: send to the Reassignment Required queue": **no colleague is ever chosen for the
+  Super Admin.** The colleagues listed are the ones the database returns (`candidates`); it checks again on save.
+* **Before saving.** A summary says, kind by kind, which colleague takes the work and which kind goes to the queue; a reason (3 to 500 characters) and a ticked confirmation are required, and
+  changing a choice or the reason clears the confirmation so the summary has to be looked at again.
+* **The request** carries only the chosen colleagues, the reason and `confirm: true`. A role, a department or a status is never sent.
+* **After saving.** The dialog stays open and says how many items moved, how many wait in the queue (they stay with the person until a manager resolves them) and whether a transfer is still
+  blocked; it reloads the counts so the next round starts from what is really left. A refusal is shown as the server wrote it and the form keeps what was typed.
+* **Before the migration is run** the dialog shows the server's error and says the migration may not have been run, with a Retry button; nothing can be saved.
+* **Rollout.** No new migration: part 3b only needs the part 3 migration (`20270504000200_employee_reassign_work.sql`), and the screen works with the code before it is run only as far as the error message.

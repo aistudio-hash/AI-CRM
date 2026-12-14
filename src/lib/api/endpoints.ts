@@ -10,13 +10,13 @@ import type { NotificationHealthDetail, NotificationHealthReport, NotificationTe
 import type { EmailHistoryDetail, EmailHistoryPage, EmailOverview, EmailProviderCheck, EmailRule, EmailRulePreview, EmailSettings, EmailSuppression } from '../../../shared/contracts';
 import type { CrocodialLeadEventsCreated, CrocodialLeadEventsLink } from '../../../shared/contracts';
 import type { CareerEmployeePrefill } from '../../../shared/contracts';
-import type { EmployeeTransferDestinations, EmployeeTransferHistoryList, EmployeeTransferImpact, EmployeeTransferList, EmployeeTransferPlan, EmployeeTransferResult } from '../../../shared/contracts';
+import type { EmployeeReassignWorkImpact, EmployeeReassignWorkResult, EmployeeTransferDestinations, EmployeeTransferHistoryList, EmployeeTransferImpact, EmployeeTransferList, EmployeeTransferPlan, EmployeeTransferResult } from '../../../shared/contracts';
 import type { PaidLeaveBalance, PaidLeaveDetail, PaidLeaveList, PaidLeavePolicy } from '../../../shared/contracts';
 import type { OnboardingReviewScope } from '../../../shared/contracts';
 import type { DemoMessageStatus, DemoWhatsAppSettings, DemoWhatsAppTemplate } from '../../../shared/contracts';
 import type { SupportMappingOverview, SupportMappingPreview, SupportMappingSaved } from '../../../shared/contracts';
 import type { CustomerLedgerPage, FinanceDocumentUploadTicket, GstRegisterPage, OtherHistoryEntry, OtherKind, OtherTransaction, OtherTransactionsPage } from '../../../shared/contracts';
-import type { CustomerLedgerQuery, GstRegisterQuery, OtherTransactionInput } from '../../../shared/validation';
+import type { CustomerLedgerQuery, EmployeeReassignWorkInput, GstRegisterQuery, OtherTransactionInput } from '../../../shared/validation';
 import type { DeskCustomerHistory, DeskCustomersPage, DeskDepartmentIncome, DeskExpenseCategories, DeskExpensesPage, DeskFinanceSummary, DeskFinanceTrend, ExpenseSide, FinanceEmailAddresses, GstDashboardPage, GstHistory, GstListPage, InvoicePayStatus, GstStatus, ManualIncomeEntry, ManualIncomePage } from '../../../shared/contracts';
 import type { DeskExpenseBody, GstPaymentInput, ManualIncomeEditInput, ManualIncomeInput } from '../../../shared/validation';
 import type { FieldVisitLeadQueue, FieldVisitLeadRoute, FieldVisitTelecaller, TrackedPosition, TrackingBoard, TrackingTrail, VisitTrackingIssue, VisitTrackingState } from '../../../shared/contracts';
@@ -1535,5 +1535,8 @@ export const employeeTransferApi = {
   /** the summary the Super Admin confirms; nothing is saved */
   preview: (body: EmployeeTransferPlacement) => api.post<EmployeeTransferPlan>('/employee-transfers/preview', body),
   create: (body: EmployeeTransferPlacement & { reason: string; remarks?: string | null; confirm: true }) => api.post<EmployeeTransferResult>('/employee-transfers', body),
-  cancel: (id: string, note?: string | null) => api.post<EmployeeTransferResult>(`/employee-transfers/${id}/cancel`, note ? { note } : {})
+  cancel: (id: string, note?: string | null) => api.post<EmployeeTransferResult>(`/employee-transfers/${id}/cancel`, note ? { note } : {}),
+  /** part 3: the customers and open tickets of a person, and the colleagues who could take them */
+  reassignImpact: (profileId: string) => api.get<EmployeeReassignWorkImpact>(`/employee-transfers/work/${profileId}`),
+  reassignWork: (profileId: string, body: EmployeeReassignWorkInput) => api.post<EmployeeReassignWorkResult>(`/employee-transfers/work/${profileId}/reassign`, body)
 };

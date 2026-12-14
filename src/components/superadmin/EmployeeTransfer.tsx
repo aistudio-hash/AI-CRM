@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowRight, RefreshCw, Search, UserCog } from 'lucide-react';
+import { ArrowRight, Inbox, RefreshCw, Search, UserCog } from 'lucide-react';
 import {
   SALES_SUB_ROLES, SALES_SUB_ROLE_LABELS,
   type EmployeeTransferDestinations, type EmployeeTransferHistoryItem, type EmployeeTransferHistoryList, type EmployeeTransferImpact, type EmployeeTransferList,
@@ -9,6 +9,7 @@ import { errorMessage } from '../../lib/api/client';
 import { employeeTransferApi, type EmployeeTransferPlacement } from '../../lib/api/endpoints';
 import { ROLE_LABELS } from '../../lib/auth/roleMapping';
 import { PageTitle } from '../layout/shell';
+import { ReassignWorkDialog } from './EmployeeReassignWork';
 import { btn, Dialog, ErrorBanner, Field, inputCls, Pill, selectCls, Spinner, type Tone } from '../team-member/pipeline/shared';
 
 type Placeable = 'DEPARTMENT_HEAD' | 'TEAM_HEAD' | 'TEAM_MEMBER';
@@ -57,6 +58,7 @@ export const EmployeeTransfer: React.FC = () => {
   const [notice, setNotice] = useState('');
   const [stamp, setStamp] = useState(0);
   const [transferring, setTransferring] = useState<EmployeeTransferRow | null>(null);
+  const [reassigning, setReassigning] = useState<{ id: string; name: string } | null>(null);
 
   const loadDest = useCallback(async () => {
     setDestError('');
@@ -85,7 +87,7 @@ export const EmployeeTransfer: React.FC = () => {
             className={view === id ? btn.primary : btn.secondary} onClick={() => setView(id)}>{label}</button>
         ))}
       </div>
-      {dest && view === 'employees' && <EmployeeList key={stamp} dest={dest} ceos={ceos} onTransfer={e => { setNotice(''); setTransferring(e); }} />}
+      {dest && view === 'employees' && <EmployeeList key={stamp} dest={dest} ceos={ceos} onTransfer={e => { setNotice(''); setTransferring(e); }} onReassign={e => { setNotice(''); setReassigning({ id: e.id, name: e.name }); }} />}
       {dest && view === 'history' && <HistoryView key={stamp} dest={dest} ceos={ceos} onChanged={text => setNotice(text)} />}
       {!dest && !destError && <Spinner />}
       {dest && transferring && (
@@ -95,15 +97,17 @@ export const EmployeeTransfer: React.FC = () => {
           ceos={ceos}
           onClose={() => setTransferring(null)}
           onDone={text => { setTransferring(null); setNotice(text); setStamp(s => s + 1); void loadDest(); }}
+          onReassign={() => { setReassigning({ id: transferring.id, name: transferring.name }); setTransferring(null); }}
         />
       )}
+      {reassigning && <ReassignWorkDialog employee={reassigning} onClose={() => setReassigning(null)} onDone={text => { setNotice(text); setStamp(s => s + 1); }} />}
     </div>
   );
 };
 
 // ---- the employees --------------------------------------------------------------------------------------------------------------------
 
-const EmployeeList: React.FC<{ dest: EmployeeTransferDestinations; ceos: EmployeeTransferPerson[]; onTransfer: (e: EmployeeTransferRow) => void }> = ({ dest, ceos, onTransfer }) => {
+const EmployeeList: React.FC<{ dest: EmployeeTransferDestinations; ceos: EmployeeTransferPerson[]; onTransfer: (e: EmployeeTransferRow) => void; onReassign: (e: EmployeeTransferRow) => void }> = ({ dest, ceos, onTransfer, onReassign }) => {
   const [search, setSearch] = useState('');
   const [q, setQ] = useState('');
   const [ceoId, setCeoId] = useState('');
@@ -174,7 +178,12 @@ const EmployeeList: React.FC<{ dest: EmployeeTransferDestinations; ceos: Employe
                     <td className="px-3 py-2">{name(e.teamLead) || <span className="text-slate-400">None</span>}</td>
                     <td className="px-3 py-2">{e.team ?? <span className="text-slate-400">None</span>}{e.division ? <span className="text-slate-400"> · {SIDE_LABEL[e.division]}</span> : null}</td>
                     <td className="px-3 py-2">{e.pendingTransfer ? <Pill tone="orange">Transfer pending</Pill> : <Pill tone={e.status === 'ACTIVE' ? 'green' : 'slate'}>{e.status === 'ACTIVE' ? 'Active' : e.status.charAt(0) + e.status.slice(1).toLowerCase()}</Pill>}</td>
-                    <td className="px-3 py-2 text-right">
+                    <td className="px-3 py-2 text-right whitespace-nowrap">
+                      <button type="button" className={`${btn.secondary} mr-2`} disabled={e.status !== 'ACTIVE' || e.isCeo} onClick={() => onReassign(e)}
+                        title={e.isCeo ? 'A CEO is not transferred here' : e.status !== 'ACTIVE' ? 'Only an active employee\'s work is reassigned' : 'Give this person\'s customers and open tickets to colleagues'}
+                        aria-label={`Reassign work of ${e.name}`}>
+                        <Inbox className="w-4 h-4" aria-hidden="true" /> Reassign work
+                      </button>
                       <button type="button" className={btn.primary} disabled={!e.canTransfer || e.pendingTransfer} onClick={() => onTransfer(e)}
                         title={e.isCeo ? 'A CEO is not transferred here' : e.pendingTransfer ? 'A transfer is already pending: cancel it in the history first' : !e.canTransfer ? 'Only an active employee can be transferred' : undefined}
                         aria-label={`Transfer ${e.name}`}>
@@ -323,8 +332,8 @@ const WORK: [keyof EmployeeTransferImpact, string][] = [
 ];
 
 const TransferDialog: React.FC<{
-  employee: EmployeeTransferRow; dest: EmployeeTransferDestinations; ceos: EmployeeTransferPerson[]; onClose: () => void; onDone: (text: string) => void;
-}> = ({ employee, dest, ceos, onClose, onDone }) => {
+  employee: EmployeeTransferRow; dest: EmployeeTransferDestinations; ceos: EmployeeTransferPerson[]; onClose: () => void; onDone: (text: string) => void; onReassign: () => void;
+}> = ({ employee, dest, ceos, onClose, onDone, onReassign }) => {
   const [ceoFilter, setCeoFilter] = useState('');
   const [departmentId, setDepartmentId] = useState('');
   const [role, setRole] = useState<Placeable>((PLACEABLE as string[]).includes(employee.role) ? (employee.role as Placeable) : 'TEAM_MEMBER');
@@ -490,6 +499,7 @@ const TransferDialog: React.FC<{
               <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800 space-y-1" data-testid="et-blockers">
                 <p className="font-semibold">This employee cannot be transferred yet. Reassign this work first (it never moves with the person):</p>
                 <ul className="list-disc pl-5">{plan.blockers.map(b => <li key={b.kind}><strong>{b.count}</strong> — {b.message}</li>)}</ul>
+                <button type="button" className={btn.secondary} data-testid="et-reassign" onClick={onReassign}><Inbox className="w-4 h-4" aria-hidden="true" /> Reassign work</button>
               </div>
             )}
             {plan.warnings.length > 0 && <ul className="list-disc pl-5 text-xs text-orange-700" data-testid="et-warnings">{plan.warnings.map(t => <li key={t}>{t}</li>)}</ul>}
