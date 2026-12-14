@@ -135,6 +135,13 @@ check((await runDemoWhatsApp({ mode: 'off' })).claimed === 0, 'off processes not
   const other = await new WebhookDemoSender(HOOK, reply(200)).send(job({ to: '+919811111111' }));
   check(other.outcome === 'SKIPPED' && calls.length === 0, 'a number not in AUTOMATION_TEST_RECIPIENTS is never posted', other);
   check((await new WebhookDemoSender(HOOK, reply(200)).send(job({ to: '12345' }))).outcome === 'FAILED' && calls.length === 0, 'an invalid number is never posted');
+  // on the test site the demo confirmation goes to every client, as on the live CRM (owner's decision): the allow-list is not applied
+  const prevEnv = process.env.CRM_ENVIRONMENT;
+  process.env.CRM_ENVIRONMENT = 'staging';
+  const onStaging = await new WebhookDemoSender(HOOK, reply(200)).send(job({ to: '+919811111111' }));
+  check(onStaging.outcome === 'ACCEPTED' && calls.length === 1, 'staging: a number not on the testers\' list is posted (demo WhatsApp only)', onStaging);
+  check((await new WebhookDemoSender(HOOK, reply(200)).send(job({ to: '12345' }))).outcome === 'FAILED' && calls.length === 1, 'staging: an invalid number is still never posted');
+  if (prevEnv === undefined) delete process.env.CRM_ENVIRONMENT; else process.env.CRM_ENVIRONMENT = prevEnv;
   if (prev === undefined) delete process.env.AUTOMATION_TEST_RECIPIENTS; else process.env.AUTOMATION_TEST_RECIPIENTS = prev;
 }
 
