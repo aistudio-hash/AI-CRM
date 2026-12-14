@@ -19316,6 +19316,127 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   }
 }
 
+// --- Employee transfer between departments (migration 20270503000100): the Super Admin's screen, API and daily job ---
+{
+  const mkd = async (slug: string, name: string) => {
+    const d = (await db.query(`insert into departments (slug, name) values ($1, $2) returning id`, [slug, name])).rows[0].id as string;
+    const t = (await db.query(`insert into teams (department_id, name, division) values ($1, 'Sales', 'SALES') returning id`, [d])).rows[0].id as string;
+    return { d, t };
+  };
+  const A = await mkd('etx-a', 'ETX Alpha');
+  const B = await mkd('etx-b', 'ETX Beta');
+  let x = await api('sa', 'POST', '/users', { email: 'etx.lead@amuwa.com', fullName: 'ETX Lead', password: 'Sup3rSecret!', role: 'TEAM_HEAD', teamId: B.t });
+  const lead = x.json.data.id as string;
+  x = await api('sa', 'POST', '/users', { email: 'etx.one@amuwa.com', fullName: 'ETX One', password: 'Sup3rSecret!', role: 'TEAM_MEMBER', teamId: A.t });
+  const one = x.json.data.id as string;
+  x = await api('sa', 'POST', '/users', { email: 'etx.two@amuwa.com', fullName: 'ETX Two', password: 'Sup3rSecret!', role: 'TEAM_MEMBER', teamId: A.t });
+  const two = x.json.data.id as string;
+  const move = (who: string, extra: Record<string, unknown> = {}) => ({ profileId: who, role: 'TEAM_MEMBER', teamId: B.t, teamLeadId: lead, reason: 'API test: moved to Beta', confirm: true, ...extra });
+  const dayAhead = (n: number) => new Date(Date.now() + n * 86_400_000 + 5.5 * 3_600_000).toISOString().slice(0, 10);
+
+  const paths: [string, string, unknown?][] = [
+    ['GET', '/employee-transfers/employees'], ['GET', '/employee-transfers/destinations'], ['GET', '/employee-transfers/history'],
+    ['GET', `/employee-transfers/impact/${one}`], ['POST', '/employee-transfers/preview', move(one)], ['POST', '/employee-transfers', move(one)],
+    ['POST', `/employee-transfers/${one}/cancel`, {}]];
+  for (const [m, pth, b] of paths) {
+    x = await api(null, m, pth, b);
+    check(x.status === 401, `employee transfer: ${m} ${pth.replace(one, ':id')} needs a login`, x);
+  }
+  for (const who of ['dh', 'th', 'a']) for (const [m, pth, b] of paths) {
+    x = await api(who, m, pth, b);
+    check(x.status === 403, `employee transfer: ${who} cannot ${m} ${pth.replace(one, ':id')}`, x);
+  }
+  check((await db.query(`select count(*)::int as n from employee_transfers where employee_email like 'etx.%'`)).rows[0].n === 0, 'employee transfer: the refused calls wrote nothing');
+
+  x = await api('sa', 'GET', '/employee-transfers/employees?search=etx&pageSize=2');
+  check(x.status === 200 && x.json.data.total === 3 && x.json.data.items.length === 2 && x.json.data.pageSize === 2 && x.json.data.items.every((i: any) => i.employeeId && i.department && i.role), 'employee transfer: the list is paginated and searchable', x);
+  x = await api('sa', 'GET', `/employee-transfers/employees?search=etx&departmentId=${A.d}&role=TEAM_MEMBER`);
+  check(x.status === 200 && x.json.data.total === 2 && x.json.data.items.every((i: any) => i.department === 'ETX Alpha' && i.teamLead === null && i.canTransfer === true), 'employee transfer: the list filters by department and role', x);
+  x = await api('sa', 'GET', '/employee-transfers/employees?pageSize=500');
+  check(x.status === 422, 'employee transfer: an oversized page is refused', x);
+  x = await api('sa', 'GET', '/employee-transfers/employees?role=SUPER_ADMIN');
+  check(x.status === 422, 'employee transfer: the role filter is a real role', x);
+  x = await api('sa', 'GET', '/employee-transfers/destinations');
+  check(x.status === 200 && x.json.data.departments.some((d: any) => d.name === 'ETX Beta' && d.teams.some((t: any) => t.leads.some((l: any) => l.id === lead))), 'employee transfer: the destinations list departments, teams and Team Leads', x);
+  x = await api('sa', 'GET', `/employee-transfers/impact/${one}`);
+  check(x.status === 200 && x.json.data.blocksTransfer === false && x.json.data.customersOwned === 0 && x.json.data.openTickets === 0, 'employee transfer: the impact of a person with no customers', x);
+  x = await api('sa', 'GET', '/employee-transfers/impact/not-an-id');
+  check(x.status === 422, 'employee transfer: a malformed id is refused', x);
+  x = await api('sa', 'GET', '/employee-transfers/impact/00000000-0000-4000-8000-000000000000');
+  check(x.status === 404, 'employee transfer: an unknown employee is not found', x);
+
+  x = await api('sa', 'POST', '/employee-transfers/preview', move(one, { effectiveDate: '15-01-2027' }));
+  check(x.status === 422, 'employee transfer: a malformed date is refused', x);
+  x = await api('sa', 'POST', '/employee-transfers/preview', { ...move(one), isAdmin: true });
+  check(x.status === 422, 'employee transfer: an unknown field is refused', x);
+  x = await api('sa', 'POST', '/employee-transfers/preview', move(one, { role: 'SUPER_ADMIN' }));
+  check(x.status === 422, 'employee transfer: no Managing Director role can be given', x);
+  x = await api('sa', 'POST', '/employee-transfers/preview', move(one));
+  check(x.status === 200 && x.json.data.ok === true && x.json.data.applyNow === true && x.json.data.from.department === 'ETX Alpha' && x.json.data.to.department === 'ETX Beta' && x.json.data.to.teamLead.name === 'ETX Lead',
+    'employee transfer: the preview is the summary of the move', x);
+  x = await api('sa', 'POST', '/employee-transfers/preview', move(one, { teamLeadId: null, teamId: A.t }));
+  check(x.status === 200 && x.json.data.ok === false && x.json.data.errors.some((e: string) => /same department/.test(e)), 'employee transfer: the preview explains what is wrong (the same department)', x);
+  check((await db.query(`select count(*)::int as n from employee_transfers where employee_email like 'etx.%'`)).rows[0].n === 0, 'employee transfer: previewing wrote nothing');
+
+  x = await api('sa', 'POST', '/employee-transfers', move(one, { confirm: false }));
+  check(x.status === 422, 'employee transfer: without the confirmation nothing happens', x);
+  x = await api('sa', 'POST', '/employee-transfers', move(one, { reason: '' }));
+  check(x.status === 422, 'employee transfer: the reason is mandatory', x);
+  x = await api('sa', 'POST', '/employee-transfers', move(one, { effectiveDate: dayAhead(-3) }));
+  check(x.status === 409 || x.status === 422, 'employee transfer: a date in the past is refused', x);
+  x = await api('sa', 'POST', '/employee-transfers', move(one, { remarks: 'Needs a handover note' }));
+  check((x.status === 200 || x.status === 201) && x.json.data.status === 'COMPLETED' && x.json.data.profileId === one, 'employee transfer: dated today, the transfer is applied at once', x);
+  const moved = (await db.query(`select department_id, team_id, manager_id from profiles where id = $1`, [one])).rows[0];
+  check(moved.department_id === B.d && moved.team_id === B.t && moved.manager_id === lead, 'employee transfer: department, team and Team Lead changed');
+  check((await db.query(`select count(*)::int as n from auth.users where id = $1 and email = 'etx.one@amuwa.com'`, [one])).rows[0].n === 1, 'employee transfer: the same account (no new login)');
+  x = await api('sa', 'POST', '/employee-transfers', move(one));
+  check(x.status === 409, 'employee transfer: repeating it is a conflict', x);
+  x = await api('sa', 'GET', `/employee-transfers/history?profileId=${one}`);
+  check(x.status === 200 && x.json.data.total === 1 && x.json.data.items[0].status === 'COMPLETED' && x.json.data.items[0].fromDepartment === 'ETX Alpha' && x.json.data.items[0].toDepartment === 'ETX Beta'
+    && x.json.data.items[0].reason === 'API test: moved to Beta' && x.json.data.items[0].remarks === 'Needs a handover note' && x.json.data.items[0].initiatedBy?.name === 'Root', 'employee transfer: the history item says who, what, when and why', x);
+  x = await api('sa', 'GET', '/employee-transfers/history?status=DONE');
+  check(x.status === 422, 'employee transfer: the history filters by the four statuses only', x);
+  x = await api('sa', 'POST', `/employee-transfers/${one}/cancel`, {});
+  check(x.status === 404, 'employee transfer: an id that is not a transfer is not found', x);
+
+  // a future date is Pending; the Super Admin can cancel it; the daily job applies a due one
+  x = await api('sa', 'POST', '/employee-transfers', move(two, { effectiveDate: dayAhead(4) }));
+  const pending = x.json?.data?.id as string;
+  check((x.status === 200 || x.status === 201) && x.json.data.status === 'PENDING', 'employee transfer: a future date is saved as Pending', x);
+  check((await db.query(`select department_id from profiles where id = $1`, [two])).rows[0].department_id === A.d, 'employee transfer: nothing moved yet');
+  x = await api('sa', 'POST', '/employee-transfers', move(two, { effectiveDate: dayAhead(6) }));
+  check(x.status === 409, 'employee transfer: a second transfer while one is pending is a conflict', x);
+  x = await api('sa', 'POST', `/employee-transfers/${pending}/cancel`, { note: 'API test: changed mind' });
+  check(x.status === 200 && x.json.data.status === 'CANCELLED', 'employee transfer: a pending transfer can be cancelled', x);
+  x = await api('sa', 'POST', `/employee-transfers/${pending}/cancel`, {});
+  check(x.status === 409, 'employee transfer: a cancelled one cannot be cancelled again', x);
+  x = await api('sa', 'POST', '/employee-transfers', move(two, { effectiveDate: dayAhead(2) }));
+  check((x.status === 200 || x.status === 201) && x.json.data.status === 'PENDING', 'employee transfer: scheduled again after the cancel', x);
+  const due = x.json.data.id as string;
+  {
+    const c = await db.connect();
+    try {
+      await c.query('begin');
+      await c.query(`alter table employee_transfers disable trigger employee_transfers_guard`);
+      await c.query(`select set_config('app.employee_transfer_write', 'on', true)`);
+      await c.query(`update employee_transfers set effective_date = (now() at time zone 'Asia/Kolkata')::date where id = $1`, [due]); // the day arrives
+      await c.query(`alter table employee_transfers enable trigger employee_transfers_guard`);
+      await c.query('commit');
+    } catch (e) { await c.query('rollback'); throw e; } finally { c.release(); }
+  }
+  const secretBefore = process.env.AUTOMATION_DISPATCH_SECRET;
+  process.env.AUTOMATION_DISPATCH_SECRET = 'dispatch-secret-0123456789';
+  const run = await fetch(`${base}/internal/automations/dispatch`, { method: 'POST', headers: { authorization: 'Bearer dispatch-secret-0123456789' } }).then(async y => ({ status: y.status, json: (await y.json()) as any }));
+  if (secretBefore === undefined) delete process.env.AUTOMATION_DISPATCH_SECRET; else process.env.AUTOMATION_DISPATCH_SECRET = secretBefore;
+  check(run.status === 200 && run.json.data.employeeTransfers?.completed === 1 && run.json.data.employeeTransfers?.rejected === 0, 'employee transfer: the daily job applies the transfer that is due', run);
+  const done = (await db.query(`select p.department_id, h.status from profiles p join employee_transfers h on h.profile_id = p.id where p.id = $1 and h.id = $2`, [two, due])).rows[0];
+  check(done.department_id === B.d && done.status === 'COMPLETED', 'employee transfer: the person moved and the history says Completed');
+  x = await api('sa', 'GET', '/employee-transfers/history?status=CANCELLED&search=etx');
+  check(x.status === 200 && x.json.data.total === 1 && x.json.data.items[0].statusReason === 'API test: changed mind', 'employee transfer: the cancelled transfer stays in the history with its note', x);
+  const jobs = (await db.query(`select count(*)::int as n from audit_logs where action in ('EMPLOYEE_TRANSFERRED', 'EMPLOYEE_TRANSFER_SCHEDULED', 'EMPLOYEE_TRANSFER_CANCELLED') and entity_id in ($1, $2)`, [one, two])).rows[0].n;
+  check(jobs === 5, 'employee transfer: every step is in the audit log (one done, two scheduled, one cancelled, one done)', jobs);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();
