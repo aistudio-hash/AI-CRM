@@ -45,7 +45,7 @@ const demos = (withScope: boolean, ba: boolean): W => ({ id: 'demos', tabs: [
 // a Sales Executive who never held a hand-over sees only their appointments
 const appointments: W = { id: 'demos', tabs: [{ page: 'appointments', label: 'My appointments', segment: '' }] };
 // a Business Associate also sees the calls made to the clients handed to them, apart from their own
-const crocodial = (ba: boolean): W => ({ id: 'crocodial', tabs: [{ page: 'crocodial-calls', label: 'My calls', segment: '' }, { page: 'crocodial-leads', label: 'My leads', segment: 'leads' },
+const crocodial = (ba: boolean): W => ({ id: 'crocodial', tabs: [{ page: 'crocodial-calls', label: 'My calls', segment: '' }, { page: 'crocodial-leads', label: 'Crocodial leads', segment: 'leads' },
   ...(ba ? [{ page: 'crocodial-assigned' as const, label: 'Assigned clients', segment: 'assigned-clients' }] : [])] });
 const quotations = (mine: boolean): W => mine
   ? { id: 'quotations', tabs: [{ page: 'quotation', label: 'Mine', segment: '' }, { page: 'quotations', label: 'All I can see', segment: 'all' }] }

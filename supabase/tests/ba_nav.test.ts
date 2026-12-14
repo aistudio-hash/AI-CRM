@@ -66,8 +66,8 @@ check(JSON.stringify(tabsOf(ba, 'quotations')) === JSON.stringify(['Mine', 'All 
 check(workspaceOfPage(ba, 'research')?.id === 'research' && pathOfPage(ba, 'research') === 'research' && pageFromPath(ba, ['research'], 'home') === 'research',
   'Business research is in the Business Associate menu, at its old address');
 check(!workspaceOfPage(se, 'research') && pageFromPath(se, ['research'], 'home') === 'research', 'a Sales Executive still opens Business research by address, not from the menu');
-check(JSON.stringify(tabsOf(ba, 'crocodial')) === JSON.stringify(['My calls', 'My leads', 'Assigned clients']), 'Crocodial for a Business Associate: My calls, My leads, Assigned clients', tabsOf(ba, 'crocodial'));
-check(JSON.stringify(tabsOf(se, 'crocodial')) === JSON.stringify(['My calls', 'My leads']), 'Crocodial for a Sales Executive: My calls, My leads');
+check(JSON.stringify(tabsOf(ba, 'crocodial')) === JSON.stringify(['My calls', 'Crocodial leads', 'Assigned clients']), 'Crocodial for a Business Associate: My calls, Crocodial leads, Assigned clients', tabsOf(ba, 'crocodial'));
+check(JSON.stringify(tabsOf(se, 'crocodial')) === JSON.stringify(['My calls', 'Crocodial leads']), 'Crocodial for a Sales Executive: My calls, Crocodial leads');
 // My availability (migration 20270419000100): a Business Associate's own calendar; Appointo V1 moved it into Appointo, its old address still opens it
 check(workspaceOfPage(ba, 'availability')?.id === 'demos' && pathOfPage(ba, 'availability') === 'demos/availability' && pageFromPath(ba, ['availability'], 'home') === 'availability'
   && pageFromPath(ba, ['demos', 'availability'], 'home') === 'availability', 'My availability is Appointo › My availability, and /availability still opens it');
