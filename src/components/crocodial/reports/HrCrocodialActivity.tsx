@@ -7,6 +7,7 @@ import { errorMessage } from '../../../lib/api/client';
 import { useLatestRequest } from '../../../lib/latestRequest';
 import { toast } from '../../feedback/AppFeedback';
 import { DIVISION_LABEL, dayText, periodText } from './format';
+import { HrEmployeeActivity } from './HrEmployeeActivity';
 import { ReportPdfDialog } from './ReportPdfDialog';
 import { SubmittedReportsTable } from './SubmittedReportsTable';
 import { ui } from '../ui';
@@ -42,7 +43,8 @@ const Section: React.FC<{ division: CrocReportDivision; items: CrocSubmittedRepo
   );
 };
 
-export const HrCrocodialActivity: React.FC = () => {
+/** The reports Operations / Department Heads sent before HR had direct access: kept, searchable and downloadable, as history. */
+const SentReports: React.FC = () => {
   const [choices, setChoices] = useState<CrocReportFilterChoices | null>(null);
   const [data, setData] = useState<CrocSubmittedReportPage | null>(null);
   const [error, setError] = useState('');
@@ -83,11 +85,8 @@ export const HrCrocodialActivity: React.FC = () => {
   const filtered = !!(department || division || submittedBy || from || to || q);
 
   return (
-    <section aria-label="Crocodial Activity" className="space-y-4" data-testid="hr-crocodial-activity">
-      <div>
-        <h1 className="flex items-center gap-2 text-xl font-extrabold text-slate-900"><PhoneCall className="h-5 w-5 text-indigo-600" aria-hidden /> Crocodial Activity</h1>
-        <p className="text-sm text-slate-500">Crocodial calling activity reports sent by Operations Heads and Department Heads. Source: Crocodial (read-only). Times are India time.</p>
-      </div>
+    <section aria-label="Sent reports" className="space-y-4" data-testid="hr-crocodial-activity">
+      <p className="text-xs text-slate-500">Reports sent by Operations Heads and Department Heads before HR could read the activity directly. They stay here as history.</p>
 
       <div className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-white p-3 sm:grid-cols-2 lg:grid-cols-6" role="search" aria-label="Filter reports">
         <label className="text-[11px] font-semibold text-slate-500">Department
@@ -148,6 +147,29 @@ export const HrCrocodialActivity: React.FC = () => {
         </>
       ) : null}
       {open ? <ReportPdfDialog id={open.id} title={`${open.department} · ${DIVISION_LABEL[open.division]} · ${periodText(open.periodStart, open.periodEnd)}`} onClose={() => setOpen(null)} /> : null}
+    </section>
+  );
+};
+
+/**
+ * HR > Crocodial Activity. HR reads the activity of the people in its scope directly (no report has to be sent); the reports sent earlier stay as an archive.
+ */
+export const HrCrocodialActivity: React.FC = () => {
+  const [tab, setTab] = useState<'activity' | 'archive'>('activity');
+  const TABS = [{ id: 'activity' as const, label: 'Employee activity' }, { id: 'archive' as const, label: 'Sent reports (archive)' }];
+  return (
+    <section aria-label="Crocodial Activity" className="space-y-4" data-testid="hr-crocodial">
+      <div>
+        <h1 className="flex items-center gap-2 text-xl font-extrabold text-slate-900"><PhoneCall className="h-5 w-5 text-indigo-600" aria-hidden /> Crocodial Activity</h1>
+        <p className="text-sm text-slate-500">Calling activity from Crocodial (read-only), by department. Times are India time.</p>
+      </div>
+      <div className="flex gap-1 border-b border-slate-200" role="tablist" aria-label="Crocodial Activity">
+        {TABS.map(t => (
+          <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
+            className={`-mb-px border-b-2 px-3 py-2 text-xs font-semibold ${tab === t.id ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{t.label}</button>
+        ))}
+      </div>
+      {tab === 'activity' ? <HrEmployeeActivity /> : <SentReports />}
     </section>
   );
 };

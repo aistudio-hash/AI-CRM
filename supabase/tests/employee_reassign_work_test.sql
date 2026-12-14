@@ -8,7 +8,7 @@
 \set QUIET 1
 \echo '--- employee transfer, part 3: reassign work (Super Admin)'
 reset role;
-\i supabase/migrations/20270503000100_employee_transfer.sql
+\i supabase/migrations/20270503000200_employee_transfer.sql
 \i supabase/migrations/20270504000200_employee_reassign_work.sql
 \i supabase/migrations/20270504000200_employee_reassign_work.sql
 

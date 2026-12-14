@@ -653,7 +653,7 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/support-allocation/mapping', handler: supportAllocation.overview },
   { method: 'POST', path: '/support-allocation/mapping/preview', handler: supportAllocation.preview },
   { method: 'POST', path: '/support-allocation/mapping', handler: supportAllocation.save, options: S },
-  // Employee transfer between departments (Super Admin; 20270503000100): the screen's lists, the summary before confirming, the transfer, its history
+  // Employee transfer between departments (Super Admin; 20270503000200): the screen's lists, the summary before confirming, the transfer, its history
   { method: 'GET', path: '/employee-transfers/employees', handler: employeeTransfer.employees },
   { method: 'GET', path: '/employee-transfers/destinations', handler: employeeTransfer.destinations },
   { method: 'GET', path: '/employee-transfers/history', handler: employeeTransfer.history },
@@ -721,6 +721,12 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/crocodial/reports', handler: crocReports.list },
   { method: 'GET', path: '/crocodial/reports/filters', handler: crocReports.filters },
   { method: 'GET', path: '/crocodial/reports/:id/file', handler: crocReports.file, options: S },
+  // HR's direct access to the Crocodial activity (20270503000100)
+  { method: 'GET', path: '/crocodial/hr/activity', handler: crocReports.hrActivity },
+  { method: 'GET', path: '/crocodial/hr/options', handler: crocReports.hrOptions },
+  { method: 'GET', path: '/crocodial/hr/pdf', handler: crocReports.hrPdf, options: S },
+  { method: 'GET', path: '/crocodial/hr/employee', handler: crocReports.hrEmployee },
+  { method: 'GET', path: '/crocodial/hr/employee/pdf', handler: crocReports.hrEmployeePdf, options: S },
   { method: 'GET', path: '/sales/lead-whatsapp/settings', handler: leadWhatsApp.settings },
   { method: 'POST', path: '/sales/lead-whatsapp/settings', handler: leadWhatsApp.setSettings, options: S },
   { method: 'GET', path: '/leads/:id/whatsapp', handler: leadWhatsApp.history },

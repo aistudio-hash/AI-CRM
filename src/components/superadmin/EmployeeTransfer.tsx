@@ -47,7 +47,7 @@ const Pager: React.FC<{ page: number; pageSize: number; total: number; onPage: (
 };
 
 /**
- * Super Admin > Company > Employee transfer (migration 20270503000100; docs/EMPLOYEE_TRANSFER.md): move an employee to another department with the
+ * Super Admin > Company > Employee transfer (migration 20270503000200; docs/EMPLOYEE_TRANSFER.md): move an employee to another department with the
  * same account and history. The database checks the role and every rule and refuses what is not allowed; this screen shows the summary the
  * Super Admin confirms. Customers, tickets, Relationship Manager assignments, onboarding and revenue attribution never move with the person.
  */
@@ -78,7 +78,7 @@ export const EmployeeTransfer: React.FC = () => {
       {destError && (
         <div className="space-y-1">
           <ErrorBanner message={destError} onRetry={() => void loadDest()} />
-          <p className="text-[11px] text-slate-500">If this keeps failing, the database migration 20270503000100_employee_transfer.sql may not have been run yet.</p>
+          <p className="text-[11px] text-slate-500">If this keeps failing, the database migration 20270503000200_employee_transfer.sql may not have been run yet.</p>
         </div>
       )}
       <div role="tablist" aria-label="Employee transfer" className="flex gap-2">

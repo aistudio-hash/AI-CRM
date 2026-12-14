@@ -1520,7 +1520,7 @@ export const supportAllocationApi = {
     api.post<SupportMappingSaved>('/support-allocation/mapping', body)
 };
 
-/** Employee transfer between departments: the Super Admin's screen (migration 20270503000100; the database checks the role and every rule) */
+/** Employee transfer between departments: the Super Admin's screen (migration 20270503000200; the database checks the role and every rule) */
 export type EmployeeTransferPlacement = {
   profileId: string; role: 'DEPARTMENT_HEAD' | 'TEAM_HEAD' | 'TEAM_MEMBER'; ceoId?: string | null; departmentId?: string | null; teamId?: string | null;
   teamLeadId?: string | null; successorLeadId?: string | null; salesSubRole?: string | null; headDivision?: 'SALES' | 'SUPPORT' | null; effectiveDate?: string | null;
