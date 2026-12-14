@@ -31,10 +31,12 @@ export const PipelineWorkspace: React.FC<{
   ownOnly?: boolean;
   /** Business Associate: the Leads list has the five filters (All Leads, My Leads, Department Leads, To Accounts, Returned by Accounts). */
   leadFilters?: boolean;
+  /** Sales Executive: "Send to Appointo" on each own lead opens the Telecaller's demo booking form (BookDemoDialog). */
+  appointo?: boolean;
   onNavigate: (section: PipelineSection) => void;
   /** Told whether the list (true) or a form / record (false) is open, so a page can show list-only controls (the Operations Head's employee filter) only on the list. */
   onListChange?: (onList: boolean) => void;
-}> = ({ section, counts, startWithAdd, resetKey, ownOnly, leadFilters, onNavigate, onListChange }) => {
+}> = ({ section, counts, startWithAdd, resetKey, ownOnly, leadFilters, appointo, onNavigate, onListChange }) => {
   const [page, setPage] = useState<Page>(startWithAdd ? { kind: 'add-lead' } : { kind: 'list' });
   // a Department Head has no team: their lead form asks who owns the lead (Myself first)
   const isHead = useAuth().profile?.role === 'DEPARTMENT_HEAD';
@@ -63,7 +65,7 @@ export const PipelineWorkspace: React.FC<{
         : <AddLeadView onCancel={() => setPage({ kind: 'list' })} onSaved={id => setPage({ kind: 'edit-lead', id })} />;
     if (page.kind === 'edit-lead')
       return <EditLeadView id={page.id} onBack={() => setPage({ kind: 'list' })} onMovedToPotential={() => onNavigate('potential')} />;
-    return <LeadsView counts={counts} showInbound={!ownOnly} mine={ownOnly} leadFilters={leadFilters} onAdd={() => setPage({ kind: 'add-lead' })} onEdit={id => setPage({ kind: 'edit-lead', id })} />;
+    return <LeadsView counts={counts} showInbound={!ownOnly} mine={ownOnly} leadFilters={leadFilters} appointo={appointo} onAdd={() => setPage({ kind: 'add-lead' })} onEdit={id => setPage({ kind: 'edit-lead', id })} />;
   }
   if (section === 'potential') {
     return (
