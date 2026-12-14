@@ -10,6 +10,9 @@ reset role;
 select set_config('request.jwt.claims', '', false);
 \i supabase/migrations/20270205000200_team_attendance_corrections.sql
 \i supabase/migrations/20270205000200_team_attendance_corrections.sql
+\i supabase/migrations/20270505000100_lunch_break_correction.sql
+\i supabase/migrations/20270505000100_lunch_break_correction.sql
+\i supabase/tests/legacy_correction_request.sql
 -- the company-wide late rule (Late only after 10:30) replaces this migration's team rows; re-applied after it, as on the live database
 \i supabase/migrations/20270212000100_attendance_late_after_1030.sql
 
@@ -177,8 +180,8 @@ reset role;
 \echo '   correction: "resume my day" after an accidental Punch Out'
 set role authenticated;
 select test.login('ta_m3');
-select attendance_correction_request(private.office_today(), 'RESUME_DAY', null, 'I clicked Punch Out by mistake', null, '00000000-0000-4000-8000-0000000000b1');
-select attendance_correction_request(private.office_today(), 'RESUME_DAY', null, 'I clicked Punch Out by mistake', null, '00000000-0000-4000-8000-0000000000b1');
+select test.legacy_correction_request(private.office_today(), 'RESUME_DAY', null, 'I clicked Punch Out by mistake', null, '00000000-0000-4000-8000-0000000000b1');
+select test.legacy_correction_request(private.office_today(), 'RESUME_DAY', null, 'I clicked Punch Out by mistake', null, '00000000-0000-4000-8000-0000000000b1');
 reset role;
 select test.check((select count(*) = 1 from attendance_correction_requests where profile_id = test.id('ta_m3')), 'the same request twice is one request');
 select test.check(((test.tacorr('ta_m3')).original ->> 'punchOutAt') is not null, 'the original record is kept with the request');
@@ -188,7 +191,7 @@ select test.check((select count(*) = 1 from notifications where recipient_id = t
   'it goes to the Sales CEO and the Sales Department Head (not Support, not the Team Lead, not another department)');
 set role authenticated;
 select test.login('ta_m3');
-select test.must_fail($$select attendance_correction_request(private.office_today(), 'RESUME_DAY', null, 'again please', null, '00000000-0000-4000-8000-0000000000b2')$$,
+select test.must_fail($$select test.legacy_correction_request(private.office_today(), 'RESUME_DAY', null, 'again please', null, '00000000-0000-4000-8000-0000000000b2')$$,
   'one open request per day', 'already waiting');
 select test.must_fail(format('select attendance_correction_decide(%L, true)', (test.tacorr('ta_m3')).id), 'nobody decides their own correction', 'FORBIDDEN');
 select test.must_fail($$select * from attendance_correction_requests$$, 'no direct table access', 'permission denied');
@@ -216,13 +219,13 @@ select test.check((select count(*) = 1 from notifications where recipient_id = t
 \echo '   correction: a missed Punch In on an earlier day'
 set role authenticated;
 select test.login('ta_m1');
-select test.must_fail($$select attendance_correction_request(private.office_today() + 1, 'SET_PUNCH_IN', '10:00', 'Forgot to punch in', null, '00000000-0000-4000-8000-0000000000c0')$$,
+select test.must_fail($$select test.legacy_correction_request(private.office_today() + 1, 'SET_PUNCH_IN', '10:00', 'Forgot to punch in', null, '00000000-0000-4000-8000-0000000000c0')$$,
   'not for a future day', 'VALIDATION_ERROR');
-select test.must_fail($$select attendance_correction_request(private.office_today() - 400, 'SET_PUNCH_IN', '10:00', 'Forgot to punch in', null, '00000000-0000-4000-8000-0000000000c3')$$,
+select test.must_fail($$select test.legacy_correction_request(private.office_today() - 400, 'SET_PUNCH_IN', '10:00', 'Forgot to punch in', null, '00000000-0000-4000-8000-0000000000c3')$$,
   'not older than the correction window', 'days back');
-select test.must_fail($$select attendance_correction_request((select wed from tad), 'SET_PUNCH_IN', '10:00', 'Forgot to punch in', null, '00000000-0000-4000-8000-0000000000c4')$$,
+select test.must_fail($$select test.legacy_correction_request((select wed from tad), 'SET_PUNCH_IN', '10:00', 'Forgot to punch in', null, '00000000-0000-4000-8000-0000000000c4')$$,
   'not when the day already has a Punch In', 'already has a Punch In');
-select attendance_correction_request((select wed - 1 from tad), 'SET_PUNCH_IN', '09:58', 'Phone had no signal at the office', 'Ask the security desk', '00000000-0000-4000-8000-0000000000c1');
+select test.legacy_correction_request((select wed - 1 from tad), 'SET_PUNCH_IN', '09:58', 'Phone had no signal at the office', 'Ask the security desk', '00000000-0000-4000-8000-0000000000c1');
 select test.login('ta_ops');
 select attendance_correction_decide((test.tacorr('ta_m1')).id, true, null);
 reset role;
@@ -234,8 +237,8 @@ select test.check((select punch_in_at = test.ist(wed - 1, '09:58') from attendan
 \echo '   correction: a rejected request changes nothing'
 set role authenticated;
 select test.login('ta_m2');
-select attendance_correction_request((select wed from tad), 'SET_PUNCH_OUT', '19:00', 'Forgot to punch out', null, '00000000-0000-4000-8000-0000000000d1');
-select test.must_fail($$select attendance_correction_request((select wed from tad), 'SET_PUNCH_OUT', '08:00', 'x', null, '00000000-0000-4000-8000-0000000000d2')$$,
+select test.legacy_correction_request((select wed from tad), 'SET_PUNCH_OUT', '19:00', 'Forgot to punch out', null, '00000000-0000-4000-8000-0000000000d1');
+select test.must_fail($$select test.legacy_correction_request((select wed from tad), 'SET_PUNCH_OUT', '08:00', 'x', null, '00000000-0000-4000-8000-0000000000d2')$$,
   'a reason of a few words is required', 'Explain');
 select test.login('sa');
 select attendance_correction_decide((test.tacorr('ta_m2')).id, false, 'Not what the gate log shows');
@@ -264,6 +267,86 @@ reset role;
 select test.check((select count(*) = 1 from attendance_events where profile_id = test.id('ta_mb') and attendance_date = private.office_today() and kind = 'PUNCH_OUT'
                      and note is null),
   'the confirmed Punch Out is recorded without a reason (and its retry through either function is not a second punch)');
+
+\echo '   20270505000100: Lunch Break Exceeded, the only request left: screenshot proof, routed to the Team Lead and HR'
+reset role;
+select set_config('request.jwt.claims', '', false);
+select test.tamk('ta_hr', 'TEAM_MEMBER', 'ta-a', null, 'Support');
+-- a member of the HR department (provisioning one needs more set-up than this test is about)
+update profiles set department_id = test.dept('hr'), team_id = (select t.id from teams t where t.department_id = test.dept('hr') order by t.created_at limit 1) where id = test.id('ta_hr');
+select test.tamk('ta_dev', 'TEAM_MEMBER', 'ta-a', null, 'Support');
+insert into dev_team_members (profile_id, is_lead) values (test.id('ta_dev'), true) on conflict (profile_id) do update set is_lead = true;
+insert into attendance_lunches (profile_id, attendance_date, started_at, ended_at, ended_by)
+  values (test.id('ta_mp'), private.office_today() - 1, test.ist(private.office_today() - 1, '12:00'), test.ist(private.office_today() - 1, '14:30'), 'EMPLOYEE'),
+         (test.id('ta_mp'), private.office_today() - 2, test.ist(private.office_today() - 2, '12:00'), test.ist(private.office_today() - 2, '13:00'), 'EMPLOYEE');
+create or replace function test.lunch_notes(p_name text) returns bigint language sql stable security definer set search_path = '' as $$
+  select count(*) from public.notifications where recipient_id = test.id(p_name) and type = 'ATTENDANCE_CORRECTION_REQUESTED' and title like 'Lunch break correction%' $$;
+grant execute on function test.lunch_notes(text) to authenticated;
+-- a 1x1 PNG and a JPEG header, base64
+select 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==' as png,
+       '/9j/4AAQSkJFRgABAQAAAQABAAD/2w==' as jpg \gset
+set role authenticated;
+select test.login('ta_mp');
+select test.must_fail($$select attendance_correction_request(private.office_today() - 1, 'SET_PUNCH_OUT', '19:00', 'Forgot to punch out', null, '00000000-0000-4000-8000-0000000000f1', 'a.png', 'iVBORw0KGgo=')$$,
+  'no other type is accepted', 'Only "Lunch Break Exceeded');
+select test.must_fail($$select attendance_correction_request(private.office_today() - 1, 'RESUME_DAY', null, 'Clicked by mistake', null, '00000000-0000-4000-8000-0000000000f2')$$,
+  'the old resume request is closed', 'Only "Lunch Break Exceeded');
+select test.must_fail($$select attendance_correction_request(private.office_today() - 1, 'LUNCH_EXCEEDED', null, 'Client call ran long', null, '00000000-0000-4000-8000-0000000000f3')$$,
+  'no screenshot, no request', 'Attach a screenshot');
+select test.must_fail($$select attendance_correction_request(private.office_today() - 1, 'LUNCH_EXCEEDED', null, 'Client call ran long', null, '00000000-0000-4000-8000-0000000000f3', 'a.png', '   ')$$,
+  'a blank screenshot is none', 'Attach a screenshot');
+select test.must_fail(format($q$select attendance_correction_request(private.office_today() - 1, 'LUNCH_EXCEEDED', null, 'Client call ran long', null, '00000000-0000-4000-8000-0000000000f3', 'a.pdf', %L)$q$,
+  encode('%PDF-1.4 not an image', 'base64')), 'a PDF renamed or not is refused (the file type is read from the file)', 'JPG, JPEG or PNG');
+select test.must_fail($$select attendance_correction_request(private.office_today() - 1, 'LUNCH_EXCEEDED', null, 'Client call ran long', null, '00000000-0000-4000-8000-0000000000f3', 'a.png', '!!not base64!!')$$,
+  'unreadable data', 'could not be read');
+select test.must_fail(format($q$select attendance_correction_request(private.office_today() - 1, 'LUNCH_EXCEEDED', null, '', null, '00000000-0000-4000-8000-0000000000f3', 'a.png', %L)$q$, :'png'),
+  'the reason stays mandatory', 'Explain what happened');
+select test.must_fail(format($q$select attendance_correction_request(private.office_today() - 2, 'LUNCH_EXCEEDED', null, 'Client call ran long', null, '00000000-0000-4000-8000-0000000000f4', 'a.png', %L)$q$, :'png'),
+  'the recorded lunch must be 2 hours or more', '60 minutes');
+select test.must_fail(format($q$select attendance_correction_request(private.office_today() - 1, 'LUNCH_EXCEEDED', null, 'Client call ran long', null, '00000000-0000-4000-8000-0000000000f5', 'big.png', %L)$q$,
+  encode('\x89504e470d0a1a0a'::bytea || decode(repeat('00', 4194304), 'hex'), 'base64')), 'over 4 MB is refused', 'too large');
+reset role;
+select test.check((select count(*) = 0 from attendance_correction_requests where profile_id = test.id('ta_mp')), 'nothing was stored by the refused requests');
+set role authenticated;
+select test.login('ta_mp');
+select attendance_correction_request(private.office_today() - 1, 'LUNCH_EXCEEDED', null, 'Client call ran long', null, '00000000-0000-4000-8000-0000000000f6', 'lunch.png', :'png');
+select attendance_correction_request(private.office_today() - 1, 'LUNCH_EXCEEDED', null, 'Client call ran long', null, '00000000-0000-4000-8000-0000000000f6', 'lunch.png', :'png');
+reset role;
+select test.check((select count(*) = 1 from attendance_correction_requests where profile_id = test.id('ta_mp')), 'a double click is one request');
+select test.check((test.tacorr('ta_mp')).kind = 'LUNCH_EXCEEDED' and (test.tacorr('ta_mp')).original ->> 'lunchMinutes' = '150'
+                  and (select mime = 'image/png' and file_name = 'lunch.png' from attendance_correction_proofs where correction_id = (test.tacorr('ta_mp')).id),
+  'the request keeps the lunch duration (150 minutes) and the screenshot');
+select test.check(test.lunch_notes('ta_hr') = 1 and test.lunch_notes('ta_dev') = 1 and test.lunch_notes('ta_mp') = 0 and test.lunch_notes('ta_m1') = 0 and test.lunch_notes('ta_dh') = 0,
+  'both recipients, HR and the Developers Team Lead, are notified (once); nobody else is');
+set role authenticated;
+select test.login('ta_hr');
+select test.check((select count(*) = 1 from jsonb_array_elements(attendance_corrections('DECIDE') -> 'items') e
+                    where e ->> 'kind' = 'LUNCH_EXCEEDED' and e ->> 'employee' = 'TA mp' and e ->> 'department' = 'TA Alpha' and (e ->> 'lunchMinutes')::int = 150
+                      and e ->> 'reason' = 'Client call ran long' and e ->> 'proofName' = 'lunch.png' and (e ->> 'canDecide')::boolean), 'HR sees the request with employee, department, lunch time, reason and screenshot');
+select test.check((attendance_correction_proof((test.tacorr('ta_mp')).id) ->> 'mime') = 'image/png', 'HR opens the screenshot');
+select test.login('ta_dev');
+select test.check((select count(*) = 1 from jsonb_array_elements(attendance_corrections('DECIDE') -> 'items') e where e ->> 'kind' = 'LUNCH_EXCEEDED' and (e ->> 'canDecide')::boolean),
+  'the Developers Team Lead sees the same request');
+select test.check((attendance_correction_proof((test.tacorr('ta_mp')).id) ->> 'name') = 'lunch.png', 'and opens the same screenshot');
+select test.login('ta_mp');
+select test.check((attendance_correction_proof((test.tacorr('ta_mp')).id) ->> 'name') = 'lunch.png', 'the employee opens their own screenshot');
+select test.login('ta_m1');
+select test.must_fail(format('select attendance_correction_proof(%L)', (test.tacorr('ta_mp')).id), 'a colleague cannot open it', 'NOT_FOUND');
+select test.check((select count(*) = 0 from jsonb_array_elements(attendance_corrections('DECIDE') -> 'items') e where e ->> 'kind' = 'LUNCH_EXCEEDED'), '... nor see the request');
+select test.login('ta_dh');
+select test.must_fail(format('select attendance_correction_decide(%L, true)', (test.tacorr('ta_mp')).id), 'the Department Head is not a recipient', 'NOT_FOUND');
+select test.login('ta_mp');
+select test.must_fail(format('select attendance_correction_decide(%L, true)', (test.tacorr('ta_mp')).id), 'the employee cannot decide it', 'FORBIDDEN');
+select test.login('ta_dev');
+select attendance_correction_decide((test.tacorr('ta_mp')).id, true, 'Seen, thanks');
+select test.login('ta_hr');
+select test.must_fail(format('select attendance_correction_decide(%L, false, %L)', (test.tacorr('ta_mp')).id, 'No'), 'HR cannot decide it again: one shared status', 'already approved');
+select test.check((select count(*) = 1 from jsonb_array_elements(attendance_corrections('DECIDE') -> 'items') e where e ->> 'kind' = 'LUNCH_EXCEEDED' and e ->> 'status' = 'APPROVED' and not (e ->> 'canDecide')::boolean),
+  'HR now sees the same request as approved');
+reset role;
+select test.check((test.tacorr('ta_mp')).status = 'APPROVED' and (test.tacorr('ta_mp')).decided_by = test.id('ta_dev'), 'one decision, by the Team Lead');
+select test.check((select count(*) = 1 from notifications where recipient_id = test.id('ta_mp') and type = 'ATTENDANCE_CORRECTION_DECIDED'), 'the employee is told once');
+select test.check((select count(*) = 0 from attendance_events where profile_id = test.id('ta_mp') and attendance_date = private.office_today() - 1 and kind = 'PUNCH_OUT'), 'approving changes no attendance record');
 
 delete from attendance_reminder_prefs where profile_id in (select id from test.users where name like 'ta\_%');
 update attendance_settings set late_grace_minutes = 0, reminders_paused_on = null where id;
