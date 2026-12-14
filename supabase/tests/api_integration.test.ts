@@ -19332,6 +19332,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   x = await api('sa', 'POST', '/users', { email: 'etx.two@amuwa.com', fullName: 'ETX Two', password: 'Sup3rSecret!', role: 'TEAM_MEMBER', teamId: A.t });
   const two = x.json.data.id as string;
   const move = (who: string, extra: Record<string, unknown> = {}) => ({ profileId: who, role: 'TEAM_MEMBER', teamId: B.t, teamLeadId: lead, reason: 'API test: moved to Beta', confirm: true, ...extra });
+  // the preview takes the placement only: the reason and the confirmation belong to the transfer itself
+  const placement = (b: Record<string, unknown>) => { const { reason: _r, confirm: _c, remarks: _m, ...p } = b; return p; };
   const dayAhead = (n: number) => new Date(Date.now() + n * 86_400_000 + 5.5 * 3_600_000).toISOString().slice(0, 10);
 
   const paths: [string, string, unknown?][] = [
@@ -19365,16 +19367,16 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   x = await api('sa', 'GET', '/employee-transfers/impact/00000000-0000-4000-8000-000000000000');
   check(x.status === 404, 'employee transfer: an unknown employee is not found', x);
 
-  x = await api('sa', 'POST', '/employee-transfers/preview', move(one, { effectiveDate: '15-01-2027' }));
+  x = await api('sa', 'POST', '/employee-transfers/preview', placement(move(one, { effectiveDate: '15-01-2027' })));
   check(x.status === 422, 'employee transfer: a malformed date is refused', x);
-  x = await api('sa', 'POST', '/employee-transfers/preview', { ...move(one), isAdmin: true });
+  x = await api('sa', 'POST', '/employee-transfers/preview', placement({ ...move(one), isAdmin: true }));
   check(x.status === 422, 'employee transfer: an unknown field is refused', x);
-  x = await api('sa', 'POST', '/employee-transfers/preview', move(one, { role: 'SUPER_ADMIN' }));
+  x = await api('sa', 'POST', '/employee-transfers/preview', placement(move(one, { role: 'SUPER_ADMIN' })));
   check(x.status === 422, 'employee transfer: no Managing Director role can be given', x);
-  x = await api('sa', 'POST', '/employee-transfers/preview', move(one));
+  x = await api('sa', 'POST', '/employee-transfers/preview', placement(move(one)));
   check(x.status === 200 && x.json.data.ok === true && x.json.data.applyNow === true && x.json.data.from.department === 'ETX Alpha' && x.json.data.to.department === 'ETX Beta' && x.json.data.to.teamLead.name === 'ETX Lead',
     'employee transfer: the preview is the summary of the move', x);
-  x = await api('sa', 'POST', '/employee-transfers/preview', move(one, { teamLeadId: null, teamId: A.t }));
+  x = await api('sa', 'POST', '/employee-transfers/preview', placement(move(one, { teamLeadId: null, teamId: A.t })));
   check(x.status === 200 && x.json.data.ok === false && x.json.data.errors.some((e: string) => /same department/.test(e)), 'employee transfer: the preview explains what is wrong (the same department)', x);
   check((await db.query(`select count(*)::int as n from employee_transfers where employee_email like 'etx.%'`)).rows[0].n === 0, 'employee transfer: previewing wrote nothing');
 
