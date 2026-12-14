@@ -10738,3 +10738,25 @@ export interface CrocReportSubmitResult {
 }
 /** A PDF as the API returns it: base64 inside the usual JSON answer. */
 export interface CrocReportFile { fileName: string; contentBase64: string }
+
+// ---------------------------------------------------------------------------
+// Talent pool (migration 20270503000100): candidates who asked to be e-mailed when a matching role opens
+// ---------------------------------------------------------------------------
+export type TalentJobType = 'FULL_TIME' | 'INTERNSHIP' | 'ANY';
+/** GET/POST /candidate/talent-pool: the candidate's own choice */
+export interface TalentPoolChoice { member: boolean; joinedAt: string | null; interests: string; hobbies: string; jobType: TalentJobType }
+/** One member as HR sees them (no phone or e-mail in the list) */
+export interface TalentPoolMember {
+  id: string; name: string; city: string; education: string; experience: string; skills: string;
+  /** used for matching */
+  interests: string;
+  /** for HR to read only: never used for matching */
+  hobbies: string;
+  jobType: TalentJobType; joinedAt: string;
+  /** the newest ready resume; open it with GET /recruiter/talent-pool/resumes/:id/url */
+  resumeId: string | null;
+  /** new-role e-mails sent so far */
+  alerts: number;
+}
+/** GET /recruiter/talent-pool */
+export interface RecruiterTalentPool { items: TalentPoolMember[]; total: number; page: number }
