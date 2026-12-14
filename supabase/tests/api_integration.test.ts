@@ -19392,7 +19392,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(moved.department_id === B.d && moved.team_id === B.t && moved.manager_id === lead, 'employee transfer: department, team and Team Lead changed');
   check((await db.query(`select count(*)::int as n from auth.users where id = $1 and email = 'etx.one@amuwa.com'`, [one])).rows[0].n === 1, 'employee transfer: the same account (no new login)');
   x = await api('sa', 'POST', '/employee-transfers', move(one));
-  check(x.status === 409, 'employee transfer: repeating it is a conflict', x);
+  check(x.status === 422 && /same department/.test(x.json.error.message), 'employee transfer: repeating it is refused (the person is already there)', x);
   x = await api('sa', 'GET', `/employee-transfers/history?profileId=${one}`);
   check(x.status === 200 && x.json.data.total === 1 && x.json.data.items[0].status === 'COMPLETED' && x.json.data.items[0].fromDepartment === 'ETX Alpha' && x.json.data.items[0].toDepartment === 'ETX Beta'
     && x.json.data.items[0].reason === 'API test: moved to Beta' && x.json.data.items[0].remarks === 'Needs a handover note' && x.json.data.items[0].initiatedBy?.name === 'Root', 'employee transfer: the history item says who, what, when and why', x);
@@ -19407,7 +19407,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check((x.status === 200 || x.status === 201) && x.json.data.status === 'PENDING', 'employee transfer: a future date is saved as Pending', x);
   check((await db.query(`select department_id from profiles where id = $1`, [two])).rows[0].department_id === A.d, 'employee transfer: nothing moved yet');
   x = await api('sa', 'POST', '/employee-transfers', move(two, { effectiveDate: dayAhead(6) }));
-  check(x.status === 409, 'employee transfer: a second transfer while one is pending is a conflict', x);
+  check(x.status === 422 && /pending transfer/.test(x.json.error.message), 'employee transfer: a second transfer while one is pending is refused', x);
   x = await api('sa', 'POST', `/employee-transfers/${pending}/cancel`, { note: 'API test: changed mind' });
   check(x.status === 200 && x.json.data.status === 'CANCELLED', 'employee transfer: a pending transfer can be cancelled', x);
   x = await api('sa', 'POST', `/employee-transfers/${pending}/cancel`, {});
