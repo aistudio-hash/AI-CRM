@@ -1,7 +1,7 @@
 import type { BaContactRow } from '../../../shared/contracts';
 
 /** What a Business Associate does next with a client (Sales pipeline › My clients), from the row alone. `kind` picks the button's page. */
-export type NextStepKind = 'demo' | 'research' | 'quotation' | 'contact' | 'schedule';
+export type NextStepKind = 'demo' | 'mark-done' | 'research' | 'quotation' | 'contact' | 'schedule';
 export interface NextStep { kind: NextStepKind; label: string }
 
 const CLOSED = new Set(['CONVERSION_SUBMITTED', 'COMPLETED', 'LOST']);
@@ -9,12 +9,13 @@ const sameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.g
 
 export function nextStep(c: BaContactRow, now = new Date()): NextStep | null {
   if (c.converted || CLOSED.has(c.stage)) return null;
+  // nextDemo: a booked demo that has not ended yet (the database drops it once it ends); lastDemo: the latest demo, ended or not
   if (c.nextDemo) {
     const at = new Date(c.nextDemo.startsAt);
-    if (at < now) return { kind: 'demo', label: 'Mark demo done' };
-    if (sameDay(at, now)) return { kind: 'demo', label: 'Join demo today' };
+    if (at <= now || sameDay(at, now)) return { kind: 'demo', label: 'Join demo today' };
     return c.researchedAt ? { kind: 'demo', label: 'Demo booked' } : { kind: 'research', label: 'Research before the demo' };
   }
+  if (c.lastDemo && (c.lastDemo.status === 'SCHEDULED' || c.lastDemo.status === 'RESCHEDULED')) return { kind: 'mark-done', label: 'Mark demo done' };
   if (c.quotation) return { kind: 'quotation', label: 'Follow up the quotation' };
   if (c.lastDemo?.status === 'COMPLETED') return { kind: 'quotation', label: 'Send quotation' };
   if (!c.lastContactedAt) return { kind: 'contact', label: 'Call the client' };

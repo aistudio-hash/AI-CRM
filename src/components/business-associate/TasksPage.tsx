@@ -86,7 +86,8 @@ const ContactList: React.FC<{ go: BaNavigate; initialStage?: string; initialFilt
     const s = nextStep(c);
     if (!s) return <span className="text-xs text-slate-400">-</span>;
     const run: Record<NextStepKind, () => void> = {
-      demo: () => go('demos', { contactId: c.id }), research: () => go('research', { contactId: c.id }), quotation: () => go('quotation', { contactId: c.id }),
+      // Upcoming has Start Demo & Join for today's demos; To schedule's Actions menu has Mark Demo Done for a demo whose time has passed
+      demo: () => go('demos', { contactId: c.id }), 'mark-done': () => go('demo-management', { contactId: c.id }), research: () => go('research', { contactId: c.id }), quotation: () => go('quotation', { contactId: c.id }),
       contact: () => setLogFor(c), schedule: () => go('demos', { contactId: c.id, newDemo: true })
     };
     return <button type="button" className={`${tcBtn.row} !border-blue-600 !text-blue-700 whitespace-nowrap`} onClick={e => { e.stopPropagation(); run[s.kind](); }} aria-label={`${s.label}: ${c.company || c.name}`}>{s.label}</button>;
@@ -293,11 +294,11 @@ const ContactDetail: React.FC<{ id: string; go: BaNavigate; onBack: () => void }
   };
   const download = async (get: () => Promise<{ url: string }>) => { const m = await openFile(get); if (m) setError(m); };
 
-  if (!c) return <div className="space-y-4"><button type="button" className={tcBtn.secondary} onClick={onBack}><ArrowLeft className="w-4 h-4" aria-hidden="true" /> Back to Lead Pipeline</button>{error ? <ErrorBanner message={error} onRetry={load} /> : <Spinner label="Loading the contact…" />}</div>;
+  if (!c) return <div className="space-y-4"><button type="button" className={tcBtn.secondary} onClick={onBack}><ArrowLeft className="w-4 h-4" aria-hidden="true" /> Back to My clients</button>{error ? <ErrorBanner message={error} onRetry={load} /> : <Spinner label="Loading the contact…" />}</div>;
 
   return (
     <div className="space-y-5">
-      <button type="button" className={tcBtn.secondary} onClick={onBack}><ArrowLeft className="w-4 h-4" aria-hidden="true" /> Back to Lead Pipeline</button>
+      <button type="button" className={tcBtn.secondary} onClick={onBack}><ArrowLeft className="w-4 h-4" aria-hidden="true" /> Back to My clients</button>
       <PageTitle
         title={c.name}
         subtitle={[c.company, c.leadSource && `Source: ${c.leadSource}`, c.telecaller && `Handed over by ${c.telecaller}`].filter(Boolean).join(' · ')}

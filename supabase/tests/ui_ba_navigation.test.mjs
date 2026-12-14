@@ -82,6 +82,17 @@ try {
     check(wide <= 0, 'BA: nothing scrolls sideways', wide);
     await ctx.close();
   }
+  // ---- Sales pipeline opens on My clients; the Next step button takes the Business Associate where that step is done
+  {
+    const { ctx, page } = await open({ who: 'ba', at: `${BASE}/pipeline` });
+    check(await selectedTab(page, 'Sales pipeline sections') === 'My clients', 'BA: Sales pipeline opens on My clients');
+    const step = page.getByRole('button', { name: 'Mark demo done: Ravi Sweets' }).first();
+    await step.waitFor();
+    await step.click();
+    await page.waitForTimeout(200);
+    check(pathOf(page) === `${BASE}/demos` && await selectedTab(page, 'Appointo sections') === 'To schedule', 'BA: Mark demo done opens Appointo › To schedule (its Actions menu marks the demo done)', pathOf(page));
+    await ctx.close();
+  }
   // ---- old addresses
   {
     const { ctx, page } = await open({ who: 'ba', at: `${BASE}/demo-schedule` });
