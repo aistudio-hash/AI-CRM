@@ -270,26 +270,38 @@ try {
     await page.getByRole('button', { name: 'Daily' }).click();
     await page.waitForTimeout(400);
     // filters
-    await page.getByRole('combobox', { name: /^Department/ }).selectOption(MP);
+    const deptSel = page.getByRole('combobox', { name: /^Department/ });
+    const groups = await deptSel.evaluate(el => [...el.querySelectorAll('optgroup')].map(g => `${g.label}: ${[...g.querySelectorAll('option')].map(o => o.textContent).join(', ')}`));
+    check(groups.join(' | ') === 'Sales: M Pillar Corporation, Digitree Infotech | Support: M Pillar Corporation', `${label}: the Department dropdown lists Sales and Support departments separately, by their CRM names`, groups);
+    await deptSel.selectOption(`${MP}|SALES`);
     await page.waitForTimeout(400);
-    check(hrq().departmentId === MP, `${label}: the department filter`);
+    check(hrq().departmentId === MP && hrq().division === 'SALES' && await page.getByTestId('hr-side-support').count() === 0, `${label}: choosing a department shows only that department's employees`, hrq());
+    const [dlDept] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download Department Report' }).click()]);
+    const dpq = last('GET', '/crocodial/hr/pdf').query;
+    check(/Sales/.test(dlDept.suggestedFilename()) && dpq.departmentId === MP && dpq.division === 'SALES' && !dpq.profileId, `${label}: Download Department Report is that department's complete report`, dpq);
     await page.getByRole('combobox', { name: /^Designation/ }).selectOption('TEAM_HEAD');
     await page.waitForTimeout(400);
     check(hrq().designation === 'TEAM_HEAD', `${label}: the designation filter`);
     await page.getByRole('combobox', { name: /^Designation/ }).selectOption('');
-    await page.getByRole('combobox', { name: /^Department/ }).selectOption('');
+    await deptSel.selectOption('');
     await page.waitForTimeout(400);
     const hrBefore = calledWith('GET', '/crocodial/hr/activity').length;
-    await page.getByPlaceholder('Search by name').fill('bharat');
+    const picker = page.getByRole('combobox', { name: 'Employee Name' });
+    await picker.fill('bhar');
+    const lb = page.getByRole('listbox');
+    check(await lb.getByRole('option').count() === 2 && /All Employees/.test(await lb.getByRole('option').first().innerText()), `${label}: the Employee Name dropdown is searchable and starts with All Employees`);
+    await lb.getByRole('option', { name: 'Bharat Joshi' }).click();
     await page.waitForTimeout(200);
     check(await page.getByTestId('hr-employee-row').count() === 1 && /Bharat Joshi/.test(await page.getByTestId('hr-employee-row').innerText()) && calledWith('GET', '/crocodial/hr/activity').length === hrBefore, `${label}: the employee-name filter narrows the list at once, without asking again`);
-    await page.getByPlaceholder('Search by name').fill('zzz');
-    await page.getByTestId('hr-employee-empty').waitFor();
-    await page.getByPlaceholder('Search by name').fill('');
-    await page.getByTestId('hr-side-sales').waitFor();
+    await picker.fill('zzz');
+    check(/No employee matches/.test(await page.getByRole('listbox').innerText()), `${label}: a name with no match says so`);
+    await picker.fill('');
+    await lb.getByRole('option', { name: 'All Employees' }).click();
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="hr-employee-row"]').length > 1);
+    check(true, `${label}: All Employees brings everyone back`);
     // View Activity
     await anita.getByRole('button', { name: /View activity of Anita Shah/ }).click();
-    const dlg = page.getByTestId('hr-employee-dialog');
+    const dlg = page.getByTestId('hr-employee-panel');
     await dlg.getByTestId('hr-employee-calls').waitFor();
     const eq = last('GET', '/crocodial/hr/employee').query;
     check(eq.profileId === 'p1' && eq.from === hrq().from && eq.to === hrq().to, `${label}: View Activity asks for that employee and the period on screen`, eq);
@@ -302,8 +314,8 @@ try {
     check(last('GET', '/crocodial/hr/employee').query.page === '2', `${label}: the next page is asked for`);
     check(await dlg.getByText('Follow-ups scheduled in this period (1)').isVisible() && /Call back/.test(await dlg.innerText()), `${label}: follow-ups are listed`);
     const [dlE] = await Promise.all([page.waitForEvent('download'), dlg.getByTestId('hr-employee-pdf').click()]);
-    check(/^Crocodial-Activity-Anita-Shah-.*\.pdf$/.test(dlE.suggestedFilename()) && last('GET', '/crocodial/hr/employee/pdf').query.profileId === 'p1', `${label}: Download PDF in the dialog saves that employee's PDF`);
-    await page.keyboard.press('Escape');
+    check(/^Crocodial-Activity-Anita-Shah-.*\.pdf$/.test(dlE.suggestedFilename()) && last('GET', '/crocodial/hr/employee/pdf').query.profileId === 'p1', `${label}: Download PDF in the employee's panel saves that employee's PDF`);
+    await dlg.getByRole('button', { name: 'Back to all employees' }).click();
     await dlg.waitFor({ state: 'detached' });
     // PDFs from the list
     const [dlR] = await Promise.all([page.waitForEvent('download'), anita.getByRole('button', { name: /Download PDF of Anita Shah/ }).click()]);
@@ -313,7 +325,7 @@ try {
     check(/Sales/.test(dlD.suggestedFilename()) && dq.departmentId === MP && dq.division === 'SALES', `${label}: a department PDF for one side`, dq);
     const [dlC] = await Promise.all([page.waitForEvent('download'), page.getByTestId('hr-consolidated-pdf').click()]);
     const cq = last('GET', '/crocodial/hr/pdf').query;
-    check(/^Crocodial-Activity-Report-/.test(dlC.suggestedFilename()) && !cq.departmentId && !cq.division, `${label}: the consolidated PDF for everything in view`, cq);
+    check(/^Crocodial-Activity-Report-/.test(dlC.suggestedFilename()) && !cq.departmentId && !cq.division, `${label}: the all-departments report for everything in view`, cq);
     check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${label}: the page does not scroll sideways`);
     // refused
     reset(); state.hrForbidden = true;
