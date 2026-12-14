@@ -103,7 +103,8 @@ const MEMBERS = [member(1), member(2, { name: 'Ravi Kumar', skills: 'Tally', int
   await page.waitForSelector('[data-testid="talent-total"]');
   check(/Page 1 of 2/.test(await page.innerText('body')) && (await page.locator('li').count()) === 20, 'a long pool comes in pages of 20');
   await page.click('text=Next');
-  await wait(page, () => /Page 2 of 2/.test(document.body.innerText));
+  // the page number changes at once; wait for page 2's members to arrive
+  await wait(page, () => /Page 2 of 2/.test(document.body.innerText) && document.querySelectorAll('li').length === 5);
   check((await page.locator('li').count()) === 5 && (await page.evaluate(() => window.__gets.at(-1))).includes('page=2'), 'Next asks the server for page 2');
   await page.close();
 }
