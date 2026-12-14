@@ -348,6 +348,7 @@ $PSQL -d "$DB" -o /dev/null -f supabase/tests/crocodial_department_link_remove_t
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/demo_meet_organiser_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/demo_whatsapp_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/demo_day_meet_status_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
+$PSQL -d "$DB" -o /dev/null -f supabase/tests/demo_business_details_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/ai_studio_dev_audit_fixes_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/ai_studio_home_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/ai_studio_task_fields_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
@@ -383,6 +384,8 @@ $PSQL -d "$DB" -o /dev/null -f supabase/tests/ai_studio_task_visibility_fast_tes
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/chat_unread_summary_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 # the staging database script (docs/TESTING_ENVIRONMENT.md): builds from empty, refuses production and a database that has the CRM
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/staff_placement_change_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
+$PSQL -d "$DB" -o /dev/null -f supabase/tests/employee_transfer_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
+bash supabase/tests/employee_transfer_concurrency_test.sh
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/delete_crm_profile_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/oh_lead_filter_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/crocodial_activity_reports_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"

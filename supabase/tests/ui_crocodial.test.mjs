@@ -310,6 +310,38 @@ try {
     check(await lf.getByTestId('croc-link-served').getByText(/already serves Whatsbox · Support/).isVisible() && await lf.getByLabel('CRM department').isDisabled()
       && await lf.getByRole('button', { name: /Link \(stays off\)|Move to this branch/ }).isDisabled(),
       `${label}: a branch that already serves a Support department says so and offers no second one`);
+    // Hide a connection: only that one leaves this person's list (kept in this browser), nothing is written, and Unhide brings it back
+    const first = state.o.connections[0];
+    state.o.connections.push({ ...first, id: 'cccccccc-0000-4000-8000-000000000002', name: 'Spare account', externalAccountLabel: null, enabled: true });
+    await page.getByRole('button', { name: 'Refresh' }).first().click();
+    const spare = page.getByTestId('croc-connection').filter({ hasText: 'Spare account' });
+    await spare.waitFor();
+    const writesBefore = state.calls.filter(c => c.method !== 'GET').length;
+    await spare.getByTestId('croc-connection-menu').click();
+    await page.getByRole('menuitem', { name: /Hide connection/ }).click();
+    await spare.waitFor({ state: 'detached' });
+    check(await page.getByTestId('croc-connection').filter({ hasText: first.name }).count() === 1 && await page.getByTestId('croc-connection').count() === 1
+      && state.calls.filter(c => c.method !== 'GET').length === writesBefore && state.o.connections.find(c => c.name === 'Spare account').enabled,
+      `${label}: Hide connection takes only that connection out of the list, writes nothing, and the connection stays on`);
+    const hiddenBox = page.getByTestId('croc-hidden-connections');
+    await hiddenBox.getByRole('button', { name: /Hidden connections/ }).click();
+    check(await hiddenBox.getByTestId('croc-hidden-connection').count() === 1 && await hiddenBox.getByText('Spare account').isVisible(),
+      `${label}: Hidden connections lists it`);
+    await page.reload();
+    await page.evaluate(() => window.mount());
+    await page.getByRole('heading', { name: 'Crocodial Integration' }).waitFor();
+    await page.getByTestId('croc-hidden-connections').waitFor();
+    check(await page.getByTestId('croc-connection').filter({ hasText: 'Spare account' }).count() === 0 && await page.getByTestId('croc-connection').filter({ hasText: first.name }).count() === 1,
+      `${label}: it stays hidden after the page is loaded again`);
+    await page.getByTestId('croc-hidden-connections').getByRole('button', { name: /Hidden connections/ }).click();
+    await page.getByTestId('croc-connection-unhide').click();
+    await page.getByTestId('croc-connection').filter({ hasText: 'Spare account' }).waitFor();
+    check(await page.getByTestId('croc-hidden-connections').count() === 0 && await page.getByTestId('croc-connection').count() === 2
+      && await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('amuwa.crocodial.hiddenConnections.')).length) === 0,
+      `${label}: Unhide brings it back and forgets the setting`);
+    state.o.connections = state.o.connections.filter(c => c.name !== 'Spare account');
+    await page.getByRole('button', { name: 'Refresh' }).first().click();
+    await page.getByTestId('croc-connection').filter({ hasText: 'Spare account' }).waitFor({ state: 'detached' });
     // (20270501000400) unlink a department mapped by mistake: confirmed first, only that link goes, and it can be linked again
     const wbRow = page.getByTestId('croc-link').filter({ hasText: 'Whatsbox · Support' });
     let onRowsLocked = true;

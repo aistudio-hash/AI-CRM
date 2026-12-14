@@ -145,7 +145,7 @@ export const SuperAdminDashboard: React.FC = () => {
       {page === 'lead-tags' && <LeadTagsPage departments={departments.flatMap(d => (d.dbId ? [{ id: d.dbId, name: d.name }] : []))} canCompanyWide />}
       {page === 'lead-whatsapp' && <LeadWhatsAppSettingsPage />}
       {page === 'demo-whatsapp' && <DemoWhatsAppSettingsPage />}
-      {page === 'crocodial' && <CrocodialAdminPage />}
+      {page === 'crocodial' && <CrocodialAdminPage userId={user?.id} />}
       {page === 'crocodial-activity' && <CrocodialTeamPanel />}
       {page === 'chat' && <ChatRoute />}
       {page === 'notifications' && <NotificationsPage />}
