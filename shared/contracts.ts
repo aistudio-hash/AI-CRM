@@ -10718,3 +10718,26 @@ export interface CrocReportSubmitResult {
 }
 /** A PDF as the API returns it: base64 inside the usual JSON answer. */
 export interface CrocReportFile { fileName: string; contentBase64: string }
+
+// ---------------------------------------------------------------------------
+// Developers > Bugs board, and the bug report sent to HR (20270503000100)
+// ---------------------------------------------------------------------------
+export interface BugBoardItem {
+  id: string; reference: string; title: string; description: string; reporterName: string; assigneeId: string | null;
+  /** the primary contact, otherwise the developers who worked on it */
+  assignedTo: string | null; priority: DevIssuePriority; status: DevBugStatus; createdAt: string; updatedAt: string;
+  /** the Team Lead may delete any bug; a developer the bugs they reported (the database checks again) */
+  canDelete: boolean;
+}
+export interface BugBoardCounts { total: number; pending: number; inProgress: number; resolved: number }
+export interface BugBoard { isLead: boolean; items: BugBoardItem[]; counts: BugBoardCounts; dataHash: string; generatedAt: string; generatedBy: { id: string; name: string } }
+export interface BugReportAccess { send: boolean; read: boolean }
+/** a report as the lists show it (the saved copy and the file stay on the server) */
+export interface BugReportRecord {
+  id: string; reportName: string; sentById: string | null; sentBy: string; sentAt: string;
+  totalBugs: number; pendingBugs: number; inProgressBugs: number; resolvedBugs: number; fileName: string; fileSize: number;
+}
+export interface BugReportPage { total: number; page: number; pageSize: number; items: BugReportRecord[] }
+export interface BugReportSendResult { report: BugReportRecord; repeated: boolean; notified?: number }
+/** A PDF as the API returns it: base64 inside the usual JSON answer. */
+export interface BugReportFile { fileName: string; contentBase64: string }

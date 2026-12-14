@@ -1,4 +1,4 @@
-import type { DevBug, DevBugAccess, DevBugList, DevBugProject, DevBugRow, DevBugSlaSettings, DevBugStatus, DevTeamMember } from '../../../shared/contracts';
+import type { BugBoard, BugReportAccess, BugReportFile, BugReportPage, BugReportRecord, BugReportSendResult, DevBug, DevBugAccess, DevBugList, DevBugProject, DevBugRow, DevBugSlaSettings, DevBugStatus, DevTeamMember } from '../../../shared/contracts';
 import type { BugDuplicateInput, BugSlaSettingsInput, BugTaskCreateInput, BugTaskLinkInput, BugTriageInput } from '../../../shared/validation';
 import { api } from './client';
 
@@ -39,5 +39,14 @@ export const bugsApi = {
     api.post<DevBug>(`/bugs/${encodeURIComponent(id)}/updates`, b),
   comment: (id: string, note: string) => api.post<DevBug>(`/bugs/${encodeURIComponent(id)}/comment`, { note }),
   team: () => api.get<DevTeamMember[]>('/bugs/team'),
-  setTeam: (profileId: string, member: boolean, lead?: boolean) => api.post<DevTeamMember[]>('/bugs/team', { profileId, member, ...(lead === undefined ? {} : { lead }) })
+  setTeam: (profileId: string, member: boolean, lead?: boolean) => api.post<DevTeamMember[]>('/bugs/team', { profileId, member, ...(lead === undefined ? {} : { lead }) }),
+  /** 20270503000100: the simple Bugs table (every bug with its description), Delete bug, Export PDF / Send to HR, and HR's Bugs (read only) */
+  board: () => api.get<BugBoard>('/bugs/board'),
+  remove: (id: string) => api.delete<{ id: string; reference: string; deleted: boolean }>(`/bugs/${encodeURIComponent(id)}`),
+  reportAccess: () => api.get<BugReportAccess>('/bugs/report/access'),
+  reportPdf: () => api.get<BugReportFile>('/bugs/report/pdf'),
+  reportSend: (requestId: string) => api.post<BugReportSendResult>('/bugs/report/send', { requestId }),
+  reports: (q: { q?: string; from?: string; to?: string; page?: number; pageSize?: number } = {}) =>
+    api.get<BugReportPage>('/bugs/reports', Object.fromEntries(Object.entries(q).filter(([, v]) => v !== undefined && v !== '')) as Record<string, string>),
+  reportFile: (id: string, action: 'VIEW' | 'DOWNLOAD') => api.get<BugReportFile & { report: BugReportRecord }>(`/bugs/reports/${encodeURIComponent(id)}/file`, { action })
 };

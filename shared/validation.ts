@@ -6046,3 +6046,18 @@ export const crocReportsListQuerySchema = z.object({
   .refine(v => !v.from || !v.to || v.from <= v.to, { message: 'The start date is after the end date.', path: ['from'] });
 export type CrocReportsListQuery = z.infer<typeof crocReportsListQuerySchema>;
 export const crocReportFileQuerySchema = z.object({ action: z.enum(['VIEW', 'DOWNLOAD']).default('VIEW') }).strict();
+
+// ---------------------------------------------------------------------------
+// Developers > Bugs: Send to HR and HR > Bugs (20270503000100)
+// ---------------------------------------------------------------------------
+export const bugReportSendSchema = z.object({ requestId: uuidSchema }).strict();
+export const bugReportsListQuerySchema = z.object({
+  q: z.string().trim().max(100, 'Keep the search under 100 characters.').optional(),
+  from: isoDate.optional(),
+  to: isoDate.optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25)
+}).strict()
+  .refine(v => !v.from || !v.to || v.from <= v.to, { message: 'The start date is after the end date.', path: ['from'] });
+export type BugReportsListQuery = z.infer<typeof bugReportsListQuerySchema>;
+export const bugReportFileQuerySchema = z.object({ action: z.enum(['VIEW', 'DOWNLOAD']).default('VIEW') }).strict();
