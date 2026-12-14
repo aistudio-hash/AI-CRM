@@ -1,6 +1,7 @@
 import { getServiceClient } from '../db/supabase.js';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
+  TalentPoolChoice,
   CareerApplication,
   CareerFile,
   CareerJob,
@@ -114,6 +115,17 @@ export class CareerRepository {
   }
   replyInterview(proposal: string, action: string, startsAt: string | null, note: string | null): Promise<InterviewProposal> {
     return this.call('career_interview_reply', { p_proposal: proposal, p_action: action, p_starts_at: startsAt, p_note: note });
+  }
+  /** The talent pool choice: the candidate's own row only */
+  talentPool(): Promise<TalentPoolChoice> {
+    return this.call('career_talent_pool', {});
+  }
+  setTalentPool(data: unknown): Promise<TalentPoolChoice> {
+    return this.call('career_talent_pool_set', { p_data: data });
+  }
+  /** A pool member's resume, for HR staff (the database checks the caller and that the candidate is in the pool) */
+  talentResume(id: string): Promise<CareerFile> {
+    return this.call('recruiter_talent_resume', { p_id: id });
   }
   interviews(): Promise<CareerInterview[]> {
     return this.call('career_interviews', {});

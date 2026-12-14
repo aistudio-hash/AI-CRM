@@ -1,4 +1,4 @@
-import { careerTrainingInviteSchema } from '../../shared/validation.js';
+import { candidateTalentPoolSchema, careerTrainingInviteSchema } from '../../shared/validation.js';
 import {
   careerOfferSchema,
   careerOfferReplySchema,
@@ -105,6 +105,12 @@ export class CareerService {
   }
   interviewProposals() {
     return this.repo.interviewProposals();
+  }
+  talentPool() {
+    return this.repo.talentPool();
+  }
+  setTalentPool(body: unknown) {
+    return this.repo.setTalentPool(parse(candidateTalentPoolSchema, body));
   }
   proposeInterview(applicationId: string, body: unknown) {
     const b = parse(candidateInterviewProposeSchema, body);
@@ -245,11 +251,13 @@ export class CareerService {
       throw e;
     }
   }
-  async fileUrl(id: string, scope: boolean | 'RECRUITER' = false) {
-    const f = await this.repo.file(
-      parse(uuidSchema, id),
-      scope === 'RECRUITER' ? { action: 'READ_RECRUITER' } : scope ? { action: 'READ_HR' } : null,
-    );
+  async fileUrl(id: string, scope: boolean | 'RECRUITER' | 'TALENT' = false) {
+    const f = scope === 'TALENT'
+      ? await this.repo.talentResume(parse(uuidSchema, id))
+      : await this.repo.file(
+          parse(uuidSchema, id),
+          scope === 'RECRUITER' ? { action: 'READ_RECRUITER' } : scope ? { action: 'READ_HR' } : null,
+        );
     if (f.status !== 'READY')
       throw new AppError('NOT_FOUND', 'Resume not available.');
     return {

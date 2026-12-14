@@ -10858,3 +10858,24 @@ export interface EmployeeTransferHistoryItem {
   accessRevoked: { departmentId: string; division: string }[] | null;
 }
 export interface EmployeeTransferHistoryList { items: EmployeeTransferHistoryItem[]; total: number; page: number; pageSize: number }
+
+// Talent pool (migration 20270504000100): candidates who asked to be e-mailed when a matching role opens
+// ---------------------------------------------------------------------------
+export type TalentJobType = 'FULL_TIME' | 'INTERNSHIP' | 'ANY';
+/** GET/POST /candidate/talent-pool: the candidate's own choice */
+export interface TalentPoolChoice { member: boolean; joinedAt: string | null; interests: string; hobbies: string; jobType: TalentJobType }
+/** One member as HR sees them (no phone or e-mail in the list) */
+export interface TalentPoolMember {
+  id: string; name: string; city: string; education: string; experience: string; skills: string;
+  /** used for matching */
+  interests: string;
+  /** for HR to read only: never used for matching */
+  hobbies: string;
+  jobType: TalentJobType; joinedAt: string;
+  /** the newest ready resume; open it with GET /recruiter/talent-pool/resumes/:id/url */
+  resumeId: string | null;
+  /** new-role e-mails sent so far */
+  alerts: number;
+}
+/** GET /recruiter/talent-pool */
+export interface RecruiterTalentPool { items: TalentPoolMember[]; total: number; page: number }

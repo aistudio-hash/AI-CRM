@@ -6125,3 +6125,19 @@ export type EmployeeTransferPlanInput = z.infer<typeof employeeTransferPlanSchem
 export type EmployeeTransferCreateInput = z.infer<typeof employeeTransferCreateSchema>;
 export type EmployeeTransferEmployeesQuery = z.infer<typeof employeeTransferEmployeesQuerySchema>;
 export type EmployeeTransferHistoryQuery = z.infer<typeof employeeTransferHistoryQuerySchema>;
+
+// Talent pool (migration 20270504000100)
+// ---------------------------------------------------------------------------
+const talentText = z.string().trim().max(500, 'Keep this under 500 characters.');
+/** The candidate joins (with interests, hobbies and job type) or leaves the talent pool */
+export const candidateTalentPoolSchema = z
+  .object({
+    join: z.boolean({ message: 'Say whether to join or leave the talent pool.' }),
+    interests: talentText.optional(),
+    hobbies: talentText.optional(),
+    jobType: z.enum(['FULL_TIME', 'INTERNSHIP', 'ANY']).optional()
+  })
+  .strict();
+export const recruiterTalentPoolQuerySchema = z
+  .object({ q: z.string().trim().max(100, 'Keep the search under 100 characters.').optional(), page: z.coerce.number().int().min(1).max(1000).default(1) })
+  .strict();
