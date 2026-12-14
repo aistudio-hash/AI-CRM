@@ -503,7 +503,7 @@ export const LeadsView: React.FC<{
                           {scope || (l.scopeRow && !l.scopeRow.isMine) ? <Eye className="w-3.5 h-3.5" /> : <Pencil className="w-3.5 h-3.5" />}{' '}
                           {scope ? scope.actionLabel || 'View' : l.scopeRow && !l.scopeRow.isMine ? 'View' : l.paymentWorkflow === 'PENDING_PAYMENT_CONFIRMATION' ? 'Open' : 'Edit'}
                         </button>
-                        {appointo && !scope && !(l.scopeRow && !l.scopeRow.isMine) && !l.paymentWorkflow && (
+                        {appointo && !scope && !(l.scopeRow && !l.scopeRow.isMine) && (
                           <button type="button" className={`${btn.secondary} ml-2`} onClick={() => setAppointoLead(l.id)} aria-label={`Send ${l.name} to Appointo`}>
                             <CalendarPlus className="w-3.5 h-3.5" /> Send to Appointo
                           </button>

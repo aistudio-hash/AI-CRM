@@ -25,7 +25,7 @@ const srv = createServer((req, res) => {
 await new Promise(r => srv.listen(0, r));
 const base = `http://127.0.0.1:${srv.address().port}`;
 const lead = { id: 'lead-se', lifecycleStage: 'LEAD', leadStatus: 'NEW', name: 'Ravi Kumar', company: 'Ravi Kumar', phone: '+919866600009', whatsapp: null, email: null, city: null, address: null,
-  businessCategory: null, leadSource: 'Field visit', services: [], createdAt: '2026-12-10T10:00:00Z', updatedAt: '2026-12-10T10:00:00Z', nextFollowUpAt: null, paymentWorkflow: null };
+  businessCategory: null, leadSource: 'Field visit', services: [], createdAt: '2026-12-10T10:00:00Z', updatedAt: '2026-12-10T10:00:00Z', nextFollowUpAt: null, paymentWorkflow: 'NONE' };
 const calls = [];
 async function api(route) {
   const p = new URL(route.request().url()).pathname.replace('/api/v1', '');
