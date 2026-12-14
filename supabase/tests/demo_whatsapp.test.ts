@@ -92,11 +92,17 @@ check((await runDemoWhatsApp({ mode: 'off' })).claimed === 0, 'off processes not
   check(demoWhatsAppSender({ WHATSAPP_WEBHOOK_URL: HOOK, WABASTORE_WEBHOOK_URL: 'https://wabastore.example.test/x' } as any) instanceof WebhookDemoSender,
     'with the webhook set, it is the one sender (never Wabastore as well)');
   check(demoWhatsAppDelivery({ AUTOMATION_MODE_DEMO_WHATSAPP: 'live', WHATSAPP_WEBHOOK_URL: HOOK } as any).ready, 'live with the webhook is ready');
+  const BIZ = 'https://hooks.example.test/webhook/business';
+  check(whatsAppWebhookUrl({ business: BIZ, WHATSAPP_WEBHOOK_URL: HOOK } as any) === BIZ && whatsAppWebhookUrl({ business: ' ', WHATSAPP_WEBHOOK_URL: HOOK } as any) === HOOK
+    && whatsAppWebhookUrl({ business: 'http://hooks.example.test/x' } as any) === null, 'the `business` variable wins over WHATSAPP_WEBHOOK_URL (one webhook only), https only');
+  check(/\(business\)/.test(demoWhatsAppDelivery({ AUTOMATION_MODE_DEMO_WHATSAPP: 'live', business: BIZ } as any).note), 'the settings page names the `business` webhook');
 
   const full = job({ dedupeKey: 'k', company: 'Ravi Traders', email: null, endsAt: '2026-12-15T10:15:00Z', demoStatus: 'SCHEDULED', mode: 'ONLINE',
     service: 'WHATSAPP_API', serviceName: 'WhatsApp API', baId: 'ba-1', requestedById: 'se-1', requestedByName: 'Sam', requestSource: 'SALES_EXECUTIVE',
     departmentId: 'dep-1', departmentName: 'Wabastore' });
   const p = demoWebhookPayload(full, new Date('2026-12-11T08:00:00Z')) as any;
+  check(p.customer_name && p.customer_whatsapp === p.whatsapp_number && p.business_name === 'Ravi Traders' && p.product === 'WhatsApp API'
+    && p.business_associate_name === p.ba_name && p.sent_on_behalf_of === p.ba_name && p.google_meet_link === p.meet_link, 'the Business Associate template fields are filled');
   check(p.event === 'demo.booked' && p.idempotencyKey === 'demo-whatsapp:w-1' && p.eventId === 'w-1' && p.attempt === 1 && p.sentAt === '2026-12-11T08:00:00.000Z',
     'the payload says what happened, once per message (the same key on every attempt)', p);
   check(p.customer.name === 'Ravi' && p.customer.company === 'Ravi Traders' && p.customer.phone === '+919820000123' && p.customer.email === null, 'the customer', p.customer);
