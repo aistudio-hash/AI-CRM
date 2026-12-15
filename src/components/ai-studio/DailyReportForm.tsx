@@ -36,6 +36,9 @@ export const DailyReportForm: React.FC<{ existing?: AiStudioReportDetail; onDone
   // Additional Note (50, stored as remarks). The Daily Work Description, the challenges and tomorrow's plan of an older report are kept as they are (sent back
   // unchanged), never asked for.
   const withinLimits = reportWordsWithinLimits(text);
+  // (20270506000100) a Team Lead's own report goes straight to HR when it is submitted: no Department Head has to exist for it
+  const direct = ctx.data?.role === 'LEAD';
+  const canSubmit = !!ctx.data?.hasReviewer || direct;
   const [attempted, setAttempted] = useState(false);
   const [search, setSearch] = useState('');
   const [saving, setSaving] = useState<'draft' | 'submit' | null>(null);
@@ -116,7 +119,7 @@ export const DailyReportForm: React.FC<{ existing?: AiStudioReportDetail; onDone
       if (tk && tk.updates > 0) details.push(ticketCountText(tk.updates, tk.tickets));
       const ok = await confirmAction({
         title: 'Submit Daily Report?',
-        description: `It will be shared with ${ctx.data?.reviewer ?? 'your reviewer'} for review.`,
+        description: direct ? 'It will be sent to HR.' : `It will be shared with ${ctx.data?.reviewer ?? 'your reviewer'} for review.`,
         details,
         confirmLabel: 'Confirm submission',
         cancelLabel: 'Review report'
@@ -154,7 +157,7 @@ export const DailyReportForm: React.FC<{ existing?: AiStudioReportDetail; onDone
       <Card className="p-5 space-y-3">
         <div>
           <h2 className="text-base font-extrabold text-slate-900">{editing && editing.status !== 'DRAFT' ? 'Correct your Daily Report' : 'Daily Report'}</h2>
-          <p className="text-xs text-slate-500">Pick the tasks you worked on and say what you completed today. Your Team Lead reviews it.</p>
+          <p className="text-xs text-slate-500">Pick the tasks you worked on and say what you completed today. {direct ? 'It goes straight to HR.' : 'Your Team Lead reviews it.'}</p>
         </div>
         <div className="grid sm:grid-cols-3 gap-3 items-end">
           <Field label="Report date" htmlFor="ai-dr-date" required>
@@ -162,7 +165,7 @@ export const DailyReportForm: React.FC<{ existing?: AiStudioReportDetail; onDone
               disabled={!!editing && editing.status !== 'DRAFT'} onChange={e => { setError(''); setDate(e.target.value); }} />
           </Field>
           <p className="sm:col-span-2 text-xs text-slate-500">
-            {ctx.data?.role === 'LEAD' ? 'Team Lead' : 'Team Member'} · {!ctx.data?.hasReviewer ? 'there is nobody to review this report yet; you can save a draft.' : `reviewed by ${ctx.data.reviewer}${ctx.data.route === 'TEAM_LEAD' ? '; once approved, it is sent to HR' : ''}.`}
+            {ctx.data?.role === 'LEAD' ? 'Team Lead' : 'Team Member'} · {direct ? 'sent straight to HR when you submit.' : !ctx.data?.hasReviewer ? 'there is nobody to review this report yet; you can save a draft.' : `reviewed by ${ctx.data.reviewer}${ctx.data.route === 'TEAM_LEAD' ? '; once approved, it is sent to HR' : ''}.`}
           </p>
         </div>
         {existingId && (
@@ -244,7 +247,7 @@ export const DailyReportForm: React.FC<{ existing?: AiStudioReportDetail; onDone
         <div className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:justify-end">
           {onCancel && <button type="button" className={ghostBtn} disabled={!!saving} onClick={onCancel}>Cancel</button>}
           <button type="button" className={ghostBtn} disabled={!!saving} onClick={() => void save(false)}>{saving === 'draft' ? 'Saving…' : 'Save draft'}</button>
-          <button type="submit" className={primaryBtn} disabled={!!saving || !ctx.data?.hasReviewer || !withinLimits}
+          <button type="submit" className={primaryBtn} disabled={!!saving || !canSubmit || !withinLimits}
             data-testid="daily-submit">{saving === 'submit' ? 'Submitting…' : 'Submit Daily Report'}</button>
         </div>
       </Card>

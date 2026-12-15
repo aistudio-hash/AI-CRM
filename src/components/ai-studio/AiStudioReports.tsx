@@ -110,7 +110,9 @@ export const ReportForm: React.FC<{ existing?: AiStudioReportDetail; onDone: (r:
           </Field>
         ))}
         <p className="text-xs text-slate-500">
-          {!ctx.data?.hasReviewer
+          {ctx.data?.role === 'LEAD'
+            ? 'When you submit, this report goes straight to HR.'
+            : !ctx.data?.hasReviewer
             ? 'There is nobody to review this report yet. You can save a draft.'
             : ctx.data.route === 'DIRECT' && ctx.data.role === 'MEMBER'
             ? `You have no Team Lead assigned yet, so this report goes straight to ${ctx.data.reviewer} for review and approval. Once a Team Lead is assigned, new reports go to them first.`
@@ -122,7 +124,7 @@ export const ReportForm: React.FC<{ existing?: AiStudioReportDetail; onDone: (r:
         <div className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:justify-end">
           {onCancel && <button type="button" className={ghostBtn} disabled={!!saving} onClick={onCancel}>Cancel</button>}
           <button type="button" className={ghostBtn} disabled={!!saving} onClick={() => void save(false)}>{saving === 'draft' ? 'Saving…' : 'Save draft'}</button>
-          <button type="submit" className={primaryBtn} disabled={!!saving || !ctx.data?.hasReviewer || !reportWordsWithinLimits(text)}>{saving === 'submit' ? 'Submitting…' : 'Submit Daily Report'}</button>
+          <button type="submit" className={primaryBtn} disabled={!!saving || !(ctx.data?.hasReviewer || ctx.data?.role === 'LEAD') || !reportWordsWithinLimits(text)}>{saving === 'submit' ? 'Submitting…' : 'Submit Daily Report'}</button>
         </div>
       </Card>
     </form>
