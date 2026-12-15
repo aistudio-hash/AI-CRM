@@ -13,14 +13,14 @@ import { pdfSafe, wrapText } from '../reports/weeklyPdf.js';
  * department and side (Sales / Support) starts on its own page with its own summary: they are never added together. The employee table repeats
  * its header on every page, never splits a row, and right-aligns its numbers.
  */
-const A4: [number, number] = [841.89, 595.28];
-const M = 36;
-const W = A4[0] - 2 * M;
+export const A4: [number, number] = [841.89, 595.28];
+export const M = 36;
+export const W = A4[0] - 2 * M;
 const TOP = A4[1] - 74;
 const BOTTOM = 46;
-const INK = rgb(0.09, 0.11, 0.16), GREY = rgb(0.38, 0.42, 0.48), LINE = rgb(0.86, 0.88, 0.91), BAND = rgb(0.95, 0.96, 0.98);
-const BRAND = rgb(0.13, 0.25, 0.62), AMBER = rgb(0.65, 0.42, 0.02), RED = rgb(0.72, 0.11, 0.11), GREEN = rgb(0.02, 0.47, 0.34);
-const AMBER_BG = rgb(1, 0.97, 0.9);
+export const INK = rgb(0.09, 0.11, 0.16), GREY = rgb(0.38, 0.42, 0.48), LINE = rgb(0.86, 0.88, 0.91), BAND = rgb(0.95, 0.96, 0.98);
+export const BRAND = rgb(0.13, 0.25, 0.62), AMBER = rgb(0.65, 0.42, 0.02), RED = rgb(0.72, 0.11, 0.11), GREEN = rgb(0.02, 0.47, 0.34);
+export const AMBER_BG = rgb(1, 0.97, 0.9);
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const pad2 = (n: number) => String(n).padStart(2, '0');
@@ -43,11 +43,13 @@ const DIVISION = { SALES: 'Sales', SUPPORT: 'Support' } as const;
 const role = (d: string) => (d === 'Operations Head' ? 'Operations Head (CEO)' : d);
 const DESIGNATION_FILTER = { DEPARTMENT_HEAD: 'Department Head', TEAM_HEAD: 'Team Lead', TEAM_MEMBER: 'Team Member' } as const;
 
-class Writer {
+export class Writer {
   page!: PDFPage;
   y = TOP;
   readonly pages: PDFPage[] = [];
   sub = '';
+  /** the small title under the company name in every page header (other reports reuse this writer) */
+  title = 'Crocodial Activity Report';
   constructor(readonly doc: PDFDocument, readonly regular: PDFFont, readonly bold: PDFFont, readonly italic: PDFFont, readonly logo: PDFImage) {}
 
   /** A new page; its header carries the department and side it belongs to. */
@@ -58,7 +60,7 @@ class Writer {
     const p = this.page, h = 30, w = (this.logo.width / this.logo.height) * h;
     p.drawImage(this.logo, { x: M, y: A4[1] - M - h + 4, width: w, height: h });
     p.drawText('Amuwa Corporation', { x: M + w + 10, y: A4[1] - M - 8, size: 14, font: this.bold, color: BRAND });
-    p.drawText('Crocodial Activity Report', { x: M + w + 10, y: A4[1] - M - 22, size: 9.5, font: this.regular, color: GREY });
+    p.drawText(this.title, { x: M + w + 10, y: A4[1] - M - 22, size: 9.5, font: this.regular, color: GREY });
     const sub2 = pdfSafe(sub);
     p.drawText(sub2, { x: A4[0] - M - this.bold.widthOfTextAtSize(sub2, 10), y: A4[1] - M - 8, size: 10, font: this.bold, color: INK });
     p.drawLine({ start: { x: M, y: A4[1] - M - 32 }, end: { x: A4[0] - M, y: A4[1] - M - 32 }, thickness: 1, color: LINE });
@@ -251,7 +253,7 @@ function drawSection(w: Writer, r: CrocReport, s: CrocReportSection) {
 }
 
 /** The footer of every page, with the page count now that it is known. */
-function addFooters(pages: PDFPage[], regular: PDFFont, bold: PDFFont, text: string) {
+export function addFooters(pages: PDFPage[], regular: PDFFont, bold: PDFFont, text: string) {
   const stamp = pdfSafe(text);
   pages.forEach((p, i) => {
     p.drawLine({ start: { x: M, y: 34 }, end: { x: A4[0] - M, y: 34 }, thickness: 0.6, color: LINE });

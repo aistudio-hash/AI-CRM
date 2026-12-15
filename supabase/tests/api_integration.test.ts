@@ -19350,6 +19350,91 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   }
 }
 
+// --- Employee Performance reports (20270505000100): HR reads the performance of Telecallers, Business Associates and Sales Executives, department by department, and downloads
+// the individual, designation-wise and complete-department PDFs; a Telecaller reads only their own; another department's people see nothing; the PDFs follow the same rules ---
+{
+  const { PDFDocument } = await import('pdf-lib');
+  const one = async (sql: string, args: unknown[] = []) => (await db.query(sql, args)).rows[0];
+  const mp = (await one(`select id from public.departments where slug = 'mpillar'`)).id as string;
+  const hrD = (await one(`select id from public.departments where slug = 'hr'`)).id as string;
+  const dg = (await one(`select id from public.departments where slug = 'digitree'`)).id as string;
+  const mkUser = async (key: string, email: string, name: string, meta: Record<string, unknown>) => {
+    const u = await one(`insert into auth.users (email, raw_user_meta_data, raw_app_meta_data) values ($1, $2::jsonb, $3::jsonb) returning id`,
+      [email, JSON.stringify({ full_name: name }), JSON.stringify({ provider: 'email', providers: ['email'], provisioned_by: sa.id, ...meta })]);
+    await db.query(`update public.profiles set status = 'ACTIVE' where id = $1`, [u.id]);
+    tokens.set(key, tokenFor(u.id));
+    return u.id as string;
+  };
+  const teamOf = async (d: string, division: string) => (await one(`select id from public.teams where department_id = $1 and division = $2 order by created_at limit 1`, [d, division])).id as string;
+  const tc = await mkUser('perfTc', 'perf.tc@example.com', 'PERF Telecaller', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: await teamOf(mp, 'SALES') });
+  const tc2 = await mkUser('perfTc2', 'perf.tc2@example.com', 'PERF Telecaller Two', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: await teamOf(mp, 'SALES') });
+  await db.query(`update public.profiles set sales_sub_role = 'TELECALLER' where id = any($1::uuid[])`, [[tc, tc2]]);
+  await mkUser('perfHr', 'perf.hr@example.com', 'PERF HR', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: (await one(`select id from public.teams where department_id = $1 order by created_at limit 1`, [hrD])).id });
+  await mkUser('perfOther', 'perf.other@example.com', 'PERF Other', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: await teamOf(dg, 'GENERAL') });
+  await db.query(`delete from public.crocodial_connections where credential_ref = 'CROCODIAL_TOKEN_PERFTEST'`);
+  const conn = (await one(`insert into public.crocodial_connections (name, credential_ref, enabled, timezone) values ('PERF', 'CROCODIAL_TOKEN_PERFTEST', true, 'Asia/Kolkata') returning id`)).id as string;
+  const offConns = (await db.query(`update public.crocodial_connections set enabled = false where enabled and id <> $1 returning id`, [conn])).rows.map(x => x.id as string);
+  await db.query(`insert into public.crocodial_rollout (department_id, division, allowed) values ($1, 'SALES', true) on conflict (department_id, division) do update set allowed = true`, [mp]);
+  await db.query(`insert into public.crocodial_department_links (connection_id, department_id, division, enabled) values ($1, $2, 'SALES', true)`, [conn, mp]);
+  await db.query(`insert into public.crocodial_employee_mappings (connection_id, external_employee_id, external_name, profile_id, department_id, division, status, approved_at, effective_from)
+    values ($1, 9301, 'perf tc', $2, $3, 'SALES', 'APPROVED', now() - interval '60 days', now() - interval '60 days')`, [conn, tc, mp]);
+  await db.query(`insert into public.crocodial_sync_state (connection_id, resource, checkpoint, last_full_at, last_ok_at) select $1, r, now(), now(), now() from unnest(array['leads', 'call-logs', 'followups', 'remarks']) r`, [conn]);
+  await db.query(`insert into public.crocodial_ext_calls (connection_id, external_id, called_by_ext, lead_ext, call_type, call_at, duration_seconds, connected, phone_number) values
+    ($1, 1, 9301, 1, 'outgoing', now() - interval '1 day', 60, true, '+919300000001'), ($1, 2, 9301, 2, 'outgoing', now() - interval '1 day', 0, false, '+919300000002'), ($1, 3, 9301, 3, 'outgoing', now() - interval '2 days', 40, true, '+919300000003')`, [conn]);
+  await db.query(`insert into public.crocodial_ext_leads (connection_id, external_id, name, phone_number, status, assigned_to_ext, external_updated_at) values
+    ($1, 1, 'PERF Hot', '+919300000001', 'Hot', 9301, now() - interval '1 day'), ($1, 2, 'PERF Interested', '+919300000002', 'Interested', 9301, now() - interval '1 day')`, [conn]);
+  const today = (await one(`select (now() at time zone 'Asia/Kolkata')::date::text d`)).d as string;
+  const from = (await one(`select ((now() at time zone 'Asia/Kolkata')::date - 6)::text d`)).d as string;
+  const q = `from=${from}&to=${today}`;
+  try {
+    let r = await api('perfHr', 'GET', '/employee-performance/access');
+    check(r.status === 200 && r.json.data.hr === true, 'performance API: HR is told it may open Employee Performance', r.json);
+    r = await api('perfOther', 'GET', '/employee-performance/access');
+    check(r.status === 200 && r.json.data.hr === false, 'performance API: another department\'s member is not', r.json);
+    r = await api('perfHr', 'GET', '/employee-performance/options');
+    check(r.status === 200 && r.json.data.departments.some((d: any) => d.id === mp) && r.json.data.employees.some((e: any) => e.id === tc && e.designation === 'TELECALLER' && e.departmentId === mp), 'performance API: the department and its Telecaller are offered', r.json);
+    r = await api('perfHr', 'GET', `/employee-performance/report?${q}&departmentId=${mp}&designation=TELECALLER`);
+    const sec = r.json.data?.sections?.find((s: any) => s.designation === 'TELECALLER');
+    const mine = sec?.employees.find((e: any) => e.profileId === tc), unmapped = sec?.employees.find((e: any) => e.profileId === tc2);
+    check(r.status === 200 && mine?.metrics.calls === 3 && mine.metrics.callSeconds === 100 && mine.metrics.hotLeads === 1, 'performance API: HR reads the Telecaller\'s calls, talk time and Hot leads (from Crocodial)', r.json);
+    check(unmapped && unmapped.metrics.calls === null && unmapped.metrics.hotLeads === null && sec.totals.calls === 3 && sec.unavailable.calls >= 1, 'performance API: a Telecaller with no Crocodial mapping is N/A (null), not zero, and the total leaves them out', unmapped);
+    r = await api('perfHr', 'GET', `/employee-performance/report?${q}&profileId=${tc}`);
+    check(r.status === 200 && r.json.data.sections.length === 1 && r.json.data.sections[0].employees.length === 1, 'performance API: one employee only', r.json);
+    for (const [scope, extra] of [['INDIVIDUAL', `&profileId=${tc}`], ['DESIGNATION', `&departmentId=${mp}&designation=TELECALLER`], ['DEPARTMENT', `&departmentId=${mp}`]] as const) {
+      r = await api('perfHr', 'GET', `/employee-performance/pdf?${q}&scope=${scope}${extra}`);
+      check(r.status === 200 && Buffer.from(r.json.data.contentBase64, 'base64').subarray(0, 5).toString('latin1') === '%PDF-' && /^Employee-Performance-/.test(r.json.data.fileName) && (await PDFDocument.load(Buffer.from(r.json.data.contentBase64, 'base64'))).getPageCount() >= 1,
+        `performance API: HR downloads the ${scope.toLowerCase()} PDF`, r.json.data?.fileName);
+    }
+    // the same rules for the Telecaller: their own report and PDF, nobody else's
+    r = await api('perfTc', 'GET', `/employee-performance/report?${q}&profileId=${tc}`);
+    check(r.status === 200 && r.json.data.sections[0]?.employees[0]?.metrics.calls === 3, 'performance API: a Telecaller reads their own report', r.json);
+    r = await api('perfTc', 'GET', `/employee-performance/report?${q}&profileId=${tc2}`);
+    check(r.status === 200 && r.json.data.hasData === false, 'performance API: but not a colleague\'s', r.json);
+    r = await api('perfTc', 'GET', `/employee-performance/pdf?${q}&scope=INDIVIDUAL&profileId=${tc2}`);
+    check(r.status === 404, 'performance API: nor a colleague\'s PDF (404, nothing to download)', r);
+    r = await api('perfTc', 'GET', `/employee-performance/pdf?${q}&scope=DEPARTMENT&departmentId=${mp}`);
+    check(r.status === 200, 'performance API: a department PDF holds only what the Telecaller may see', r.status);
+    check(JSON.stringify((await api('perfTc', 'GET', `/employee-performance/report?${q}&departmentId=${mp}`)).json.data.sections.flatMap((s: any) => s.employees.map((e: any) => e.profileId))) === JSON.stringify([tc]), 'performance API: and a department report lists only them');
+    for (const [scope, extra] of [['INDIVIDUAL', `&profileId=${tc}`], ['DEPARTMENT', `&departmentId=${mp}`]] as const) {
+      r = await api('perfOther', 'GET', `/employee-performance/pdf?${q}&scope=${scope}${extra}`);
+      check(r.status === 404, `performance API: another department's member gets no ${scope.toLowerCase()} PDF (404)`, r);
+    }
+    r = await api('perfOther', 'GET', `/employee-performance/report?${q}&departmentId=${mp}`);
+    check(r.status === 200 && r.json.data.hasData === false, 'performance API: nor the report', r.json);
+    r = await api('perfHr', 'GET', `/employee-performance/pdf?${q}&scope=DEPARTMENT`);
+    check(r.status === 422, 'performance API: a department PDF needs the department (422)', r);
+    r = await api('perfHr', 'GET', `/employee-performance/report?from=2026-01-01&to=${today}`);
+    check(r.status === 422, 'performance API: a period over 93 days is refused (422)', r);
+    r = await api('perfHr', 'GET', `/employee-performance/report?${q}&designation=POSITIVE`);
+    check(r.status === 422, 'performance API: an unknown designation is refused (422)', r);
+    r = await api(null, 'GET', `/employee-performance/report?${q}`);
+    check(r.status === 401, 'performance API: signed out is refused (401)', r);
+  } finally {
+    await db.query(`update public.crocodial_connections set enabled = true where id = any($1::uuid[])`, [offConns]);
+    await db.query(`delete from public.crocodial_connections where id = $1`, [conn]);
+  }
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();
