@@ -88,7 +88,7 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     }
     return json(full(b, false));
   }
-  // 20270503000100: the simple Bugs table, Export PDF / Send to HR (the second send of unchanged bugs is refused, as the database does)
+  // 20270504000100: the simple Bugs table, Export PDF / Send to HR (the second send of unchanged bugs is refused, as the database does)
   if (p === '/bugs/board' && method === 'GET') {
     if (!isDev()) return forbidden();
     const items = bugs.filter(sees).map(b => ({ id: b.id, reference: b.reference, title: b.title, description: b.description, reporterName: b.reporterName, assigneeId: b.assigneeId ?? null,
@@ -120,7 +120,7 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     if (!isDev()) return forbidden();
     const b = bugs.find(x => x.id === one[1]);
     if (!b || !sees(b)) return json({ code: 'NOT_FOUND', message: 'Bug not found.' }, 404);
-    // 20270503000100: Delete bug: the Team Lead any bug, a developer the bugs they reported
+    // 20270504000100: Delete bug: the Team Lead any bug, a developer the bugs they reported
     if (method === 'DELETE') {
       if (!(isLead() || b.reporterId === me.id)) return json({ code: 'FORBIDDEN', message: 'Only the Team Lead, or the developer who reported the bug, can delete it.' }, 403);
       bugs.splice(bugs.indexOf(b), 1);

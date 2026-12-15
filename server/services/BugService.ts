@@ -45,7 +45,7 @@ export class BugService {
   /** 20270414000800: the reply targets and working hours */
   slaSettings(): Promise<DevBugSlaSettings | null> { return this.repo.slaSettings(); }
   saveSlaSettings(body: unknown): Promise<DevBugSlaSettings> { return this.repo.saveSlaSettings(parse(bugSlaSettingsSchema, body)); }
-  /** 20270503000100: the simple Bugs table (with the descriptions) and Delete bug */
+  /** 20270504000100: the simple Bugs table (with the descriptions) and Delete bug */
   async board(): Promise<BugBoard> {
     const b = await this.repo.board();
     if (b) return b;

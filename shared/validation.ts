@@ -6048,7 +6048,7 @@ export type CrocReportsListQuery = z.infer<typeof crocReportsListQuerySchema>;
 export const crocReportFileQuerySchema = z.object({ action: z.enum(['VIEW', 'DOWNLOAD']).default('VIEW') }).strict();
 
 // ---------------------------------------------------------------------------
-// Developers > Bugs: Send to HR and HR > Bugs (20270503000100)
+// Developers > Bugs: Send to HR and HR > Bugs (20270504000100)
 // ---------------------------------------------------------------------------
 export const bugReportSendSchema = z.object({ requestId: uuidSchema }).strict();
 export const bugReportsListQuerySchema = z.object({

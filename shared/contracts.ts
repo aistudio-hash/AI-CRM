@@ -10722,7 +10722,7 @@ export interface CrocReportSubmitResult {
 export interface CrocReportFile { fileName: string; contentBase64: string }
 
 // ---------------------------------------------------------------------------
-// Developers > Bugs board, and the bug report sent to HR (20270503000100)
+// Developers > Bugs board, and the bug report sent to HR (20270504000100)
 // ---------------------------------------------------------------------------
 export interface BugBoardItem {
   id: string; reference: string; title: string; description: string; reporterName: string; assigneeId: string | null;

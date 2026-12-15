@@ -798,7 +798,7 @@ export const routes: RouteDef[] = [
   // the conversation (20270128000200): the reporter follows up, a developer replies or asks for information
   { method: 'POST', path: '/bugs/mine/:id/follow-up', handler: bugs.followUp, options: S },
   { method: 'GET', path: '/bugs', handler: bugs.list },
-  // 20270503000100: the simple Bugs table, Export PDF / Send to HR, HR's Bugs (fixed paths before /bugs/:id)
+  // 20270504000100: the simple Bugs table, Export PDF / Send to HR, HR's Bugs (fixed paths before /bugs/:id)
   { method: 'GET', path: '/bugs/board', handler: bugs.board },
   { method: 'GET', path: '/bugs/report/access', handler: bugReports.access },
   { method: 'GET', path: '/bugs/report/pdf', handler: bugReports.exportPdf, options: S },

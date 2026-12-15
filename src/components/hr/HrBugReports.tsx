@@ -10,7 +10,7 @@ import { istDateTime, pdfObjectUrl } from '../crocodial/reports/format';
 import { ui } from '../crocodial/ui';
 
 /**
- * HR > Bugs (migration 20270503000100): the bug reports the Developers team sent to HR, newest first, kept as the history. HR reads them only:
+ * HR > Bugs (migration 20270504000100): the bug reports the Developers team sent to HR, newest first, kept as the history. HR reads them only:
  * View PDF (inside the CRM) and Download PDF. A report is a stored copy, so deleting or changing a bug later never changes it. Which reports a
  * person sees is decided by the database (HR leadership and the Super Admin); every file is read through the API, which checks the file's checksum.
  */

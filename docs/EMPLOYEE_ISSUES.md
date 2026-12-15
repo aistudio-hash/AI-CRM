@@ -259,7 +259,7 @@ Run after `20270128000100_ceo_meeting_queue.sql`. Additive and safe to run twice
 - `supabase/tests/ui_meeting_presence.test.mjs`: Meetings → HR meeting requests
 - `supabase/tests/e2e/employee-issues.e2e.mjs`, updated for the new layout
 
-## Simple Bugs table, Delete bug, and the bug report to HR (migration `20270503000100_dev_bug_reports_and_delete.sql`)
+## Simple Bugs table, Delete bug, and the bug report to HR (migration `20270504000100_dev_bug_reports_and_delete.sql`)
 
 *Decision / verified on a scratch database (`supabase/tests/bug_reports_test.sql`) and in the browser harness (`supabase/tests/ui_bugs.test.mjs`).*
 

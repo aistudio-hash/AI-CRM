@@ -3,7 +3,7 @@ import type { BugReportAccess } from '../../shared/contracts';
 import { bugsApi } from './api/bugs';
 
 /**
- * What the signed-in person may open of the bug reports (20270503000100): HR's Bugs page (read). The database decides; this only shows or hides the
+ * What the signed-in person may open of the bug reports (20270504000100): HR's Bugs page (read). The database decides; this only shows or hides the
  * entry, and every data call is checked again. Asked once per person and kept for the session. Before the migration is run (or on any failure) there
  * is simply nothing to open.
  */

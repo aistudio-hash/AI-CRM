@@ -357,12 +357,12 @@ export const bugsController = {
   createTask: (async ctx => ok(await svc(ctx).bugs.createTask(ctx.params.id, ctx.req.body), 201)) as Handler,
   slaSettings: (async ctx => ok(await svc(ctx).bugs.slaSettings())) as Handler,
   saveSlaSettings: (async ctx => ok(await svc(ctx).bugs.saveSlaSettings(ctx.req.body))) as Handler,
-  // 20270503000100: the simple Bugs table and Delete bug
+  // 20270504000100: the simple Bugs table and Delete bug
   board: (async ctx => ok(await svc(ctx).bugs.board())) as Handler,
   remove: (async ctx => ok(await svc(ctx).bugs.remove(ctx.params.id))) as Handler
 };
 
-// Developers > Bugs: Export PDF / Send to HR, and HR > Bugs (20270503000100)
+// Developers > Bugs: Export PDF / Send to HR, and HR > Bugs (20270504000100)
 export const bugReportController = {
   access: (async ctx => ok(await svc(ctx).bugReports.access())) as Handler,
   exportPdf: (async ctx => ok(await svc(ctx).bugReports.exportPdf())) as Handler,

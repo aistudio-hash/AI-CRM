@@ -74,7 +74,7 @@ export class BugRepository {
   comment(id: string, note: string) { return this.rpc<DevBug>('bug_dev_comment', { p_id: id, p_note: note }); }
   team() { return this.rpc<DevTeamMember[]>('dev_team_list'); }
   setTeam(profileId: string, member: boolean, lead?: boolean) { return this.rpc<DevTeamMember[]>('dev_team_set', { p_profile: profileId, p_member: member, p_lead: lead ?? null }); }
-  /** 20270503000100: the Bugs table and the report (developers), delete, and the reports sent to HR */
+  /** 20270504000100: the Bugs table and the report (developers), delete, and the reports sent to HR */
   /** null before the migration is run (the service then falls back to the existing list, so the page keeps working) */
   async board(): Promise<BugBoard | null> {
     const { data, error } = await this.db.rpc('bug_board');

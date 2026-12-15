@@ -15,7 +15,7 @@ import { TicketSlaPanel } from './TicketSla';
 const BugReportSection = React.lazy(() => import('../issues/BugReport').then(m => ({ default: m.BugReportSection })));
 
 /**
- * Bugs (migrations 20270122000300, 20270122000400, 20270312000400, 20270503000100): the Developers team's section, kept simple: one table of every
+ * Bugs (migrations 20270122000300, 20270122000400, 20270312000400, 20270504000100): the Developers team's section, kept simple: one table of every
  * bug (title, description, reported by, assigned to, priority, status, date, actions), Add Bug, Edit (the existing bug panel: progress updates,
  * replies, triage), Delete (the Team Lead any bug, a developer the bugs they reported; the database decides), Export PDF and Send to HR.
  * Only the developers on the list get the section (the menu follows the database, which checks every call again). All developers see every bug
@@ -23,7 +23,7 @@ const BugReportSection = React.lazy(() => import('../issues/BugReport').then(m =
  */
 const PAGE = 25;
 type StatusFilter = 'ALL' | 'PENDING' | 'IN_PROGRESS' | 'RESOLVED';
-/** the same groups the report counts (20270503000100) */
+/** the same groups the report counts (20270504000100) */
 const GROUP: Record<StatusFilter, DevBugStatus[] | null> = {
   ALL: null, PENDING: ['PENDING', 'UNDER_REVIEW', 'NEEDS_INFO'], IN_PROGRESS: ['IN_PROGRESS', 'TESTING'], RESOLVED: ['RESOLVED', 'CLOSED']
 };

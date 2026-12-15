@@ -206,7 +206,7 @@ export function createServices(db: SupabaseClient) {
     designStudioWeekly: new DesignStudioWeeklyService(new DesignStudioWeeklyRepository(db)),
     // Crocodial activity reports: Export PDF / Send to HR, and HR's Crocodial Activity (20270502000100)
     crocodialReports: new CrocodialReportService(new CrocodialReportRepository(db), new StorageRepository()),
-    // Developers > Bugs: Export PDF / Send to HR, and HR > Bugs (20270503000100)
+    // Developers > Bugs: Export PDF / Send to HR, and HR > Bugs (20270504000100)
     bugReports: new BugReportService(new BugRepository(db), new StorageRepository()),
     taskReports: new TaskReportService(new TaskReportRepository(db)),
     workTasks: new WorkTaskService(new WorkTaskRepository(db)),

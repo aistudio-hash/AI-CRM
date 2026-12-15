@@ -1,5 +1,5 @@
 -- =============================================================================
--- Developers > Bugs: Delete bug and the bug report sent to HR (20270503000100):
+-- Developers > Bugs: Delete bug and the bug report sent to HR (20270504000100):
 --  - the board shows every bug to a developer and nobody else; the counts are the report's counts;
 --  - Delete: the Team Lead any bug, a developer only their own, nobody else; the bug leaves the board;
 --  - Send to HR (the file is stored by the server; here its record): a developer records it, HR is told, an unchanged repeat is refused, a retry of
@@ -13,7 +13,8 @@ select set_config('request.jwt.claims', '', false);
 delete from dev_bug_reports;
 delete from dev_team_members;
 insert into dev_team_members (profile_id, is_lead) values (test.id('tm_a'), true), (test.id('tm_b'), false);
-delete from dev_bugs where title like 'BR %';
+-- the counts below are the whole board's: start from an empty one (earlier files leave their own bugs behind)
+delete from dev_bugs;
 insert into dev_bugs (reference, reporter_id, reporter_name, title, description, client_request_id, status, priority)
 values ('BUG-BR-1', test.id('tm_c'), 'Reporter C', 'BR Login page blank', 'The login page stays blank on a slow connection.', 'br-key-0001', 'PENDING', 'HIGH'),
        ('BUG-BR-2', test.id('tm_b'), 'Developer B', 'BR Export button missing', 'The export button is missing on the reports screen.', 'br-key-0002', 'IN_PROGRESS', 'MEDIUM'),

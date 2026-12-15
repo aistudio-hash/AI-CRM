@@ -265,7 +265,7 @@ try {
   check(/Resolved/.test(mine) && /Added an index/.test(mine) && /Developer: Ashish Sinha/.test(mine), 'the employee sees the resolution and the primary contact', mine);
   check(!/Reproduced with INV-2026-0042|Needs the embedded font|Reviewed the fix/.test(mine), 'but none of the developers\' internal work log', mine);
 
-  // ---- Export PDF, Send to HR (once), Delete bug (20270503000100)
+  // ---- Export PDF, Send to HR (once), Delete bug (20270504000100)
   await reset(page);
   await open(page, 'siddhesh');
   await openBugs(page);

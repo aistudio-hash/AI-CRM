@@ -336,7 +336,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const dswHrAccess = useDswAccess(user?.id, key === 'hr').hr;
   // (20270502000100) the Crocodial activity reports Operations / Department Heads send to HR: central HR and the Super Admin (the database decides)
   const crocReportHrAccess = useCrocReportAccess(user?.id, key === 'hr').read;
-  // (20270503000100) the bug reports the Developers team sends to HR: central HR and the Super Admin (the database decides)
+  // (20270504000100) the bug reports the Developers team sends to HR: central HR and the Super Admin (the database decides)
   const bugReportHrAccess = useBugReportAccess(user?.id, key === 'hr').read;
   // HR > Team Members (20270324000100): only for the HR members named for intern management; the database decides
   const internManagerAccess = useInternManagerAccess(user?.id, key === 'hr' && user?.role === 'hr');

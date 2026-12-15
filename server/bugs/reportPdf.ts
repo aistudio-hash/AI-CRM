@@ -4,7 +4,7 @@ import { INVOICE_IMAGES } from '../invoices/assets.js';
 import { pdfSafe, wrapText } from '../reports/weeklyPdf.js';
 
 /**
- * The PDF of the bug report (migration 20270503000100): the Developers team's bugs, with the totals, every bug's details and the assigned developers.
+ * The PDF of the bug report (migration 20270504000100): the Developers team's bugs, with the totals, every bug's details and the assigned developers.
  * Everything printed comes from the BugBoard the database built (the same object the Bugs table shows); the only figure derived here is the
  * rejected / duplicate count (total minus the three groups). A4 landscape, the logo and a header on every page, the table header repeated on
  * every page, rows never split, "Page n of N" and who generated the report in the footer.

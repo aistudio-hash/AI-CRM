@@ -40,7 +40,7 @@ export const bugsApi = {
   comment: (id: string, note: string) => api.post<DevBug>(`/bugs/${encodeURIComponent(id)}/comment`, { note }),
   team: () => api.get<DevTeamMember[]>('/bugs/team'),
   setTeam: (profileId: string, member: boolean, lead?: boolean) => api.post<DevTeamMember[]>('/bugs/team', { profileId, member, ...(lead === undefined ? {} : { lead }) }),
-  /** 20270503000100: the simple Bugs table (every bug with its description), Delete bug, Export PDF / Send to HR, and HR's Bugs (read only) */
+  /** 20270504000100: the simple Bugs table (every bug with its description), Delete bug, Export PDF / Send to HR, and HR's Bugs (read only) */
   board: () => api.get<BugBoard>('/bugs/board'),
   remove: (id: string) => api.delete<{ id: string; reference: string; deleted: boolean }>(`/bugs/${encodeURIComponent(id)}`),
   reportAccess: () => api.get<BugReportAccess>('/bugs/report/access'),
