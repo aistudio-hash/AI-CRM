@@ -183,14 +183,14 @@ export const LeadsPage: React.FC<{
                       <div className="font-semibold text-slate-900">{l.name}</div>
                       <div className="text-xs text-slate-500">{l.company || 'No company'}</div>
                     </div>
-                    <TemperatureBadge value={l.leadTemperature} />
+                    {l.leadTemperature && <TemperatureBadge value={l.leadTemperature} />}
                   </div>
                   {scopeFilters && scope !== 'MINE' && <LeadOwner row={l as LeadScopeRow} />}
                   <div className="flex flex-wrap items-center gap-2 text-sm">
                     {l.phone && <a href={`tel:${l.phone}`} className="text-blue-600 font-semibold">{l.phone}</a>}
                     <CallStatusBadge status={l.callStatus} />
                   </div>
-                  <div className="text-xs text-slate-500">{l.leadSource || 'No source'} · Follow-up {dateText(l.followUpDate)} · Created {dateText(l.createdAt)}</div>
+                  <div className="text-xs text-slate-500">{l.leadSource || 'No source'}{l.followUpDate ? ` · Follow-up ${dateText(l.followUpDate)}` : ''} · Created {dateText(l.createdAt)}</div>
                   <div className="flex flex-wrap gap-2">
                     <button type="button" className={tcBtn.secondary} onClick={() => setDialog({ mode: 'view', lead: l })}>View</button>
                     {own(l) && <button type="button" className={tcBtn.secondary} onClick={() => setDialog({ mode: 'edit', lead: l })}>Edit</button>}

@@ -62,14 +62,16 @@ export const BaMetricCards: React.FC<{ metrics: BaDashboardMetrics | null; onOpe
 };
 
 /** The Telecaller's two cards the request asks for, plus the demo split. */
-export const TelecallerDemoCards: React.FC<{ metrics: TelecallerDemoMetrics | null; onOpen?: () => void }> = ({ metrics: m, onOpen }) => {
+export const TelecallerDemoCards: React.FC<{ metrics: TelecallerDemoMetrics | null; onOpen?: () => void; hideTotal?: boolean }> = ({ metrics: m, onOpen, hideTotal }) => {
   const v = (n: number | undefined) => (m ? n ?? 0 : '…');
   return (
-    <div className="grid grid-cols-2 md:grid-cols-5 gap-3" data-testid="tc-demo-metrics" aria-busy={!m}>
-      <StatCard label="Total Leads" value={v(m?.totalLeads)} />
+    <div className={`grid grid-cols-2 ${hideTotal ? 'md:grid-cols-4' : 'md:grid-cols-5'} gap-3`} data-testid="tc-demo-metrics" aria-busy={!m}>
+      {/* Home already shows Total Leads in its summary */}
+      {!hideTotal && <StatCard label="Total Leads" value={v(m?.totalLeads)} />}
       <StatCard label="My Demos" value={v(m?.myDemos)} onClick={onOpen} />
       <StatCard label="Waiting for the BA" value={v(m?.demosRequired)} tone="amber" />
-      <StatCard label="Scheduled" value={v(m?.demosScheduled)} tone="blue" />
+      {/* every booked demo not closed yet, past ones waiting for the BA's outcome included (telecaller_demo_metrics) */}
+      <StatCard label="Booked, not closed" value={v(m?.demosScheduled)} tone="blue" />
       <StatCard label="Completed" value={v(m?.demosCompleted)} tone="green" />
     </div>
   );
