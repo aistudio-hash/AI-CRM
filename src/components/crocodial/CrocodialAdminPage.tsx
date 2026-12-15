@@ -6,6 +6,7 @@ import { CrocodialKeyForm } from './CrocodialKeyForm';
 import { CrocodialLeadEventsPanel } from './CrocodialLeadEventsPanel';
 import { CrocodialAccountOverview } from './CrocodialAccountOverview';
 import { CrocodialRemoveConnection } from './CrocodialRemoveConnection';
+import { ConnectionMenu, HiddenConnections, useHiddenConnections } from './CrocodialHiddenConnections';
 import { BranchLinks, BranchPicker, DIVISION_OPTIONS, NO_BRANCH, defaultBranchKey, divisionLabel, linkName, linksOfBranch } from './CrocodialBranchLinks';
 import { AlertTriangle, Building2, CheckCircle2, Database, GitBranch, History, Info, Link2, Pencil, PlugZap, Power, RefreshCw, ShieldCheck, UserCheck, Users, XCircle } from 'lucide-react';
 import type { CrocodialAdminOverview, CrocodialConnection, CrocodialDivision, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialSyncStatus, CrocodialTestResult } from '../../../shared/contracts';
@@ -349,8 +350,13 @@ const MappingCard: React.FC<{
   );
 };
 
-export const CrocodialAdminPage: React.FC<{ scope?: 'MD' | 'CEO' }> = ({ scope = 'MD' }) => {
+export const CrocodialAdminPage: React.FC<{ scope?: 'MD' | 'CEO'; userId?: string }> = ({ scope = 'MD', userId = '' }) => {
   const isMd = scope === 'MD';
+  // hiding a connection is this person's view only (kept in this browser); it never changes the connection
+  const { hidden, restored, hide, unhide } = useHiddenConnections(userId);
+  // one setting for both lists: hiding here or in Connection health hides it in both
+  const hideConn = (c: CrocodialConnection) => { hide(c.id); setFlash(`${c.name} is hidden from your list. It keeps working; find it under Hidden connections.`); };
+  const unhideConn = (c: CrocodialConnection) => { unhide(c.id); setFlash(`${c.name} is back in your list.`); };
   const [data, setData] = useState<CrocodialAdminOverview | null>(null);
   const [error, setError] = useState('');
   const [flash, setFlash] = useState('');
@@ -411,7 +417,7 @@ export const CrocodialAdminPage: React.FC<{ scope?: 'MD' | 'CEO' }> = ({ scope =
       {flash ? <p className="flex items-start gap-2.5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-[13px] text-emerald-800" role="status"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /><span className="min-w-0">{flash}</span></p> : null}
       {error ? <ErrorBanner message={error} onRetry={load} /> : null}
 
-      {isMd ? <CrocodialConnectionHealth reloadKey={reloads} /> : null}
+      {isMd ? <CrocodialConnectionHealth reloadKey={reloads} hidden={hidden} restored={restored} onHide={hideConn} onUnhide={unhideConn} /> : null}
 
       {isMd ? (
         <section className={card}>
@@ -474,13 +480,18 @@ export const CrocodialAdminPage: React.FC<{ scope?: 'MD' | 'CEO' }> = ({ scope =
         </div>
         {adding ? <div className={`${card} p-4 sm:p-6`}><ConnectionForm isMd={isMd} departments={(data.departments ?? []).map(d => ({ id: d.id, name: d.name }))}
           onSaved={() => { setAdding(false); setFlash(isMd ? 'Connection added (switched off). Test it next.' : 'Connection added (switched off). Save its Crocodial key next.'); load(); }} onCancel={() => setAdding(false)} /></div> : null}
+        {data.connections.length > 0 && !adding && data.connections.every(c => hidden.includes(c.id)) ? (
+          <div className={`${card} px-6 py-6 text-center text-[13px] text-slate-500`} data-testid="croc-all-hidden">Every connection is hidden from your list. Unhide one below to see it here.</div>
+        ) : null}
         {!data.connections.length && !adding ? (
           <div className={`${card} flex flex-col items-center gap-2 px-6 py-10 text-center`}>
             <span className="grid h-10 w-10 place-items-center rounded-xl bg-blue-50 text-blue-600"><PlugZap className="h-5 w-5" aria-hidden /></span>
             <p className="text-[13px] text-slate-500">{isMd ? 'No connection yet.' : 'No connection yet. Use “Connect Crocodial” to connect a department you run.'}</p>
           </div>
         ) : null}
-        {data.connections.map(c => {
+        {(() => {
+        // one connection's card: in the list, or in place of its Hidden connections entry right after Unhide (kept indented as before)
+        const connectionCard = (c: CrocodialConnection) => {
           const [hl, tone] = HEALTH[c.health] ?? HEALTH.ERROR;
           const t = tests[c.id];
           const links = data.departmentLinks.filter(l => l.connectionId === c.id);
@@ -553,6 +564,7 @@ export const CrocodialAdminPage: React.FC<{ scope?: 'MD' | 'CEO' }> = ({ scope =
                       <Power className="h-3.5 w-3.5" aria-hidden />{c.enabled ? 'Switch off' : 'Switch on'}
                     </button> : null}
                     <button type="button" className={ui.btn.ghostSm} onClick={() => setEditing(c.id)}><Pencil className="h-3.5 w-3.5" aria-hidden />Edit</button>
+                    <ConnectionMenu connection={c} onHide={() => hideConn(c)} />
                   </div>
                 </div>
               )}
@@ -709,7 +721,13 @@ export const CrocodialAdminPage: React.FC<{ scope?: 'MD' | 'CEO' }> = ({ scope =
               <div className="border-t border-slate-200 px-4 py-5 sm:px-6"><CrocodialDemoReadyPanel connectionId={c.id} /></div>
             </article>
           );
-        })}
+        };
+        return <>
+          {data.connections.filter(c => !hidden.includes(c.id) && !restored.includes(c.id)).map(connectionCard)}
+          <HiddenConnections connections={data.connections.filter(c => hidden.includes(c.id) || restored.includes(c.id))} hidden={hidden} renderRestored={connectionCard}
+            onUnhide={id => { const c = data.connections.find(x => x.id === id); if (c) unhideConn(c); }} />
+        </>;
+        })()}
       </div>
 
       <section className={card}>

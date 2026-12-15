@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { ChevronDown, Search } from 'lucide-react';
 import {
   LEAD_TEMPERATURES, QUALIFICATION_LABEL,
-  type BaAssignedLead, type BaAssignedLeadList, type BaDashboardMetrics, type BaDemo, type DemoWorkflowStatus
+  type BaAssignedLead, type BaAssignedLeadList, type BaDemo, type DemoWorkflowStatus
 } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
 import { businessAssociateApi, demoPipelineApi } from '../../lib/api/endpoints';
@@ -17,7 +17,7 @@ import type { BaNavigate } from './BusinessAssociateDashboard';
 import { DemoMessages } from '../demo-pipeline/DemoWhatsApp';
 import { DemoMeetLink, useMeetLinkFollowUp, useMyGoogleCalendar, waitsForMeetLink } from '../demo-pipeline/DemoMeetLink';
 import { DemoForm, FinishDialog } from './DemoSchedulePage';
-import { BaMetricCards, DemoWorkflowBadge, QualificationBadge, clockText, dayText, stampText } from './SyncParts';
+import { DemoWorkflowBadge, QualificationBadge, clockText, dayText, stampText } from './SyncParts';
 import { BA_CHANGED, notifyBaChanged } from './ui';
 
 const live = (l: BaAssignedLead) => l.demo?.status === 'SCHEDULED' || l.demo?.status === 'RESCHEDULED';
@@ -51,7 +51,6 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
   const [page, setPage] = useState(1);
   const q = useDebounced(search.trim(), 300);
   const [data, setData] = useState<BaAssignedLeadList | null>(null);
-  const [metrics, setMetrics] = useState<BaDashboardMetrics | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [dlg, setDlg] = useState<Dlg | null>(null);
@@ -69,7 +68,6 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
       r => { if (alive.current && n === seq.current) setData(r); },
       err => { if (alive.current && n === seq.current) { setError(errorMessage(err)); setData(d => d ?? { total: 0, page: 1, pageSize: FEED_PAGE_SIZE, demoStatusCounts: {}, items: [] }); } }
     );
-    businessAssociateApi.metrics().then(m => { if (alive.current) setMetrics(m); }, () => undefined);
   }, [q, temperature, demoStatus, mode, page]);
   useEffect(() => { setPage(1); }, [q, temperature, demoStatus, mode]);
   useEffect(load, [load]);
@@ -91,7 +89,8 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
     } catch (err) { setError(errorMessage(err)); } finally { setBusy(null); }
   };
 
-  const title = mode === 'leads' ? 'Assigned Leads' : 'Demo Management';
+  // each Appointo tab's title matches its tab: To schedule / History (a Sales Executive's All handovers keeps Assigned Leads)
+  const title = mode === 'leads' ? 'Assigned Leads' : initialDemoStatus === 'DEMO_COMPLETED' ? 'Demo history' : 'Demos to schedule';
   const subtitle = mode === 'leads'
     ? 'The leads your Telecallers handed to you. Their qualification, remarks and demo status update here as soon as they change.'
     : 'Coordinate each demo with the client: schedule it, send the Google Meet link, record how it went. The Telecaller sees every status change.';
@@ -112,7 +111,7 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
       {([
         ['Open client', () => go('tasks', { contactId: l.id }), true],
         ['Business Research', () => go('research', { contactId: l.id }), true],
-        ['View Lead', () => setDlg({ kind: 'view', lead: l }), true],
+        ['Quick look', () => setDlg({ kind: 'view', lead: l }), true],
         ['Contact Client', () => setDlg({ kind: 'contact', lead: l }), true],
         ['Schedule Demo', () => setDlg({ kind: 'schedule', lead: l }), !live(l)],
         ['Reschedule Demo', () => void withDemo(l, d => ({ kind: 'reschedule', lead: l, demo: d })), live(l)],
@@ -131,8 +130,6 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
   return (
     <div className="space-y-5">
       <PageTitle title={title} subtitle={subtitle} />
-      {/* phones go straight to the list */}
-      <div className="hidden md:block"><BaMetricCards metrics={metrics} onOpen={t => go(t === 'leads' ? 'assigned-leads' : 'demo-management')} /></div>
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <div role="status" className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium">{notice}</div>}
 
@@ -174,7 +171,7 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
                       <td className="px-3 py-3 whitespace-nowrap">{l.phone || '-'}</td>
                       <td className="px-3 py-3 text-slate-600 whitespace-nowrap">{l.sourceTelecaller?.name || '-'}</td>
                       <td className="px-3 py-3"><QualificationBadge value={l.leadTemperature} /></td>
-                      <td className="px-3 py-3"><DemoWorkflowBadge status={l.demoStatus} /></td>
+                      <td className="px-3 py-3"><DemoWorkflowBadge status={l.demoStatus} endsAt={l.demo?.endsAt} /></td>
                       <td className="px-3 py-3 whitespace-nowrap">{dayText(l.demo?.startsAt)}</td>
                       <td className="px-3 py-3 whitespace-nowrap">{l.demo ? `${clockText(l.demo.startsAt)} – ${clockText(l.demo.endsAt)}` : '-'}</td>
                       <td className="px-3 py-3"><DemoMeetLink demo={l.demo} live={live(l)} viewer="ba" google={google} compact /></td>
@@ -196,7 +193,7 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
                     </button>
                     {actionsButton(l)}
                   </div>
-                  <div className="flex flex-wrap items-center gap-2"><QualificationBadge value={l.leadTemperature} /><DemoWorkflowBadge status={l.demoStatus} /></div>
+                  <div className="flex flex-wrap items-center gap-2"><QualificationBadge value={l.leadTemperature} /><DemoWorkflowBadge status={l.demoStatus} endsAt={l.demo?.endsAt} /></div>
                   <div className="text-xs text-slate-500">
                     {l.phone ? <a href={`tel:${l.phone}`} className="text-blue-600">{l.phone}</a> : 'No number'}
                     {l.demo ? ` · Demo ${dayText(l.demo.startsAt)} ${clockText(l.demo.startsAt)}` : ''}{l.followUpDate ? ` · Follow-up ${dayText(l.followUpDate)}` : ''}
@@ -264,23 +261,40 @@ const ActionsPopover: React.FC<{ label: string; anchor: HTMLElement | null; onCl
   );
 };
 
+/** A website or Instagram link of the client: clickable only when it is an http(s) address; anything else is shown as typed; nothing given says so. */
+const webLink = (v: string | null | undefined): React.ReactNode => {
+  const t = (v ?? '').trim();
+  if (!t) return 'Not given';
+  return /^https?:\/\/[^\s]+$/i.test(t)
+    ? <a href={t} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline break-all">{t.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '')}</a>
+    : <span className="break-all">{t}</span>;
+};
+
 const Row: React.FC<{ k: string; v: React.ReactNode }> = ({ k, v }) => (
   <div className="grid grid-cols-3 gap-3 py-1.5 border-b border-slate-100 last:border-0"><dt className="text-xs font-medium text-slate-500">{k}</dt><dd className="col-span-2 text-sm text-slate-900 break-words">{v || '-'}</dd></div>
 );
 
 const ViewLead: React.FC<{ lead: BaAssignedLead; onClose: () => void; onOpenContact: () => void; onResearch: () => void }> = ({ lead: l, onClose, onOpenContact, onResearch }) => (
   <Dialog title={l.clientName} description={l.businessName || 'Lead details'} onClose={onClose} wide>
+    {/* what the Telecaller / Sales Executive gave at booking (20270502000200); the research page reads the same details */}
+    <section data-testid="ba-business-details" aria-labelledby="vl-biz-h" className="mb-3">
+      <h3 id="vl-biz-h" className="text-sm font-semibold text-slate-900">Business details</h3>
+      <dl>
+        <Row k="Customer name" v={l.clientName} /><Row k="Contact number" v={l.phone} /><Row k="Business name" v={l.businessName} />
+        <Row k="Business category" v={l.businessCategory} /><Row k="Area / address" v={l.address ?? l.location} /><Row k="City" v={l.city} />
+        <Row k="Website" v={webLink(l.website)} /><Row k="Instagram" v={webLink(l.instagram)} />
+        <Row k="Customer requirements" v={l.requirements || l.handoverNote} />
+      </dl>
+    </section>
     <dl>
-      <Row k="Client name" v={l.clientName} /><Row k="Business name" v={l.businessName} /><Row k="Contact number" v={l.phone} /><Row k="E-mail" v={l.email} />
-      <Row k="Business location" v={l.location} /><Row k="Business category" v={l.businessCategory} />
-      <Row k="Client requirements" v={l.requirements || l.handoverNote} /><Row k="Interested services" v={l.interestedServices.join(', ')} /><Row k="Call remarks" v={l.callRemarks} />
+      <Row k="E-mail" v={l.email} /><Row k="Interested services" v={l.interestedServices.join(', ')} /><Row k="Call remarks" v={l.callRemarks} />
       <Row k="Lead qualification" v={<QualificationBadge value={l.leadTemperature} />} /><Row k="Follow-up date" v={dayText(l.followUpDate)} />
-      <Row k="Demo requirement" v={l.demoRequired ? 'Yes' : 'No'} /><Row k="Demo status" v={<DemoWorkflowBadge status={l.demoStatus} />} />
+      <Row k="Demo requirement" v={l.demoRequired ? 'Yes' : 'No'} /><Row k="Demo status" v={<DemoWorkflowBadge status={l.demoStatus} endsAt={l.demo?.endsAt} />} />
       <Row k="Demo" v={l.demo ? `${dayText(l.demo.startsAt)}, ${clockText(l.demo.startsAt)} – ${clockText(l.demo.endsAt)}` : null} />
       {l.demo && <Row k="Messages to the client" v={<DemoMessages demoId={l.demo.id} viewer="ba" />} />}
       <Row k="Source Telecaller" v={l.sourceTelecaller?.name} /><Row k="Assigned Business Associate" v={l.assignedBa?.name} /><Row k="Last updated" v={stampText(l.lastUpdated)} />
     </dl>
-    <div className="mt-4 flex justify-end gap-2"><button type="button" className={tcBtn.secondary} onClick={onClose}>Close</button><button type="button" className={tcBtn.secondary} onClick={onResearch}>Business research</button><button type="button" className={tcBtn.primary} onClick={onOpenContact}>Open client</button></div>
+    <div className="mt-4 flex justify-end gap-2"><button type="button" className={tcBtn.secondary} onClick={onClose}>Close</button><button type="button" className={tcBtn.secondary} onClick={onResearch}>View Business Research</button><button type="button" className={tcBtn.primary} onClick={onOpenContact}>Open client</button></div>
   </Dialog>
 );
 

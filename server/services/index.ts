@@ -22,6 +22,7 @@ import { MeetingService } from './MeetingService.js';
 import { LeadWhatsAppService } from './LeadWhatsAppService.js';
 import { DemoWhatsAppService } from './DemoWhatsAppService.js';
 import { SupportAllocationService } from './SupportAllocationService.js';
+import { EmployeeTransferService } from './EmployeeTransferService.js';
 import { CrocodialService } from './CrocodialService.js';
 import { SearchService } from './SearchService.js';
 import { SearchRepository } from '../repositories/SearchRepository.js';
@@ -29,6 +30,7 @@ import { CrocodialRepository } from '../repositories/CrocodialRepository.js';
 import { LeadWhatsAppRepository } from '../repositories/LeadWhatsAppRepository.js';
 import { DemoWhatsAppRepository } from '../repositories/DemoWhatsAppRepository.js';
 import { SupportAllocationRepository } from '../repositories/SupportAllocationRepository.js';
+import { EmployeeTransferRepository } from '../repositories/EmployeeTransferRepository.js';
 import { MeetingRepository } from '../repositories/MeetingRepository.js';
 import { BusinessReportService } from './BusinessReportService.js';
 import { DepartmentIncomeService } from './DepartmentIncomeService.js';
@@ -199,6 +201,7 @@ export function createServices(db: SupabaseClient) {
     crocodial: new CrocodialService(new CrocodialRepository(db)),
     // Support allocation (20270501000500): the Super Admin's Sales-to-Support mapping
     supportAllocation: new SupportAllocationService(new SupportAllocationRepository(db)),
+    employeeTransfer: new EmployeeTransferService(new EmployeeTransferRepository(db)),
     workReports: new WorkReportService(new WorkReportRepository(db)),
     // Previous Reports of the Daily Report page (20270326000100): the author's own reports, both report systems
     previousReports: new PreviousReportService(new PreviousReportRepository(db)),

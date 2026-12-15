@@ -32,7 +32,8 @@ await new Promise(r => srv.listen(0, r));
 const base = `http://127.0.0.1:${srv.address().port}`;
 
 const LINK = 'https://meet.google.com/abc-defg-hij';
-const at = '2026-12-20T05:30:00Z', end = '2026-12-20T06:15:00Z';
+// always in the future, so the demo is not already over (an over demo shows Outcome pending)
+const at = new Date(Date.now() + 5 * 864e5).toISOString(), end = new Date(Date.now() + 5 * 864e5 + 45 * 6e4).toISOString();
 const demo = (id, mode, meetingLink, status = 'SCHEDULED') => ({ id, title: 'Demo', status, startsAt: at, endsAt: end, mode, location: mode === 'IN_PERSON' ? 'Their office' : 'Google Meet', meetingLink, rescheduleCount: 0, noShow: null, feedback: null, followUpNotes: null, updatedAt: at });
 const base_ = (id, name, d) => ({
   id, leadId: `lead-${id}`, clientName: name, businessName: null, phone: '+919800000001', email: null, location: null, businessCategory: null,
@@ -43,7 +44,9 @@ const base_ = (id, name, d) => ({
 const leads = [
   base_('c-1', 'Pending Lead', demo('d1', 'ONLINE', null)),
   base_('c-2', 'Linked Lead', demo('d2', 'ONLINE', LINK)),
-  base_('c-3', 'Office Lead', demo('d3', 'IN_PERSON', null))
+  base_('c-3', 'Office Lead', demo('d3', 'IN_PERSON', null)),
+  // a demo whose time is over while it is still Scheduled
+  base_('c-4', 'Over Lead', { ...demo('d4', 'ONLINE', LINK), startsAt: new Date(Date.now() - 3 * 36e5).toISOString(), endsAt: new Date(Date.now() - 2 * 36e5).toISOString() })
 ];
 const tcRows = leads.map(l => ({ id: l.id, leadId: l.leadId, clientName: l.clientName, businessName: null, phone: l.phone, email: null, leadTemperature: null, demoStatus: 'DEMO_SCHEDULED', demoStatusChangedAt: at, businessAssociate: { id: 'ba', name: 'Bina BA' }, demo: l.demo, followUpDate: null, lastUpdated: at }));
 const metrics = { today: '2026-12-10', totalAssignedLeads: 3, hotLeads: 0, mediocreLeads: 0, coldLeads: 0, pendingDemos: 0, upcomingDemos: 3, todaysDemos: 0, completedDemos: 0, cancelledDemos: 0, pendingFollowUps: 0 };
@@ -83,6 +86,8 @@ try {
     check('BA: the link can be copied', await linked.getByRole('button', { name: 'Copy Meeting Link' }).isVisible());
     const office = rowOf(page, table, 'Office Lead');
     check('BA: an in-person demo says In person, never pending', (await office.innerText()).includes('In person') && !/pending|connect Google/i.test(await office.innerText()));
+    check('BA: a demo whose time is over but not marked Done or No-show says Outcome pending', (await rowOf(page, table, 'Over Lead').innerText()).includes('Outcome pending')
+      && !(await linked.innerText()).includes('Outcome pending'));
     await pending.getByRole('button', { name: 'No Meet link yet: connect Google' }).click();
     check('BA: "connect Google" opens Meetings', (await page.evaluate(() => window.opened.length)) === 1);
     await page.close();

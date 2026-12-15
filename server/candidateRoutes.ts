@@ -34,6 +34,8 @@ export const candidateRoutes: CandidateRoute[] = [
   { method: 'GET', path: '/candidate/interviews', handler: career.interviews },
   // interview times, back and forth: the candidate proposes one time, HR answers, and so on until one is agreed
   { method: 'GET', path: '/candidate/interview-proposals', handler: career.interviewProposals },
+  { method: 'GET', path: '/candidate/talent-pool', handler: career.talentPool },
+  { method: 'POST', path: '/candidate/talent-pool', handler: career.setTalentPool },
   { method: 'POST', path: '/candidate/applications/:id/interview-proposals', handler: career.proposeInterview },
   { method: 'POST', path: '/candidate/interview-proposals/:id/reply', handler: career.replyInterview },
   { method: 'GET', path: '/candidate/offers', handler: career.offers },

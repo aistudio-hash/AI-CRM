@@ -63,7 +63,7 @@ export const DemoSchedulePage: React.FC<{ go: BaNavigate; initialContactId?: str
 
   return (
     <div className="space-y-5">
-      <PageTitle title="Demo Schedule" subtitle="Client demonstrations: book them, move them, and record how they went." actions={<button type="button" className={tcBtn.primary} onClick={() => setForm({ contactId: initialContactId })}><Plus className="w-4 h-4" aria-hidden="true" /> Schedule demo</button>} />
+      <PageTitle title="Upcoming demos" subtitle="Client demonstrations: book them, move them, and record how they went." actions={<button type="button" className={tcBtn.primary} onClick={() => setForm({ contactId: initialContactId })}><Plus className="w-4 h-4" aria-hidden="true" /> Schedule demo</button>} />
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <div role="status" className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium">{notice}</div>}
       <p className="text-xs text-slate-500">Online demos get a Google Meet link on the presenting Business Associate's Google Calendar. The client gets it on WhatsApp once that is switched on.</p>

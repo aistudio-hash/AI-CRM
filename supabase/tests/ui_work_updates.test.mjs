@@ -75,6 +75,8 @@ try {
   // ---- a task: Request update, the history and no duplicate request
   await page.evaluate(() => window.mountTask('t9'));
   await page.getByTestId('task-work-updates').waitFor();
+  // the history loads after the panel is there: wait for it, then check
+  await page.getByText('Task assigned').waitFor();
   check(await page.getByText('Task assigned').isVisible() && await page.getByText('Progress update').isVisible(), 'the task history keeps the assignment and the earlier progress update');
   await page.getByRole('button', { name: 'Request update' }).click();
   await page.getByLabel('Message (optional)').fill('What is the current progress? Any blockers?');

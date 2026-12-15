@@ -10,12 +10,13 @@ import type { NotificationHealthDetail, NotificationHealthReport, NotificationTe
 import type { EmailHistoryDetail, EmailHistoryPage, EmailOverview, EmailProviderCheck, EmailRule, EmailRulePreview, EmailSettings, EmailSuppression } from '../../../shared/contracts';
 import type { CrocodialLeadEventsCreated, CrocodialLeadEventsLink } from '../../../shared/contracts';
 import type { CareerEmployeePrefill } from '../../../shared/contracts';
+import type { EmployeeReassignWorkImpact, EmployeeReassignWorkResult, EmployeeTransferDestinations, EmployeeTransferHistoryList, EmployeeTransferImpact, EmployeeTransferList, EmployeeTransferPlan, EmployeeTransferResult } from '../../../shared/contracts';
 import type { PaidLeaveBalance, PaidLeaveDetail, PaidLeaveList, PaidLeavePolicy } from '../../../shared/contracts';
 import type { OnboardingReviewScope } from '../../../shared/contracts';
 import type { DemoMessageStatus, DemoWhatsAppSettings, DemoWhatsAppTemplate } from '../../../shared/contracts';
 import type { SupportMappingOverview, SupportMappingPreview, SupportMappingSaved } from '../../../shared/contracts';
 import type { CustomerLedgerPage, FinanceDocumentUploadTicket, GstRegisterPage, OtherHistoryEntry, OtherKind, OtherTransaction, OtherTransactionsPage } from '../../../shared/contracts';
-import type { CustomerLedgerQuery, GstRegisterQuery, OtherTransactionInput } from '../../../shared/validation';
+import type { CustomerLedgerQuery, EmployeeReassignWorkInput, GstRegisterQuery, OtherTransactionInput } from '../../../shared/validation';
 import type { DeskCustomerHistory, DeskCustomersPage, DeskDepartmentIncome, DeskExpenseCategories, DeskExpensesPage, DeskFinanceSummary, DeskFinanceTrend, ExpenseSide, FinanceEmailAddresses, GstDashboardPage, GstHistory, GstListPage, InvoicePayStatus, GstStatus, ManualIncomeEntry, ManualIncomePage } from '../../../shared/contracts';
 import type { DeskExpenseBody, GstPaymentInput, ManualIncomeEditInput, ManualIncomeInput } from '../../../shared/validation';
 import type { FieldVisitLeadQueue, FieldVisitLeadRoute, FieldVisitTelecaller, TrackedPosition, TrackingBoard, TrackingTrail, VisitTrackingIssue, VisitTrackingState } from '../../../shared/contracts';
@@ -39,7 +40,7 @@ import type {
   DepartmentEmployeeDirectory, EmployeeRequest, OperationsActivityEntry, OperationsDashboard, OperationsDepartmentDetail, OperationsFunction, OperationsHeadAdmin, OperationsHeadsAdmin, OperationsScopeItem, TeamAssignmentRecord, UnifiedSupervision, UnifiedSupervisionSection,
   ClientAccessMethod, PanelDetails, TcFollowUp, VerificationNote, VerificationRouteReviewItem, WorkflowSettings,
   BaAssignee, BaHeldHandover, BaClientResearch, BaDigitalProfile, BaResearchJob, BaResearchPitch, BaVideoPrompt, BaResearchStatus, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ServicePrice, BaResearchGoogle, BaResearchPdf,
-  CrocodialSchedulingRequest, DemoBaOptions, DemoBookingContext, DemoConfig, DemoDay, DemoDayItem, DemoLanguageGap, DemoPerformance, DemoSlots, PipelineDemo, StaffLocale,
+  CrocodialSchedulingRequest, DemoBaOptions, DemoBookingContext, DemoBusinessDetailsResult, DemoConfig, DemoDay, DemoDayItem, DemoLanguageGap, DemoPerformance, DemoSlots, PipelineDemo, StaffLocale,
   QuotationDetail, QuotationList, QuotationSendResult,
   SalesSubRole,
   HeadDivision,
@@ -859,6 +860,9 @@ export const demoPipelineApi = {
   baOptions: (leadId: string, q: { serviceCode: string; language?: string }) => api.get<DemoBaOptions>(`/demo-pipeline/leads/${leadId}/business-associates`, { ...q }),
   book: (leadId: string, body: { serviceCode: string; language?: string; clientTimezone: string; startsAt: string; idempotencyKey: string; note?: string; interpreterConfirmed?: boolean; baId?: string }) =>
     api.post<PipelineDemo>(`/demo-pipeline/leads/${leadId}/book`, body),
+  /** (20270502000200) the booking form's business details; the database fills only what the lead has empty */
+  saveBusinessDetails: (leadId: string, body: { company?: string | null; category?: string | null; city?: string | null; address?: string | null; website?: string | null; instagram?: string | null; requirements?: string | null }) =>
+    api.post<DemoBusinessDetailsResult>(`/demo-pipeline/leads/${leadId}/business-details`, body),
   setClientLocale: (leadId: string, body: { language?: string | null; country?: string | null; timezone?: string | null }) => api.patch<{ customerId: string }>(`/demo-pipeline/leads/${leadId}/locale`, body),
   mine: (page = 1, pageSize = 10) => api.get<{ total: number; items: PipelineDemo[] }>('/demo-pipeline/mine', { page, pageSize }),
   schedulingRequests: () => api.get<CrocodialSchedulingRequest[]>('/demo-pipeline/scheduling-requests'),
@@ -1514,4 +1518,25 @@ export const supportAllocationApi = {
     api.post<SupportMappingPreview>('/support-allocation/mapping/preview', body),
   save: (body: { salesDepartmentId: string; supportDepartmentId: string | null; effectiveFrom?: string | null; reason: string }) =>
     api.post<SupportMappingSaved>('/support-allocation/mapping', body)
+};
+
+/** Employee transfer between departments: the Super Admin's screen (migration 20270503000200; the database checks the role and every rule) */
+export type EmployeeTransferPlacement = {
+  profileId: string; role: 'DEPARTMENT_HEAD' | 'TEAM_HEAD' | 'TEAM_MEMBER'; ceoId?: string | null; departmentId?: string | null; teamId?: string | null;
+  teamLeadId?: string | null; successorLeadId?: string | null; salesSubRole?: string | null; headDivision?: 'SALES' | 'SUPPORT' | null; effectiveDate?: string | null;
+};
+export const employeeTransferApi = {
+  employees: (q: { search?: string; ceoId?: string; departmentId?: string; role?: string; teamId?: string; status?: string; page?: number; pageSize?: number } = {}) =>
+    api.get<EmployeeTransferList>('/employee-transfers/employees', { ...q }),
+  destinations: () => api.get<EmployeeTransferDestinations>('/employee-transfers/destinations'),
+  impact: (profileId: string) => api.get<EmployeeTransferImpact>(`/employee-transfers/impact/${profileId}`),
+  history: (q: { profileId?: string; search?: string; ceoId?: string; departmentId?: string; status?: string; page?: number; pageSize?: number } = {}) =>
+    api.get<EmployeeTransferHistoryList>('/employee-transfers/history', { ...q }),
+  /** the summary the Super Admin confirms; nothing is saved */
+  preview: (body: EmployeeTransferPlacement) => api.post<EmployeeTransferPlan>('/employee-transfers/preview', body),
+  create: (body: EmployeeTransferPlacement & { reason: string; remarks?: string | null; confirm: true }) => api.post<EmployeeTransferResult>('/employee-transfers', body),
+  cancel: (id: string, note?: string | null) => api.post<EmployeeTransferResult>(`/employee-transfers/${id}/cancel`, note ? { note } : {}),
+  /** part 3: the customers and open tickets of a person, and the colleagues who could take them */
+  reassignImpact: (profileId: string) => api.get<EmployeeReassignWorkImpact>(`/employee-transfers/work/${profileId}`),
+  reassignWork: (profileId: string, body: EmployeeReassignWorkInput) => api.post<EmployeeReassignWorkResult>(`/employee-transfers/work/${profileId}/reassign`, body)
 };

@@ -66,7 +66,7 @@ try {
     await bar(page).getByRole('button', { name: 'Appointo' }).click();
     await page.getByRole('tablist', { name: 'Appointo sections' }).waitFor();
     check(pathOf(page) === `${BASE}/demos`, 'BA: Appointo keeps the Demos address', pathOf(page));
-    check(JSON.stringify(await tabsOf(page, 'Appointo sections')) === JSON.stringify(['To schedule', 'Upcoming', 'History', 'All handovers', 'Board', 'Dashboard', 'My availability']), 'BA: the Appointo tabs');
+    check(JSON.stringify(await tabsOf(page, 'Appointo sections')) === JSON.stringify(['To schedule', 'Upcoming', 'History', 'Dashboard', 'My availability']), 'BA: the Appointo tabs (the handed-over leads are Sales pipeline › My clients)');
     check(await selectedTab(page, 'Appointo sections') === 'To schedule', 'BA: Appointo opens on To schedule');
     await page.getByRole('tablist', { name: 'Appointo sections' }).getByRole('tab', { name: 'Upcoming', exact: true }).click();
     check(pathOf(page) === `${BASE}/demos/scheduled`, 'BA: a tab has its own address', pathOf(page));
@@ -74,12 +74,33 @@ try {
     await page.waitForTimeout(200);
     check(pathOf(page) === `${BASE}/demos` && await selectedTab(page, 'Appointo sections') === 'To schedule', 'BA: Back returns to the previous tab');
     check(await bar(page).getByRole('button', { name: 'Appointo' }).getAttribute('aria-current') === 'page', 'BA: the Appointo phone tab stays marked');
-    // a hand-over notification opens All handovers
+    // a hand-over notification opens the client in Sales pipeline › My clients
     await page.evaluate(() => window.openSync({ audience: 'ba', page: 'assigned-leads', contactId: 'c1' }));
     await page.waitForTimeout(200);
-    check(pathOf(page) === `${BASE}/demos/all-handovers` && await selectedTab(page, 'Appointo sections') === 'All handovers', 'BA: a hand-over notification opens Appointo › All handovers', pathOf(page));
+    check(pathOf(page) === `${BASE}/pipeline` && await selectedTab(page, 'Sales pipeline sections') === 'My clients', 'BA: a hand-over notification opens Sales pipeline › My clients', pathOf(page));
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     check(wide <= 0, 'BA: nothing scrolls sideways', wide);
+    await ctx.close();
+  }
+  // ---- Sales pipeline opens on My clients; the Next step button takes the Business Associate where that step is done
+  {
+    const { ctx, page } = await open({ who: 'ba', at: `${BASE}/pipeline` });
+    check(await selectedTab(page, 'Sales pipeline sections') === 'My clients', 'BA: Sales pipeline opens on My clients');
+    const step = page.getByRole('button', { name: 'Mark demo done: Ravi Sweets' }).first();
+    await step.waitFor();
+    await step.click();
+    await page.waitForTimeout(200);
+    check(pathOf(page) === `${BASE}/demos` && await selectedTab(page, 'Appointo sections') === 'To schedule', 'BA: Mark demo done opens Appointo › To schedule (its Actions menu marks the demo done)', pathOf(page));
+    await ctx.close();
+  }
+  // ---- Customer follow-ups points to the handed-over clients' follow-ups (Sales pipeline › My clients › Follow-up required)
+  {
+    const { ctx, page } = await open({ who: 'ba', at: `${BASE}/follow-ups` });
+    const note = page.getByTestId('ba-client-follow-ups');
+    await note.waitFor();
+    await note.getByRole('button', { name: 'Open client follow-ups' }).click();
+    await page.waitForTimeout(200);
+    check(pathOf(page) === `${BASE}/pipeline` && await selectedTab(page, 'Sales pipeline sections') === 'My clients', 'BA: Customer follow-ups links to the handed-over clients\' follow-ups in My clients', pathOf(page));
     await ctx.close();
   }
   // ---- old addresses

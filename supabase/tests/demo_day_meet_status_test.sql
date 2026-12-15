@@ -49,13 +49,17 @@ create or replace function test.dms_contact(p_name text) returns uuid language s
   select c.id from public.ba_contacts c join public.customers l on l.id = c.lead_id where l.name = p_name $$;
 create or replace function test.dms_item(p_contact uuid) returns jsonb language sql stable as $$
   select x from jsonb_array_elements(public.demo_day((now() at time zone 'Asia/Kolkata')::date + 3) -> 'items') x where (x ->> 'contactId')::uuid = p_contact $$;
+-- A time on the day the test looks at (the Indian date three days from now). The demos used to start at "this UTC hour + 3 days", which falls on the
+-- NEXT Indian day when the test runs between about 22:00 and 24:00 in India, so the day did not list it and the test failed in that window only.
+create or replace function test.dms_at(p_hour int, p_minute int default 0) returns timestamptz language sql stable as $$
+  select (((now() at time zone 'Asia/Kolkata')::date + 3) + make_time(p_hour, p_minute, 0)) at time zone 'Asia/Kolkata' $$;
 create or replace function test.dms_meeting(p_demo uuid) returns public.meetings language sql stable as $$
   select m from public.meetings m where m.source_type = 'ba_demo' and m.source_id = p_demo $$;
 create temp table dms (k text primary key, id uuid);
 
 \echo '   an online demo whose BA has not connected Google'
 insert into ba_demos (contact_id, title, starts_at, ends_at, mode, location, assigned_to, status, created_by)
-  values (test.dms_contact('DMS Online'), 'Demo', date_trunc('hour', now()) + interval '3 days', date_trunc('hour', now()) + interval '3 days 45 minutes',
+  values (test.dms_contact('DMS Online'), 'Demo', test.dms_at(12), test.dms_at(12, 45),
           'ONLINE', 'Google Meet', test.id('dms_ba'), 'SCHEDULED', test.id('dms_tc'))
   returning id \gset
 insert into dms values ('online', :'id');
@@ -92,7 +96,7 @@ select test.check((test.dms_item(test.dms_contact('DMS Online')) ->> 'meetSync')
 \echo '   an in-person demo'
 reset role;
 insert into ba_demos (contact_id, title, starts_at, ends_at, mode, location, assigned_to, status, created_by)
-  values (test.dms_contact('DMS Office'), 'Demo', date_trunc('hour', now()) + interval '3 days 2 hours', date_trunc('hour', now()) + interval '3 days 165 minutes',
+  values (test.dms_contact('DMS Office'), 'Demo', test.dms_at(14), test.dms_at(14, 45),
           'IN_PERSON', 'Their office', test.id('dms_ba'), 'SCHEDULED', test.id('dms_tc'));
 select test.login('dms_ba');
 select test.check((test.dms_item(test.dms_contact('DMS Office')) ->> 'mode') = 'IN_PERSON', 'the day says the demo is in person');

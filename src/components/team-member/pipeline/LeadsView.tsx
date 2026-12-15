@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Eye, Inbox, Pencil, Plus, Search } from 'lucide-react';
+import { CalendarPlus, Eye, Inbox, Pencil, Plus, Search } from 'lucide-react';
+import { BookDemoDialog } from '../../demo-pipeline/BookDemo';
 import type { InboundLead, LeadAccountsFilter, LeadScope, LeadScopeRow, LeadStatus, Paginated, PipelineCounts, PipelineCustomer, TeamDivision } from '../../../../shared/contracts';
 import { LEAD_STATUSES } from '../../../../shared/contracts';
 import { WorkflowBadge } from '../../payments/PaymentBits';
@@ -12,6 +13,7 @@ import { useLeadTags } from '../../leadTags/useLeadTags';
 import { FilterChips, FilterDrawer, MultiSelect, tagOptions, useSessionState, type FilterChip } from '../../leadTags/TagFilters';
 import { CrocodialSourceFilters, NO_CROC_SOURCE, crocSourceChips, useCrocodialFilterOptions, type CrocSource } from '../../crocodial/CrocodialSourceFilters';
 import { AccountsDetails, LEAD_SCOPE_EMPTY, LeadOwner, LeadScopeTabs, ReadOnlyLeadDialog, useLeadScopeCounts } from '../../leads/LeadScope';
+import { chipRow, PhoneFold } from '../../common/PhoneFold';
 import {
   Avatar,
   btn,
@@ -100,7 +102,10 @@ export const LeadsView: React.FC<{
   mine?: boolean;
   /** Business Associate: the five filters (All Leads, My Leads, Department Leads, To Accounts, Returned by Accounts) above the list. */
   leadFilters?: boolean;
-}> = ({ counts, showInbound = true, onAdd, onEdit, scope, leadFilters = false, mine = false }) => {
+  /** Sales Executive: "Send to Appointo" next to Edit opens the same demo booking form as the Telecaller's (20270502000200); the lead stays here. */
+  appointo?: boolean;
+}> = ({ counts, showInbound = true, onAdd, onEdit, scope, leadFilters = false, mine = false, appointo = false }) => {
+  const [appointoLead, setAppointoLead] = useState<string | null>(null);
   const [lscope, setLscope] = useState<LeadScope>('ALL');
   const { counts: scopeCounts, error: scopeCountsError, refresh: refreshScopeCounts } = useLeadScopeCounts();
   const [statusCounts, setStatusCounts] = useState<Partial<Record<LeadStatus, number>>>({});
@@ -267,6 +272,20 @@ export const LeadsView: React.FC<{
     return () => document.removeEventListener('keydown', onKey);
   }, []);
 
+  const rowActions = (l: LeadRow) => (
+    <>
+        <button type="button" className={btn.secondary} onClick={() => openRow(l)} aria-label={`${scope || (l.scopeRow && !l.scopeRow.isMine) ? 'View' : l.paymentWorkflow === 'PENDING_PAYMENT_CONFIRMATION' ? 'Open' : 'Edit'} lead ${l.name}`}>
+          {scope || (l.scopeRow && !l.scopeRow.isMine) ? <Eye className="w-3.5 h-3.5" /> : <Pencil className="w-3.5 h-3.5" />}{' '}
+          {scope ? scope.actionLabel || 'View' : l.scopeRow && !l.scopeRow.isMine ? 'View' : l.paymentWorkflow === 'PENDING_PAYMENT_CONFIRMATION' ? 'Open' : 'Edit'}
+        </button>
+        {appointo && !scope && !(l.scopeRow && !l.scopeRow.isMine) && (
+          <button type="button" className={`${btn.secondary} sm:ml-2`} onClick={() => setAppointoLead(l.id)} aria-label={`Send ${l.name} to Appointo`}>
+            <CalendarPlus className="w-3.5 h-3.5" /> Send to Appointo
+          </button>
+        )}
+    </>
+  );
+
   return (
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
@@ -286,6 +305,7 @@ export const LeadsView: React.FC<{
       </div>
 
       {showInbound && <InboundStrip onClaimed={id => onEdit(id)} />}
+      {appointoLead && <BookDemoDialog leadId={appointoLead} assign={{}} onClose={() => setAppointoLead(null)} />}
 
       <Card className="overflow-hidden">
         <div className="p-4 space-y-3">
@@ -305,12 +325,16 @@ export const LeadsView: React.FC<{
               />
               <kbd className="hidden sm:block absolute right-3 top-1/2 -translate-y-1/2 text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500">Ctrl K</kbd>
             </label>
+            {/* on a phone the dropdowns fold behind "Show filters" so the leads start on the first screen */}
+            <PhoneFold label="filters" testId="leads-filters">
+            <div className="flex flex-col lg:flex-row gap-2">
             <select aria-label="Filter by service" className={selectCls} value={service} onChange={e => setService(e.target.value)}>
               <option value="">All services</option>
-              {services.map(s => (
-                <option key={s.code} value={s.code}>
-                  {s.name}
-                </option>
+              {/* grouped by catalogue category: similar names belong to different teams (Meta Ads under Amuwa Design Studio vs Meta Ads Management) */}
+              {[...new Set(services.map(s => s.category))].map(cat => (
+                <optgroup key={cat} label={cat}>
+                  {services.filter(s => s.category === cat).map(s => <option key={s.code} value={s.code}>{s.name}</option>)}
+                </optgroup>
               ))}
             </select>
             <select aria-label="Filter by source" className={selectCls} value={source} onChange={e => setSource(e.target.value)}>
@@ -336,9 +360,11 @@ export const LeadsView: React.FC<{
               <option value="THIS_WEEK">Next 7 days</option>
               <option value="NONE">No follow-up set</option>
             </select>
+            </div>
+            </PhoneFold>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div role="tablist" aria-label="Lead status" className="flex flex-wrap gap-1.5">
+            <div role="tablist" aria-label="Lead status" className={`${chipRow} gap-1.5 max-w-full`}>
               {tabs.map(t => {
                 const active = status === t;
                 const filtered = leadFilters && !scope;
@@ -417,7 +443,40 @@ export const LeadsView: React.FC<{
           </div>
         )}
 
-        <div className="overflow-x-auto">
+        {/* a phone gets one card per lead (status and actions visible without swiping); the table from 768 px up */}
+        {data && data.items.length > 0 && (
+          <ul className="md:hidden divide-y divide-slate-100 border-t border-slate-100" data-testid="leads-cards" aria-busy={loading}>
+            {data.items.map(l => {
+              const f = formatFollowUp(l.nextFollowUpAt);
+              const t = l.leadTagId ? tagById.get(l.leadTagId) : undefined;
+              return (
+                <li key={l.id} className={`px-4 py-3 space-y-2 ${loading ? 'opacity-60' : ''}`}>
+                  <div className="flex items-start gap-3">
+                    <Avatar name={l.name} />
+                    <div className="min-w-0 flex-1">
+                      <div className="font-semibold text-slate-900 text-sm truncate">{l.name}</div>
+                      {l.company && <div className="text-xs text-slate-500 truncate">{l.company}</div>}
+                      {l.scopeRow && lscope !== 'MINE' && <LeadOwner row={l.scopeRow} />}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Pill tone={LEAD_STATUS_TONE[l.leadStatus]}>{LEAD_STATUS_LABEL[l.leadStatus]}</Pill>
+                    <WorkflowBadge workflow={l.paymentWorkflow} />
+                    {t && !t.seed && <TagChip tag={t} />}
+                  </div>
+                  <div className="text-xs text-slate-600 flex flex-wrap gap-x-3 gap-y-1">
+                    {l.phone && <a href={`tel:${l.phone}`} className="font-semibold text-indigo-700">{l.phone}</a>}
+                    {l.nextFollowUpAt && <span className={f.urgent ? 'text-rose-700 font-bold' : ''}>Follow-up: {f.text}</span>}
+                    {l.leadSource && <span>{l.leadSource}</span>}
+                  </div>
+                  <div className="flex flex-wrap gap-2">{rowActions(l)}</div>
+                  {rowWithAccounts(l) && <AccountsDetails row={l.scopeRow!} scope={lscope} />}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <div className={data && data.items.length > 0 ? 'hidden md:block overflow-x-auto' : 'overflow-x-auto'}>
           <table className="w-full text-left text-sm min-w-[860px]">
             <thead className="text-[11px] text-slate-500 bg-slate-50/60">
               <tr>
@@ -494,10 +553,7 @@ export const LeadsView: React.FC<{
                         })()}
                       </td>
                       <td className="px-4 py-3">
-                        <button type="button" className={btn.secondary} onClick={() => openRow(l)} aria-label={`${scope || (l.scopeRow && !l.scopeRow.isMine) ? 'View' : l.paymentWorkflow === 'PENDING_PAYMENT_CONFIRMATION' ? 'Open' : 'Edit'} lead ${l.name}`}>
-                          {scope || (l.scopeRow && !l.scopeRow.isMine) ? <Eye className="w-3.5 h-3.5" /> : <Pencil className="w-3.5 h-3.5" />}{' '}
-                          {scope ? scope.actionLabel || 'View' : l.scopeRow && !l.scopeRow.isMine ? 'View' : l.paymentWorkflow === 'PENDING_PAYMENT_CONFIRMATION' ? 'Open' : 'Edit'}
-                        </button>
+                        {rowActions(l)}
                       </td>
                     </tr>
                     {rowWithAccounts(l) && (

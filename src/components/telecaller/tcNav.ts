@@ -20,7 +20,7 @@ export function tcMenu(): RoleMenu<TcSection> {
       { workspaces: [
         one('home', 'home'), one('calling-lists', 'tasks'), one('my-leads', 'leads'),
         { id: 'demos', tabs: [{ page: 'demos', label: 'My appointments', segment: '' }] },
-        { id: 'crocodial', tabs: [{ page: 'crocodial-calls', label: 'My calls', segment: '' }, { page: 'crocodial-leads', label: 'My leads', segment: 'leads' }] }
+        { id: 'crocodial', tabs: [{ page: 'crocodial-calls', label: 'My calls', segment: '' }, { page: 'crocodial-leads', label: 'Crocodial leads', segment: 'leads' }] }
       ] },
       { label: 'Field', workspaces: [fieldVisitsWorkspace<TcSection>() as W] },
       { label: 'Me', workspaces: [one('my-performance', 'call-performance'), one('daily-reports', 'work-reports')] },
