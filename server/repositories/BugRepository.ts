@@ -1,7 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { DevBug, DevBugAccess, DevBugList, DevBugProject, DevBugRow, DevBugSlaSettings, DevTeamMember } from '../../shared/contracts.js';
-import type { BugDuplicateInput, BugSlaSettingsInput, BugTaskCreateInput, BugTaskLinkInput, BugTriageInput } from '../../shared/validation.js';
+import type { BugBoard, BugReportAccess, BugReportPage, DevBug, DevBugAccess, DevBugList, DevBugProject, DevBugRow, DevBugSlaSettings, DevTeamMember } from '../../shared/contracts.js';
+import type { BugDuplicateInput, BugReportsListQuery, BugSlaSettingsInput, BugTaskCreateInput, BugTaskLinkInput, BugTriageInput } from '../../shared/validation.js';
 import { unwrap } from './base.js';
+
+/** What the database keeps next to a stored report file (the file itself is written by the server before this is recorded). */
+export interface BugReportStoredFile { fileName: string; provider: string; bucket: string; path: string; reference: string | null; etag: string | null; size: number; sha256: string }
+export interface BugReportFileRef { provider: 'SUPABASE' | 'R2'; bucket: string; path: string; sha256: string; size: number }
 
 const TICKET_DETAILS = ['projectId', 'module', 'affectedUrl', 'expectedBehaviour', 'actualBehaviour', 'businessImpact', 'device', 'browser', 'os', 'environment', 'extraNotes'] as const;
 
@@ -70,4 +74,22 @@ export class BugRepository {
   comment(id: string, note: string) { return this.rpc<DevBug>('bug_dev_comment', { p_id: id, p_note: note }); }
   team() { return this.rpc<DevTeamMember[]>('dev_team_list'); }
   setTeam(profileId: string, member: boolean, lead?: boolean) { return this.rpc<DevTeamMember[]>('dev_team_set', { p_profile: profileId, p_member: member, p_lead: lead ?? null }); }
+  /** 20270504000100: the Bugs table and the report (developers), delete, and the reports sent to HR */
+  /** null before the migration is run (the service then falls back to the existing list, so the page keeps working) */
+  async board(): Promise<BugBoard | null> {
+    const { data, error } = await this.db.rpc('bug_board');
+    if (error && (error.code === 'PGRST202' || /Could not find the function/i.test(error.message || ''))) return null;
+    return unwrap({ data, error }) as BugBoard;
+  }
+  remove(id: string) { return this.rpc<{ id: string; reference: string; deleted: boolean }>('bug_dev_delete', { p_id: id }); }
+  reportAccess() { return this.rpc<BugReportAccess>('bug_report_access'); }
+  reportSubmit(requestId: string, dataHash: string, file: BugReportStoredFile) {
+    return this.rpc<{ report: BugReportPage['items'][number]; repeated: boolean; notified?: number }>('bug_report_submit', { p_request_id: requestId, p_data_hash: dataHash, p_file: file });
+  }
+  reportList(q: BugReportsListQuery) {
+    return this.rpc<BugReportPage>('bug_reports_list', { p_q: q.q ?? null, p_from: q.from ?? null, p_to: q.to ?? null, p_page: q.page, p_page_size: q.pageSize });
+  }
+  reportGet(id: string, action: 'VIEW' | 'DOWNLOAD') {
+    return this.rpc<BugReportPage['items'][number] & { storage: BugReportFileRef }>('bug_report_get', { p_id: id, p_action: action });
+  }
 }

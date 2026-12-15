@@ -88,6 +88,24 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     }
     return json(full(b, false));
   }
+  // 20270504000100: the simple Bugs table, Export PDF / Send to HR (the second send of unchanged bugs is refused, as the database does)
+  if (p === '/bugs/board' && method === 'GET') {
+    if (!isDev()) return forbidden();
+    const items = bugs.filter(sees).map(b => ({ id: b.id, reference: b.reference, title: b.title, description: b.description, reporterName: b.reporterName, assigneeId: b.assigneeId ?? null,
+      assignedTo: DEVS.find(d => d.id === b.assigneeId)?.name ?? (contributors(b).map(c => c.name).join(', ') || null), priority: b.priority, status: b.status,
+      createdAt: b.createdAt, updatedAt: b.createdAt, canDelete: isLead() || b.reporterId === me.id }));
+    const n = (st: string[]) => items.filter(b => st.includes(b.status)).length;
+    return json({ isLead: isLead(), items, counts: { total: items.length, pending: n(['PENDING', 'UNDER_REVIEW', 'NEEDS_INFO']), inProgress: n(['IN_PROGRESS', 'TESTING']), resolved: n(['RESOLVED', 'CLOSED']) },
+      dataHash: 'h'.repeat(32), generatedAt: new Date().toISOString(), generatedBy: { id: me.id, name: me.fullName } });
+  }
+  if (p === '/bugs/report/access' && method === 'GET') return json({ send: isDev(), read: false });
+  if (p === '/bugs/report/pdf' && method === 'GET') { if (!isDev()) return forbidden(); return json({ fileName: 'Bug-Report.pdf', contentBase64: btoa('%PDF-1.4') }); }
+  if (p === '/bugs/report/send' && method === 'POST') {
+    if (!isDev()) return forbidden();
+    w.__sent = (w.__sent ?? 0) + 1;
+    if (w.__sent > 1) return json({ code: 'CONFLICT', message: 'This report was already sent to HR and nothing has changed since.' }, 409);
+    return json({ report: { id: 'r1' }, repeated: false, notified: 1 }, 201);
+  }
   if (p === '/bugs' && method === 'GET') {
     if (!isDev()) return forbidden();
     const st = url.searchParams.get('status'), as = url.searchParams.get('assignee');
@@ -102,6 +120,12 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     if (!isDev()) return forbidden();
     const b = bugs.find(x => x.id === one[1]);
     if (!b || !sees(b)) return json({ code: 'NOT_FOUND', message: 'Bug not found.' }, 404);
+    // 20270504000100: Delete bug: the Team Lead any bug, a developer the bugs they reported
+    if (method === 'DELETE') {
+      if (!(isLead() || b.reporterId === me.id)) return json({ code: 'FORBIDDEN', message: 'Only the Team Lead, or the developer who reported the bug, can delete it.' }, 403);
+      bugs.splice(bugs.indexOf(b), 1);
+      return json({ id: b.id, reference: b.reference, deleted: true });
+    }
     const ev = (kind: string, internal: boolean, note: string | null, data: any = {}) => b.history.push({ id: b.history.length + 1, kind, internal, note, data, by: me.fullName, at: new Date().toISOString() });
     if (one[2] === 'assign') {
       if (!isLead()) return json({ code: 'FORBIDDEN', message: 'Only the Team Lead of the Developers team assigns bugs.' }, 403);
@@ -209,4 +233,5 @@ w.mount = (who: 'employee' | 'dev' | 'ashish' | 'siddhesh' | 'other' | 'hr') => 
 };
 // signing out before the next person signs in: React unmounts everything (drawers included), then the page is empty again
 let root: ReturnType<typeof createRoot> | null = null;
-w.signOut = () => { root?.unmount(); root = null; document.body.innerHTML = '<div id="root"></div>'; w.__calls = []; };
+// only the app's root is replaced: the feedback host (toasts and confirmation dialogs, withAppFeedback) stays mounted next to it
+w.signOut = () => { root?.unmount(); root = null; const fresh = document.createElement('div'); fresh.id = 'root'; document.getElementById('root')?.replaceWith(fresh); w.__calls = []; };
