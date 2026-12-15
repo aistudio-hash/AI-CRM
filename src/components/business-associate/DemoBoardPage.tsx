@@ -44,7 +44,8 @@ export const talkTime = (s: number | null | undefined) => (!s ? '0m' : s >= 3600
 const PAGE = 20;
 
 export const DemoBoardPage: React.FC<{ go: BaNavigate }> = ({ go }) => {
-  const [filter, setFilter] = useState<BaDemoBoardFilter>('UPCOMING');
+  // opens on every demo: opening on Upcoming showed an empty list beside full cards when nothing was upcoming
+  const [filter, setFilter] = useState<BaDemoBoardFilter>('ALL');
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);

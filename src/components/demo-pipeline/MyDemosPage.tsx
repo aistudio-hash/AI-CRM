@@ -164,7 +164,7 @@ export const MyDemosPage: React.FC<{ highlightLeadId?: string }> = ({ highlightL
                     <td className="px-3 py-3 whitespace-nowrap">{d.demo ? `${clockText(d.demo.startsAt)} – ${clockText(d.demo.endsAt)}` : '-'}</td>
                     <td className="px-3 py-3"><DemoMeetLink demo={d.demo} live={liveDemo(d)} viewer="telecaller" compact /></td>
                     <td className="px-3 py-3"><AssignmentBadge value={d.assignmentStatus} /></td>
-                    <td className="px-3 py-3"><DemoWorkflowBadge status={d.demoStatus} /></td>
+                    <td className="px-3 py-3"><DemoWorkflowBadge status={d.demoStatus} endsAt={d.demo?.endsAt} /></td>
                     <td className={`px-3 py-3 whitespace-nowrap ${stickyAction} bg-white`}>
                       <div className="flex gap-2">
                         {canAssign(d) && <button type="button" className={`${tcBtn.row} !border-blue-600 !text-blue-700`} onClick={() => setAssigning(d)} aria-label={`Assign a Business Associate for ${d.businessName || d.clientName}`}>Assign Business Associate</button>}
@@ -181,7 +181,7 @@ export const MyDemosPage: React.FC<{ highlightLeadId?: string }> = ({ highlightL
           <ul className="md:hidden divide-y divide-slate-100" data-testid="my-demos-list">
             {data.items.map(d => (
               <li key={d.id} data-lead-id={d.leadId} className="px-4 py-3 space-y-1">
-                <div className="flex items-start justify-between gap-3"><div className="min-w-0"><div className="font-semibold text-slate-900 text-sm truncate">{d.businessName || d.clientName}{d.demo?.service ? ` · ${d.demo.service}` : ''}</div><div className="text-xs text-slate-500">{d.clientName}</div></div><DemoWorkflowBadge status={d.demoStatus} /></div>
+                <div className="flex items-start justify-between gap-3"><div className="min-w-0"><div className="font-semibold text-slate-900 text-sm truncate">{d.businessName || d.clientName}{d.demo?.service ? ` · ${d.demo.service}` : ''}</div><div className="text-xs text-slate-500">{d.clientName}</div></div><DemoWorkflowBadge status={d.demoStatus} endsAt={d.demo?.endsAt} /></div>
                 <div className="text-xs text-slate-500">
                   {d.demo ? `${d.demo.clientLocalStart ? `${d.demo.clientLocalStart} (client time)` : `${dayText(d.demo.startsAt)}, ${clockText(d.demo.startsAt)}`}` : 'Not scheduled yet'}
                   {d.demo?.language ? ` · ${languageName(d.demo.language)}` : ''} · with {whoText(d) || 'a Business Associate'}{d.demo?.youInterpret ? ' · you interpret' : ''}
