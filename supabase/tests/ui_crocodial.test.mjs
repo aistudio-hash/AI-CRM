@@ -72,7 +72,7 @@ function api(req, res, body) {
     o.audit.unshift({ at: now, action: 'CROCODIAL_CONNECTION_CREATED', actorName: 'Root', entityId: c.id, metadata: {} });
     return ok(res, c);
   }
-  // (20270428000300) removing a connection: like the database, refused while it is on or when the name typed is not its name
+  // (20270503000200) removing a connection: like the database, refused while it is on or when the name typed is not its name
   const rm = p.match(/^\/crocodial\/connections\/([^/]+)\/remove$/);
   if (rm && req.method === 'POST') {
     const c = o.connections.find(x => x.id === rm[1]);
@@ -412,7 +412,7 @@ try {
     const again = lf.getByLabel('CRM department').locator('option', { hasText: /^Whatsbox$/ });
     await again.first().waitFor({ state: 'attached', timeout: 10000 }).catch(() => {});
     check(await again.count() === 1 && await lf.getByLabel('CRM department').isEnabled(), `${label}: the unlinked department can be linked again, to the right branch`);
-    // (20270428000300) remove the connection to set it up again: only once it is off, and only with its name typed
+    // (20270503000200) remove the connection to set it up again: only once it is off, and only with its name typed
     const rmBox = page.getByTestId('croc-remove');
     check(await rmBox.getByRole('button', { name: 'Remove connection' }).isDisabled() && await rmBox.getByText(/Switch the connection off to remove it/).isVisible(),
       `${label}: a connection that is on cannot be removed`);

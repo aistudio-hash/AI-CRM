@@ -1,4 +1,4 @@
-// Browser test of the Super Admin's Employee transfer screen (20270503000200): the employee list with its filters and search, the Transfer form
+// Browser test of the Super Admin's Employee transfer screen (20270503000250): the employee list with its filters and search, the Transfer form
 // (the destination CEO, department, role, team and Team Lead; the CEO shown comes from the department, never typed), the summary that must be
 // looked at (and is dropped when the form changes) before the confirmation and "Transfer employee" work, the blockers shown with their counts,
 // the reason that is mandatory, what the request carries (no CEO typed by hand beyond the one the department shows, no status), a future date saved
@@ -306,7 +306,7 @@ try {
     await page.goto(base);
     await page.evaluate(() => window.mountTransfer());
     await page.getByRole('alert').waitFor();
-    check(/migration 20270503000200/.test(await page.getByTestId('employee-transfer').innerText()) && !(await page.getByTestId('et-employees').count()),
+    check(/migration 20270503000250/.test(await page.getByTestId('employee-transfer').innerText()) && !(await page.getByTestId('et-employees').count()),
       `${label}: before the migration is run the screen says so and offers nothing to transfer`);
     await ctx.close();
   }
