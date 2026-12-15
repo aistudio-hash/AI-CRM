@@ -175,6 +175,11 @@ Technical Consultant, AI Studio, AI Design Studio, International, Reseller, HR a
 | 11:00 | Late | 30 |
 
 - The official reporting time stays **10:00** (reminders, "Not punched in" and "Absent" are unchanged). Late counts from **10:30**.
+- **Day starts** is **10:00 for every employee** in every department (migration `20270506000200_attendance_day_starts_1000.sql`):
+  Today's Attendance Overview ("Day starts"), Team attendance ("Day started …", Shift not started / Not punched in / Absent for today)
+  and the attendance statement (shift start, shift filter) all use `private.attendance_reporting_time()`. Before, they showed each
+  person's own Punch In reminder time, else the company reminder time. The reminders themselves still use those times; no attendance
+  record or reminder preference was changed. Tests: `supabase/tests/attendance_day_starts_test.sql`.
 - The Punch In is read in Asia/Kolkata and cut to the whole minute (10:30:59 is still Present), matching the time shown on screen.
 - It lives in one database function, `private.attendance_late_minutes(punch_in_at)` (with `private.attendance_reporting_time()` and
   `private.attendance_late_after()`). Team attendance (`attendance_team_overview`: Department Heads, CEOs, Team Leads, HR, Super Admin,

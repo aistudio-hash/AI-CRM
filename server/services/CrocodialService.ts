@@ -106,7 +106,7 @@ export class CrocodialService {
     const b = parse(crocodialConnectionSaveSchema, body);
     return this.withCredential(await this.repo.connectionSave({ ...b, externalAccountLabel: b.externalAccountLabel ?? null }));
   }
-  /** (20270428000300) Remove a connection to set it up again: Super Admin, switched off, never counted anything; the database checks all of it. */
+  /** (20270503000200) Remove a connection to set it up again: Super Admin, switched off, never counted anything; the database checks all of it. */
   async connectionRemove(id: string, body: unknown): Promise<CrocodialAdminOverview> {
     const b = parse(crocodialConnectionRemoveSchema, body);
     await this.repo.connectionRemove(parse(uuidSchema, id), b.confirmName);

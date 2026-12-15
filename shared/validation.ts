@@ -5953,7 +5953,7 @@ export const employeeDailyReportsQuerySchema = z
   .refine(d => !d.from || !d.to || d.to >= d.from, { message: 'The period must end on or after its start.', path: ['to'] });
 export type EmployeeDailyReportsQuery = z.infer<typeof employeeDailyReportsQuerySchema>;
 
-// ---- Crocodial: removing a connection (migration 20270428000300) ---------------------------------------------------------------------
+// ---- Crocodial: removing a connection (migration 20270503000200) ---------------------------------------------------------------------
 /** The Super Admin types the connection's name to remove it (the database compares it and checks the connection may be removed). */
 export const crocodialConnectionRemoveSchema = z
   .object({ confirmName: z.string().trim().min(1, "Type the connection's name to remove it.").max(120) })
@@ -6063,7 +6063,7 @@ export type CrocReportsListQuery = z.infer<typeof crocReportsListQuerySchema>;
 export const crocReportFileQuerySchema = z.object({ action: z.enum(['VIEW', 'DOWNLOAD']).default('VIEW') }).strict();
 
 // ---------------------------------------------------------------------------
-// Employee transfer between departments (Super Admin; migration 20270503000200). The database re-checks everything.
+// Employee transfer between departments (Super Admin; migration 20270503000250). The database re-checks everything.
 // ---------------------------------------------------------------------------
 export const EMPLOYEE_TRANSFER_STATUSES = ['PENDING', 'COMPLETED', 'CANCELLED', 'REJECTED'] as const;
 const transferDate = z
