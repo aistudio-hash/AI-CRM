@@ -34,7 +34,7 @@ for (const desk of [true, false]) {
   check(desk ? workspaceOfPage(m, 'customers')?.id === 'customers' && workspaceOfPage(m, 'customers')?.tabs.length === 1 : workspaceOfPage(m, 'customers') === undefined,
     desk ? 'Customers is its own sidebar entry for the desk' : 'no Customers entry without the desk');
   const order = m.groups[0].workspaces.map(w => w.id);
-  const want = ['home', 'payments', 'finance', 'finance-email', 'reports', ...(desk ? ['gst', 'customers'] : [])];
+  const want = ['home', 'payments', 'finance', 'finance-email', 'reports', ...(desk ? ['customers', 'gst'] : [])];
   check(JSON.stringify(order) === JSON.stringify(want), `sidebar order: ${want.join(', ')}`, order);
   check(!workspaceOfPage(m, 'expenses')?.tabs.some(t => t.page === 'customers'), 'Customers is no longer a Finance tab');
   check(workspaceOfPage(m, 'business-reports')?.id === 'reports' && workspaceOfPage(m, 'work-reports')?.id === 'reports', 'Reports: Business reports and Daily reports');

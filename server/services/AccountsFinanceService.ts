@@ -1,6 +1,7 @@
-import type { CustomerRevenuePage, FinanceMailList, DepartmentFinance, ExpensesPage, FinanceSummary, FinanceTrend, IncomePage } from '../../shared/contracts.js';
+import type { CustomerRevenuePage, DivisionSummary, FinanceMailList, DepartmentFinance, ExpensesPage, FinanceSummary, FinanceTrend, IncomePage } from '../../shared/contracts.js';
 import {
   customerRevenueQuerySchema,
+  divisionSummaryQuerySchema,
   expenseImportSchema,
   financeMailQuerySchema,
   expenseSchema,
@@ -24,6 +25,11 @@ export class AccountsFinanceService {
   /** Every department's earnings and expenses (one call). */
   byDepartment(): Promise<DepartmentFinance[]> {
     return this.repo.byDepartment();
+  }
+
+  /** Income, expenses and net of each revenue department split into Sales and Support (20270504000100). */
+  divisionSummary(query: unknown): Promise<DivisionSummary> {
+    return this.repo.divisionSummary(parse(divisionSummaryQuerySchema, query ?? {}));
   }
 
   income(query: unknown): Promise<IncomePage> {

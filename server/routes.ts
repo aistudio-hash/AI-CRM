@@ -897,6 +897,7 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/support/tickets/:id/client-reply', handler: clientWork.replyToTicket },
   { method: 'GET', path: '/accounts/finance/summary', handler: finance.summary },
   { method: 'GET', path: '/accounts/finance/departments', handler: finance.departments },
+  { method: 'GET', path: '/accounts/finance/division-summary', handler: finance.divisionSummary },
   { method: 'GET', path: '/accounts/finance/income', handler: finance.income },
   { method: 'GET', path: '/accounts/finance/customer-revenue', handler: finance.customerRevenue },
   { method: 'GET', path: '/accounts/finance-mail', handler: finance.financeMail },

@@ -43,10 +43,10 @@ export function accountsMenu(o: AccountsMenuOptions): RoleMenu<P> {
         { id: 'finance', badge: o.payouts || undefined, tabs: [tab('income', 'Income'), tab('department-income', 'Department Income', undefined, 'department-income'), tab('income-attribution', 'Income by Division', undefined, 'income-by-division'),
           tab('customer-revenue', 'Customer Revenue', undefined, 'customer-revenue'), tab('expenses', 'Expenses', undefined, 'expenses'), tab('payouts', 'Payout Requests', o.payouts, 'payout-requests'),
           tab('wallet-admin', 'Wallet Credits', undefined, 'wallet-credits')] },
-        // Finance Email, Reports, then GST and Customers (the accountant's desk): each a primary sidebar entry of its own that opens its own page
+        // Finance Email, Reports, then Customer and GST (the accountant's desk): each a primary sidebar entry of its own that opens its own page
         one('finance-email', 'finance-mails'),
         { id: 'reports', badge: o.reportsBadge || undefined, tabs: [tab('business-reports', 'Business reports'), tab('work-reports', 'Daily reports', o.reportsBadge, 'work-reports')] },
-        ...(o.desk ? [one('gst', 'gst'), one('customers', 'customers')] : [])
+        ...(o.desk ? [{ ...one('customers', 'customers'), label: 'Customer' }, one('gst', 'gst')] : [])
       ] },
       { label: 'Help', workspaces: [{ ...one('notifications', 'notifications'), badge: o.notificationsUnread || undefined }, { ...one('chat', 'chat'), badge: o.chatUnread || undefined },
         one('raise-issue', 'raise-issue')] }

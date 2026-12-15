@@ -34,6 +34,17 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   if (p === '/accounts/finance/departments') return json([
     { departmentId: 'd1', name: 'Wabastore', slug: 'wabastore', income: 5000, incomeCount: 2, expenses: 700, expenseCount: 2, expensesPending: 0, net: 4300 },
     { departmentId: null, name: 'Other', slug: 'other', isOther: true, income: 0, incomeCount: 0, expenses: 500, expenseCount: 1, expensesPending: 0, net: -500 }]);
+  if (p === '/accounts/finance/division-summary') {
+    const q = Object.fromEntries(url.searchParams);
+    w.__divQueries = [...(w.__divQueries ?? []), q];
+    const all = [
+      { departmentId: 'd1', department: 'Whatsbox', slug: 'whatsbox', division: 'SALES', income: 1000, incomeCount: 2, expense: 200, expenseCount: 1, net: 800 },
+      { departmentId: 'd1', department: 'Whatsbox', slug: 'whatsbox', division: 'SUPPORT', income: 500, incomeCount: 1, expense: 0, expenseCount: 0, net: 500 },
+      { departmentId: 'd2', department: 'Wabastore', slug: 'wabastore', division: 'SALES', income: 0, incomeCount: 0, expense: 0, expenseCount: 0, net: 0 },
+      { departmentId: 'd2', department: 'Wabastore', slug: 'wabastore', division: 'SUPPORT', income: 300, incomeCount: 1, expense: 450, expenseCount: 2, net: -150 },
+      { departmentId: 'd2', department: 'Wabastore', slug: 'wabastore', division: 'UNCLASSIFIED', income: 40, incomeCount: 1, expense: 0, expenseCount: 0, net: 40 }];
+    return json({ rows: all.filter(r => (!q.departmentId || r.departmentId === q.departmentId) && (!q.division || r.division === q.division)) });
+  }
   if (p === '/bugs/access') return json({ isDeveloper: false, isLead: false, developers: [] });
   if (p === '/notices/unread-count') return json({ unread: 0 });
   if (p === '/chat/unread') return json({ total: 0, conversations: [] });
