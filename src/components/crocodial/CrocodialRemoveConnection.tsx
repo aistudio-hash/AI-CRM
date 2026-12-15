@@ -6,7 +6,7 @@ import { crocodialApi } from '../../lib/api/endpoints';
 import { ui } from './ui';
 
 /**
- * Super Admin > Crocodial Integration > one connection: remove it to set it up again (migration 20270428000300).
+ * Super Admin > Crocodial Integration > one connection: remove it to set it up again (migration 20270503000200).
  * The database decides: Super Admin only, the connection switched off, the name typed, nobody ever approved on it and no Crocodial lead
  * linked to a CRM lead through it. What it stored (branches, Crocodial users, calls, leads, department links, pending requests) goes with it;
  * CRM leads, people, departments and the rollout stay. Before the migration is run the server answers with an error, shown here.
