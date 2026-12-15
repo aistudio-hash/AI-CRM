@@ -93,6 +93,16 @@ try {
     check(pathOf(page) === `${BASE}/demos` && await selectedTab(page, 'Appointo sections') === 'To schedule', 'BA: Mark demo done opens Appointo › To schedule (its Actions menu marks the demo done)', pathOf(page));
     await ctx.close();
   }
+  // ---- Customer follow-ups points to the handed-over clients' follow-ups (Sales pipeline › My clients › Follow-up required)
+  {
+    const { ctx, page } = await open({ who: 'ba', at: `${BASE}/follow-ups` });
+    const note = page.getByTestId('ba-client-follow-ups');
+    await note.waitFor();
+    await note.getByRole('button', { name: 'Open client follow-ups' }).click();
+    await page.waitForTimeout(200);
+    check(pathOf(page) === `${BASE}/pipeline` && await selectedTab(page, 'Sales pipeline sections') === 'My clients', 'BA: Customer follow-ups links to the handed-over clients\' follow-ups in My clients', pathOf(page));
+    await ctx.close();
+  }
   // ---- old addresses
   {
     const { ctx, page } = await open({ who: 'ba', at: `${BASE}/demo-schedule` });

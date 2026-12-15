@@ -162,8 +162,9 @@ export const LeadsPage: React.FC<{
                       <td className="px-3 py-3 text-slate-600">{dateText(l.createdAt)}</td>
                       <td className="px-3 py-3">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <button type="button" className={tcBtn.row} onClick={() => setDialog({ mode: 'view', lead: l })} aria-label={`View ${l.name}`}><Eye className="w-3.5 h-3.5" aria-hidden="true" /> View</button>
-                          {own(l) && <button type="button" className={tcBtn.row} onClick={() => setDialog({ mode: 'edit', lead: l })} aria-label={`Edit ${l.name}`}><Pencil className="w-3.5 h-3.5" aria-hidden="true" /> Edit</button>}
+                          {/* icons only in the table, so a row's buttons fit on one or two lines; names stay in aria-label and the tooltip */}
+                          <button type="button" className={tcBtn.row} onClick={() => setDialog({ mode: 'view', lead: l })} aria-label={`View ${l.name}`} title="View"><Eye className="w-3.5 h-3.5" aria-hidden="true" /></button>
+                          {own(l) && <button type="button" className={tcBtn.row} onClick={() => setDialog({ mode: 'edit', lead: l })} aria-label={`Edit ${l.name}`} title="Edit"><Pencil className="w-3.5 h-3.5" aria-hidden="true" /></button>}
                           {own(l) && renderRowAction?.(l, load)}
                         </div>
                       </td>
