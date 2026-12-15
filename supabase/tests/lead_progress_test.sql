@@ -1,5 +1,5 @@
 -- =============================================================================
--- A lead's call status and lead status follow connected Crocodial calls and demos (migration 20270507000100).
+-- A lead's call status and lead status follow connected Crocodial calls and demos (migration 20270505000100).
 -- Runs after demo_pipeline_test.sql (its people dm_*). Synthetic data; safe to run again.
 -- =============================================================================
 \set ON_ERROR_STOP 1
@@ -62,11 +62,11 @@ insert into ba_contacts (lead_id, department_id, team_id, telecaller_id, assigne
   select id, department_id, team_id, owner_id, test.id('dm_ba_hi'), 'DEMO_COMPLETED' from customers where name = 'LP Backfill';
 set session_replication_role = origin;
 select test.check((test.lp('LP Backfill')).call_status = 'PENDING', 'before the correction the old lead still says Pending');
-\i supabase/migrations/20270507000100_lead_progress_from_calls_and_demos.sql
+\i supabase/migrations/20270505000100_lead_progress_from_calls_and_demos.sql
 select test.check((test.lp('LP Backfill')).call_status = 'INTERESTED' and (test.lp('LP Backfill')).lead_status = 'READY_TO_BUY', 'the correction applies the rules to existing leads');
 select test.check(not exists (select 1 from ba_contact_events e join ba_contacts c on c.id = e.contact_id where c.lead_id = (test.lp('LP Backfill')).id),
   'without a timeline note for each contact');
 select test.check((test.lp('LP Demo')).call_status = 'NOT_INTERESTED' and (test.lp('LP Customer')).call_status = 'PENDING', 'and it leaves person-set values and customers alone');
-\i supabase/migrations/20270507000100_lead_progress_from_calls_and_demos.sql
+\i supabase/migrations/20270505000100_lead_progress_from_calls_and_demos.sql
 select test.check((test.lp('LP Backfill')).lead_status = 'READY_TO_BUY', 'running the migration again changes nothing');
 \echo '   lead progress: all checks passed'
