@@ -207,7 +207,7 @@ export const workTasksApi = {
   takeMyself: (taskId: string, note?: string) => rpc<void>('take_task_myself', { p_task: taskId, p_note: note?.trim() || null }),
   hierarchy: (taskId: string) => rpc<TaskNode>('task_hierarchy', { p_task: taskId }),
   operationsTasks: () => rpc<TaskNode[]>('operations_tasks', {}),
-  /** The CEO's task chains without the completed ones, decided by the database (20270425000100). Before that migration is run the list is the same
+  /** The CEO's task chains without the completed ones, decided by the database (20270505000100). Before that migration is run the list is the same
    *  chains with the completed ones left out here. */
   operationsTasksActive: async (): Promise<TaskNode[]> => {
     const { data, error } = await db().rpc('operations_tasks_active', {});
@@ -240,7 +240,7 @@ export const workTasksApi = {
   addNote: (taskId: string, input: { kind: TaskNoteKind; body: string }) => api.post<TaskNoteResult>(`/work-tasks/${taskId}/notes`, input),
   reopen: (taskId: string, input: { reason: string; progress?: number | null }) => api.post<TaskReopenResult>(`/work-tasks/${taskId}/reopen`, input),
   setDueDate: (taskId: string, input: { dueDate: string; reason?: string }) => api.post<TaskDueDateResult>(`/work-tasks/${taskId}/due-date`, input),
-  // ---- The Completed list (20270425000100): through the API; the database reads what the caller may see and searches, filters, sorts and pages ----
+  // ---- The Completed list (20270505000100): through the API; the database reads what the caller may see and searches, filters, sorts and pages ----
   /** One page of the completed tasks the signed-in person may read; null when the database has not been given the migration yet (the tab says so). */
   completed: async (q: CompletedTasksQueryParams = {}): Promise<CompletedTasksPage | null> => {
     const qs = new URLSearchParams();

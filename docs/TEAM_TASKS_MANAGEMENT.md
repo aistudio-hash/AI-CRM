@@ -53,7 +53,7 @@ activity are both reachable with the mouse wheel and by touch, never sideways (l
 unlocked again however the panel closes (Escape, the close button, a click outside, being replaced). Never write `body.style.overflow` in a component (ENGINEERING_LEARNINGS L-35). Test: `supabase/tests/ui_team_tasks_scroll.test.mjs`.
 
 
-## Active and Completed (migration `20270425000100_team_tasks_completed.sql`)
+## Active and Completed (migration `20270505000100_team_tasks_completed.sql`)
 
 *Status: built; the migration is run by hand, the code works before it is run (**verified** by the browser tests and by the 503 handling; the API
 route answers 503 until the function exists and the Completed section then says it is not available yet).*

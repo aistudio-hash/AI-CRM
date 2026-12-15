@@ -1,5 +1,5 @@
 -- =============================================================================
--- Team Tasks: the Active and Completed lists (migration 20270425000100): work_tasks_completed (who sees which completed task, the search, the
+-- Team Tasks: the Active and Completed lists (migration 20270505000100): work_tasks_completed (who sees which completed task, the search, the
 -- filters, the sort and the pages, all in the database), operations_tasks_active, and a reopened task going back to the active work with its
 -- completion history kept.
 -- Reuses task_hierarchy_test.sql (Support Operations Head wkr_ohp, Support Department Head wkr_dhp, Sales head wkr_dhs, Sales Operations Head
@@ -9,8 +9,8 @@
 \set QUIET 1
 \echo '--- 162. Team Tasks: the Completed list'
 reset role;
-\i supabase/migrations/20270425000100_team_tasks_completed.sql
-\i supabase/migrations/20270425000100_team_tasks_completed.sql
+\i supabase/migrations/20270505000100_team_tasks_completed.sql
+\i supabase/migrations/20270505000100_team_tasks_completed.sql
 create temp table tc (k text primary key, v uuid);
 grant all on tc to authenticated;
 

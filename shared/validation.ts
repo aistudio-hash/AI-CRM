@@ -5861,7 +5861,7 @@ export const taskDueDateSchema = z
   .strict();
 export type TaskDueDateInput = z.infer<typeof taskDueDateSchema>;
 
-// ---- Team Tasks: the Completed list (20270425000100) ----
+// ---- Team Tasks: the Completed list (20270505000100) ----
 // a real calendar date (2026-02-31 is not one), as the database reads it
 const completedTasksDate = isoDate.refine(v => { const d = new Date(`${v}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v; }, 'Use a real date, as YYYY-MM-DD.');
 export const completedTasksQuerySchema = z

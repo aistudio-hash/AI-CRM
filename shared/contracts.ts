@@ -10305,7 +10305,7 @@ export interface TaskNoteResult { id: number; kind: TaskNoteKind; duplicate: boo
 export interface TaskReopenResult { taskId: string; status: 'IN_PROGRESS'; progress: number }
 export interface TaskDueDateResult { taskId: string; dueDate: string }
 
-// ---- Team Tasks: the Completed list (20270425000100) ----
+// ---- Team Tasks: the Completed list (20270505000100) ----
 export interface CompletedTaskRow {
   id: string;
   parentId: string | null;
