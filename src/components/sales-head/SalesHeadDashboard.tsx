@@ -35,6 +35,7 @@ const NotificationsPage = lazyPage(() => import('../notifications/NotificationsP
 const ClientNotices = lazyPage(() => import('../notices/ClientNotices'), 'ClientNotices');
 const TeamMemberManagement = lazyPage(() => import('../common/TeamMemberManagement'), 'TeamMemberManagement');
 const LeadWhatsAppSettingsPage = lazyPage(() => import('../leads/LeadWhatsApp'), 'LeadWhatsAppSettingsPage');
+const DemoWhatsAppSettingsPage = lazyPage(() => import('../demo-pipeline/DemoWhatsApp'), 'DemoWhatsAppSettingsPage');
 const LeadList = lazyPage(() => import('./LeadList'), 'LeadList');
 const OhDepartmentLeads = lazyPage(() => import('./OhLeadsPage'), 'OhDepartmentLeads');
 const OhMyLeads = lazyPage(() => import('./OhLeadsPage'), 'OhMyLeads');
@@ -211,6 +212,7 @@ export const SalesHeadDashboard: React.FC = () => {
       {page === 'service-prices' && <ServicePrices />}
       {page === 'lead-tags' && operationsHead && <LeadTagsPage departments={ceoLeadTagDepartments(scopes?.departments)} canCompanyWide={false} />}
       {page === 'lead-whatsapp' && <LeadWhatsAppSettingsPage />}
+      {page === 'demo-whatsapp' && <DemoWhatsAppSettingsPage />}
       {page === 'crocodial' && <CrocodialTeamPanel title={operationsHead ? 'Crocodial Overview — My Sales Departments' : 'Department Crocodial Activity'} />}
       {page === 'crocodial-me' && <CrocodialActivityPanel title="My Crocodial Activity" showDemos={false} />}
       {page === 'crocodial-setup' && operationsHead && <CrocodialAdminPage scope="CEO" />}

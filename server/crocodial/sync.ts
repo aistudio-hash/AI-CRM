@@ -205,7 +205,11 @@ async function syncResource(db: SupabaseClient, client: CrocodialClient, connect
  * progress resumes next run. Never throws.
  */
 export async function runCrocodialSync(
-  opts: ClientOptions & { db?: SupabaseClient; connectionId?: string; budgetMs?: number; env?: NodeJS.ProcessEnv; context?: 'SYNC' | 'REFRESH' } = {}
+  opts: ClientOptions & { db?: SupabaseClient; connectionId?: string; budgetMs?: number; env?: NodeJS.ProcessEnv; context?: 'SYNC' | 'REFRESH';
+    /** only these lists (a "Lead edited" event reads the leads alone); default: all of SYNC_RESOURCES */
+    resources?: readonly SyncResource[];
+    /** false: skip the user and branch lists before the read (an event's read; the scheduled run keeps them current). Default true */
+    directory?: boolean } = {}
 ): Promise<CrocodialSyncSummary> {
   const out: CrocodialSyncSummary = { connections: [], requests: 0 };
   if (!opts.db && !hasServiceClient()) return { ...out, note: 'The server has no service key.' };
@@ -261,12 +265,14 @@ export async function runCrocodialSync(
       return;
     }
     // the account's users first: a new Crocodial user appears for mapping, a removed one is marked missing
-    const dir = await testCrocodialConnection(c, { ...opts, deadline: opts.deadline ?? deadline, db, context: opts.context ?? 'SYNC', token: stored ?? undefined });
-    out.requests += dir.requests;
-    if (!dir.ok) {
-      summary.health = dir.health;
-      summary.error = dir.message;
-      return;
+    if (opts.directory !== false) {
+      const dir = await testCrocodialConnection(c, { ...opts, deadline: opts.deadline ?? deadline, db, context: opts.context ?? 'SYNC', token: stored ?? undefined });
+      out.requests += dir.requests;
+      if (!dir.ok) {
+        summary.health = dir.health;
+        summary.error = dir.message;
+        return;
+      }
     }
     // the client knows the run's deadline, so a 429 never waits a minute past it (the pull resumes on the next run instead)
     const client = new CrocodialClient(token, { ...opts, deadline: opts.deadline ?? deadline });
@@ -276,7 +282,7 @@ export async function runCrocodialSync(
       // belongs to the Super Admin's Sync now (docs/CROCODIAL_INTEGRATION.md), not to a button any mapped employee can press at midday.
       const fullEvery = opts.connectionId && (opts.context ?? 'SYNC') !== 'REFRESH' ? '7 days' : null;
       const maxPages = opts.connectionId ? Number.POSITIVE_INFINITY : MAX_PAGES_PER_RUN;
-      for (const r of SYNC_RESOURCES) summary.resources.push(await syncResource(db, client, c.id, r, deadline, fullEvery, maxPages));
+      for (const r of SYNC_RESOURCES.filter(x => !opts.resources || opts.resources.includes(x))) summary.resources.push(await syncResource(db, client, c.id, r, deadline, fullEvery, maxPages));
       // the CRM lead links: after the read, in batches, within the same time budget (what is left continues on the next run)
       summary.reconcile = await reconcileLeads(db, c.id, deadline);
       // Demo Ready -> Business Associate (20270413000100): after the reconciliation, so the CRM links exist; Off unless a manager switched it on

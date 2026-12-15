@@ -55,7 +55,14 @@ async function api(route) {
   if (p === '/telecaller/demos') return ok({ total: 1, page: 1, pageSize: 20, items: [{ id: 'c-1', leadId: 'lead-1', clientName: 'Gupta', businessName: 'Gupta Sweets', phone: '+971501234567', email: null, leadTemperature: 'HOT',
     demoStatus: 'DEMO_SCHEDULED', demoStatusChangedAt: '2026-11-29T10:00:00Z', businessAssociate: { id: 'ba', name: 'Bina BA' }, followUpDate: null, lastUpdated: '2026-11-29T10:00:00Z',
     demo: { id: 'd-1', title: 'Demo', status: 'SCHEDULED', startsAt: '2026-12-02T06:00:00Z', endsAt: '2026-12-02T06:45:00Z', mode: 'ONLINE', location: 'Google Meet', meetingLink: null, rescheduleCount: 0, noShow: null, feedback: null,
-      followUpNotes: null, updatedAt: '2026-11-29T10:00:00Z', service: 'Starter package', language: 'ta', clientLocalStart: 'Wed 02 Dec 2026, 10:00 AM', youInterpret: true } }] });
+      followUpNotes: null, updatedAt: '2026-11-29T10:00:00Z', service: 'Starter package', language: 'ta', clientLocalStart: 'Wed 02 Dec 2026, 10:00 AM', youInterpret: true },
+    department: { id: 'dep', name: 'Wabastore' }, crocodial: { status: 'demo ready', lastRemark: 'Wants the menu', demoReadyAt: '2026-11-29T09:00:00Z' }, demoReadyAt: '2026-11-29T09:00:00Z', assignmentStatus: 'ASSIGNED', handoverNote: null },
+    // Appointo workspace (20270426000300): a Demo Ready lead nobody is assigned to yet
+    { id: 'c-2', leadId: 'lead-1', clientName: 'Kale', businessName: 'Kale Dairy', phone: '+919800000002', email: null, leadTemperature: 'WARM', demoStatus: 'DEMO_REQUIRED', demoStatusChangedAt: '2026-11-30T10:00:00Z',
+      businessAssociate: null, followUpDate: null, lastUpdated: '2026-11-30T10:00:00Z', demo: null, department: { id: 'dep', name: 'Wabastore' },
+      crocodial: { status: 'demo ready', lastRemark: 'Call after 4 pm, owner decides', demoReadyAt: '2026-11-30T09:00:00Z' }, demoReadyAt: '2026-11-30T09:00:00Z', assignmentStatus: 'PENDING_ASSIGNMENT', handoverNote: 'Wants a demo' }],
+    businessAssociates: [{ id: 'ba', name: 'Bina BA' }], filtersApplied: true });
+  if (p === '/telecaller/demos/appointo-metrics') return ok({ demoReady: 2, pendingAssignment: 1, assigned: 1, scheduled: 1, completed: 0, cancelled: 0 });
   // Appointo (20270423000200): leads marked Scheduled in Crocodial that the sync could not book on its own
   if (p === '/demo-pipeline/scheduling-requests') return ok([
     { id: 2, leadId: 'lead-1', leadName: 'Gupta', company: 'Gupta Sweets', status: 'scheduled', outcome: 'PENDING_DETAILS', observedAt: '2026-11-29T10:00:00Z', missing: ['TIME'],
@@ -122,6 +129,43 @@ try {
   await page.getByRole('button', { name: 'Book the demo for Gupta Sweets' }).click();
   await page.getByLabel("Client's time zone").waitFor();
   check(calls.some(c => c.p === '/demo-pipeline/leads/lead-1'), 'Book now opens the usual booking for that lead');
+  // Appointo workspace: the six cards, the Assign form pre-filled with the last Crocodial remark, and the note the Business Associate receives
+  await page.keyboard.press('Escape').catch(() => undefined);
+  await page.reload();
+  await page.evaluate(() => window.mount('mine'));
+  await page.getByTestId('tc-appointo-metrics').waitFor();
+  check(/Pending Assignment/.test(await page.getByTestId('tc-appointo-metrics').innerText()), 'the Appointo cards replace the older cards');
+  await page.getByRole('button', { name: 'Assign a Business Associate for Kale Dairy' }).click();
+  await page.getByRole('heading', { name: 'Assign Business Associate' }).waitFor();
+  await page.waitForFunction(() => document.querySelector('#bd-svc')?.value === 'STARTER');
+  check(await page.locator('#bd-remarks').inputValue() === 'Call after 4 pm, owner decides', 'the Telecaller remarks are pre-filled from the last Crocodial remark');
+  check(/Gupta Sweets/.test(await page.getByTestId('assign-lead-summary').innerText()), 'the form shows the customer, business and contact');
+  await page.locator('#bd-req').fill('Online ordering for two outlets');
+  await page.locator('#bd-note').fill('Prefers Hindi');
+  await page.getByRole('button', { name: 'Find free times' }).click();
+  await page.locator('[role="radiogroup"] label', { hasText: 'Wed 02 Dec, 08:00' }).click();   // the same time is also listed by the Scheduled requests behind the dialog
+  await page.getByTestId('demo-interpret-confirm').check();
+  check(await noSideways(page), 'the Assign form does not scroll sideways at 390 px');
+  const before = calls.filter(c => c.p.endsWith('/book')).length;
+  await page.getByRole('button', { name: 'Send to Business Associate' }).click();
+  await page.getByTestId('demo-booked').waitFor();
+  const sent = calls.filter(c => c.p.endsWith('/book')).slice(before);
+  check(sent.length === 1 && sent[0].body.note === 'Customer requirements: Online ordering for two outlets\nTelecaller remarks: Call after 4 pm, owner decides\nAdditional notes: Prefers Hindi',
+    'Send to Business Associate books once, with the requirements, remarks and notes', sent.map(c => c.body));
+  // the full table at desktop width
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.reload();
+  await page.evaluate(() => window.mount('mine'));
+  await page.getByTestId('my-demos-table').waitFor();
+  const head = await page.getByTestId('my-demos-table').locator('thead').innerText();
+  check(['Lead ID', 'Department', 'Call status', 'Demo Ready date', 'Call remarks', 'Assignment status', 'Demo status', 'Action'].every(h => head.toLowerCase().includes(h.toLowerCase())), 'the table has the Appointo columns', head);
+  const kale = await page.locator('tbody tr', { hasText: 'Kale Dairy' }).first().innerText();
+  check(/Pending assignment/.test(kale) && /Wabastore/.test(kale) && /demo ready/.test(kale), 'a Demo Ready lead shows Pending assignment, its department and the Crocodial status', kale);
+  await page.getByRole('button', { name: 'View details of Kale Dairy' }).click();
+  check(/Wants a demo/.test(await page.getByTestId('my-demo-details').innerText()), 'View details shows the hand-over note');
+  await page.locator('#md-assign').selectOption('PENDING_ASSIGNMENT');
+  await new Promise(r => setTimeout(r, 300));
+  check(calls.some(c => c.p === '/telecaller/demos' && c.q.assignment === 'PENDING_ASSIGNMENT'), 'the assignment filter is sent to the server');
   check(errors.length === 0, 'no page errors', errors);
 } finally {
   await browser.close();

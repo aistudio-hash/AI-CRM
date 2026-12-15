@@ -39,6 +39,7 @@ import {
   otherKindSchema,
   otherTransactionSchema,
   otherTransactionsQuerySchema,
+  otherLabelSchema,
   trendQuerySchema,
   uuidSchema,
   voidReasonSchema
@@ -177,6 +178,14 @@ export class AccountsDeskService {
     const t = parse(otherTransactionSchema, body);
     if (t.kind !== k) throw new AppError('VALIDATION_ERROR', 'An income entry cannot be changed into an expense (or the other way): add a new one instead.');
     return this.repo.otherSave(parse(uuidSchema, id), t);
+  }
+
+  otherLabel(): Promise<string> {
+    return this.repo.otherLabel();
+  }
+
+  otherLabelSave(body: unknown): Promise<string> {
+    return this.repo.otherLabelSave(parse(otherLabelSchema, body).label);
   }
 
   otherTransactions(query: unknown): Promise<OtherTransactionsPage> {

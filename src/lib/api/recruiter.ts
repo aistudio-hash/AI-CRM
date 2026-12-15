@@ -1,4 +1,5 @@
 import type {
+  InterviewProposal, RecruiterInterviewRequests,
   RecruiterApplicationDetail, RecruiterApplicationPage, RecruiterCall, RecruiterCallLists, RecruiterContext, RecruiterDecisionListItem, RecruiterDecisionResult,
   RecruiterFilterOptions, RecruiterInterview, RecruiterInterviewListItem, RecruiterOverview, RecruiterPerson, RecruiterAssessmentReview, RecruiterPipeline, RecruiterQuestionSet, RecruiterReports,
   RecruiterVacancy, RecruiterVacancyDetail, VacancyStatus
@@ -43,6 +44,10 @@ export const recruiterApi = {
   pipeline: (posting?: string) => api.get<RecruiterPipeline>('/recruiter/pipeline', posting ? { posting } : {}),
   calls: () => api.get<RecruiterCallLists>('/recruiter/calls'),
   interviews: () => api.get<{ items: RecruiterInterviewListItem[] }>('/recruiter/interviews'),
+  // Interview times, back and forth with the candidate (migration 20270501000300)
+  interviewRequests: () => api.get<RecruiterInterviewRequests>('/recruiter/interview-requests'),
+  proposeInterviewTime: (applicationId: string, body: Record<string, unknown>) => api.post<InterviewProposal>(`/recruiter/applications/${applicationId}/interview-proposals`, body),
+  replyInterviewProposal: (proposalId: string, body: Record<string, unknown>) => api.post<InterviewProposal>(`/recruiter/interview-proposals/${proposalId}/reply`, body),
   decisions: (view: 'READY' | 'DECIDED') => api.get<RecruiterDecisionListItem[]>('/recruiter/decisions', { view }),
   reports: (q: RecruiterQuery = {}) => api.get<RecruiterReports>('/recruiter/reports', clean(q)),
   resumeUrl: (fileId: string) => api.get<{ url: string }>(`/recruiter/resumes/${fileId}/url`)

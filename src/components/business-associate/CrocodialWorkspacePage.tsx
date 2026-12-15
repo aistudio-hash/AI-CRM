@@ -8,5 +8,6 @@ import { CrocodialLeadsPanel } from '../crocodial/CrocodialLeads';
  * connected to Crocodial yet, is waiting for approval or the integration is switched off, so the page is never just empty.
  * Demo figures here come from the CRM's own demo schedule, never from Crocodial.
  */
-export const CrocodialWorkspacePage: React.FC<{ tab: 'calls' | 'leads'; showDemos?: boolean }> = ({ tab, showDemos = true }) =>
-  tab === 'calls' ? <CrocodialActivityPanel title="My Crocodial activity" showDemos={showDemos} /> : <CrocodialLeadsPanel title="My Crocodial leads" hideWhenOff={false} />;
+// demoRequest: the Telecaller's "Demo required" on each lead (20270426000400); the database refuses anyone else
+export const CrocodialWorkspacePage: React.FC<{ tab: 'calls' | 'leads'; showDemos?: boolean; demoRequest?: boolean }> = ({ tab, showDemos = true, demoRequest = false }) =>
+  tab === 'calls' ? <CrocodialActivityPanel title="My Crocodial activity" showDemos={showDemos} /> : <CrocodialLeadsPanel title="My Crocodial leads" hideWhenOff={false} demoRequest={demoRequest} />;

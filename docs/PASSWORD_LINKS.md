@@ -66,3 +66,40 @@ Migration `supabase/migrations/20270212000100_client_password_links.sql`:
 - `client_password_link_sent(customer)`, which counts the link and audits it once its e-mail was accepted.
 
 Who may use them is unchanged: whoever may work on the support customer, or Accounts.
+
+## "Forgot password?" answers 500 or sends nothing (diagnosis)
+
+**How it works.** The staff and client "Forgot password?" endpoints (`POST /api/v1/auth/forgot-password`, `/client/forgot-password`) do three
+things on the Worker: (1) look the login up with the `staff_login_for_reset` / `client_login_for_reset` RPC (PostgREST, service-role key),
+(2) make a one-time recovery token with `auth.admin.generateLink({type:'recovery'})`, (3) e-mail the link to
+`<APP_URL>/set-password?purpose=reset&token_hash=…&type=recovery` **with the Worker's own e-mail provider** (`EMAIL_PROVIDER` + key, or
+`SMTP_*`). Supabase Auth's own SMTP is not used for this e-mail. The caller always gets the same neutral answer for an unknown address
+(no account enumeration); a failure after the account matched is logged and recorded, not shown.
+
+**What the server logs now** (Worker logs: `wrangler tail`, or Workers → Logs; no keys, no addresses, no links):
+
+| Log line | Meaning / fix |
+| --- | --- |
+| `[api] password-reset: staff_login_for_reset failed` (the caller gets **503** "Password reset is temporarily unavailable") | `step` = `lookup_staff` / `lookup_client`. The `hint` says what to check: **401/403/jwt** → `SUPABASE_SERVICE_ROLE_KEY` (and `SUPABASE_ANON_KEY`) are not the keys of the self-hosted Supabase (signed with its `JWT_SECRET`); **404 / PGRST202 / 42883** → run migration `20261231000700_staff_password_reset.sql`, then `NOTIFY pgrst, 'reload schema';`; **42501** → re-run the migration grants; **status 0 / fetch failed** → the Worker cannot reach `SUPABASE_URL` (`supabaseHost` shows the host in use). |
+| `[api] password-reset: generate_link failed` (neutral answer, no e-mail) | Auth admin API refused: service-role key wrong, `GOTRUE_*` URL/`API_EXTERNAL_URL` wrong, or Auth container unhealthy. |
+| `[api] password-reset: no e-mail was sent` `step: email_not_live` | `AUTOMATION_MODE` is not `live` (default `dry_run`) or no e-mail provider is configured. Set `AUTOMATION_MODE=live`, `EMAIL_PROVIDER` and its key / `SMTP_*`, `EMAIL_FROM`. |
+| … `step: send_email` | The provider refused the message (`detail` has its sanitized answer). |
+
+Every such failure also writes a `STAFF_PASSWORD_RESET_FAILED` security event (one per step per 5 minutes) with only the `step`.
+
+**Worker settings that must point at the new server** (Cloudflare → Workers → Settings → Variables and Secrets): `SUPABASE_URL`
+(`https://supabase.amuwacorporation.com`), `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` (secret), `APP_URL`
+(`https://crm.amuwacorporation.com`), `API_ALLOWED_ORIGINS`, `AUTOMATION_MODE=live`, `EMAIL_PROVIDER` + key (or `SMTP_*`), `EMAIL_FROM`.
+The frontend must be **built** with `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` of the new server, because the set-password page checks
+the token in the browser. After changing Worker variables, redeploy.
+
+**Check it** (replace the values; do not paste the key anywhere else):
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' -X POST "$SUPABASE_URL/rest/v1/rpc/staff_login_for_reset" \
+  -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
+  -H 'content-type: application/json' -d '{"p_email":"someone@example.com"}'
+```
+
+`200` = key, URL and function are fine; `401` = wrong key; `404` = function / schema cache. Then request a reset for a real employee, open the
+e-mail link, set a new password and sign in.

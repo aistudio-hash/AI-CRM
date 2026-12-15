@@ -65,6 +65,10 @@ class TokenCache {
   }
 }
 
+/** One line per sync in the Worker's logs (Cloudflare): which meeting, whether Google made the event and the Meet link. Never a link, an address or a name. */
+const syncTrace = (m: Pick<ClaimedMeeting, 'id' | 'sourceType'>, f: Record<string, unknown>) =>
+  console.log(JSON.stringify({ level: 'info', msg: 'meeting google sync', meeting: m.id, source: m.sourceType ?? null, ...f }));
+
 async function lost(db: SupabaseClient, profileId: string, err: Error) {
   await db.rpc('mtg_connection_broken', { p_profile: profileId, p_error: err.message.slice(0, 500) });
 }
@@ -75,24 +79,35 @@ async function lost(db: SupabaseClient, profileId: string, err: Error) {
 type ClaimedMeeting = CalendarMeeting & {
   hostId: string; createdBy: string | null; googleOwnerId: string | null; status: string; googleEventId: string | null; googleCalendarId: string | null;
 };
-/** Whose Google Calendar holds the event: the one the database names (the creator, or the host for meetings nobody created). */
-export const organiserOf = (m: Pick<ClaimedMeeting, 'googleOwnerId' | 'createdBy' | 'hostId'>): string => m.googleOwnerId ?? m.createdBy ?? m.hostId;
+/**
+ * Whose Google Calendar holds the event: the one the database names (the creator, or the host for meetings nobody created). A Business
+ * Associate demo is always on its presenter's calendar (20270430000100), whoever booked it.
+ */
+export const organiserOf = (m: Pick<ClaimedMeeting, 'googleOwnerId' | 'createdBy' | 'hostId' | 'sourceType'>): string =>
+  m.googleOwnerId ?? (m.sourceType === 'ba_demo' ? m.hostId : m.createdBy ?? m.hostId);
 
-async function syncOne(db: SupabaseClient, cache: TokenCache, m: ClaimedMeeting): Promise<boolean> {
-  const result = (p: Record<string, unknown>) => db.rpc('mtg_sync_result', { p_id: m.id, p_version: m.version, ...p });
+async function syncOne(db: SupabaseClient, cache: TokenCache, m: ClaimedMeeting, tellOwner = false): Promise<boolean> {
   const owner = organiserOf(m);
+  // the calendar used is reported (mtg_sync_done, 20270430000100): a demo whose presenter changed meanwhile has this event removed, not recorded
+  const result = (p: Record<string, unknown>) =>
+    tellOwner ? db.rpc('mtg_sync_done', { p_id: m.id, p_version: m.version, ...p, p_owner: owner }) : db.rpc('mtg_sync_result', { p_id: m.id, p_version: m.version, ...p });
   const c = await cache.connection(owner);
   if (!c) {
+    syncTrace(m, { ok: true, skipped: true, reason: 'the organiser has no connected Google Calendar' });
     await result({ p_ok: true, p_skipped: true });
     return true;
   }
   const calendarId = m.googleCalendarId || c.calendar_id || 'primary';
+  // a demo's client hears from the CRM (e-mail, WhatsApp), never from Google: no Google e-mail at all, also not when an older event
+  // that still lists the client as a guest is changed (removing a guest with updates on would send them a cancellation)
+  const quiet = m.sourceType === 'ba_demo' ? { notify: false } : undefined;
   try {
     const token = await cache.access(c);
     const live = m.status === 'SCHEDULED' || m.status === 'COMPLETED';
     if (!live) {
       // cancelled / declined, or (moved back into) a request: no event on the calendar
-      if (m.googleEventId) await deleteEvent(token, calendarId, m.googleEventId);
+      if (m.googleEventId) await deleteEvent(token, calendarId, m.googleEventId, fetch, quiet);
+      syncTrace(m, { ok: true, removed: true });
       await result({ p_ok: true, p_skipped: !m.googleEventId, p_event_removed: true });
       return true;
     }
@@ -101,13 +116,52 @@ async function syncOne(db: SupabaseClient, cache: TokenCache, m: ClaimedMeeting)
       return true;
     }
     const url = appUrl();
-    let ev = m.googleEventId ? await patchEvent(token, calendarId, m.googleEventId, eventBody(m, url, m.mode === 'GOOGLE_MEET' && !m.meetLink)) : null;
-    if (!ev) ev = await insertEvent(token, calendarId, eventBody(m, url, m.mode === 'GOOGLE_MEET'));
+    let ev = m.googleEventId ? await patchEvent(token, calendarId, m.googleEventId, eventBody(m, url, m.mode === 'GOOGLE_MEET' && !m.meetLink), fetch, quiet) : null;
+    if (!ev) ev = await insertEvent(token, calendarId, eventBody(m, url, m.mode === 'GOOGLE_MEET'), fetch, quiet);
+    syncTrace(m, { ok: true, hasEvent: true, wantsMeet: m.mode === 'GOOGLE_MEET', hasMeetLink: !!ev.meetLink, conferenceStatus: ev.conferenceStatus ?? null });
     await result({ p_ok: true, p_event_id: ev.eventId, p_calendar_id: calendarId, p_meet_link: ev.meetLink });
     return true;
   } catch (err) {
+    syncTrace(m, { ok: false, authLost: err instanceof GoogleAuthLostError, error: (err as Error).message.slice(0, 200) });
     if (err instanceof GoogleAuthLostError) await lost(db, owner, err);
     await result({ p_ok: false, p_error: (err as Error).message.slice(0, 500) });
+    return false;
+  }
+}
+
+/** PostgREST's / PostgreSQL's answer for a function that does not exist yet (a migration not run). */
+export const missingFunction = (e: { code?: string } | null | undefined): boolean => !!e && (e.code === 'PGRST202' || e.code === '42883');
+
+/**
+ * Until migration 20270430000100 runs, the database still keeps a demo on its booker's calendar and queues no CRM e-mail to the client:
+ * the demo is then synced as before (Google invites the client), not as a presenter-owned, client-free event.
+ */
+/**
+ * A demo event made before that migration on its booker's calendar, with the client as a Google guest: it stays there and Google keeps
+ * telling the client, as before (the database queues no CRM e-mail for it), until its presenter changes.
+ */
+export const legacyDemoEvent = (m: Pick<ClaimedMeeting, 'sourceType' | 'googleEventId' | 'googleOwnerId' | 'hostId'>): boolean =>
+  m.sourceType === 'ba_demo' && !!m.googleEventId && !!m.googleOwnerId && m.googleOwnerId !== m.hostId;
+
+export const beforeDemoMigration = (m: ClaimedMeeting): ClaimedMeeting => (m.sourceType === 'ba_demo' ? { ...m, sourceType: null } : m);
+
+interface StaleEvent { id: number; ownerId: string; calendarId: string; eventId: string }
+
+/** Deletes an event a demo left on its previous presenter's calendar, quietly (sendUpdates=none). A lost connection gives it up. */
+export async function removeStale(db: SupabaseClient, cache: Pick<TokenCache, 'connection' | 'access'>, s: StaleEvent): Promise<boolean> {
+  const done = (ok: boolean, error?: string) => db.rpc('mtg_stale_done', { p_id: s.id, p_ok: ok, p_error: error ?? null });
+  try {
+    const c = await cache.connection(s.ownerId);
+    if (!c) {
+      // no access to that calendar any more: nothing the CRM can remove
+      await done(true);
+      return true;
+    }
+    await deleteEvent(await cache.access(c), s.calendarId, s.eventId, fetch, { notify: false });
+    await done(true);
+    return true;
+  } catch (err) {
+    await done(false, (err as Error).message.slice(0, 500));
     return false;
   }
 }
@@ -141,6 +195,14 @@ export function mailDecision(o: ClaimedMail, now = Date.now()): 'SEND' | 'SKIP' 
   // add the Meet link so the e-mail carries it
   if (o.kind === 'QUEUE_CONFIRMED') {
     return m.mode === 'GOOGLE_MEET' && !m.meetLink && m.googleSyncStatus === 'PENDING' && now - new Date(m.updatedAt).getTime() < 15 * 60_000 ? 'DEFER' : 'SEND';
+  }
+  // a demo's client (20270430000100) is never a Google guest: always the CRM's e-mail. An online demo's confirmation, new time or new
+  // presenter waits (until the demo starts) for the Meet link the presenter's calendar makes, so the e-mail carries it. A sync that keeps
+  // failing (a FAILED status for more than 30 minutes: retries are minutes apart, the sixth failure is final) no longer holds the e-mail
+  if (m.sourceType === 'ba_demo' && !o.toProfileId) {
+    const waitsForLink = ['CONFIRMED', 'RESCHEDULED', 'HOST_CHANGED'].includes(o.kind) && m.mode === 'GOOGLE_MEET' && !m.meetLink;
+    const syncing = m.googleSyncStatus === 'PENDING' || (m.googleSyncStatus === 'FAILED' && now - new Date(m.updatedAt).getTime() < 30 * 60_000);
+    return waitsForLink && syncing && now < new Date(m.startsAt).getTime() ? 'DEFER' : 'SEND';
   }
   // a client meeting: the client always gets the CRM's own invitation / change / cancellation (agenda, company, host details), Google or not
   const clientGuest = m.kind === 'CLIENT_MEETING' && !o.toProfileId;
@@ -219,10 +281,19 @@ export async function runMeetingsDispatch(opts: { budgetMs?: number; limit?: num
     // a claim counts an attempt: nothing is claimed once the time is up (it would be given up without being tried)
     if (cfg && Date.now() < deadline) {
       const cache = new TokenCache(db, cfg);
-      const { data } = await db.rpc('mtg_sync_claim', { p_limit: limit });
-      for (const m of (data ?? []) as ClaimedMeeting[]) {
+      // events left on a previous presenter's calendar (a demo moved to another Business Associate): removed without any e-mail.
+      // Absent before migration 20270430000100: nothing to do.
+      const stale = await db.rpc('mtg_stale_claim', { p_limit: limit });
+      for (const s of (stale.error ? [] : stale.data ?? []) as StaleEvent[]) {
         if (Date.now() > deadline) break;
-        if (await syncOne(db, cache, m)) summary.synced++;
+        await removeStale(db, cache, s);
+      }
+      const demosOnPresenter = !missingFunction(stale.error);
+      const { data } = await db.rpc('mtg_sync_claim', { p_limit: limit });
+      for (const claimed of (data ?? []) as ClaimedMeeting[]) {
+        if (Date.now() > deadline) break;
+        const m = demosOnPresenter && !legacyDemoEvent(claimed) ? claimed : beforeDemoMigration(claimed);
+        if (await syncOne(db, cache, m, demosOnPresenter)) summary.synced++;
         else summary.syncFailed++;
       }
     }

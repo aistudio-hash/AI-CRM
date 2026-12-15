@@ -3,6 +3,7 @@ import { CrocodialConnectionHealth } from './CrocodialConnectionHealth';
 import { CrocodialLeadPipeline } from './CrocodialLeadPipeline';
 import { CrocodialDemoReadyPanel } from './CrocodialDemoReadyPanel';
 import { CrocodialKeyForm } from './CrocodialKeyForm';
+import { CrocodialLeadEventsPanel } from './CrocodialLeadEventsPanel';
 import { CrocodialAccountOverview } from './CrocodialAccountOverview';
 import { CrocodialRemoveConnection } from './CrocodialRemoveConnection';
 import { BranchLinks, BranchPicker, DIVISION_OPTIONS, NO_BRANCH, defaultBranchKey, divisionLabel, linkName, linksOfBranch } from './CrocodialBranchLinks';
@@ -573,6 +574,7 @@ export const CrocodialAdminPage: React.FC<{ scope?: 'MD' | 'CEO' }> = ({ scope =
               <div className="space-y-5 border-t border-slate-200 px-4 py-5 sm:px-6">
                 <CrocodialKeyForm connectionId={c.id} keySource={c.keySource ?? (c.credentialRef ? 'SERVER_SETTING' : 'NONE')} keyLast4={c.keyLast4} health={c.health}
                   onSaved={text => { if (text) setFlash(text); load(); }} />
+                <CrocodialLeadEventsPanel connectionId={c.id} />
                 {isMd ? <CrocodialAccountOverview connectionId={c.id} /> : null}
                 {isMd ? <CrocodialRemoveConnection connection={c} onRemoved={text => { setFlash(text); load(); }} /> : null}
               </div>

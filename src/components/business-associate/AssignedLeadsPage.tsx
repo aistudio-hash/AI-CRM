@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ChevronDown, Search } from 'lucide-react';
 import {
-  BA_SETTABLE_DEMO_STATUSES, DEMO_WORKFLOW_LABEL, DEMO_WORKFLOW_STATUSES, LEAD_TEMPERATURES, QUALIFICATION_LABEL,
-  type BaAssignedLead, type BaAssignedLeadList, type BaDashboardMetrics, type BaDemo
+  LEAD_TEMPERATURES, QUALIFICATION_LABEL,
+  type BaAssignedLead, type BaAssignedLeadList, type BaDashboardMetrics, type BaDemo, type DemoWorkflowStatus
 } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
 import { businessAssociateApi, demoPipelineApi } from '../../lib/api/endpoints';
@@ -13,6 +14,8 @@ import { Card } from '../tasks/head/headParts';
 import { Avatar, Dialog, ErrorBanner, Field, Pager, Spinner, useDebounced } from '../team-member/pipeline/shared';
 import { EmptyState, tcBtn, tcInput, tcSelect } from '../telecaller/ui';
 import type { BaNavigate } from './BusinessAssociateDashboard';
+import { DemoMessages } from '../demo-pipeline/DemoWhatsApp';
+import { DemoMeetLink, useMeetLinkFollowUp, useMyGoogleCalendar, waitsForMeetLink } from '../demo-pipeline/DemoMeetLink';
 import { DemoForm, FinishDialog } from './DemoSchedulePage';
 import { BaMetricCards, DemoWorkflowBadge, QualificationBadge, clockText, dayText, stampText } from './SyncParts';
 import { BA_CHANGED, notifyBaChanged } from './ui';
@@ -20,9 +23,11 @@ import { BA_CHANGED, notifyBaChanged } from './ui';
 const live = (l: BaAssignedLead) => l.demo?.status === 'SCHEDULED' || l.demo?.status === 'RESCHEDULED';
 /** A demo can be completed (or its client marked absent) only once its start time has passed: the database refuses earlier. */
 const started = (l: BaAssignedLead) => !!l.demo && new Date(l.demo.startsAt).getTime() <= Date.now();
-const SETTABLE_LABEL: Record<(typeof BA_SETTABLE_DEMO_STATUSES)[number], string> = {
-  DEMO_PENDING: 'Mark Demo Pending', DEMO_PROPOSED: 'Mark Demo Proposed', DEMO_CONFIRMED: 'Mark Demo Confirmed', FOLLOW_UP_REQUIRED: 'Mark Follow-up Required'
-};
+/**
+ * The Business Associate's demo status choices (owner's decision, Dec 2026): Demo Ready (the Telecaller's "Demo required"), Demo Scheduled
+ * and Demo Done (a completed demo). Rescheduling and cancelling stay actions of their own; other statuses still show on a lead's badge.
+ */
+const BA_DEMO_FILTER: [DemoWorkflowStatus, string][] = [['DEMO_REQUIRED', 'Demo Ready'], ['DEMO_SCHEDULED', 'Demo Scheduled'], ['DEMO_COMPLETED', 'Demo Done']];
 
 type Dlg =
   | { kind: 'view'; lead: BaAssignedLead }
@@ -51,6 +56,7 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
   const [notice, setNotice] = useState<string | null>(null);
   const [dlg, setDlg] = useState<Dlg | null>(null);
   const [menu, setMenu] = useState<string | null>(null);
+  const anchor = useRef<HTMLElement | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const alive = useRef(true);
   const seq = useRef(0);
@@ -84,47 +90,42 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
       setDlg(next(d));
     } catch (err) { setError(errorMessage(err)); } finally { setBusy(null); }
   };
-  const setStatus = async (lead: BaAssignedLead, status: (typeof BA_SETTABLE_DEMO_STATUSES)[number]) => {
-    setBusy(lead.id); setMenu(null);
-    try { await businessAssociateApi.setDemoWorkflowStatus(lead.id, status); say(`${lead.clientName}: ${DEMO_WORKFLOW_LABEL[status]}.`); notifyBaChanged(); } catch (err) { setError(errorMessage(err)); } finally { setBusy(null); }
-  };
 
   const title = mode === 'leads' ? 'Assigned Leads' : 'Demo Management';
   const subtitle = mode === 'leads'
     ? 'The leads your Telecallers handed to you. Their qualification, remarks and demo status update here as soon as they change.'
     : 'Coordinate each demo with the client: schedule it, send the Google Meet link, record how it went. The Telecaller sees every status change.';
   const items = data?.items ?? [];
-  // the same menu in the table (computer) and on each card (phone)
+  // the BA's own Google Calendar: their online demos get the Meet link from it
+  const google = useMyGoogleCalendar();
+  useMeetLinkFollowUp(google?.connected !== false && items.some(l => waitsForMeetLink(l.demo, live(l))), load, data);
+  // the same button in the table (computer) and on each card (phone); the menu itself is drawn once, over the page (ActionsPopover),
+  // so the table's scroll box cannot cut it off
+  const actionsButton = (l: (typeof items)[number]) => (
+    <button type="button" className={`${tcBtn.row} shrink-0`} aria-haspopup="menu" aria-expanded={menu === l.id} disabled={busy === l.id} onClick={e => { anchor.current = e.currentTarget; setMenu(menu === l.id ? null : l.id); }} aria-label={`Actions for ${l.clientName}`}>
+      Actions <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+    </button>
+  );
+  const open = menu ? items.find(i => i.id === menu) : undefined;
   const actionsMenu = (l: (typeof items)[number]) => (
-    <div className="relative shrink-0">
-      <button type="button" className={tcBtn.row} aria-haspopup="menu" aria-expanded={menu === l.id} disabled={busy === l.id} onClick={() => setMenu(menu === l.id ? null : l.id)} aria-label={`Actions for ${l.clientName}`}>
-        Actions <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
-      </button>
-      {menu === l.id && (
-        <div role="menu" aria-label={`Actions for ${l.clientName}`} className="absolute right-0 z-20 mt-1 w-56 rounded-xl border border-slate-200 bg-white shadow-lg p-1 text-sm">
-          {([
-            ['Open client', () => go('tasks', { contactId: l.id }), true],
-            ['Business Research', () => go('research', { contactId: l.id }), true],
-            ['View Lead', () => setDlg({ kind: 'view', lead: l }), true],
-            ['Contact Client', () => setDlg({ kind: 'contact', lead: l }), true],
-            ['Schedule Demo', () => setDlg({ kind: 'schedule', lead: l }), !live(l)],
-            ['Reschedule Demo', () => void withDemo(l, d => ({ kind: 'reschedule', lead: l, demo: d })), live(l)],
-            ['Cancel Demo', () => void withDemo(l, d => ({ kind: 'finish', lead: l, demo: d, status: 'CANCELLED' })), live(l)],
-            ['Mark Demo Completed', () => void withDemo(l, d => ({ kind: 'finish', lead: l, demo: d, status: 'COMPLETED' })), live(l) && started(l)],
-            ['Mark Client No-show', () => setDlg({ kind: 'noshow', lead: l }), live(l) && started(l)],
-            ['Add Demo Summary', () => setDlg({ kind: 'summary', lead: l }), !!l.demo && l.demo.status !== 'CANCELLED'],
-            ['Schedule Follow-up', () => setDlg({ kind: 'followup', lead: l }), true]
-          ] as [string, () => void, boolean][]).filter(a => a[2]).map(([label, fn]) => (
-            <button key={label} type="button" role="menuitem" className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-50 font-medium text-slate-800" onClick={() => { setMenu(null); fn(); }}>{label}</button>
-          ))}
-          {l.demo?.meetingLink && live(l) && <a role="menuitem" href={l.demo.meetingLink} target="_blank" rel="noopener noreferrer" className="block px-3 py-2 rounded-lg hover:bg-slate-50 font-medium text-blue-700" onClick={() => setMenu(null)}>Join Google Meet</a>}
-          <div className="my-1 border-t border-slate-100" role="separator" />
-          {BA_SETTABLE_DEMO_STATUSES.filter(s => (s === 'DEMO_CONFIRMED' ? live(l) : !live(l)) && l.demoStatus !== s).map(s => (
-            <button key={s} type="button" role="menuitem" className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-50 text-slate-600" onClick={() => void setStatus(l, s)}>{SETTABLE_LABEL[s]}</button>
-          ))}
-        </div>
-      )}
-    </div>
+    <ActionsPopover label={`Actions for ${l.clientName}`} anchor={anchor.current} onClose={() => setMenu(null)}>
+      {([
+        ['Open client', () => go('tasks', { contactId: l.id }), true],
+        ['Business Research', () => go('research', { contactId: l.id }), true],
+        ['View Lead', () => setDlg({ kind: 'view', lead: l }), true],
+        ['Contact Client', () => setDlg({ kind: 'contact', lead: l }), true],
+        ['Schedule Demo', () => setDlg({ kind: 'schedule', lead: l }), !live(l)],
+        ['Reschedule Demo', () => void withDemo(l, d => ({ kind: 'reschedule', lead: l, demo: d })), live(l)],
+        ['Cancel Demo', () => void withDemo(l, d => ({ kind: 'finish', lead: l, demo: d, status: 'CANCELLED' })), live(l)],
+        ['Mark Demo Done', () => void withDemo(l, d => ({ kind: 'finish', lead: l, demo: d, status: 'COMPLETED' })), live(l) && started(l)],
+        ['Mark Client No-show', () => setDlg({ kind: 'noshow', lead: l }), live(l) && started(l)],
+        ['Add Demo Summary', () => setDlg({ kind: 'summary', lead: l }), !!l.demo && l.demo.status !== 'CANCELLED'],
+        ['Schedule Follow-up', () => setDlg({ kind: 'followup', lead: l }), true]
+      ] as [string, () => void, boolean][]).filter(a => a[2]).map(([label, fn]) => (
+        <button key={label} type="button" role="menuitem" className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-50 font-medium text-slate-800" onClick={() => { setMenu(null); fn(); }}>{label}</button>
+      ))}
+      {l.demo?.meetingLink && live(l) && <a role="menuitem" href={l.demo.meetingLink} target="_blank" rel="noopener noreferrer" className="block px-3 py-2 rounded-lg hover:bg-slate-50 font-medium text-blue-700" onClick={() => setMenu(null)}>Join Google Meet</a>}
+    </ActionsPopover>
   );
 
   return (
@@ -150,7 +151,7 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
           <div><label htmlFor="al-demo" className="sr-only">Demo status</label>
             <select id="al-demo" className={tcSelect} value={demoStatus} onChange={e => setDemoStatus(e.target.value)}>
               <option value="">All demo statuses</option>
-              {DEMO_WORKFLOW_STATUSES.map(s => <option key={s} value={s}>{DEMO_WORKFLOW_LABEL[s]}{data?.demoStatusCounts[s] ? ` (${data.demoStatusCounts[s]})` : ''}</option>)}
+              {BA_DEMO_FILTER.map(([s, label]) => <option key={s} value={s}>{label}{data?.demoStatusCounts[s] ? ` (${data.demoStatusCounts[s]})` : ''}</option>)}
             </select></div>
         </div>
 
@@ -176,10 +177,10 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
                       <td className="px-3 py-3"><DemoWorkflowBadge status={l.demoStatus} /></td>
                       <td className="px-3 py-3 whitespace-nowrap">{dayText(l.demo?.startsAt)}</td>
                       <td className="px-3 py-3 whitespace-nowrap">{l.demo ? `${clockText(l.demo.startsAt)} – ${clockText(l.demo.endsAt)}` : '-'}</td>
-                      <td className="px-3 py-3">{l.demo?.meetingLink && live(l) ? <a href={l.demo.meetingLink} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline whitespace-nowrap">Join Google Meet</a> : <span className="text-slate-400">-</span>}</td>
+                      <td className="px-3 py-3"><DemoMeetLink demo={l.demo} live={live(l)} viewer="ba" google={google} compact /></td>
                       <td className="px-3 py-3 whitespace-nowrap">{dayText(l.followUpDate)}</td>
                       <td className="px-3 py-3 text-slate-600 whitespace-nowrap">{stampText(l.lastUpdated)}</td>
-                      <td className="px-3 py-3">{actionsMenu(l)}</td>
+                      <td className="px-3 py-3">{actionsButton(l)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -193,14 +194,14 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
                       <div className="font-semibold text-slate-900">{l.businessName || l.clientName}</div>
                       <div className="text-xs text-slate-500">{l.businessName ? l.clientName : 'No business name'}</div>
                     </button>
-                    {actionsMenu(l)}
+                    {actionsButton(l)}
                   </div>
                   <div className="flex flex-wrap items-center gap-2"><QualificationBadge value={l.leadTemperature} /><DemoWorkflowBadge status={l.demoStatus} /></div>
                   <div className="text-xs text-slate-500">
                     {l.phone ? <a href={`tel:${l.phone}`} className="text-blue-600">{l.phone}</a> : 'No number'}
                     {l.demo ? ` · Demo ${dayText(l.demo.startsAt)} ${clockText(l.demo.startsAt)}` : ''}{l.followUpDate ? ` · Follow-up ${dayText(l.followUpDate)}` : ''}
                   </div>
-                  {l.demo?.meetingLink && live(l) && <a href={l.demo.meetingLink} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-blue-600">Join Google Meet</a>}
+                  {l.demo && live(l) && <div className="text-sm"><DemoMeetLink demo={l.demo} live viewer="ba" google={google} /></div>}
                 </li>
               ))}
             </ul>
@@ -209,6 +210,7 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
         )}
       </Card>
 
+      {open && actionsMenu(open)}
       {dlg?.kind === 'view' && <ViewLead lead={dlg.lead} onClose={() => setDlg(null)} onOpenContact={() => go('tasks', { contactId: dlg.lead.id })} onResearch={() => go('research', { contactId: dlg.lead.id })} />}
       {dlg?.kind === 'contact' && <ContactClient lead={dlg.lead} onClose={() => setDlg(null)} onLogged={() => { load(); notifyBaChanged(); }} />}
       {dlg?.kind === 'schedule' && <DemoForm contactId={dlg.lead.id} onClose={() => setDlg(null)} onSaved={d => done(`The demo with ${d.client} is scheduled.`)} />}
@@ -218,6 +220,47 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
       {dlg?.kind === 'summary' && <Summary lead={dlg.lead} onClose={() => setDlg(null)} onDone={() => done('The demo summary was saved.')} />}
       {dlg?.kind === 'followup' && <FollowUp lead={dlg.lead} onClose={() => setDlg(null)} onDone={m => done(m)} />}
     </div>
+  );
+};
+
+// A menu drawn over the page next to its button: below it when there is room, otherwise above it, never taller than the window
+// (it scrolls inside). Closes on Escape, a click outside, or when the page scrolls or resizes (it would no longer sit by its button).
+const ActionsPopover: React.FC<{ label: string; anchor: HTMLElement | null; onClose: () => void; children: React.ReactNode }> = ({ label, anchor, onClose, children }) => {
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ top: number; left: number; maxHeight: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!anchor || !ref.current) return;
+    const r = anchor.getBoundingClientRect();
+    const gap = 6, edge = 8, w = ref.current.offsetWidth, h = ref.current.scrollHeight;
+    const below = window.innerHeight - r.bottom - gap - edge, above = r.top - gap - edge;
+    const down = h <= below || below >= above;
+    const maxHeight = Math.max(120, down ? below : above);
+    const top = down ? r.bottom + gap : r.top - gap - Math.min(h, maxHeight);
+    const left = Math.min(Math.max(edge, r.right - w), window.innerWidth - w - edge);
+    setPos({ top, left, maxHeight });
+  }, [anchor]);
+  useEffect(() => {
+    const away = (e: MouseEvent) => { const t = e.target as Node; if (!ref.current?.contains(t) && !anchor?.contains(t)) onClose(); };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { onClose(); anchor?.focus(); } };
+    const moved = (e: Event) => { if (!ref.current?.contains(e.target as Node)) onClose(); };
+    document.addEventListener('mousedown', away);
+    document.addEventListener('keydown', key);
+    window.addEventListener('scroll', moved, true);
+    window.addEventListener('resize', onClose);
+    return () => {
+      document.removeEventListener('mousedown', away);
+      document.removeEventListener('keydown', key);
+      window.removeEventListener('scroll', moved, true);
+      window.removeEventListener('resize', onClose);
+    };
+  }, [anchor, onClose]);
+  return createPortal(
+    <div ref={ref} role="menu" aria-label={label} data-testid="ba-actions-menu"
+      style={pos ? { top: pos.top, left: pos.left, maxHeight: pos.maxHeight } : { top: 0, left: 0, visibility: 'hidden' }}
+      className="fixed z-50 w-60 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-xl ring-1 ring-black/5 p-1 text-sm">
+      {children}
+    </div>,
+    document.body
   );
 };
 
@@ -234,6 +277,7 @@ const ViewLead: React.FC<{ lead: BaAssignedLead; onClose: () => void; onOpenCont
       <Row k="Lead qualification" v={<QualificationBadge value={l.leadTemperature} />} /><Row k="Follow-up date" v={dayText(l.followUpDate)} />
       <Row k="Demo requirement" v={l.demoRequired ? 'Yes' : 'No'} /><Row k="Demo status" v={<DemoWorkflowBadge status={l.demoStatus} />} />
       <Row k="Demo" v={l.demo ? `${dayText(l.demo.startsAt)}, ${clockText(l.demo.startsAt)} – ${clockText(l.demo.endsAt)}` : null} />
+      {l.demo && <Row k="Messages to the client" v={<DemoMessages demoId={l.demo.id} viewer="ba" />} />}
       <Row k="Source Telecaller" v={l.sourceTelecaller?.name} /><Row k="Assigned Business Associate" v={l.assignedBa?.name} /><Row k="Last updated" v={stampText(l.lastUpdated)} />
     </dl>
     <div className="mt-4 flex justify-end gap-2"><button type="button" className={tcBtn.secondary} onClick={onClose}>Close</button><button type="button" className={tcBtn.secondary} onClick={onResearch}>Business research</button><button type="button" className={tcBtn.primary} onClick={onOpenContact}>Open client</button></div>

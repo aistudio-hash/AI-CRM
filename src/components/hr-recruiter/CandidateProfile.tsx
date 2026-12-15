@@ -4,6 +4,7 @@ import type { RecruiterApplicationDetail, RecruiterContext, RecruiterInterview }
 import { errorMessage } from '../../lib/api/client';
 import { recruiterApi } from '../../lib/api/recruiter';
 import { btn, Card, ErrorBanner, Spinner, inputCls } from '../team-member/pipeline/shared';
+import { ProposeTimeDialog } from './InterviewRequests';
 import { CallDialog, CorrectionDialog, DecisionDialog, HoldDialog, InterviewDialog, InterviewResultDialog, InviteDialog } from './Dialogs';
 import { CALL_OUTCOME_LABEL, CATEGORY_LABEL, Empty, MODE_LABEL, RESULT_LABEL, ROUND_LABEL, STAGE_LABEL, STEP_LABEL, StagePill, fmtDate, fmtDateTime, useLoad } from './ui';
 import { confirmAction } from '../feedback/AppFeedback';
@@ -27,7 +28,7 @@ const Row: React.FC<{ label: string; value: React.ReactNode }> = ({ label, value
 export const CandidateProfile: React.FC<{ id: string; ctx: RecruiterContext; onBack: () => void; onChanged: () => void }> = ({ id, ctx, onBack, onChanged }) => {
   const { data: d, error, loading, reload } = useLoad<RecruiterApplicationDetail>(() => recruiterApi.application(id), [id]);
   const [tab, setTab] = useState<Tab>('details');
-  const [dialog, setDialog] = useState<'call' | 'invite' | 'interview' | 'select' | 'reject' | 'correct' | 'hold' | null>(null);
+  const [dialog, setDialog] = useState<'call' | 'invite' | 'interview' | 'propose' | 'select' | 'reject' | 'correct' | 'hold' | null>(null);
   const [resultFor, setResultFor] = useState<RecruiterInterview | null>(null);
   const [reschedule, setReschedule] = useState<RecruiterInterview | null>(null);
   const [busy, setBusy] = useState(false);
@@ -164,7 +165,7 @@ export const CandidateProfile: React.FC<{ id: string; ctx: RecruiterContext; onB
         )}
         {tab === 'interviews' && (
           <div className="space-y-3">
-            <div className="flex justify-end"><button type="button" className={btn.secondary} onClick={() => { setReschedule(null); setDialog('interview'); }} disabled={closed}>Schedule interview</button></div>
+            <div className="flex justify-end gap-2"><button type="button" className={btn.secondary} onClick={() => setDialog('propose')} disabled={closed}>Propose a time</button><button type="button" className={btn.secondary} onClick={() => { setReschedule(null); setDialog('interview'); }} disabled={closed}>Schedule interview</button></div>
             {d.interviews.length === 0 ? <Empty title="No interviews yet" /> : <ul className="divide-y divide-slate-100">{d.interviews.map(i => (
               <li key={i.id} className="py-3 text-sm space-y-1">
                 <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-semibold">{ROUND_LABEL[i.round]} · {fmtDateTime(i.scheduledAt)}</p><span className="text-[11px] font-semibold text-slate-600">{i.status === 'SCHEDULED' ? (i.confirmedAt ? 'Confirmed' : 'Scheduled') : i.status === 'COMPLETED' ? 'Completed' : 'Cancelled'}</span></div>
@@ -211,6 +212,7 @@ export const CandidateProfile: React.FC<{ id: string; ctx: RecruiterContext; onB
       {dialog === 'call' && <CallDialog applicationId={id} pendingCallId={pendingCall?.id} onClose={() => setDialog(null)} onDone={done} />}
       {dialog === 'hold' && <HoldDialog applicationId={id} onClose={() => setDialog(null)} onDone={done} />}
       {dialog === 'invite' && <InviteDialog applicationId={id} onClose={() => setDialog(null)} onDone={done} />}
+      {dialog === 'propose' && <ProposeTimeDialog applicationId={id} onClose={() => setDialog(null)} onDone={done} />}
       {dialog === 'interview' && <InterviewDialog applicationId={id} reschedule={reschedule ?? undefined} onClose={() => { setDialog(null); setReschedule(null); }} onDone={done} />}
       {resultFor && <InterviewResultDialog applicationId={id} interview={resultFor} onClose={() => setResultFor(null)} onDone={done} />}
       {(dialog === 'select' || dialog === 'reject') && (

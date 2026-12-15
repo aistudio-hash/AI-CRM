@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Bell, ClipboardCheck, Search, Users } from 'lucide-react';
+import { Bell, ClipboardCheck, PhoneCall, Search, Users } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { fetchHrDirectory, type HrDirectory } from '../../lib/hrDirectory';
 import { fmtDay } from '../../lib/support';
+import { useCrocReportAccess } from '../../lib/crocodialReportAccess';
 import { navigateTo } from '../../utils/router';
 import { DashboardShell, groupNavItems } from '../layout/shell';
 import { LeaveCenter } from '../leave/LeaveCenter';
@@ -11,16 +12,20 @@ import { NotificationsPage } from '../notifications/NotificationsPage';
 import { Card, ErrorBanner, inputCls, Pill, Spinner } from '../team-member/pipeline/shared';
 import { HrPageHeader } from './hrUi';
 import { EmployeeReviews } from './reviews/EmployeeReviews';
+import { useOpenHrTabRequest } from './hrTabEvents';
+// (20270502000100) the Crocodial activity reports sent to HR: a Department HR reads only their own department's, decided by the database
+const HrCrocodialActivity = React.lazy(() => import('../crocodial/reports/HrCrocodialActivity'));
 
 /**
  * The dashboard of a department's own HR (designation Department HR, e.g. "HR (Digitree)"). It shows that one department only: every call below is
  * filtered by the database to the department the person is placed in (hr_employee_directory, hr_probation_list ...), so nothing of another department
  * reaches this screen whatever the URL, the request or the browser state says. There is no department switcher.
  */
-type Page = 'employees' | 'probation' | 'notifications';
+type Page = 'employees' | 'probation' | 'crocodial' | 'notifications';
 const PAGES: { id: Page; label: string; icon: React.ElementType; segment: string }[] = [
   { id: 'employees', label: 'Employees', icon: Users, segment: '' },
   { id: 'probation', label: 'Employee Confirmations', icon: ClipboardCheck, segment: 'probation' },
+  { id: 'crocodial', label: 'Crocodial Activity', icon: PhoneCall, segment: 'crocodial-activity' },
   { id: 'notifications', label: 'Notifications', icon: Bell, segment: 'notifications' }
 ];
 const BASE = (id: string) => `/hr-department/dashboard/${id}`;
@@ -42,8 +47,11 @@ export const DepartmentHrDashboard: React.FC = () => {
   }, [userId]);
 
   const departmentName = profile?.department?.name || 'Department';
-  const groups = groupNavItems(PAGES.map(p => ({ id: p.id, label: p.label, icon: p.icon })), [
-    { label: `${departmentName} HR`, ids: ['employees', 'probation'] },
+  const crocAccess = useCrocReportAccess(userId, !!userId).read;
+  // a notification about a Crocodial activity report opens its page here
+  useOpenHrTabRequest(useCallback(tab => { if (tab === 'hr_crocodial_activity') go('crocodial'); }, [go]));
+  const groups = groupNavItems(PAGES.filter(p => p.id !== 'crocodial' || crocAccess).map(p => ({ id: p.id, label: p.label, icon: p.icon })), [
+    { label: `${departmentName} HR`, ids: ['employees', 'probation', 'crocodial'] },
     { label: 'Communication', ids: ['notifications'] }
   ]);
 
@@ -64,6 +72,7 @@ export const DepartmentHrDashboard: React.FC = () => {
       <div className="mx-auto w-full max-w-[1400px]">
         {page === 'employees' && <DepartmentEmployees departmentName={departmentName} />}
         {page === 'probation' && <EmployeeReviews type="PROBATION" />}
+        {page === 'crocodial' && crocAccess && <React.Suspense fallback={<Spinner />}><HrCrocodialActivity /></React.Suspense>}
         {page === 'notifications' && <NotificationsPage />}
       </div>
     </DashboardShell>

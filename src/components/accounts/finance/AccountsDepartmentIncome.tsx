@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Building2, ChevronRight, Layers, Plus, Search } from 'lucide-react';
+import { Building2, Check, ChevronRight, Layers, Pencil, Plus, Search, X } from 'lucide-react';
 import type { DepartmentFinance } from '../../../../shared/contracts';
-import { financeApi } from '../../../lib/api/endpoints';
+import { accountsDeskApi, financeApi } from '../../../lib/api/endpoints';
+import { toast } from '../../feedback/AppFeedback';
 import { Empty, ErrorBanner, inputClass, Loading, PageHeader } from '../../support-member/SupportParts';
 import { money, useFinanceRefresh } from './FinanceBits';
 import { useDepartments } from './AccountsIncome';
@@ -11,6 +12,73 @@ import { userMessage } from '../../../lib/feedback/errors';
 import { ManualIncomeForm } from '../desk/ManualIncome';
 import { OtherAddMenu, OtherTransactionForm, OtherTransactionsModal } from '../desk/OtherTransactions';
 import type { OtherKind } from '../../../../shared/contracts';
+
+/**
+ * The name of the Other card, with an Edit icon for the Accounts desk (20270428000200). "Other" is the bucket of income and expenses that
+ * belong to no department; renaming it changes only the words shown: the bucket, its transactions and every amount stay as they are.
+ */
+const OtherTitle: React.FC<{ label: string; canEdit: boolean; onSaved: (label: string) => void }> = ({ label, canEdit, onSaved }) => {
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(label);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const start = () => { setValue(label); setProblem(null); setEditing(true); };
+  const save = async () => {
+    const next = value.trim().replace(/\s+/g, ' ');
+    if (next.length < 2 || next.length > 40) { setProblem('The name must be 2 to 40 characters.'); return; }
+    if (/[<>]/.test(next)) { setProblem('The name cannot contain < or >.'); return; }
+    if (next === label) { setEditing(false); return; }
+    setBusy(true);
+    try {
+      const r = await accountsDeskApi.saveOtherLabel(next);
+      onSaved(r.label);
+      toast.success(`Renamed to ${r.label}.`);
+      setEditing(false);
+    } catch (e) {
+      setProblem(userMessage(e));
+      toast.error(userMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (editing) {
+    return (
+      <form className="block" onSubmit={e => { e.preventDefault(); void save(); }} data-testid="other-label-form">
+        <span className="flex items-center gap-1">
+          <input
+            autoFocus
+            aria-label="Name of the Other card"
+            aria-invalid={!!problem}
+            className="min-w-0 flex-1 px-2 py-1 rounded-lg border border-slate-300 text-sm font-bold text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+            maxLength={40}
+            value={value}
+            disabled={busy}
+            onChange={e => { setValue(e.target.value); setProblem(null); }}
+            onKeyDown={e => e.key === 'Escape' && !busy && setEditing(false)}
+            data-testid="other-label-input"
+          />
+          <button type="submit" disabled={busy} aria-label="Save the name" data-testid="other-label-save" className="w-7 h-7 rounded-lg bg-violet-600 text-white flex items-center justify-center hover:bg-violet-700 disabled:opacity-60">
+            <Check className="w-4 h-4" aria-hidden="true" />
+          </button>
+          <button type="button" disabled={busy} onClick={() => setEditing(false)} aria-label="Cancel renaming" data-testid="other-label-cancel" className="w-7 h-7 rounded-lg border border-slate-300 text-slate-600 flex items-center justify-center hover:bg-slate-50">
+            <X className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </span>
+        {problem && <span role="alert" className="block text-[11px] text-rose-700 mt-1">{problem}</span>}
+      </form>
+    );
+  }
+  return (
+    <span className="flex items-center gap-1.5">
+      <span className="block text-base font-bold font-heading text-slate-900 truncate" data-testid="other-label">{label}</span>
+      {canEdit && (
+        <button type="button" onClick={start} aria-label={`Rename ${label}`} data-testid="other-label-edit" className="shrink-0 w-6 h-6 rounded-md text-slate-500 hover:text-violet-700 hover:bg-violet-50 flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500">
+          <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+        </button>
+      )}
+    </span>
+  );
+};
 
 /**
  * Department Income: one box per department in the CRM, with that department's
@@ -31,6 +99,9 @@ export const AccountsDepartmentIncome: React.FC<{ extra?: React.ReactNode; desk?
   // Other (20270422000100): a new income / expense, or the list of every Other transaction
   const [otherAdding, setOtherAdding] = useState<OtherKind | null>(null);
   const [otherDetails, setOtherDetails] = useState(false);
+  // the stored name of the Other card ('Other' until renamed, and before migration 20270428000200)
+  const [otherLabel, setOtherLabel] = useState('Other');
+  useEffect(() => { accountsDeskApi.otherLabel().then(r => setOtherLabel(r.label), () => undefined); }, []);
 
   const load = useCallback(() => {
     financeApi.departments().then(
@@ -46,7 +117,7 @@ export const AccountsDepartmentIncome: React.FC<{ extra?: React.ReactNode; desk?
 
   const look = useMemo(() => new Map(departments.map(d => [d.id, d])), [departments]);
   const q = search.trim().toLowerCase();
-  const shown = (rows ?? []).filter(r => !q || r.name.toLowerCase().includes(q));
+  const shown = (rows ?? []).filter(r => !q || (r.isOther ? otherLabel : r.name).toLowerCase().includes(q) || (r.isOther && r.name.toLowerCase().includes(q)));
 
   // One department opened: its Sales team and Support team business. Back returns to these cards.
   const selected = selectedId ? (rows ?? []).find(r => r.departmentId === selectedId) : undefined;
@@ -93,7 +164,8 @@ export const AccountsDepartmentIncome: React.FC<{ extra?: React.ReactNode; desk?
                   const body = (
                     <>
                       <div className="h-1 w-full absolute top-0 left-0 right-0" style={{ backgroundColor: accent }} aria-hidden="true" />
-                      <div className="flex items-center gap-3 pt-1">
+                      {/* the Other card's + button sits at the top right: the title never runs under it */}
+                      <div className={`flex items-center gap-3 pt-1 ${r.isOther && desk ? 'pr-11' : ''}`}>
                         {meta?.logoUrl ? (
                           <div className="w-10 h-10 rounded-xl bg-slate-50 p-1 border border-slate-200 flex items-center justify-center shrink-0">
                             <img src={meta.logoUrl} alt="" className="max-h-full max-w-full object-contain" />
@@ -104,7 +176,9 @@ export const AccountsDepartmentIncome: React.FC<{ extra?: React.ReactNode; desk?
                           </div>
                         )}
                         <span className="min-w-0">
-                          <span className="block text-base font-bold font-heading text-slate-900 truncate">{r.name}</span>
+                          {r.isOther
+                            ? <OtherTitle label={otherLabel} canEdit={desk} onSaved={setOtherLabel} />
+                            : <span className="block text-base font-bold font-heading text-slate-900 truncate">{r.name}</span>}
                           {r.isOther && <span className="block text-[11px] text-slate-500">Income and expenses that belong to no department</span>}
                         </span>
                       </div>
@@ -144,7 +218,7 @@ export const AccountsDepartmentIncome: React.FC<{ extra?: React.ReactNode; desk?
                     </>
                   );
                   return (
-                    <li key={r.departmentId ?? 'other'} aria-label={r.name} data-testid={r.isOther ? 'department-box-other' : 'department-box'} className="list-none bg-white rounded-2xl border border-slate-200 shadow-xs hover:shadow-md transition-all relative overflow-hidden flex flex-col">
+                    <li key={r.departmentId ?? 'other'} aria-label={r.isOther ? otherLabel : r.name} data-testid={r.isOther ? 'department-box-other' : 'department-box'} className="list-none bg-white rounded-2xl border border-slate-200 shadow-xs hover:shadow-md transition-all relative overflow-hidden flex flex-col">
                       {r.departmentId ? (
                         <button
                           type="button"

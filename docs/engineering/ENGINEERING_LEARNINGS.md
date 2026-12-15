@@ -367,3 +367,14 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
   the owner agrees. "Merged" and "deployed" are not "visible": state which login will see the feature and what that login needs.
 - **Fixed by:** `20270423000100` (every active Accounts staff member, decided by the owner) and the round-4 line of
   `supabase/diagnostics/accounts_desk_check.sql`.
+
+### "Merged" is not "visible": Accounts desk rounds 1 to 4 (verified in the repository, 2026-12-11)
+
+* **Known limit / trap.** Rounds 1 to 4 of the Accounts desk were merged and are on `main`, yet an Accounts employee on the live CRM may see none of
+  them: the desk (GST, Customers, manual income, Other "+") is shown only when `accounts_desk_me()` is true, which until `20270423000100` needed a
+  hand-kept list that was empty, and every round's functions exist only after its migration is run by hand in the Supabase SQL editor. A green PR,
+  a deploy and a build prove none of that. Check `supabase/diagnostics/accounts_desk_check.sql` on the live database after each round.
+* **Decision.** The Accounts page is now part of the address (`/accounts/dashboard/:id/finance/expenses`), like the Support dashboards; a page
+  remembered only in the browser cannot be linked to or opened by a reviewer.
+* **Pattern.** A screen test that mounts the real dashboard (`ui_accounts_navigation.test.mjs`) found a real overlap (the Other card's + button
+  over its rename controls) that the component-only tests could not see.

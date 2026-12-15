@@ -50,6 +50,9 @@ update customers set phone = '12345', whatsapp = null where id = pg_temp.g('e'):
 -- ---------------------------------------------------------------- the daily decider
 select test.check((select (sub_reminder_schedule('2026-12-09') ->> 'created')::int = 0), 'eight days before: nothing is due');
 select test.check((select (sub_reminder_schedule('2026-12-10') ->> 'created')::int >= 6), 'seven days before: a reminder for each of the six');
+-- next_attempt_at takes the REAL now() when the row is created, while this test's clock is fixed (p_now): after 10:30 IST on 10 Dec 2026 the
+-- rows were "not due yet" at the test's 10:30 and nothing was claimed. Start them at their window, as the morning scheduler run does.
+update subscription_reminders set next_attempt_at = send_after where customer_id::text in (select v from sr) and status = 'SCHEDULED';
 select test.check((select count(*) = 6 from subscription_reminders where stage = 7 and expiry_date = '2026-12-17' and customer_id::text in (select v from sr)),
   'exactly one 7-day reminder per customer');
 select test.check((select (sub_reminder_schedule('2026-12-10') ->> 'created')::int = 0), 'running the scheduler again creates nothing (no duplicates)');

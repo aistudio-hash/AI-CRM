@@ -6,4 +6,6 @@ import './withAppFeedback';
 
 (window as any).mount = () => createRoot(document.getElementById('root')!).render(<div className="p-4 max-w-6xl"><CrocodialTeamPanel /></div>);
 // "My Crocodial Leads" in a Team Lead's / head's side panel (shows a note when the person is not connected)
+// the Telecaller's Crocodial › My leads, with "Demo required" on each lead (20270426000400)
+(window as any).mountTcLeads = () => createRoot(document.getElementById('root')!).render(<div className="p-4 max-w-6xl"><CrocodialLeadsPanel title="My Crocodial leads" hideWhenOff={false} demoRequest /></div>);
 (window as any).mountLeads = () => createRoot(document.getElementById('root')!).render(<div className="p-4 max-w-6xl"><CrocodialLeadsPanel title="My Crocodial Leads" hideWhenOff={false} /></div>);

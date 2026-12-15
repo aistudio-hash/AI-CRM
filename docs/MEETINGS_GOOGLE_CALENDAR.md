@@ -400,3 +400,31 @@ Meeting summaries**. All other meeting kinds are unchanged. See [MEETING_SUMMARI
 - **Coming up after this week.** Under the week, the Calendar tab lists the meetings the person is part of (host, organiser or invited) after the week on screen, up to 90 days ahead, so an invitation for a later week is seen at once. Previous weeks stay reachable with the week arrows (and "Show cancelled and declined").
 - Who sees a meeting is unchanged: its host, organiser, invited colleagues and the host's delegates (`mtg_list`, `mtg_can_view`); an unrelated employee gets "not found".
 - **Tests:** `supabase/tests/notice_meeting_delivery_test.sql` (a Team Lead's and a Department Head's meetings, a move and a cancellation reaching the invited employee, an unrelated department refused).
+
+## Demo Meet link on the Business Associate's own calendar (20270430000100)
+
+A Business Associate demo (`ba_demos`, mirrored into `meetings` with `source_type = 'ba_demo'`) is now organised on the **presenting
+Business Associate's** Google Calendar, never on the Telecaller's (who booked it) or a Sales Executive's.
+
+- **Organiser:** `private.mtg_organiser(m)`: for a demo, the Google owner if the event exists, otherwise the host (the presenting BA). Other
+  meetings keep `google_owner_id → created_by → host_id`. A BA who has not connected Google leaves the demo `NOT_CONNECTED`; connecting
+  (`mtg_connection_saved`) puts it back in the queue.
+- **A BA change moves the event:** `private.mtg_demo_host_moved` (in `tg_meetings_touch`) records the old event in
+  `public.meeting_stale_events`, clears the event and the Meet link (a typed `ONLINE_LINK` stays), and the sync creates a new event on the new
+  BA's calendar. The Worker deletes the old event first (`mtg_stale_claim` / `mtg_stale_done`; a failure waits 5, 10, 20, 40 minutes and is
+  given up after 5 attempts). The Worker reports the calendar it used (`mtg_sync_done`, the same as `mtg_sync_result` plus `p_owner`): an event made on the old BA's
+  calendar while the BA changed is queued for deletion the same way and its link is never kept.
+- **Demos booked before migration 20270430000100:** an event already on the booker's calendar (the client a Google guest) stays there, and
+  Google keeps telling that client, as before (the CRM queues no e-mail for it), until its BA changes. Until the migration is run the Worker
+  syncs every demo exactly as before (it sees `mtg_stale_claim` is missing).
+- **Google never writes to the client:** for a demo the lead is not a Google guest and every insert, patch and delete is sent with
+  `sendUpdates=none`. The CRM e-mails the client itself (`private.mtg_mail_client`: CONFIRMED, RESCHEDULED, HOST_CHANGED, CANCELLED, one per
+  meeting version), and only to a client who has an e-mail address: a client without one is simply not e-mailed, which never blocks the booking
+  or the link. A confirmation waits (`mailDecision` → DEFER) until the Meet link exists, unless the demo starts first or the sync has been
+  failing for 30 minutes (it is then sent without the link).
+- **Faster:** a booking, a BA change, a status change or a hand-back runs a short sync right after the response (`server/meetings/demoKick.ts`).
+- **Screens:** Demo Management (BA) and My Demos (Telecaller) show "Join Google Meet" with "Copy Meeting Link", "Meet link pending" while the
+  link is on its way (the page reloads itself a few times), "No Meet link yet: connect Google" to a BA whose Google is not connected (it opens
+  Meetings › Google, hours & booking links), and "In person" for an in-person demo. The BA dashboard shows a connect-Google banner on Home and
+  Demos when their Google is not connected.
+- **Tests:** `supabase/tests/demo_meet_organiser_test.sql`, `demo_meet_google.test.ts`, `demo_kick.test.ts`, `ui_demo_meet_link.test.mjs`.

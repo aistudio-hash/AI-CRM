@@ -1,7 +1,7 @@
-import type { DemoBookingContext, DemoConfig, DemoSlots, PipelineDemo, StaffLocale } from '../../shared/contracts.js';
+import type { DemoBaOptions, DemoBookingContext, DemoConfig, DemoSlots, PipelineDemo, StaffLocale } from '../../shared/contracts.js';
 import {
   baAssignedCallsQuerySchema, baAvailabilityBlockSchema, baAvailabilityQuerySchema, baDemoBoardQuerySchema, baWeeklyHoursSchema, leadDuplicateQuerySchema,
-  baDemoProfileSchema, customerLocaleSchema, demoBookSchema, demoDayQuerySchema, demoEndSchema, demoHandBackSchema, demoLanguageGapQuerySchema, demoOverrunSchema, demoPerformanceQuerySchema, demoPageQuerySchema, demoProductSettingSchema, demoSettingsSchema, demoSlotsQuerySchema, staffLocaleSchema, uuidSchema
+  baDemoProfileSchema, customerLocaleSchema, demoBaOptionsQuerySchema, demoBookSchema, demoDayQuerySchema, demoEndSchema, demoHandBackSchema, demoLanguageGapQuerySchema, demoOverrunSchema, demoPerformanceQuerySchema, demoPageQuerySchema, demoProductSettingSchema, demoSettingsSchema, demoSlotsQuerySchema, staffLocaleSchema, uuidSchema
 } from '../../shared/validation.js';
 import { parse } from '../http/validate.js';
 import type { DemoPipelineRepository } from '../repositories/DemoPipelineRepository.js';
@@ -65,32 +65,38 @@ export class DemoPipelineService {
   }
 
   /** Google busy times of the candidate BAs over the window (a connected calendar that fails is busy for the whole window; see googleBusy). */
-  private async busyFor(lead: string, service: string, language: string | null, from: Date, to: Date): Promise<Record<string, unknown>> {
-    const ids = await this.repo.candidates(lead, service, language);
+  private async busyFor(lead: string, service: string, language: string | null, from: Date, to: Date, ba?: string): Promise<Record<string, unknown>> {
+    // a chosen Business Associate: only their calendar (the database still checks they are a candidate)
+    const ids = ba ? [ba] : await this.repo.candidates(lead, service, language);
     if (!ids.length) return {};
     try { return await this.busy(ids, from, to); } catch { return {}; }
   }
 
   context(lead: unknown): Promise<DemoBookingContext> { return this.repo.context(parse(uuidSchema, lead)); }
 
+  baOptions(lead: unknown, query: unknown): Promise<DemoBaOptions> {
+    const q = parse(demoBaOptionsQuerySchema, query ?? {});
+    return this.repo.baOptions(parse(uuidSchema, lead), q.serviceCode, q.language ?? null);
+  }
+
   async slots(lead: unknown, query: unknown): Promise<DemoSlots> {
     const id = parse(uuidSchema, lead);
     const q = parse(demoSlotsQuerySchema, query ?? {});
     const from = q.from ? new Date(`${q.from}T00:00:00Z`) : new Date();
     const to = q.to ? new Date(new Date(`${q.to}T00:00:00Z`).getTime() + 2 * DAY) : new Date(Date.now() + 15 * DAY);
-    const busy = await this.busyFor(id, q.serviceCode, q.language ?? null, new Date(from.getTime() - DAY), to);
+    const busy = await this.busyFor(id, q.serviceCode, q.language ?? null, new Date(from.getTime() - DAY), to, q.baId);
     // a language nobody speaks is the hiring signal of the language gap report (recorded once a day per lead; never fails the search)
     if (q.language) await this.repo.logLanguageRequest(id, q.serviceCode, q.language).catch(() => undefined);
-    return this.repo.slots(id, { service: q.serviceCode, language: q.language ?? null, tz: q.clientTimezone, from: q.from ?? null, to: q.to ?? null, busy });
+    return this.repo.slots(id, { service: q.serviceCode, language: q.language ?? null, tz: q.clientTimezone, from: q.from ?? null, to: q.to ?? null, busy, ba: q.baId ?? null });
   }
 
   async book(lead: unknown, body: unknown): Promise<PipelineDemo> {
     const id = parse(uuidSchema, lead);
     const b = parse(demoBookSchema, body);
     const start = new Date(b.startsAt);
-    const busy = await this.busyFor(id, b.serviceCode, b.language ?? null, new Date(start.getTime() - DAY / 4), new Date(start.getTime() + DAY / 4));
+    const busy = await this.busyFor(id, b.serviceCode, b.language ?? null, new Date(start.getTime() - DAY / 4), new Date(start.getTime() + DAY / 4), b.baId);
     return this.repo.book(id, { service: b.serviceCode, language: b.language ?? null, tz: b.clientTimezone, start: start.toISOString(), key: b.idempotencyKey, busy, note: b.note ?? null,
-      interpreterConfirmed: b.interpreterConfirmed === true });
+      interpreterConfirmed: b.interpreterConfirmed === true, ba: b.baId ?? null });
   }
 
   schedulingRequests() { return this.repo.schedulingRequests(); }

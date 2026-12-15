@@ -24,8 +24,10 @@ const m: MailMeeting = {
 console.log('--- the client\'s e-mails');
 {
   const h = renderMeetingEmail('HOST_CHANGED', m, 'Mr Gupta', 'https://crm.example/m/x');
-  check(/Your demo is now with Bina/.test(h.subject) && h.html.includes('same time and with the same link') && h.html.includes('meet.google.com/abc-defg-hij'),
-    'another BA: the new name, the same time and link', h.subject);
+  // the new BA's own calendar gives the demo a new Meet link (20270430000100): the e-mail no longer promises the same link
+  check(/Your demo is now with Bina/.test(h.subject) && h.html.includes('stays at the same time') && h.html.includes('with the meeting link below')
+      && !h.html.includes('same link') && h.html.includes('meet.google.com/abc-defg-hij'),
+    'another BA: the new name, the same time, and the meeting link (now the new BA\'s)', h.subject);
   check(!h.html.includes('<BA>') && h.html.includes('&lt;BA&gt;'), 'the name is escaped');
   check(h.html.includes('10:00'), 'the time is in the client\'s time zone (Dubai)', h.html.match(/\d\d:\d\d/g));
   const l = renderMeetingEmail('RUNNING_LATE', m, 'Mr Gupta', 'https://crm.example/m/x');

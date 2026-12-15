@@ -462,3 +462,10 @@ html:is(.nav-light, :not([data-theme])) .app-nav .text-amber-200 {
 html:is(.nav-light, :not([data-theme])) .app-nav .shadow-\[0_0_0_1px_rgba\(255\2c 255\2c 255\2c 0\.12\)\2c 0_6px_16px_rgba\(0\2c 0\2c 0\2c 0\.25\)\] {
   box-shadow: 0 0 0 1px rgb(var(--nav-line)), 0 2px 6px rgba(36, 36, 36, 0.06);
 }
+
+/* The Accounts customer dialog: fades and scales in (skipped for people who ask for less motion) */
+@keyframes accModalBackdrop { from { opacity: 0; } to { opacity: 1; } }
+@keyframes accModalPanel { from { opacity: 0; transform: scale(0.96) translateY(8px); } to { opacity: 1; transform: none; } }
+.acc-modal-backdrop { animation: accModalBackdrop 160ms ease-out both; }
+.acc-modal-panel { animation: accModalPanel 200ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@media (prefers-reduced-motion: reduce) { .acc-modal-backdrop, .acc-modal-panel { animation: none; } }

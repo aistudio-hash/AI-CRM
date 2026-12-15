@@ -66,8 +66,8 @@ delete from office_locations where code like 'TST%';
 \echo '   who may read'
 set role authenticated;
 select test.login('ofc_hra');
-select test.check((select (x ->> 'canManage')::boolean = false and jsonb_array_length(x -> 'offices') >= 2 and x ->> 'geofenceMode' = 'OFF'
-                     from (select office_locations_list() x) y), 'an HR assistant sees the offices but cannot change them');
+select test.check((select (x ->> 'canManage')::boolean and jsonb_array_length(x -> 'offices') >= 2 and x ->> 'geofenceMode' = 'OFF'
+                     from (select office_locations_list() x) y), 'an HR assistant sees the offices and may change them (20270427000100: the HR Head''s powers)');
 select test.login('ofc_tm');
 select test.must_fail($$select office_locations_list()$$, 'an ordinary employee cannot list offices', 'FORBIDDEN');
 select test.must_fail($$select office_location_history(test.office('ULWE'))$$, 'nor read their history', 'FORBIDDEN');
@@ -84,15 +84,10 @@ select test.must_fail($$insert into office_locations (code, name) values ('TSTX'
 select test.must_fail($$select * from office_location_history$$, 'nor the history', 'permission denied');
 
 \echo '   who may write'
-select test.login('ofc_hra');
+-- an HR assistant has the HR Head's powers since 20270427000100 (canManage above); the HR Department Head makes the changes below
+select test.login('ofc_rec');
 select test.must_fail($$select office_location_save(null, 'TSTA', 'Test office', 'Somewhere', 'OFFICE', 100, 50, 30, null, null)$$,
-  'an HR assistant cannot add an office', 'FORBIDDEN');
-select test.must_fail($$select office_location_set_pin(test.office('ULWE'), 18.9, 73.0, 10, 'ON_SITE_CAPTURE', null)$$,
-  'nor set a pin', 'FORBIDDEN');
-select test.must_fail($$select office_location_verify(test.office('ULWE'), 'MAP_REVIEW', null, null, null, 'checked on the map')$$,
-  'nor confirm one', 'FORBIDDEN');
-select test.must_fail($$select office_location_set_active(test.office('ULWE'), true, 'switch it on')$$,
-  'nor switch an office on', 'FORBIDDEN');
+  'an HR recruiter cannot add an office', 'FORBIDDEN');
 select test.login('ofc_tm');
 select test.must_fail($$select office_location_save(null, 'TSTA', 'Test office', 'Somewhere', 'OFFICE', 100, 50, 30, null, null)$$,
   'an ordinary employee cannot add an office', 'FORBIDDEN');

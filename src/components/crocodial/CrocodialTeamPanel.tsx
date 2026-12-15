@@ -7,6 +7,8 @@ import { crocodialApi } from '../../lib/api/endpoints';
 import { CrocodialActivityPanel } from './CrocodialActivity';
 import { CrocodialCallsPanel } from './CrocodialCallsPanel';
 import { CrocodialRefreshControl } from './CrocodialRefreshControl';
+import { CrocodialReportPanel } from './reports/CrocodialReportPanel';
+import { crocReportApi } from '../../lib/api/crocodialReports';
 
 /**
  * The management view of Crocodial (part 4 of docs/CROCODIAL_INTEGRATION.md): the connected people the signed-in manager may see, in the
@@ -132,6 +134,9 @@ export const CrocodialTeamPanel: React.FC<{ title?: string }> = ({ title = 'Croc
   const [open, setOpen] = useState<{ id: string; name: string } | null>(null);
   const [caps, setCaps] = useState<CrocodialRefreshCapabilities | null>(null);
   const [leads, setLeads] = useState<CrocodialTeamLeads | null>(null);
+  // (20270502000100) Operations Heads and Department Heads export the activity as a PDF and send it to HR; the database says who may
+  const [canReport, setCanReport] = useState(false);
+  useEffect(() => { crocReportApi.access().then(a => setCanReport(a.submit), () => setCanReport(false)); }, []);
   const load = useCallback(() => {
     setError('');
     crocodialApi.teamActivity({ from, to, teamId: team || undefined, departmentId: dept || undefined }).then(setData).catch(e => setError(errText(e)));
@@ -192,6 +197,8 @@ export const CrocodialTeamPanel: React.FC<{ title?: string }> = ({ title = 'Croc
       </div>
 
       {caps?.active ? <RefreshBar caps={caps} dept={dept} setDept={v => { setDept(v); setTeam(''); }} onCompleted={load} lastSyncAt={data?.oldestSyncAt ?? null} /> : null}
+
+      {canReport ? <CrocodialReportPanel from={from} to={to} presetLabel={CROC_PERIODS.find(p => p.id === range[0])?.label ?? 'Custom range'} /> : null}
 
       {error ? <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800" role="alert">{error} <button type="button" className="underline" onClick={load}>Try again</button></p> : null}
       {!data && !error ? <p className="text-xs text-slate-500" role="status">Loading…</p> : null}

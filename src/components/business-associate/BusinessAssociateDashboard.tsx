@@ -23,6 +23,7 @@ import { HomePage } from './HomePage';
 import { useOpenSyncRequest } from './syncEvents';
 import { baMenu, type BaSection } from './baNav';
 import { useBaMetrics } from './baMetrics';
+import { DemoGoogleBanner, useMyGoogleCalendar } from '../demo-pipeline/DemoMeetLink';
 
 // pages are downloaded when first opened (Home and the menu come with the dashboard): the phone-heavy dashboard opens faster
 const QuickLeadForm = lazyPage(() => import('../field-visit/QuickLeadForm'), 'QuickLeadForm');
@@ -74,6 +75,8 @@ export const BusinessAssociateDashboard: React.FC = () => {
   const { user, profile, logout } = useAuth();
   const userId = user?.id || profile?.id || '';
   const isBA = profile?.salesSubRole === 'BUSINESS_ASSOCIATE';
+  // a Business Associate's online demos get their Meet link from their own Google Calendar: say so when it is not connected
+  const google = useMyGoogleCalendar(isBA);
   // a Sales Executive's Demos entry depends on whether they have ever held a hand-over: one request, shared with Home
   const metrics = useBaMetrics(userId, !isBA, 10_000);
   const metricsKnown = isBA || metrics !== null;
@@ -172,6 +175,7 @@ export const BusinessAssociateDashboard: React.FC = () => {
         <div role="status" className="p-8 text-sm text-slate-500">Loading</div>
       ) : (
         <div className="mx-auto w-full max-w-[1400px]">
+          {isBA && (page === 'home' || current?.id === 'demos') && <DemoGoogleBanner google={google} />}
           {current && current.tabs.length > 1 && (
             <WorkspaceTabs label={`${workspaceLabel(current)} sections`} active={page} onSelect={id => open(id)}
               tabs={current.tabs.map(t => ({ id: t.page, label: t.label }))} />

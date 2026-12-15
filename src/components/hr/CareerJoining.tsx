@@ -10,6 +10,7 @@ import {
   careerTrainingInviteSchema,
 } from '../../../shared/validation';
 import { api } from '../../lib/api/client';
+import { requestEmployeeFromCandidate } from '../employees/candidatePrefill';
 import { trainingApi } from '../../lib/api/endpoints';
 import {
   Field,
@@ -58,6 +59,16 @@ export const CareerJoining: React.FC<{
   return (
     <div className="space-y-5 border-t pt-5">
       <h3 className="font-bold">Offer, joining & induction</h3>
+      {['SELECTED', 'JOINING', 'TRAINING', 'COMPLETED'].includes(a.stage) && (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl bg-indigo-50 border border-indigo-100 px-3 py-2">
+          <p className="text-xs text-indigo-900 flex-1 min-w-[12rem]">
+            Ready to add this person as a team member? The Employee Requests form opens with their name, e-mail, phone and joining date already filled in.
+          </p>
+          <button type="button" className="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700" onClick={() => requestEmployeeFromCandidate(a.id)} data-testid="add-team-member-from-candidate">
+            Add as team member
+          </button>
+        </div>
+      )}
       <Notice>
         Draft offers require release by an HR head or team head. Joining
         documents must be approved before induction. Staff login activation

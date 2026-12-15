@@ -61,7 +61,7 @@ export const FinanceMails: React.FC<{ extra?: React.ReactNode }> = ({ extra }) =
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Finance e-mails" subtitle="The e-mails sent to Department Heads when a payment is recorded or verified, or an expense is allocated to their department. One line per head, with its own status." />
+      <PageHeader title="Finance e-mails" subtitle="The e-mails sent to Department Heads when a payment is recorded or verified. One line per head, with its own status. (Expenses no longer e-mail the head; older expense e-mails stay listed.)" />
       {/* the finance e-mail address, for the authorised accountant only (20270323000100) */}
       {extra}
       <div className="flex flex-wrap items-center gap-2">

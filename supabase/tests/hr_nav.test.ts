@@ -14,7 +14,7 @@ function check(ok: unknown, label: string, extra?: unknown) {
 // every entry the HR sidebar can show (Sidebar.tsx hrNav, the shared top entries, Chat and Notifications)
 const ALL = ['my_attendance', 'my_meetings', 'my_notices', 'hr_ceo_availability', 'my_wallet', 'dashboard', 'hr_requests', 'staff_add', 'staff_access', 'hr_ops',
   'hr_recruitment', 'hr_recruitment_portal', 'hr_training', 'hr_probation', 'hr_team_members', 'hr_internships', 'hr_attendance_statement', 'hr_telecaller_performance',
-  'hr_paid_leave', 'hr_issues', 'hr_raise_issue', 'hr_meetings', 'hr_field_tracking', 'hr_recharge_calls', 'hr_reviews', 'hr_ai_studio_performance', 'hr_department_weekly',
+  'hr_paid_leave', 'hr_issues', 'hr_raise_issue', 'hr_meetings', 'hr_field_tracking', 'hr_recharge_calls', 'hr_reviews', 'hr_ai_studio_performance', 'hr_department_weekly', 'hr_crocodial_activity',
   'client_notices', 'hr_letter_nda', 'hr_letter_offer', 'hr_letter_experience', 'chat', 'notifications'];
 const placed = HR_SECTIONS.flatMap(s => s.ids);
 check(ALL.every(id => placed.filter(x => x === id).length === 1), 'every HR entry is in exactly one section', ALL.filter(id => placed.filter(x => x === id).length !== 1));
@@ -25,7 +25,7 @@ const sec = (label: string) => HR_SECTIONS.find(s => s.label === label)!.ids;
 check(['hr_requests', 'hr_probation', 'hr_internships', 'hr_paid_leave', 'hr_issues', 'hr_team_members', 'hr_attendance_statement'].every(id => sec('People').includes(id)), 'People: Employee requests, Confirmations, Internship reviews, Paid leave, Issues, Team members, Attendance statement');
 check(['hr_recruitment', 'hr_recruitment_portal', 'hr_training'].every(id => sec('Recruitment').includes(id)), 'Recruitment: Management, Portal, Training');
 check(JSON.stringify(sec('Letters')) === JSON.stringify(['hr_letter_nda', 'hr_letter_offer', 'hr_letter_experience']), 'Letters: NDA, Offer, Experience');
-check(['hr_ai_studio_performance', 'hr_department_weekly', 'hr_telecaller_performance', 'hr_reviews'].every(id => sec('Reports').includes(id)), 'Reports: daily, weekly, Telecaller performance, Performance reviews');
+check(['hr_ai_studio_performance', 'hr_department_weekly', 'hr_crocodial_activity', 'hr_telecaller_performance', 'hr_reviews'].every(id => sec('Reports').includes(id)), 'Reports: daily, weekly, Crocodial activity, Telecaller performance, Performance reviews');
 const tabs = hrPhoneTabs('hr_paid_leave', ALL);
 check(JSON.stringify(tabs.map(t => t.label)) === JSON.stringify(['Home', 'People', 'Recruitment', 'Letters', 'Help']), 'phone tabs Home, People, Recruitment, Letters, Help', tabs.map(t => t.label));
 check(tabs.find(t => t.label === 'People')?.active === true && tabs.filter(t => t.active).length === 1, 'the tab of the open page\'s section is marked');

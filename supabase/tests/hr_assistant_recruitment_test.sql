@@ -34,33 +34,30 @@ insert into ha select 'app_mine', (select id from career_applications where post
 insert into ha select 'app_theirs', (select id from career_applications where posting_id = (select id from ha where k = 'theirs') limit 1);
 select test.check((select count(*) = 4 from ha where id is not null), 'fixture: two vacancies with applications');
 
-\echo '   leadership allocates; the Assistant works only on what is theirs'
+\echo '   the HR Assistant has the HR Head''s powers (owner decision, 10 Dec 2026, migration 20270427000100)'
+-- Before 20270427000100 an HR Assistant had a Recruiter's per-record limits. The company has no HR Head, so every HR member who is not an
+-- HR Recruiter now does everything the HR Head does; the Recruiter's limits are unchanged (checked at the end).
 set role authenticated;
 select test.login('ha_asst');
-select test.must_fail($$select recruiter_vacancy_assign((select id from ha where k = 'mine'), test.id('ha_asst'))$$, 'an HR Assistant cannot allocate vacancies (leadership only)', 'FORBIDDEN');
-select test.login('hr_head');
-select recruiter_vacancy_assign((select id from ha where k = 'mine'), test.id('ha_asst'));
-select recruiter_vacancy_assign((select id from ha where k = 'theirs'), test.id('rr_rec1'));
-select test.check((select count(*) = 1 from jsonb_array_elements(recruiter_directory()) x where (x ->> 'id')::uuid = test.id('ha_asst')), 'the HR Assistant is offered to leadership as a person a vacancy can be given to');
-select test.login('ha_asst');
-select test.check((select (recruiter_context() ->> 'isAssistant')::boolean and not (recruiter_context() ->> 'isRecruiter')::boolean and not (recruiter_context() ->> 'isLeadership')::boolean
-                     and recruiter_context() ->> 'designation' = 'HR Assistant'),
-  'the HR Assistant opens the Recruitment Portal as an HR Assistant (not a Recruiter, not leadership)');
-select test.check(private.recruiter_can_access((select id from ha where k = 'app_mine')), 'and works on the applications of the vacancy given to them');
-select test.check(not private.recruiter_can_access((select id from ha where k = 'app_theirs')), 'not on another Recruiter''s applications');
-select test.check((select count(*) = 0 from jsonb_array_elements(recruiter_vacancies()) x where (x ->> 'id')::uuid = (select id from ha where k = 'theirs')), 'nor sees another Recruiter''s vacancy');
-select test.must_fail($$select recruiter_vacancy((select id from ha where k = 'theirs'))$$, 'nor opens it', 'NOT_FOUND|FORBIDDEN');
-select test.must_fail($$select recruiter_directory()$$, 'leadership lists stay closed', 'FORBIDDEN');
-select test.check(private.is_hr_staff(), 'and keeps the HR dashboard pages (still HR staff)');
--- a vacancy the Assistant creates is theirs, whoever they try to name
+select test.check((recruiter_vacancy_assign((select id from ha where k = 'mine'), test.id('ha_asst')) ->> 'responsibleId')::uuid = test.id('ha_asst')
+                  and (recruiter_vacancy_assign((select id from ha where k = 'theirs'), test.id('rr_rec1')) ->> 'responsibleId')::uuid = test.id('rr_rec1'),
+  'an HR Assistant allocates vacancies, to themselves and to a Recruiter');
+select test.check((select (recruiter_context() ->> 'isLeadership')::boolean and recruiter_context() ->> 'designation' = 'HR Assistant'),
+  'the HR Assistant opens the Recruitment Portal with the HR Head''s view');
+select test.check(private.recruiter_can_access((select id from ha where k = 'app_mine')) and private.recruiter_can_access((select id from ha where k = 'app_theirs')),
+  'and works on every application, a Recruiter''s included');
+select test.check((select count(*) = 1 from jsonb_array_elements(recruiter_vacancies()) x where (x ->> 'id')::uuid = (select id from ha where k = 'theirs')), 'sees the Recruiter''s vacancy');
+select test.check(jsonb_array_length(recruiter_directory()) >= 1, 'and the leadership lists');
+select test.check(private.is_hr_staff(), 'and keeps the HR dashboard pages');
 select test.check((select (recruiter_vacancy_save(jsonb_build_object('title', 'HA Field Sales Executive', 'departmentId', test.dept('wabastore'), 'openings', 2,
                      'description', 'Meet shop owners and explain our WhatsApp products to them.', 'employmentType', 'FULL_TIME', 'location', 'Pune',
-                     'status', 'DRAFT', 'responsibleId', test.id('rr_rec1'))) ->> 'responsibleId')::uuid = test.id('ha_asst')),
-  'a vacancy the HR Assistant creates is their own (they cannot hand it to someone else)');
+                     'status', 'DRAFT', 'responsibleId', test.id('rr_rec1'))) ->> 'responsibleId')::uuid = test.id('rr_rec1')),
+  'a vacancy the HR Assistant creates can be given to a Recruiter');
+select test.must_fail($$select set_hr_sub_role(test.id('ha_asst'), 'HR_RECRUITER')$$, 'but nobody changes their own HR designation', 'own HR designation');
 
-\echo '   nobody else gained anything'
+\echo '   an HR member without a designation is HR too; nobody outside HR gained anything'
 select test.login('rr_asst');
-select test.must_fail($$select recruiter_context()$$, 'an HR member without the HR Assistant designation gets no recruitment access', 'FORBIDDEN');
+select test.check((recruiter_context() ->> 'isLeadership')::boolean, 'an HR member without a designation (not a Recruiter) also has the HR Head''s powers');
 select test.login('tm_a');
 select test.must_fail($$select recruiter_context()$$, 'nor an ordinary employee', 'FORBIDDEN');
 select test.login('rr_rec1');

@@ -6,6 +6,27 @@ import { AppError } from '../http/errors.js';
 const BAN_FOREVER = '876000h';
 
 /**
+ * Why a Supabase call made by the password-reset flow failed, for the SERVER LOG only (never sent to the caller). It names the step, the Supabase
+ * host (no key, no path, no address of a person), the HTTP status, the error code and a short message, and says what that usually means for a
+ * self-hosted Supabase. The e-mail address, the service-role key and the link are never part of it.
+ */
+export function resetFailureDetail(step: string, error: { message?: string; code?: string } | null | undefined, status?: number): Record<string, unknown> {
+  let host = '(SUPABASE_URL not set)';
+  try { host = new URL((process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim()).host || host; } catch { /* keep the placeholder */ }
+  const message = String(error?.message ?? '').replace(/\s+/g, ' ').slice(0, 240);
+  const code = error?.code ?? null;
+  let hint = 'see the message';
+  if (status === 401 || status === 403 || /jwt|invalid api key|apikey/i.test(message)) hint = 'Supabase refused the server key: SUPABASE_SERVICE_ROLE_KEY (and SUPABASE_ANON_KEY) must be the keys of THIS Supabase, signed with its JWT secret';
+  else if (status === 404 || code === 'PGRST202' || code === '42883') hint = 'the database function is missing or PostgREST has not reloaded its schema: run the latest migrations, then NOTIFY pgrst, \'reload schema\'';
+  else if (code === '42501') hint = 'the service_role has no permission on the function: re-run its migration (grants)';
+  else if (!status || status === 0 || /fetch failed|network|ENOTFOUND|ECONN|timeout|abort/i.test(message)) hint = 'the Worker could not reach SUPABASE_URL: check the address, the certificate and the firewall';
+  else if (status && status >= 500) hint = 'Supabase itself answered with an error: check the Kong / PostgREST / Auth container logs';
+  return { step, supabaseHost: host, status: status ?? null, code, message, hint };
+}
+
+const RESET_UNAVAILABLE = 'Password reset is temporarily unavailable. Please try again in a few minutes or contact your administrator.';
+
+/**
  * Supabase Auth admin operations (service role). Callers MUST have authorised
  * the action through a database check first (see UserService).
  */
@@ -214,7 +235,7 @@ export class AuthAdminRepository {
     const { data, error } = await getServiceClient().auth.admin.generateLink({ type: 'recovery', email, options: { redirectTo } });
     const token = data?.properties?.hashed_token;
     if (error || !token) {
-      console.error('[api] auth.admin.generateLink failed', error?.message);
+      console.error('[api] password-reset: auth.admin.generateLink failed', resetFailureDetail('generate_link', error ?? { message: 'no hashed_token in the answer' }, (error as { status?: number } | null)?.status));
       throw new AppError('INTERNAL', 'Could not make the set-password link.');
     }
     const url = new URL(redirectTo);
@@ -225,20 +246,21 @@ export class AuthAdminRepository {
 
   /** The ACTIVE employee behind an e-mail (staff "Forgot password?"), or null. Service role only (20261231000700). */
   async staffLoginForReset(email: string): Promise<{ id: string; email: string; name: string } | null> {
-    const { data, error } = await getServiceClient().rpc('staff_login_for_reset', { p_email: email });
+    const { data, error, status } = await getServiceClient().rpc('staff_login_for_reset', { p_email: email });
     if (error) {
-      console.error('[api] staff_login_for_reset failed', error.message);
-      throw new AppError('INTERNAL');
+      // the same for every address, so a clear answer tells nobody anything about an account
+      console.error('[api] password-reset: staff_login_for_reset failed', resetFailureDetail('lookup_staff', error, status));
+      throw new AppError('SERVICE_UNAVAILABLE', RESET_UNAVAILABLE);
     }
     return (data as { id: string; email: string; name: string } | null) ?? null;
   }
 
   /** The client login behind an e-mail (for "Forgot password?"), or null. */
   async clientLoginForReset(email: string): Promise<{ email: string; name: string; businessName: string } | null> {
-    const { data, error } = await getServiceClient().rpc('client_login_for_reset', { p_email: email });
+    const { data, error, status } = await getServiceClient().rpc('client_login_for_reset', { p_email: email });
     if (error) {
-      console.error('[api] client_login_for_reset failed', error.message);
-      throw new AppError('INTERNAL');
+      console.error('[api] password-reset: client_login_for_reset failed', resetFailureDetail('lookup_client', error, status));
+      throw new AppError('SERVICE_UNAVAILABLE', RESET_UNAVAILABLE);
     }
     return (data as { email: string; name: string; businessName: string } | null) ?? null;
   }

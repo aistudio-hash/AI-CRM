@@ -123,7 +123,7 @@ export const TelecallerDashboard: React.FC = () => {
         {page === 'notifications' && <NotificationsPage />}
         {page === 'raise-issue' && <IssuesRoute />}
         {page === 'work-reports' && <ReportsRoute />}
-        {(page === 'crocodial-calls' || page === 'crocodial-leads') && <CrocodialWorkspacePage tab={page === 'crocodial-calls' ? 'calls' : 'leads'} showDemos={false} />}
+        {(page === 'crocodial-calls' || page === 'crocodial-leads') && <CrocodialWorkspacePage tab={page === 'crocodial-calls' ? 'calls' : 'leads'} showDemos={false} demoRequest />}
         {isFieldVisitPage(page) && (
           <FieldVisitWorkspace
             page={page}

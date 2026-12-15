@@ -163,8 +163,30 @@ export async function runScheduledReminders(env: WorkerEnv, scheduledAt?: Date):
   if (crocodialSyncDue(scheduledAt ?? new Date())) {
     await runScheduledCrocodialSync(env, secret).catch(err => console.log(`[cron] crocodial sync failed: ${err instanceof Error ? err.message : 'error'}`));
   }
+  // Crocodial "Lead edited" events whose read could not start at once: every tick (one database call when nothing is waiting), unless the
+  // Crocodial sync is switched off altogether
+  if (crocodialEnabled()) {
+    await runScheduledCrocodialLeadEvents(env, secret).catch(err => console.log(`[cron] crocodial lead events failed: ${err instanceof Error ? err.message : 'error'}`));
+  }
   if (!res.ok) throw new Error(`Attendance reminders failed: HTTP ${res.status} ${text.slice(0, 300)}`);
   console.log(`[cron] attendance reminders: HTTP ${res.status} ${text.slice(0, 200)}`);
+}
+
+/** CROCODIAL_SYNC_EVERY_MINUTES is not "0" / "off". */
+export function crocodialEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  const raw = (env.CROCODIAL_SYNC_EVERY_MINUTES ?? '').trim().toLowerCase();
+  return raw !== '0' && raw !== 'off';
+}
+
+/** Crocodial: read the accounts whose "Lead edited" events are still waiting for a read (does nothing when none is). */
+export async function runScheduledCrocodialLeadEvents(env: WorkerEnv, secret: string): Promise<void> {
+  const res = await app.fetch(
+    new Request('https://worker.internal/api/v1/internal/crocodial/lead-events', { method: 'POST', headers: { authorization: `Bearer ${secret}` } }),
+    env
+  );
+  const text = await res.text();
+  if (!res.ok) throw new Error(`HTTP ${res.status} ${text.slice(0, 300)}`);
+  if (!/"reads":0[,}]/.test(text)) console.log(`[cron] crocodial lead events: HTTP ${res.status} ${text.slice(0, 200)}`);
 }
 
 /** Crocodial (read-only): continue the sync of the connections that are switched on (does nothing when none is). */

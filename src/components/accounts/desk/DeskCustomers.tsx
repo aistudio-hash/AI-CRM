@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Download, Eye, FileText, Search } from 'lucide-react';
+import { Download, Eye, FileText, Search, X } from 'lucide-react';
 import type { CustomerLedgerPage, CustomerLedgerStatus, DeskCustomerHistory, DeskCustomersPage } from '../../../../shared/contracts';
 import { useRevenueDepartments } from '../finance/AccountsIncome';
 import { accountsDeskApi, pipelineApi } from '../../../lib/api/endpoints';
@@ -89,7 +89,7 @@ const SIDE: Record<string, string> = { SALES: 'Sales', SUPPORT: 'Support' };
 const SERVICE_STATUS: Record<string, string> = { LIVE: 'Live', SETTING_UP: 'Setting up', PAUSED: 'Paused', EXPIRED: 'Expired', CANCELLED: 'Cancelled' };
 
 /** One customer's purchases, invoices and services, fetched by the customer's id (never by name). */
-const CustomerHistory: React.FC<{ customerId: string; onBack: () => void }> = ({ customerId, onBack }) => {
+const CustomerHistory: React.FC<{ customerId: string }> = ({ customerId }) => {
   const [data, setData] = useState<DeskCustomerHistory | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(() => {
@@ -108,9 +108,6 @@ const CustomerHistory: React.FC<{ customerId: string; onBack: () => void }> = ({
   const previous = data?.services.filter(s => !s.current) ?? [];
   return (
     <div className="space-y-5" data-testid="customer-history">
-      <button type="button" className={secondaryBtn} onClick={onBack}>
-        <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" /> Back to customers
-      </button>
       {error && <ErrorBanner message={error} onRetry={load} />}
       {!data && !error ? (
         <Loading label="Loading purchase history..." />
@@ -127,7 +124,12 @@ const CustomerHistory: React.FC<{ customerId: string; onBack: () => void }> = ({
                   { label: 'Total purchases', value: String(data.summary.purchases), note: `${money(data.summary.billed)} billed` },
                   { label: 'Total invoiced', value: money(data.summary.invoiced), note: `${data.summary.invoiceCount} invoice${data.summary.invoiceCount === 1 ? '' : 's'}` },
                   { label: 'Total paid', value: money(data.summary.paid), note: 'Verified payments', tone: 'text-emerald-700' },
-                  { label: 'Total outstanding', value: money(data.summary.outstanding), note: 'Billed less paid', tone: data.summary.outstanding > 0 ? 'text-rose-700' : 'text-slate-900' }
+                  { label: 'Total outstanding', value: money(data.summary.outstanding), note: 'Billed less paid', tone: data.summary.outstanding > 0 ? 'text-rose-700' : 'text-slate-900' },
+                  // from the recorded invoices and services only: a service whose status is not recorded is counted in neither package card
+                  { label: 'Total GST', value: money(data.invoices.filter(i => !i.cancelled).reduce((a, i) => a + (i.gst || 0), 0)), note: 'On the issued invoices' },
+                  { label: 'Active packages', value: String(data.services.filter(s => s.status === 'LIVE').length), note: 'Status Live' },
+                  { label: 'Expired packages', value: String(data.services.filter(s => s.status === 'EXPIRED' || s.status === 'CANCELLED').length), note: 'Expired or cancelled' },
+                  { label: 'Upcoming renewals', value: String(data.services.filter(s => s.status !== 'EXPIRED' && s.status !== 'CANCELLED' && !!s.renewsOn && s.renewsOn.slice(0, 10) >= new Date().toISOString().slice(0, 10)).length), note: 'With a recorded renewal date' }
                 ].map(c => (
                   <div key={c.label} className="bg-white rounded-2xl border border-slate-200/80 p-4">
                     <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">{c.label}</div>
@@ -730,22 +732,71 @@ const CustomerLedger: React.FC<{ onOpen: (id: string) => void; onMissing: () => 
   );
 };
 
-/** Customers (authorised accountant, its own sidebar entry): the ledger; a name or View History opens one customer. Filters and page are kept on Back. */
+/**
+ * The customer's details and history in a dialog (the customer's name and View History open the same one; nothing leaves the Customers
+ * page, so its search, filters and page stay as they were). Fade and scale in (not with "reduce motion"), Escape and the Close button
+ * close it, the background does not scroll, Tab stays inside it and the focus goes back to what opened it.
+ */
+const CustomerHistoryModal: React.FC<{ customerId: string; onClose: () => void }> = ({ customerId, onClose }) => {
+  const panel = useRef<HTMLDivElement>(null);
+  const closeBtn = useRef<HTMLButtonElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    const scrollLock = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    closeBtn.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.stopPropagation(); onCloseRef.current(); return; }
+      if (e.key !== 'Tab' || !panel.current) return;
+      const items = Array.from(panel.current.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')).filter(el => el.offsetParent !== null);
+      if (!items.length) return;
+      const first = items[0], last = items[items.length - 1];
+      if (e.shiftKey && (document.activeElement === first || !panel.current.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && (document.activeElement === last || !panel.current.contains(document.activeElement))) { e.preventDefault(); first.focus(); }
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => {
+      document.removeEventListener('keydown', onKey, true);
+      document.body.style.overflow = scrollLock;
+      if (opener && document.contains(opener)) opener.focus();
+    };
+  }, []);
+  return (
+    <div className="fixed inset-0 z-[80] flex items-start sm:items-center justify-center p-0 sm:p-4" data-testid="customer-modal">
+      <div className="absolute inset-0 bg-slate-900/50 acc-modal-backdrop" onClick={onClose} aria-hidden="true" />
+      <div ref={panel} role="dialog" aria-modal="true" aria-label="Customer details and history"
+        className="acc-modal-panel relative bg-slate-50 w-full sm:max-w-6xl h-full sm:h-auto max-h-full sm:max-h-[92vh] sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+        <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3 bg-white border-b border-slate-200 shrink-0">
+          <h2 className="text-sm font-bold text-slate-900">Customer details</h2>
+          <button ref={closeBtn} type="button" onClick={onClose} className={secondaryBtn} aria-label="Close customer details" data-testid="customer-modal-close">
+            <X className="w-4 h-4" aria-hidden="true" /> Close
+          </button>
+        </div>
+        <div className="overflow-y-auto overscroll-contain p-4 sm:p-5 flex-1">
+          <CustomerHistory customerId={customerId} />
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/** Customers (authorised accountant, its own sidebar entry): the ledger; a name or View History opens one customer's details in a dialog. */
 export const DeskCustomers: React.FC = () => {
   const [open, setOpen] = useState<string | null>(null);
   const [legacy, setLegacy] = useState(false);
   const missing = useCallback(() => setLegacy(true), []);
-  // The table stays mounted (hidden) while one customer is open, so Back returns to the same search, filters and page.
   return (
     <>
-      {open && <CustomerHistory customerId={open} onBack={() => setOpen(null)} />}
-      <div className={`space-y-5 ${open ? 'hidden' : ''}`} data-testid="desk-customers">
+      <div className="space-y-5" data-testid="desk-customers">
         <PageHeader
           title="Customers"
           subtitle="Every CRM customer of every department (Sales and Support) with what was invoiced, paid and is outstanding. Open a customer for the complete history."
         />
         {legacy ? <LegacyCustomers onOpen={setOpen} /> : <CustomerLedger onOpen={setOpen} onMissing={missing} />}
       </div>
+      {open && <CustomerHistoryModal customerId={open} onClose={() => setOpen(null)} />}
     </>
   );
 };

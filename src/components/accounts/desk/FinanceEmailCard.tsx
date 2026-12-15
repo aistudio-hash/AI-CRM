@@ -36,7 +36,7 @@ export const FinanceEmailCard: React.FC = () => {
           {data.financeFrom}
         </a>
         <p className="text-xs text-slate-500">
-          Payment and expense e-mails to Department Heads go out from this address{data.financeFromName ? ` as "${data.financeFromName}"` : ''}.
+          Payment e-mails to Department Heads go out from this address{data.financeFromName ? ` as "${data.financeFromName}"` : ''}.
           {same ? ' Invoices to clients use the same address.' : <> Invoices and payment e-mails to clients go out from <strong className="text-slate-700 break-all">{data.invoicesFrom}</strong>.</>}
           {data.replyTo && data.replyTo.toLowerCase() !== data.financeFrom.toLowerCase() ? ` Replies go to ${data.replyTo}.` : ''}
         </p>

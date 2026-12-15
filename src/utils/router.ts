@@ -114,7 +114,7 @@ export const parseCurrentRoute = (): ParsedRoute => {
   }
 
   // 1a3. /accounts/dashboard/:id - Accounts department staff only
-  const acMatch = path.match(/^\/accounts\/dashboard\/([^/]+)$/);
+  const acMatch = path.match(/^\/accounts\/dashboard\/([^/]+)(?:\/[^/]+(?:\/[^/]+)?)?$/);
   if (acMatch) {
     return {
       path,

@@ -63,8 +63,17 @@ export async function staffForgotPassword(body: unknown, deps?: StaffResetDeps):
     dedupeKey: `staff-reset:${info?.ip ?? 'unknown'}:${Math.floor(Date.now() / 300_000)}:${login ? 'match' : 'none'}`, metadata: { matched: !!login }
   });
   if (!login) return { ok: true };
+  // From here on the account exists. The caller still gets the same answer (so nobody learns which addresses have an account), but a failure
+  // is never silent: the server log names the step, and the audit log records a STAFF_PASSWORD_RESET_FAILED event for the Super Admin.
+  const failed = async (step: string, detail: Record<string, unknown>) => {
+    console.error('[api] password-reset: no e-mail was sent', { step, ...detail });
+    await recordSecurityEvent({
+      action: 'STAFF_PASSWORD_RESET_FAILED', entityType: 'auth', actorId: null, outcome: 'FAILURE', requestId: info?.requestId, ip: info?.ip,
+      dedupeKey: `staff-reset-failed:${step}:${Math.floor(Date.now() / 300_000)}`, metadata: { step }
+    });
+  };
   if (s.mode !== 'live' || !liveChannels(s).includes('EMAIL')) {
-    console.warn('[api] staff reset e-mail not sent: e-mail sending is not live on the server');
+    await failed('email_not_live', { mode: s.mode, emailLive: liveChannels(s).includes('EMAIL'), hint: 'set AUTOMATION_MODE=live and EMAIL_PROVIDER (and its key / SMTP_*) in the Worker variables' });
     return { ok: true };
   }
   if (skipNonTester(s.testRecipients, login.email.toLowerCase())) return { ok: true };
@@ -75,9 +84,10 @@ export async function staffForgotPassword(body: unknown, deps?: StaffResetDeps):
     // a one-time reset link: AUTH (never copied, CRITICAL, sent at once; a fresh link each request, so no idempotency key)
     const r = await sendEmail({ ...s, email: { ...s.email, cc: [], bcc: [] } }, { email: login.email, name: login.name }, renderStaffResetEmail({ name: login.name, link }), undefined,
       { category: 'AUTH', priority: 'CRITICAL', template: 'staff-password-reset' });
-    if (!r.ok) console.warn('[api] staff reset e-mail not sent', r.detail);
+    if (!r.ok) await failed('send_email', { provider: s.email.provider ?? null, detail: String(r.detail ?? '').slice(0, 240) });
   } catch (e) {
-    console.warn('[api] staff reset link failed', (e as Error)?.message);
+    // the link could not be made (details are already in the log by AuthAdminRepository.passwordLink) or the send threw
+    await failed('make_link_or_send', { message: String((e as Error)?.message ?? '').slice(0, 240) });
   }
   return { ok: true };
 }
