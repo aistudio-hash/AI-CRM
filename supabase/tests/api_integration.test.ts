@@ -18666,7 +18666,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   }
 }
 
-// ---- Team Tasks: the Completed list (20270505000100): GET /work-tasks/completed is paged and filtered in the database, each person sees only
+// ---- Team Tasks: the Completed list (20270505000400): GET /work-tasks/completed is paged and filtered in the database, each person sees only
 // the completed tasks the row-level rules let them see, and reopening sends a task back to the active work with its history kept.
 {
   console.log('--- team tasks: completed list');

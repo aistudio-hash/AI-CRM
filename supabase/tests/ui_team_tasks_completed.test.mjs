@@ -1,4 +1,4 @@
-// Browser test of the Completed section of Team Tasks (20270505000100): a finished task is listed with who did it, for whom, when and with what
+// Browser test of the Completed section of Team Tasks (20270505000400): a finished task is listed with who did it, for whom, when and with what
 // remarks; the search, the filters, the sort and the pages are answered by the database (the test answers the API the way the database does: it
 // filters, sorts and pages the in-page state); opening a task shows its details and history; a task completed (or reopened) elsewhere appears (or
 // leaves) without a reload; an older database says so; and the layout holds at phone width. No API or database is used: both are answered in the page.
