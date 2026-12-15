@@ -1,157 +1,168 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Bug, Loader2, MessageSquarePlus, RefreshCw, Reply, Search } from 'lucide-react';
-import type { DevBug, DevBugList, DevBugStatus } from '../../../shared/contracts';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Bug, Download, Loader2, MessageSquarePlus, Pencil, Plus, RefreshCw, Reply, Search, Send, Trash2 } from 'lucide-react';
+import type { BugBoard, BugBoardItem, DevBug, DevBugStatus } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
 import { bugsApi } from '../../lib/api/bugs';
+import { savePdf } from '../../lib/api/designStudioWeekly';
+import { confirmAction, toast } from '../feedback/AppFeedback';
 import { SideDrawer } from '../common/SideDrawer';
 import { BUG_STATUS_LABEL, BugFiles, BugHistory, BugProgress, BugStatusPill, BugTags, bugWhen, useBugAccess } from './bugUi';
 import { DuplicatePanel, TicketDetailsList, TriagePanel, hasTicketDetails } from './TicketTriage';
 import { TicketTasks } from './TicketTasks';
-import { SlaBadge, TicketSlaPanel } from './TicketSla';
-import { slaReplyBadge } from './ticketSlaText';
+import { TicketSlaPanel } from './TicketSla';
+
+// the existing report form (the same one employees use), opened from "Add Bug"
+const BugReportSection = React.lazy(() => import('../issues/BugReport').then(m => ({ default: m.BugReportSection })));
 
 /**
- * Bugs (migrations 20270122000300, 20270122000400, 20270312000400): the Developers team's section. Every technical issue an employee reports lands here
- * and is seen by the whole team. Only the developers on the list get the section (the menu follows the database, which checks every call again).
- * A bug has no mandatory assignee: all three developers (the Team Lead and the two developers) see every bug and work on it together. Each one
- * adds progress updates (what they did, the new status and progress, notes): every update is kept with who made it and when, none overwrites
- * another, and the bug shows its contributors, its overall progress and the latest update. The Team Lead may still name an optional primary
- * contact; nothing depends on it. Everyone leaves internal comments the reporter never sees; the reporter follows the status and resolution.
- * Issue routing (20270128000200): each issue carries its category, priority and source (an employee, an HR report, or an employee issue HR
- * escalated, with its files); the team replies to the reporter or asks for information (Pending Information), and the reporter answers.
+ * Bugs (migrations 20270122000300, 20270122000400, 20270312000400, 20270504000100): the Developers team's section, kept simple: one table of every
+ * bug (title, description, reported by, assigned to, priority, status, date, actions), Add Bug, Edit (the existing bug panel: progress updates,
+ * replies, triage), Delete (the Team Lead any bug, a developer the bugs they reported; the database decides), Export PDF and Send to HR.
+ * Only the developers on the list get the section (the menu follows the database, which checks every call again). All developers see every bug
+ * and work on it together; every progress update is kept with who made it and when.
  */
-interface Filter { id: string; label: string; q: { status?: string; assignee?: string }; count?: (c: DevBugList['counts']) => number;
-  /** 20270414000600: shown only when the database counts it (an older one refuses the filter) */ needs?: 'UNTRIAGED' | 'DUPLICATE' }
-const FILTERS: Filter[] = [
-  { id: 'open', label: 'Open', q: { status: 'OPEN' }, count: c => c.OPEN ?? c.PENDING + c.IN_PROGRESS },
-  { id: 'UNTRIAGED', label: 'To triage', q: { status: 'UNTRIAGED' }, count: c => c.UNTRIAGED ?? 0, needs: 'UNTRIAGED' },
-  { id: 'contributed', label: 'I worked on', q: { assignee: 'CONTRIBUTED' } },
-  { id: 'PENDING', label: 'Pending', q: { status: 'PENDING' }, count: c => c.PENDING },
-  { id: 'UNDER_REVIEW', label: 'Under Review', q: { status: 'UNDER_REVIEW' }, count: c => c.UNDER_REVIEW ?? 0 },
-  { id: 'IN_PROGRESS', label: 'In Progress', q: { status: 'IN_PROGRESS' }, count: c => c.IN_PROGRESS },
-  { id: 'TESTING', label: 'Testing', q: { status: 'TESTING' }, count: c => c.TESTING ?? 0 },
-  { id: 'NEEDS_INFO', label: 'Pending Information', q: { status: 'NEEDS_INFO' }, count: c => c.NEEDS_INFO ?? 0 },
-  { id: 'RESOLVED', label: 'Resolved', q: { status: 'RESOLVED' }, count: c => c.RESOLVED },
-  { id: 'REJECTED', label: 'Rejected', q: { status: 'REJECTED' }, count: c => c.REJECTED },
-  { id: 'CLOSED', label: 'Closed', q: { status: 'CLOSED' }, count: c => c.CLOSED ?? 0 },
-  { id: 'DUPLICATE', label: 'Duplicates', q: { status: 'DUPLICATE' }, count: c => c.DUPLICATE ?? 0, needs: 'DUPLICATE' },
-  { id: 'all', label: 'All', q: {} }
-];
-const PAGE = 50;
+const PAGE = 25;
+type StatusFilter = 'ALL' | 'PENDING' | 'IN_PROGRESS' | 'RESOLVED';
+/** the same groups the report counts (20270504000100) */
+const GROUP: Record<StatusFilter, DevBugStatus[] | null> = {
+  ALL: null, PENDING: ['PENDING', 'UNDER_REVIEW', 'NEEDS_INFO'], IN_PROGRESS: ['IN_PROGRESS', 'TESTING'], RESOLVED: ['RESOLVED', 'CLOSED']
+};
 const btn = 'inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold disabled:opacity-50';
 const btnPrimary = `${btn} bg-indigo-600 text-white hover:bg-indigo-700`;
 const btnGhost = `${btn} border border-slate-300 bg-white text-slate-700 hover:bg-slate-50`;
+const btnSm = 'inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold disabled:opacity-50';
 const inputCls = 'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500';
+const dayOf = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 
 export const BugsPage: React.FC = () => {
   const access = useBugAccess();
-  const [filter, setFilter] = useState('open');
-  const [search, setSearch] = useState('');
-  const [term, setTerm] = useState('');
-  const [page, setPage] = useState(1);
-  const [list, setList] = useState<DevBugList | null>(null);
+  const [board, setBoard] = useState<BugBoard | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<StatusFilter>('ALL');
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
   const [openId, setOpenId] = useState<string | null>(null);
-  useEffect(() => { const t = setTimeout(() => { setTerm(search.trim()); setPage(1); }, 300); return () => clearTimeout(t); }, [search]);
+  const [adding, setAdding] = useState(false);
+  // Export PDF / Send to HR exist once the migration is run (the database says so)
+  const [canReport, setCanReport] = useState(false);
+  const [busy, setBusy] = useState<'pdf' | 'send' | string | null>(null);
   const latest = useRef(0);
-  const lead = !!access?.isLead;
-  const filters: Filter[] = FILTERS.filter(f => !f.needs || (list && list.counts[f.needs] !== undefined) || filter === f.id);
   const load = useCallback(() => {
     const mine = ++latest.current;
-    const f = filters.find(x => x.id === filter) ?? FILTERS[0];
     setError(null);
-    bugsApi.list({ ...f.q, search: term || undefined, page, pageSize: PAGE }).then(r => mine === latest.current && setList(r), e => mine === latest.current && setError(errorMessage(e)));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filter, term, page, access?.isLead]);
+    bugsApi.board().then(r => mine === latest.current && setBoard(r), e => mine === latest.current && setError(errorMessage(e)));
+  }, []);
   useEffect(load, [load]);
+  useEffect(() => { bugsApi.reportAccess().then(a => setCanReport(a.send), () => setCanReport(false)); }, []);
+
+  const shown = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    const group = GROUP[status];
+    return (board?.items ?? []).filter(b => (!group || group.includes(b.status))
+      && (!term || [b.title, b.description, b.reporterName, b.assignedTo ?? '', b.reference].some(x => x.toLowerCase().includes(term))));
+  }, [board, status, search]);
+  const pages = Math.max(1, Math.ceil(shown.length / PAGE));
+  const current = Math.min(page, pages);
+  const rows = shown.slice((current - 1) * PAGE, current * PAGE);
 
   if (access && !access.isDeveloper) {
     return <p className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600" role="status">The Bugs section is for the Developers team only.</p>;
   }
-  const pages = list ? Math.max(1, Math.ceil(list.total / PAGE)) : 1;
+  const exportPdf = async () => {
+    setBusy('pdf');
+    try { savePdf(await bugsApi.reportPdf()); } catch (e) { toast.error(errorMessage(e)); } finally { setBusy(null); }
+  };
+  const sendToHr = async () => {
+    if (!(await confirmAction({ title: 'Send the bug report to HR?', description: 'A PDF of the bugs as they are now is saved and HR is told. HR can only read it.', confirmLabel: 'Send to HR', cancelLabel: 'Cancel' }))) return;
+    setBusy('send');
+    try {
+      // one id per click: a retried request is the same request, never a second report
+      const r = await bugsApi.reportSend(newRequestId());
+      toast.success(r.repeated ? 'This report was already sent to HR.' : 'The bug report was sent to HR.');
+    } catch (e) { toast.error(errorMessage(e)); } finally { setBusy(null); }
+  };
+  const remove = async (b: BugBoardItem) => {
+    if (!(await confirmAction({ title: `Delete ${b.reference}?`, description: `"${b.title}" and its history are removed from the active bugs. Reports already sent to HR are not changed. This cannot be undone.`,
+      confirmLabel: 'Delete bug', cancelLabel: 'Keep it', variant: 'destructive' }))) return;
+    setBusy(b.id);
+    try { await bugsApi.remove(b.id); toast.success('The bug was deleted.'); load(); } catch (e) { toast.error(errorMessage(e)); load(); } finally { setBusy(null); }
+  };
+  const c = board?.counts;
   return (
-    <div className="space-y-5" data-testid="bugs-page">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-extrabold text-slate-900 flex items-center gap-2"><Bug className="w-5 h-5 text-rose-600" aria-hidden /> Bugs</h1>
-          <p className="text-sm text-slate-500 mt-0.5">Every bug reported across the CRM. The whole team works on them together: add a progress update whenever you work on one.</p>
+    <div className="space-y-4" data-testid="bugs-page">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-xl font-extrabold text-slate-900 flex items-center gap-2"><Bug className="w-5 h-5 text-rose-600" aria-hidden /> Bugs</h1>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={btnGhost} onClick={load} aria-label="Refresh"><RefreshCw className="w-4 h-4" aria-hidden /></button>
+          {canReport && (<>
+            <button type="button" className={btnGhost} onClick={() => void exportPdf()} disabled={busy !== null || !board?.items.length} data-testid="bug-export-pdf">
+              {busy === 'pdf' ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Download className="w-4 h-4" aria-hidden />} Export PDF
+            </button>
+            <button type="button" className={btnGhost} onClick={() => void sendToHr()} disabled={busy !== null || !board?.items.length} data-testid="bug-send-hr">
+              {busy === 'send' ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Send className="w-4 h-4" aria-hidden />} Send to HR
+            </button>
+          </>)}
+          <button type="button" className={btnPrimary} onClick={() => setAdding(true)} data-testid="bug-add"><Plus className="w-4 h-4" aria-hidden /> Add Bug</button>
         </div>
-        <button type="button" className={btnGhost} onClick={load}><RefreshCw className="w-4 h-4" aria-hidden /> Refresh</button>
       </div>
-      <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Filter bugs">
-        {filters.map(f => (
-          <button key={f.id} type="button" role="tab" aria-selected={filter === f.id} onClick={() => { setFilter(f.id); setPage(1); }}
-            className={`h-9 px-3 rounded-full text-[13px] font-bold inline-flex items-center gap-1.5 ${filter === f.id ? 'bg-indigo-600 text-white' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'}`}>
-            {f.label}{list && f.count ? <span className={`text-[11px] rounded-full px-1.5 ${filter === f.id ? 'bg-white/20' : 'bg-slate-100 text-slate-600'}`}>{f.count(list.counts)}</span> : null}
-          </button>
-        ))}
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="relative w-full max-w-xs">
+          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden />
+          <input className={`${inputCls} pl-9`} aria-label="Search bugs" placeholder="Search bugs" value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} />
+        </div>
+        <select className={`${inputCls} w-auto`} aria-label="Status" value={status} onChange={e => { setStatus(e.target.value as StatusFilter); setPage(1); }}>
+          <option value="ALL">All statuses</option><option value="PENDING">Pending</option><option value="IN_PROGRESS">In Progress</option><option value="RESOLVED">Resolved</option>
+        </select>
+        {c ? <p className="text-xs text-slate-500" data-testid="bug-counts">{c.total} total · {c.pending} pending · {c.inProgress} in progress · {c.resolved} resolved</p> : null}
       </div>
-      <div className="relative max-w-md">
-        <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden />
-        <input className={`${inputCls} pl-9`} aria-label="Search bugs" placeholder="Search by title, reference or reporter" value={search} onChange={e => setSearch(e.target.value)} />
-      </div>
-      {list && list.byDeveloper.length > 0 && (
-        <section aria-label="Team contributions" className="flex flex-wrap gap-2" data-testid="team-workload">
-          {list.byDeveloper.map(d => (
-            <div key={d.id} className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs">
-              <span className="block font-bold text-slate-800">{d.name}</span>
-              <span className="text-slate-600">{d.updates ?? 0} progress updates</span>
-            </div>
-          ))}
-        </section>
-      )}
       {error && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">{error} <button type="button" className="underline" onClick={load}>Try again</button></p>}
-      {!list && !error && <p className="text-sm text-slate-500 flex items-center gap-2" role="status"><Loader2 className="w-4 h-4 animate-spin" /> Loading…</p>}
-      {list && !list.items.length && <p className="rounded-xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-500">No bugs here.</p>}
-      {list && list.items.length > 0 && (
+      {!board && !error && <p className="text-sm text-slate-500 flex items-center gap-2" role="status"><Loader2 className="w-4 h-4 animate-spin" /> Loading…</p>}
+      {board && !rows.length && <p className="rounded-xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-500">No bugs here.</p>}
+      {rows.length > 0 && (
         <div className="rounded-2xl border border-slate-200 bg-white overflow-x-auto">
           <table className="w-full text-sm" data-testid="bugs-table">
             <thead className="bg-slate-50 text-xs text-slate-600"><tr>
-              {['Reference', 'Issue', 'Priority', 'Reported by', 'Department · Designation', 'Submitted', 'Files', 'Progress', 'Worked on by', 'Status'].map(h => <th key={h} scope="col" className="px-3 py-2.5 text-left font-bold whitespace-nowrap">{h}</th>)}
+              {['Bug Title', 'Description', 'Reported By', 'Assigned To', 'Priority', 'Status', 'Reported Date', 'Actions'].map(h => <th key={h} scope="col" className="px-3 py-2.5 text-left font-bold whitespace-nowrap">{h}</th>)}
             </tr></thead>
             <tbody className="divide-y divide-slate-100">
-              {list.items.map(b => (
-                // the whole row opens the bug; the title stays a button for the keyboard
-                <tr key={b.id} className="hover:bg-indigo-50/40 cursor-pointer" data-testid="bug-row" onClick={() => setOpenId(b.id)}>
-                  <td className="px-3 py-2.5 font-mono text-xs text-slate-500 whitespace-nowrap">{b.reference}</td>
-                  <td className="px-3 py-2.5">
-                    <button type="button" className="text-left font-semibold text-slate-900 hover:text-indigo-700" onClick={e => { e.stopPropagation(); setOpenId(b.id); }} aria-label={`Open ${b.reference}: ${b.title}`}>{b.title}</button>
-                    {b.projectName || b.triaged === false || b.duplicateOfReference || (b.work && b.work !== 'NONE') || slaReplyBadge(b.sla) ? (
-                      <div className="mt-0.5 flex flex-wrap gap-1.5 text-[11px]" data-testid="bug-row-triage">
-                        {b.triaged === false && b.status !== 'DUPLICATE' ? <span className="rounded-full border border-amber-200 bg-amber-50 px-2 font-semibold text-amber-800">To triage</span> : null}
-                        {b.projectName ? <span className="text-slate-500">{b.projectName}</span> : null}
-                        {b.duplicateOfReference ? <span className="text-slate-500">Duplicate of {b.duplicateOfReference}</span> : null}
-                        {b.work === 'SCHEDULED' ? <span className="rounded-full border border-sky-200 bg-sky-50 px-2 font-semibold text-sky-800">Work scheduled</span> : null}
-                        {b.work === 'DONE' ? <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 font-semibold text-emerald-800">Linked work done</span> : null}
-                        <SlaBadge sla={b.sla} />
-                      </div>
-                    ) : null}
-                    {(b.source && b.source !== 'EMPLOYEE') || b.affectedEmployee ? (
-                      <div className="mt-0.5 text-[11px] text-slate-500">{b.source && b.source !== 'EMPLOYEE' ? <BugTags b={{ source: b.source, sourceIssueReference: b.sourceIssueReference }} /> : null}{b.affectedEmployee ? ` Affects ${b.affectedEmployee}` : ''}</div>
-                    ) : null}
-                  </td>
-                  <td className="px-3 py-2.5"><BugTags b={{ priority: b.priority }} /></td>
+              {rows.map(b => (
+                <tr key={b.id} className="hover:bg-indigo-50/40" data-testid="bug-row">
+                  <td className="px-3 py-2.5 max-w-[220px]"><span className="block font-semibold text-slate-900">{b.title}</span><span className="font-mono text-[11px] text-slate-400">{b.reference}</span></td>
+                  <td className="px-3 py-2.5 max-w-[320px] text-xs text-slate-600"><span className="line-clamp-2">{b.description}</span></td>
                   <td className="px-3 py-2.5 whitespace-nowrap">{b.reporterName}</td>
-                  <td className="px-3 py-2.5 text-xs text-slate-600">{b.department ?? '–'}{b.designation ? ` · ${b.designation}` : ''}</td>
-                  <td className="px-3 py-2.5 text-xs whitespace-nowrap">{bugWhen(b.createdAt)}</td>
-                  <td className="px-3 py-2.5 text-xs">{b.attachmentCount || '–'}</td>
-                  <td className="px-3 py-2.5"><BugProgress value={b.progress} compact /></td>
-                  <td className="px-3 py-2.5 text-xs" data-testid="bug-contributors">{b.contributors?.length ? b.contributors.join(', ') : <span className="text-slate-400">No update yet</span>}</td>
+                  <td className="px-3 py-2.5 text-xs">{b.assignedTo ?? <span className="text-slate-400">Unassigned</span>}</td>
+                  <td className="px-3 py-2.5"><BugTags b={{ priority: b.priority }} /></td>
                   <td className="px-3 py-2.5"><BugStatusPill status={b.status} /></td>
+                  <td className="px-3 py-2.5 text-xs whitespace-nowrap">{dayOf(b.createdAt)}</td>
+                  <td className="px-3 py-2.5">
+                    <div className="flex gap-1.5">
+                      <button type="button" className={`${btnSm} text-indigo-700 hover:bg-indigo-50`} onClick={() => setOpenId(b.id)} aria-label={`Edit ${b.reference}: ${b.title}`}><Pencil className="w-3.5 h-3.5" aria-hidden /> Edit</button>
+                      {b.canDelete ? (
+                        <button type="button" className={`${btnSm} text-rose-700 hover:bg-rose-50`} disabled={busy !== null} onClick={() => void remove(b)} aria-label={`Delete ${b.reference}: ${b.title}`} data-testid="bug-delete">
+                          {busy === b.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden /> : <Trash2 className="w-3.5 h-3.5" aria-hidden />} Delete
+                        </button>
+                      ) : null}
+                    </div>
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
           {pages > 1 && (
             <div className="flex items-center justify-end gap-2 border-t border-slate-100 px-4 py-2 text-xs text-slate-600">
-              <button type="button" className={btnGhost} disabled={page <= 1} onClick={() => setPage(p => p - 1)}>Previous</button>
-              Page {page} of {pages}
-              <button type="button" className={btnGhost} disabled={page >= pages} onClick={() => setPage(p => p + 1)}>Next</button>
+              <button type="button" className={btnGhost} disabled={current <= 1} onClick={() => setPage(current - 1)}>Previous</button>
+              Page {current} of {pages}
+              <button type="button" className={btnGhost} disabled={current >= pages} onClick={() => setPage(current + 1)}>Next</button>
             </div>
           )}
         </div>
       )}
-      {openId && <BugDrawer id={openId} lead={lead} developers={access?.developers ?? []} onClose={() => setOpenId(null)} onChanged={load} />}
+      {openId && <BugDrawer id={openId} lead={!!access?.isLead} developers={access?.developers ?? []} onClose={() => setOpenId(null)} onChanged={load} />}
+      {adding && (
+        <SideDrawer title="Add Bug" onClose={() => { setAdding(false); load(); }} wide>
+          <div className="p-5"><React.Suspense fallback={<p className="text-sm text-slate-500" role="status">Loading…</p>}><BugReportSection /></React.Suspense></div>
+        </SideDrawer>
+      )}
     </div>
   );
 };
