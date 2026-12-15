@@ -10677,6 +10677,8 @@ export interface CrocReportPerson {
   departmentId: string; departmentName: string; division: CrocReportDivision;
   /** false: Crocodial data has not been read for this person yet: no figures (never zeros) */
   available: boolean; stale: boolean; lastSyncAt: string | null;
+  /** the time of the person's latest call of any kind in the period (HR's "activity date"); null when there was none */
+  lastActivityAt?: string | null;
   calls: CrocReportCalls | null; followups: CrocReportFollowups | null;
 }
 export interface CrocReportTotals {
@@ -10696,7 +10698,7 @@ export interface CrocReportSection {
 export interface CrocReport {
   from: string; to: string; timezone: string; generatedAt: string;
   filters: { departmentId: string | null; division: CrocReportDivision | null; designation: CrocReportDesignationFilter | null; profileId: string | null };
-  caller: { id: string; name: string; designation: 'OH' | 'DH'; designationName: string };
+  caller: { id: string; name: string; designation: 'OH' | 'DH' | 'HR'; designationName: string };
   hasData: boolean; sections: CrocReportSection[];
 }
 /** A submitted report as the lists show it (the saved figures and the file stay on the server). */
@@ -10741,3 +10743,22 @@ export interface BugReportPage { total: number; page: number; pageSize: number; 
 export interface BugReportSendResult { report: BugReportRecord; repeated: boolean; notified?: number }
 /** A PDF as the API returns it: base64 inside the usual JSON answer. */
 export interface BugReportFile { fileName: string; contentBase64: string }
+
+// ---- Crocodial Activity: HR's direct access (migration 20270503000100) ----
+// HR reads the activity of the people in its scope straight from the synchronised data (no report is sent): the same CrocReport, one employee's call log.
+export interface CrocHrCall {
+  callAt: string; type: string;
+  /** true / false as Crocodial marked it; null: Crocodial left it empty (shown as "unknown", never as failed) */
+  connected: boolean | null;
+  durationSeconds: number | null; contactName: string | null;
+  /** masked to its last four digits, as on every Crocodial screen */
+  phone: string | null; leadStatus: string | null;
+}
+export interface CrocHrFollowup { scheduledAt: string; done: boolean; note: string | null; leadName: string | null; overdue: boolean }
+export interface CrocHrEmployeeActivity {
+  person: CrocReportPerson; from: string; to: string; timezone: string; generatedAt: string; caller: CrocReport['caller'];
+  /** the calls of the period, newest first; `total` is exact, `items` is the page asked for */
+  calls: { total: number; offset: number; limit: number; items: CrocHrCall[] };
+  followups: { total: number; items: CrocHrFollowup[] };
+}
+export interface CrocHrOptions { departments: { id: string; name: string; divisions: CrocReportDivision[] }[] }

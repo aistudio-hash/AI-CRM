@@ -1351,6 +1351,11 @@ export const crocodialReportController = {
   submit: (async ctx => ok(await svc(ctx).crocodialReports.submit(ctx.req.body), 201)) as Handler,
   list: (async ctx => ok(await svc(ctx).crocodialReports.list(ctx.req.query))) as Handler,
   filters: (async ctx => ok(await svc(ctx).crocodialReports.filters())) as Handler,
+  hrActivity: (async ctx => ok(await svc(ctx).crocodialReports.hrActivity(ctx.req.query))) as Handler,
+  hrOptions: (async ctx => ok(await svc(ctx).crocodialReports.hrOptions())) as Handler,
+  hrPdf: (async ctx => ok(await svc(ctx).crocodialReports.hrPdf(ctx.req.query))) as Handler,
+  hrEmployee: (async ctx => ok(await svc(ctx).crocodialReports.hrEmployee(ctx.req.query))) as Handler,
+  hrEmployeePdf: (async ctx => ok(await svc(ctx).crocodialReports.hrEmployeePdf(ctx.req.query))) as Handler,
   file: (async ctx => ok(await svc(ctx).crocodialReports.file(ctx.params.id, ctx.req.query))) as Handler
 };
 

@@ -5,8 +5,9 @@
  * left out instead of breaking the file.
  */
 import { PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from 'pdf-lib';
-import { crocDayText, crocDuration, crocIstText, crocReportFileName, renderCrocodialReportPdf } from '../../server/crocodial/reportPdf.js';
-import type { CrocReport, CrocReportPerson, CrocReportSection } from '../../shared/contracts.js';
+import { crocDayText, crocDuration, crocEmployeeFileName, crocIstText, crocReportFileName, renderCrocodialEmployeePdf, renderCrocodialReportPdf } from '../../server/crocodial/reportPdf.js';
+import { crocCallStatus } from '../../shared/crocodialCallLabels.js';
+import type { CrocHrCall, CrocHrEmployeeActivity, CrocReport, CrocReportPerson, CrocReportSection } from '../../shared/contracts.js';
 
 let passed = 0;
 function check(ok: unknown, label: string, extra?: unknown) {
@@ -128,5 +129,32 @@ check(Buffer.from(oddBytes.subarray(0, 5)).toString('latin1') === '%PDF-' && odd
 // the same report always gives the same file (so what HR was sent can be checked) ------------------------------------------------------------------------
 const again = await renderCrocodialReportPdf(one);
 check(Buffer.compare(Buffer.from(bytes1), Buffer.from(again)) === 0, 'the same report always gives the same bytes');
+
+
+// one employee (HR's "Download PDF" against an employee) -------------------------------------------------------------------------------------------
+check(crocCallStatus({ type: 'outgoing', connected: true }) === 'Connected' && crocCallStatus({ type: 'outgoing', connected: false }) === 'Not connected' && crocCallStatus({ type: 'outgoing', connected: null }) === 'Unknown'
+  && crocCallStatus({ type: 'incoming', connected: true }) === 'Answered' && crocCallStatus({ type: 'missed', connected: false }) === 'Missed', 'a call is Connected / Not connected / Unknown (never "failed"), Answered, or Missed');
+const call = (i: number, o: Partial<CrocHrCall> = {}): CrocHrCall => ({ callAt: new Date(Date.UTC(2026, 11, 12, 8, 35) - i * 60_000).toISOString(), type: 'outgoing', connected: i % 3 === 0 ? false : true,
+  durationSeconds: i % 3 === 0 ? 0 : 65 + i, contactName: `Contact ${i}`, phone: `XXXXXX${String(1000 + i)}`, leadStatus: 'Interested', ...o });
+const emp = (n: number, total = n, o: Partial<CrocHrEmployeeActivity> = {}): CrocHrEmployeeActivity => ({
+  person: person(7, 'Wabastore', 'd3', 'SUPPORT', { name: 'Anita Shah', designation: 'Team Lead', role: 'TEAM_HEAD', roleDetail: 'Telecaller', lastActivityAt: '2026-12-12T08:35:00.000Z' }),
+  from: '2026-12-06', to: '2026-12-12', timezone: 'Asia/Kolkata', generatedAt: '2026-12-12T08:40:00.000Z', caller: { id: 'h', name: 'Hema HR', designation: 'HR', designationName: 'HR' },
+  calls: { total, offset: 0, limit: 5000, items: Array.from({ length: n }, (_, i) => call(i)) },
+  followups: { total: 1, items: [{ scheduledAt: '2026-12-11T05:30:00.000Z', done: false, note: 'Call back about the price', leadName: 'Ravi Traders', overdue: true }] }, ...o });
+const e1 = await renderCrocodialEmployeePdf(emp(4));
+const et = (await pagesText(e1)).join('\n');
+for (const [want, label] of [['Anita Shah: Crocodial activity', 'the employee'], ['Team Lead / Telecaller', 'the designation'], ['Wabastore', 'the department'], ['Support', 'the division'],
+  ['06 Dec 2026 to 12 Dec 2026 (Asia/Kolkata)', 'the period'], ['Hema HR (HR)', 'who generated it'], ['12 Dec 2026, 14:05 IST', 'the latest activity time (India time)'], ['Call activity (4 calls, newest first)', 'the call log heading'],
+  ['XXXXXX1000', 'a masked phone number'], ['1m 06s', 'a call duration'], ['Not connected', 'a call status'], ['Connected', 'another call status'], ['Contact 1', 'a contact'], ['Interested', 'the lead status'],
+  ['Follow-ups scheduled in this period (1)', 'the follow-ups'], ['Call back about the price', 'a follow-up note'], ['Overdue', 'a follow-up status'], ['Page 1 of 1', 'the page number']] as const) check(et.includes(want), `the employee PDF prints ${label}`, want);
+check(!/\+91|9811/.test(et), 'and never a full phone number');
+check(crocEmployeeFileName({ from: '2026-12-06', to: '2026-12-12', person: { name: 'Anita Shah' } }) === 'Crocodial-Activity-Anita-Shah-2026-12-06-to-2026-12-12.pdf', 'the employee file is named after the employee and the period');
+const longPdf = await renderCrocodialEmployeePdf(emp(120));
+const longText = await pagesText(longPdf);
+check(longText.length >= 3 && longText.every((p, i) => p.includes(`Page ${i + 1} of ${longText.length}`)), `a 120-call log runs over several numbered pages (${longText.length})`);
+check(new Set([...longText.join('\n').matchAll(/Contact (\d+)\n/g)].map(m => m[1])).size === 120, 'every one of the 120 calls is on exactly one page');
+check((await pagesText(await renderCrocodialEmployeePdf(emp(2, 9)))).join('\n').includes('Showing the newest 2 of 9 calls in this period'), 'a log cut short says how many calls there were');
+const na = (await pagesText(await renderCrocodialEmployeePdf(emp(0, 0, { person: person(7, 'Wabastore', 'd3', 'SUPPORT', { name: 'Never Synced', available: false, calls: null, followups: null, lastSyncAt: null, lastActivityAt: null }) })))).join('\n');
+check(na.includes('has not been read for this employee yet') && !na.includes('Call activity'), 'an employee never synced says so and shows no call log (not zeros)');
 
 console.log(`=== CROCODIAL REPORT PDF TESTS PASSED (${passed}) ===`);

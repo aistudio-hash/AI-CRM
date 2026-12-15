@@ -19303,6 +19303,40 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     check(r.status === 422, 'crocodial reports API: a malformed id is refused (422)', r);
     check((await one(`select count(*)::int n from public.audit_logs where entity_id = $1 and action in ('CROC_ACTIVITY_REPORT_VIEW', 'CROC_ACTIVITY_REPORT_SUBMITTED')`, [sentIds[0]])).n === 2, 'crocodial reports API: the send and the opening are in the audit log');
 
+    // HR reads the activity directly (20270503000100): no report has to be sent
+    r = await api('crrHr', 'GET', `/crocodial/hr/activity?${q}`);
+    const hrSales = r.json.data?.sections?.find((x: any) => x.departmentName === 'M Pillar Corporation' && x.division === 'SALES');
+    check(r.status === 200 && r.json.data.caller.designation === 'HR' && r.json.data.sections.some((x: any) => x.division === 'SUPPORT') && hrSales?.totals.made === 3 && hrSales?.totals.talkSeconds === 180,
+      'crocodial HR API: HR reads Sales and Support activity directly, with the same figures as the head\'s report', r.json);
+    r = await api('crrHr', 'GET', '/crocodial/hr/options');
+    check(r.status === 200 && r.json.data.departments.some((d: any) => d.name === 'M Pillar Corporation'), 'crocodial HR API: the department choices', r.json);
+    r = await api('crrHr', 'GET', `/crocodial/hr/employee?${q}&profileId=${s1}`);
+    check(r.status === 200 && r.json.data.person.name === 'CRR Asha' && r.json.data.calls.total === 2 && r.json.data.calls.items.length === 2 && r.json.data.calls.items.every((c: any) => c.phone === null || /^XXXXXX\d{4}$/.test(c.phone))
+      && r.json.data.calls.items.some((c: any) => c.connected === true && c.durationSeconds === 60) && r.json.data.person.lastActivityAt === r.json.data.calls.items[0].callAt,
+      'crocodial HR API: one employee\'s calls with type, duration and status, numbers masked, newest first', r.json);
+    r = await api('crrHr', 'GET', `/crocodial/hr/employee?${q}&profileId=${s1}&page=2&pageSize=1`);
+    check(r.status === 200 && r.json.data.calls.total === 2 && r.json.data.calls.items.length === 1 && r.json.data.calls.offset === 1, 'crocodial HR API: the call log pages and keeps its exact total', r.json);
+    r = await api('crrHr', 'GET', `/crocodial/hr/pdf?${q}`);
+    check(r.status === 200 && (await PDFDocument.load(Buffer.from(r.json.data.contentBase64, 'base64'))).getPageCount() === 3 && /^Crocodial-Activity-Report-/.test(r.json.data.fileName), 'crocodial HR API: the consolidated PDF has an overview and a page group per department and side', r.json.data?.fileName);
+    r = await api('crrHr', 'GET', `/crocodial/hr/pdf?${q}&departmentId=${mp}&division=SALES`);
+    check(r.status === 200 && (await PDFDocument.load(Buffer.from(r.json.data.contentBase64, 'base64'))).getPageCount() === 1 && /Sales-/.test(r.json.data.fileName), 'crocodial HR API: a department PDF for one side', r.json.data?.fileName);
+    r = await api('crrHr', 'GET', `/crocodial/hr/employee/pdf?${q}&profileId=${s1}`);
+    check(r.status === 200 && Buffer.from(r.json.data.contentBase64, 'base64').subarray(0, 5).toString('latin1') === '%PDF-' && /^Crocodial-Activity-CRR-Asha-/.test(r.json.data.fileName), 'crocodial HR API: the employee\'s PDF', r.json.data?.fileName);
+    r = await api('crrDeptHr', 'GET', `/crocodial/hr/activity?${q}`);
+    check(r.status === 200 && r.json.data.sections.length === 0, 'crocodial HR API: Digitree\'s own HR sees none of M Pillar\'s activity', r.json);
+    r = await api('crrDeptHr', 'GET', `/crocodial/hr/employee?${q}&profileId=${s1}`);
+    check(r.status === 404, 'crocodial HR API: nor can they open one of its employees (404)', r);
+    for (const who of ['crrHead', 'crrS1']) {
+      for (const path of [`/crocodial/hr/activity?${q}`, '/crocodial/hr/options', `/crocodial/hr/employee?${q}&profileId=${s1}`, `/crocodial/hr/pdf?${q}`, `/crocodial/hr/employee/pdf?${q}&profileId=${s1}`]) {
+        r = await api(who, 'GET', path);
+        check(r.status === 403, `crocodial HR API: ${who} is refused ${path.split('?')[0]} (403)`, r);
+      }
+    }
+    r = await api('crrHr', 'GET', `/crocodial/hr/employee?${q}&profileId=not-a-uuid`);
+    check(r.status === 422, 'crocodial HR API: a malformed employee id is refused (422)', r);
+    r = await api(null, 'GET', `/crocodial/hr/activity?${q}`);
+    check(r.status === 401, 'crocodial HR API: signed out is refused (401)', r);
+
     // new data arrives: the same filters make a new report; the history keeps both
     await db.query(`insert into public.crocodial_ext_calls (connection_id, external_id, called_by_ext, lead_ext, call_type, call_at, duration_seconds, connected, phone_number) values ($1, 77, 9101, 7, 'outgoing', now() - interval '1 hour', 30, true, '+919100000077')`, [conn]);
     r = await api('crrHead', 'POST', '/crocodial/report/submit', { from, to: today, preset: 'Last 7 Days', requestId: crypto.randomUUID() });
