@@ -15,6 +15,8 @@ select set_config('request.jwt.claims', '', false);
 \i supabase/migrations/20270415001900_ai_studio_report_activity.sql
 \i supabase/migrations/20270415002000_ai_studio_report_helping.sql
 \i supabase/migrations/20270415002000_ai_studio_report_helping.sql
+-- 20270506000100: a Team Lead's own report goes straight to HR (earlier suites restore older copies of the report trigger)
+\i supabase/migrations/20270506000100_ai_studio_reports_direct_to_hr.sql
 
 delete from ai_studio_daily_reports where author_id in (select id from profiles where email like 'rh.%@example.com');
 delete from ai_studio_tasks where title like 'RH %';
@@ -104,7 +106,7 @@ select test.check((test.rhoption('RH Search') ->> 'helping')::boolean, 'the lead
 select test.check(test.rhwork(test.rhpreview(array['RH Search']), 'RH Search') ->> 'completedAt' is null
                   and test.rhpreview(array['RH Search']) -> 'summary' @> '{"completed": 0, "helping": 1, "inProgress": 0, "onHold": 0, "withoutUpdate": 0}'::jsonb,
   'it is not counted as completed by the lead');
-select test.check((test.rhsave(array['RH Search']) ->> 'status') = 'PENDING_DH_APPROVAL', 'the lead submits it, to the Managing Director as before');
+select test.check((test.rhsave(array['RH Search']) ->> 'status') = 'APPROVED', 'the lead submits it, straight to HR with no Department Head approval (20270506000100)');
 reset role;
 select test.check((select role from ai_studio_report_tasks where report_id = test.rhreport('rh_lead')) = 'HELPING', 'the report keeps the task as helped on');
 select test.login('rh_lead');
@@ -125,9 +127,9 @@ select test.login('rh_lead');
 select test.check((test.rhwork(ai_studio_report_get(test.rhreport('rh_mem')), 'RH Search') ->> 'helping')::boolean
                   and ai_studio_report_get(test.rhreport('rh_mem')) -> 'summary' @> '{"helping": 1}'::jsonb,
   'the Team Lead reads it as submitted: still helping, after the task was reassigned');
--- the row keeps what 20270302000100 added (HR's AI Studio Performance and the Team Lead's approval time read them); null until then
+-- the row keeps what 20270302000100 added (HR's AI Studio Performance and the Team Lead's approval time read them); 20270506000100: HR has it from submission
 select test.check(ai_studio_report_get(test.rhreport('rh_mem')) ?& array['sentToHrAt', 'tlReviewedAt']
-                  and ai_studio_report_get(test.rhreport('rh_mem')) ->> 'sentToHrAt' is null, 'the report still says when it reached HR (not yet)');
+                  and ai_studio_report_get(test.rhreport('rh_mem')) ->> 'sentToHrAt' is not null, 'the report still says when it reached HR (on submission)');
 reset role;
 update ai_studio_tasks set assignee_id = test.id('rh_mem2') where id = test.rhid('RH Search');
 
