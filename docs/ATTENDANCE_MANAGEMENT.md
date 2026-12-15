@@ -187,6 +187,33 @@ Technical Consultant, AI Studio, AI Design Studio, International, Reseller, HR a
 - Tests: `supabase/tests/attendance_late_rule_test.sql` (every case above in ten departments and three roles, both views, the API
   functions, the overrides, and that the migration changes no attendance record).
 
+## Late Arrival notification (10:30 or later)
+
+Migration `20270506000100_attendance_late_arrival_alert.sql`. When an employee's **first Punch In of today** is at **10:30 India time or
+later** (to the minute: 10:29:59 sends nothing, 10:30:00 sends), the CRM bell of these people gets one "Late arrival" notification:
+
+| Punch In | 09:45 | 10:00 | 10:15 | 10:29 | 10:30 | 10:31 | 10:45 | 11:00 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Notification | no | no | no | no | yes (30 min) | yes (31 min) | yes (45 min) | yes (1 hour) |
+
+- **Who:** the employee's Operations Head (`private.leave_operations_head`, the same person as in the leave chain), their Department
+  Head(s) (the leave chain's Department Head step: `head_covers` the department and team, never an Operations Head) and HR (the HR
+  department's staff, not recruiters; the Super Admin when HR has nobody, as `private.notify_hr`). One notification per person; never the
+  employee. A Super Admin's own Punch In sends nothing.
+- **What:** employee name and ID (`employee_code_of`), department, branch, date, check-in time, delay counted from **10:00**, "Status: Late
+  Arrival"; the same fields are in `notifications.data`. Clicking it opens Team attendance. Category: Attendance.
+- **Branch:** the schema has no branch per employee, so "Branch" is the Sales/Support side of the department
+  (`leave_employee_division`), else the team's name, else "Not set". *Known limit.*
+- **Once per employee and day:** `public.attendance_late_alerts` (unique employee + date, no browser access). A second Punch In, a corrected
+  time or a re-created record the same day sends nothing more. A correction of an earlier day sends nothing.
+- **Every Punch In path** (the employee's own, HR's, the biometric device) is covered: it is a trigger on `attendance_records`. A failure
+  of the alert is logged as a warning and never blocks the Punch In.
+- **Not changed:** the Late marking above (Late only *after* 10:30, minutes from 10:30). So a Punch In at exactly 10:30 shows "Present" on
+  the screens while the alert says "Late Arrival, 30 min". *Decision:* the request was the notification only; aligning the two is a change to
+  the Late marking rule and needs the owner's word.
+- Bell only: no push or e-mail is sent.
+- Tests: `supabase/tests/attendance_late_arrival_alert_test.sql`.
+
 ## Files
 
 | Area | Files |
