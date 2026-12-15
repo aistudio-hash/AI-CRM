@@ -9,21 +9,21 @@
 reset role;
 select set_config('request.jwt.claims', '', false);
 
-delete from attendance_reminder_prefs where profile_id in (select id from test.users where name like 'ds\_%');
-delete from auth.users where email like 'ds.%@example.com';
-delete from test.users where name like 'ds\_%';
-delete from teams where department_id in (select id from departments where slug like 'ds-%');
-delete from departments where slug like 'ds-%';
+delete from attendance_reminder_prefs where profile_id in (select id from test.users where name like 'd10\_%');
+delete from auth.users where email like 'd10.%@example.com';
+delete from test.users where name like 'd10\_%';
+delete from teams where department_id in (select id from departments where slug like 'd10-%');
+delete from departments where slug like 'd10-%';
 
-insert into departments (slug, name) values ('ds-a', 'DS Alpha'), ('ds-b', 'DS Beta');
-insert into teams (department_id, name, division) select d.id, 'DS Team', 'SALES' from departments d where d.slug like 'ds-%';
-create or replace function test.dsmk(p_name text, p_dept text) returns uuid language sql as $$
-  select test.create_auth_user(p_name, 'ds.' || substr(p_name, 4) || '@example.com', jsonb_build_object('full_name', 'DS ' || substr(p_name, 4)),
+insert into departments (slug, name) values ('d10-a', 'D10 Alpha'), ('d10-b', 'D10 Beta');
+insert into teams (department_id, name, division) select d.id, 'DS Team', 'SALES' from departments d where d.slug like 'd10-%';
+create or replace function test.d10mk(p_name text, p_dept text) returns uuid language sql as $$
+  select test.create_auth_user(p_name, 'd10.' || substr(p_name, 5) || '@example.com', jsonb_build_object('full_name', 'D10 ' || substr(p_name, 5)),
     jsonb_build_object('provisioned_by', test.id('sa'), 'provisioned_role', 'TEAM_MEMBER', 'provisioned_team_id', test.team(p_dept, 'DS Team'))) $$;
-select test.dsmk('ds_early', 'ds-a'), test.dsmk('ds_late', 'ds-b'), test.dsmk('ds_default', 'ds-b');
-update profiles set status = 'ACTIVE' where id in (select id from test.users where name like 'ds\_%');
+select test.d10mk('d10_early', 'd10-a'), test.d10mk('d10_late', 'd10-b'), test.d10mk('d10_default', 'd10-b');
+update profiles set status = 'ACTIVE' where id in (select id from test.users where name like 'd10\_%');
 -- personal Punch In reminder times that used to be shown as "Day starts", and a company time other than 10:00
-insert into attendance_reminder_prefs (profile_id, punch_in) values (test.id('ds_early'), '09:00'), (test.id('ds_late'), '11:30');
+insert into attendance_reminder_prefs (profile_id, punch_in) values (test.id('d10_early'), '09:00'), (test.id('d10_late'), '11:30');
 create temp table ds_company as select reminder_punch_in from attendance_settings where id;
 update attendance_settings set reminder_punch_in = '09:30' where id;
 
@@ -40,7 +40,7 @@ select test.check((select att = (select md5(coalesce(string_agg(a::text, '|' ord
 select test.check((select count(*) >= 3 and bool_and(r ->> 'dayStart' = '10:00')
                      from jsonb_array_elements(private.attendance_overview_json(private.office_today(), now()) -> 'rows') r),
   'Today''s Attendance Overview: Day starts 10:00 for every employee (personal 09:00 / 11:30, company 09:30 included)');
-select test.check((select count(*) filter (where profile_id in (test.id('ds_early'), test.id('ds_late'), test.id('ds_default'))) = 3
+select test.check((select count(*) filter (where profile_id in (test.id('d10_early'), test.id('d10_late'), test.id('d10_default'))) = 3
                           and bool_and(day_start = '10:00')
                      from private.attendance_team_rows(private.office_today(), now())),
   'Team attendance: every row starts at 10:00');
@@ -48,7 +48,7 @@ select test.check(not exists (select 1 from private.attendance_team_rows(private
   '... on past days too');
 select test.check((select count(*) >= 3 and bool_and(day_start = '10:00')
                      from private.att_day_rows(private.office_today() - 2, private.office_today(),
-                                               array[test.id('ds_early'), test.id('ds_late'), test.id('ds_default')])),
+                                               array[test.id('d10_early'), test.id('d10_late'), test.id('d10_default')])),
   'attendance statement: shift start 10:00');
 
 set role authenticated;
@@ -58,12 +58,12 @@ reset role;
 select set_config('request.jwt.claims', '', false);
 
 \echo '   the reminders are untouched'
-select test.check((select punch_in = '09:00' from private.reminder_times(test.id('ds_early')))
-                  and (select punch_in = '11:30' from private.reminder_times(test.id('ds_late')))
-                  and (select punch_in = '09:30' from private.reminder_times(test.id('ds_default'))),
+select test.check((select punch_in = '09:00' from private.reminder_times(test.id('d10_early')))
+                  and (select punch_in = '11:30' from private.reminder_times(test.id('d10_late')))
+                  and (select punch_in = '09:30' from private.reminder_times(test.id('d10_default'))),
   'a personal or company Punch In reminder still reminds at its own time');
 
 -- clean up
 update attendance_settings set reminder_punch_in = (select reminder_punch_in from ds_company) where id;
-delete from attendance_reminder_prefs where profile_id in (select id from test.users where name like 'ds\_%');
+delete from attendance_reminder_prefs where profile_id in (select id from test.users where name like 'd10\_%');
 drop table ds_company, ds_before;
