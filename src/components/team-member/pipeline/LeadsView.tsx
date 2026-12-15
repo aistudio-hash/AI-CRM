@@ -4,6 +4,7 @@ import { BookDemoDialog } from '../../demo-pipeline/BookDemo';
 import type { InboundLead, LeadAccountsFilter, LeadScope, LeadScopeRow, LeadStatus, Paginated, PipelineCounts, PipelineCustomer, TeamDivision } from '../../../../shared/contracts';
 import { LEAD_STATUSES } from '../../../../shared/contracts';
 import { WorkflowBadge } from '../../payments/PaymentBits';
+import { AppointoSummary, useSeAppointo } from '../../demo-pipeline/SendToAppointo';
 import { errorMessage } from '../../../lib/api/client';
 import { rowOpen } from '../../../lib/rowClick';
 import { leadScopeApi, pipelineApi, type PipelineQuery } from '../../../lib/api/endpoints';
@@ -257,6 +258,8 @@ export const LeadsView: React.FC<{
   const openRow = (l: LeadRow) => (l.scopeRow && !l.scopeRow.isMine ? setViewRow(l.scopeRow) : onEdit(l.id));
   const rowWithAccounts = (l: LeadRow) => leadFilters && !!l.scopeRow?.accounts && (lscope === 'TO_ACCOUNTS' || lscope === 'RETURNED');
   const tabs = leadFilters && !scope ? STATUS_TABS : TABS;
+  // Appointo status of the Sales Executive's own leads on this page (one request; nothing for anyone else)
+  const seAppointo = useSeAppointo(scope ? [] : (data?.items ?? []).map(l => l.id));
   usePipelineRealtime(load);
 
   // Ctrl/Cmd+K focuses search, as shown in the design.
@@ -499,15 +502,18 @@ export const LeadsView: React.FC<{
                         })()}
                       </td>
                       <td className="px-4 py-3">
+                        <div className="flex flex-wrap items-center gap-1.5">
                         <button type="button" className={btn.secondary} onClick={() => openRow(l)} aria-label={`${scope || (l.scopeRow && !l.scopeRow.isMine) ? 'View' : l.paymentWorkflow === 'PENDING_PAYMENT_CONFIRMATION' ? 'Open' : 'Edit'} lead ${l.name}`}>
                           {scope || (l.scopeRow && !l.scopeRow.isMine) ? <Eye className="w-3.5 h-3.5" /> : <Pencil className="w-3.5 h-3.5" />}{' '}
                           {scope ? scope.actionLabel || 'View' : l.scopeRow && !l.scopeRow.isMine ? 'View' : l.paymentWorkflow === 'PENDING_PAYMENT_CONFIRMATION' ? 'Open' : 'Edit'}
                         </button>
                         {appointo && !scope && !(l.scopeRow && !l.scopeRow.isMine) && (
-                          <button type="button" className={`${btn.secondary} ml-2`} onClick={() => setAppointoLead(l.id)} aria-label={`Send ${l.name} to Appointo`}>
+                          <button type="button" className={btn.secondary} onClick={() => setAppointoLead(l.id)} aria-label={`Send ${l.name} to Appointo`}>
                             <CalendarPlus className="w-3.5 h-3.5" /> Send to Appointo
                           </button>
                         )}
+                        </div>
+                        {seAppointo.enabled && !scope && seAppointo.byLead[l.id]?.appointoStatus && <div className="mt-1"><AppointoSummary state={seAppointo.byLead[l.id]} /></div>}
                       </td>
                     </tr>
                     {rowWithAccounts(l) && (

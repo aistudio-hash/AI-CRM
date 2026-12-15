@@ -7,7 +7,8 @@ import { useLiveReload } from '../../lib/useLiveReload';
 import { PageTitle } from '../layout/shell';
 import { Card } from '../tasks/head/headParts';
 import { Dialog, ErrorBanner, Spinner } from '../team-member/pipeline/shared';
-import { EmptyState, dateTimeText, tcInput } from '../telecaller/ui';
+import { EmptyState, dateTimeText, tcInput, tcSelect } from '../telecaller/ui';
+import { RequestSourceBadge, RequestSourceSelect, type RequestSourceFilter } from '../demo-pipeline/DemoRequestSource';
 import type { BaNavigate } from './BusinessAssociateDashboard';
 import { BA_CHANGED } from './ui';
 
@@ -47,6 +48,7 @@ export const DemoBoardPage: React.FC<{ go: BaNavigate }> = ({ go }) => {
   const [filter, setFilter] = useState<BaDemoBoardFilter>('UPCOMING');
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
+  const [source, setSource] = useState<RequestSourceFilter>('ALL');
   const [page, setPage] = useState(1);
   const [data, setData] = useState<BaDemoBoard | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -55,8 +57,8 @@ export const DemoBoardPage: React.FC<{ go: BaNavigate }> = ({ go }) => {
   useEffect(() => { const t = setTimeout(() => { setSearch(query.trim()); setPage(1); }, 350); return () => clearTimeout(t); }, [query]);
   const load = useCallback(() => {
     setError(null);
-    demoPipelineApi.board({ filter, search: search || undefined, page, pageSize: PAGE }).then(setData, e => setError(errorMessage(e)));
-  }, [filter, search, page]);
+    demoPipelineApi.board({ filter, search: search || undefined, page, pageSize: PAGE, source }).then(setData, e => setError(errorMessage(e)));
+  }, [filter, search, page, source]);
   useEffect(load, [load]);
   // the lead's owner changes Hot/Mediocre/Cold or the call status; a demo is booked or moved: shown without a refresh
   useLiveReload(load, ['ba_demos', 'ba_contacts'], [BA_CHANGED]);
@@ -76,12 +78,13 @@ export const DemoBoardPage: React.FC<{ go: BaNavigate }> = ({ go }) => {
         ))}
       </div>
       <Card>
-        <div className="p-4 border-b border-slate-100">
-          <label className="relative block max-w-md">
+        <div className="p-4 border-b border-slate-100 flex flex-wrap items-center gap-3">
+          <label className="relative block flex-1 max-w-md">
             <span className="sr-only">Search demos</span>
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
             <input className={`${tcInput} pl-9`} placeholder="Search client, company or phone" value={query} onChange={e => setQuery(e.target.value)} />
           </label>
+          <RequestSourceSelect id="board-source" className={tcSelect} value={source} onChange={v => { setSource(v); setPage(1); }} />
         </div>
         {!data ? <Spinner /> : data.items.length === 0
           ? <EmptyState title="No demos here.">Demos that Telecallers and Sales Executives book with you appear here.</EmptyState>
@@ -113,7 +116,18 @@ const BoardItem: React.FC<{ d: BaDemoBoardItem; go: BaNavigate; onHistory: () =>
         <span className={`${pill} ${d.origin.kind === 'FIELD_VISIT' ? 'bg-teal-50 text-teal-800 ring-teal-200' : d.origin.kind === 'TELECALLER' ? 'bg-violet-50 text-violet-800 ring-violet-200' : 'bg-slate-50 text-slate-600 ring-slate-200'}`}>
           {d.origin.label}{d.origin.by ? ` · ${d.origin.by.name}` : ''}
         </span>
+        <RequestSourceBadge request={d.request} />
       </div>
+      {d.request && (
+        <p className="text-xs text-slate-600" data-testid="board-request">
+          <span className="font-semibold">Requested by: </span>{d.request.requestedBy?.name ?? '-'}
+          {d.request.designation ? ` (${d.request.designation}${d.request.department ? `, ${d.request.department.name}` : ''})` : d.request.department ? ` (${d.request.department.name})` : ''}
+          {d.request.requestedAt ? ` · ${dateTimeText(d.request.requestedAt)}` : ''}
+          {' · '}<span className="font-semibold">Lead source: </span>{d.request.leadGeneration.channel}{d.request.leadGeneration.recorded && d.request.leadGeneration.recorded !== d.request.leadGeneration.channel ? ` (${d.request.leadGeneration.recorded})` : ''}
+          {d.request.leadCreator ? ` · created by ${d.request.leadCreator.name}` : ''}
+          {d.request.bookedBy ? ` · booked by ${d.request.bookedBy.name}` : ''}
+        </p>
+      )}
       <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-4 gap-y-1 text-xs text-slate-600">
         <div><dt className="inline font-semibold">When: </dt><dd className="inline">{dateTimeText(d.startsAt)}{d.rescheduleCount > 0 ? ` (moved ${d.rescheduleCount}×)` : ''}</dd></div>
         <div><dt className="inline font-semibold">How: </dt><dd className="inline">{d.mode === 'IN_PERSON' ? `In person${d.location ? ` · ${d.location}` : ''}` : 'Online'}</dd></div>

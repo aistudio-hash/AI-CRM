@@ -35,7 +35,11 @@ export const assignNote = (requirements: string, remarks: string, notes: string)
  * `assign` (Telecaller Appointo, 20270426000300): the same booking, presented as "Assign Business Associate", with the customer's requirements,
  * the Telecaller's remarks (pre-filled from the last Crocodial remark or the hand-over note) and additional notes sent to the presenter.
  */
-export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onBooked?: (d: PipelineDemo) => void; assign?: { remarks?: string | null; department?: string | null } }> = ({ leadId, onClose, onBooked, assign }) => {
+/**
+ * `salesExecutive` (Appointo, 20270505000100): the same booking for a Sales Executive's Demo Ready lead, with the customer's requirements and
+ * additional notes; the Business Associate is always chosen by the hybrid allocation (no manual choice, no fixed pair).
+ */
+export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onBooked?: (d: PipelineDemo) => void; assign?: { remarks?: string | null; department?: string | null }; salesExecutive?: boolean }> = ({ leadId, onClose, onBooked, assign, salesExecutive }) => {
   const [ctx, setCtx] = useState<DemoBookingContext | null>(null);
   const [language, setLanguage] = useState('');
   const [tz, setTz] = useState('');
@@ -58,7 +62,7 @@ export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onB
   const [bizInstagram, setBizInstagram] = useState('');
   const [bizErrors, setBizErrors] = useState<{ category?: string; city?: string }>({});
   const [bizWarning, setBizWarning] = useState<string | null>(null);
-  const noteText = assign ? assignNote(requirements, remarks, note) : note.trim();
+  const noteText = assign ? assignNote(requirements, remarks, note) : salesExecutive ? assignNote(requirements, '', note) : note.trim();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [booked, setBooked] = useState<PipelineDemo | null>(null);
@@ -84,7 +88,7 @@ export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onB
 
   useEffect(() => {
     setBaOptions(null); setBaId('');
-    if (!service) return;
+    if (!service || salesExecutive) return;
     let live = true;
     demoPipelineApi.baOptions(leadId, { serviceCode: service, language: language || undefined }).then(o => {
       if (!live) return;
@@ -92,7 +96,7 @@ export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onB
       if (o.items.length === 1) setBaId(o.items[0].id);
     }, () => { if (live) setBaOptions({ items: [], reason: null, unavailable: true }); });
     return () => { live = false; };
-  }, [leadId, service, language]);
+  }, [leadId, service, language, salesExecutive]);
 
   const find = async (keepError = false) => {
     if (!service) { setError('Choose the product to demo.'); return; }
@@ -151,7 +155,7 @@ export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onB
   };
 
   return (
-    <Dialog title={assign ? 'Assign Business Associate' : 'Book a demo'} description={ctx ? `${ctx.lead.company || ctx.lead.name}${assign?.department ? ` · ${assign.department}` : ''} · ${baId ? 'with the Business Associate you choose' : 'the system picks the Business Associate'}` : undefined} onClose={onClose}>
+    <Dialog title={assign ? 'Assign Business Associate' : salesExecutive ? 'Schedule demo' : 'Book a demo'} description={ctx ? `${ctx.lead.company || ctx.lead.name}${assign?.department ? ` · ${assign.department}` : ''} · ${baId ? 'with the Business Associate you choose' : 'the system picks the Business Associate'}` : undefined} onClose={onClose}>
       {!ctx && !error ? <Spinner label="Loading…" /> : booked ? (
         <div className="space-y-3" data-testid="demo-booked">
           <p className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm font-medium">
@@ -176,7 +180,7 @@ export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onB
               v={{ name: bizName, category: bizCategory, city: bizCity, address: bizAddress, website: bizWebsite, instagram: bizInstagram, requirements }}
               set={{ name: setBizName, category: setBizCategory, city: setBizCity, address: setBizAddress, website: setBizWebsite, instagram: setBizInstagram, requirements: setRequirements }} />
           )}
-          {assign && ctx && !biz && (
+          {(assign || salesExecutive) && ctx && !biz && (
             <dl className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-sm rounded-xl border border-slate-200 bg-slate-50/60 p-3" data-testid="assign-lead-summary">
               <div><dt className="text-[11px] text-slate-500">Customer</dt><dd className="font-semibold text-slate-900">{ctx.lead.name}</dd></div>
               <div><dt className="text-[11px] text-slate-500">Business</dt><dd className="text-slate-700">{ctx.lead.company || '-'}</dd></div>
@@ -240,10 +244,10 @@ export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onB
               <span>No Business Associate speaks this language. I will join the demo and interpret, and the client agrees.</span>
             </label>
           )}
-          {assign ? (
+          {assign || salesExecutive ? (
             <div className="space-y-3">
               {!biz && <Field label="Customer requirements" htmlFor="bd-req"><textarea id="bd-req" rows={2} className={tcInput} maxLength={600} value={requirements} onChange={e => setRequirements(e.target.value)} placeholder="What the customer wants to see" /></Field>}
-              <Field label="Telecaller remarks" htmlFor="bd-remarks"><textarea id="bd-remarks" rows={2} className={tcInput} maxLength={600} value={remarks} onChange={e => setRemarks(e.target.value)} /></Field>
+              {assign && <Field label="Telecaller remarks" htmlFor="bd-remarks"><textarea id="bd-remarks" rows={2} className={tcInput} maxLength={600} value={remarks} onChange={e => setRemarks(e.target.value)} /></Field>}
               <Field label="Additional notes" htmlFor="bd-note"><textarea id="bd-note" rows={2} className={tcInput} maxLength={600} value={note} onChange={e => setNote(e.target.value)} /></Field>
               {noteText.length >= 1000 && <p className="text-xs text-amber-700">The Business Associate receives the first 1000 characters.</p>}
             </div>
@@ -252,7 +256,7 @@ export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onB
           )}
           <div className="flex justify-end gap-2">
             <button type="button" className={tcBtn.secondary} onClick={onClose}>Cancel</button>
-            <button type="button" className={tcBtn.primary} onClick={() => void book()} disabled={!chosen || busy !== null || (needsInterpreter && !interpret)}>{busy === 'book' ? (assign ? 'Sending…' : 'Booking…') : assign ? 'Send to Business Associate' : 'Book demo'}</button>
+            <button type="button" className={tcBtn.primary} onClick={() => void book()} disabled={!chosen || busy !== null || (needsInterpreter && !interpret)}>{busy === 'book' ? (assign ? 'Sending…' : 'Booking…') : assign ? 'Send to Business Associate' : salesExecutive ? 'Schedule demo' : 'Book demo'}</button>
           </div>
         </div>
       )}

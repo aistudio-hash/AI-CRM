@@ -36,6 +36,7 @@ async function api(route) {
     business: { name: null, category: null, city: null, address: null, email: null, website: null, instagram: null, hasContact: false },
     services: [], products: [{ serviceCode: 'STARTER', name: 'Starter package', durationMinutes: 45, bufferMinutes: 15, configured: true }], existingBa: null, upcoming: [] });
   if (/business-associates$/.test(p)) return ok({ items: [], reason: null });
+  if (p === '/demo-pipeline/appointo/status') return ok({ enabled: true, items: [] }); // #542's status line under the row: nothing sent yet
   if (p.startsWith('/lead-scope') || p.includes('counts')) return ok({});
   return ok([]);
 }
