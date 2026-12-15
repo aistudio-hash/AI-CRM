@@ -1323,6 +1323,20 @@ export interface DepartmentFinance {
   categories?: { name: string; amount: number; count: number }[];
 }
 
+/** (20270504000100) One department and side (Sales / Support; UNCLASSIFIED when a record has no division set): income, expenses and net */
+export interface DivisionSummaryRow {
+  departmentId: string;
+  department: string;
+  slug: string;
+  division: 'SALES' | 'SUPPORT' | 'UNCLASSIFIED';
+  income: number;
+  incomeCount: number;
+  expense: number;
+  expenseCount: number;
+  net: number;
+}
+export interface DivisionSummary { rows: DivisionSummaryRow[] }
+
 export interface IncomeRow {
   id: string;
   paidAt: string;
@@ -9007,7 +9021,7 @@ export interface DeskCustomerRow {
 }
 export interface DeskCustomersPage { items: DeskCustomerRow[]; total: number; page: number; pageSize: number }
 export interface DeskCustomerHistory {
-  customer: { customerId: string; name: string; company: string | null; phone: string | null; email: string | null; customerCode: string | null; customerSince: string | null; stage: string | null };
+  customer: { customerId: string; name: string; company: string | null; phone: string | null; email: string | null; customerCode: string | null; customerSince: string | null; stage: string | null; address?: string | null; city?: string | null };
   orders: {
     orderKey: string;
     type: string;

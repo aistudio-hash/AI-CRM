@@ -694,7 +694,7 @@ try {
     await page.waitForFunction(() => document.querySelectorAll('[data-testid="ledger-row"]').length === 1 && document.querySelector('[data-testid="ledger-row"]').textContent.includes('Bina'));
     check((await page.textContent('[data-testid="ledger-row"]')).includes('No invoice'), 'a customer without an invoice says so');
     await page.click('button[aria-label="View history of Bina Shah"]');
-    await page.waitForSelector('text=No previous purchase history available for this customer.');
+    await page.waitForSelector('text=No previous service history found.');
     check(true, 'a customer without purchases gets the empty message');
     await page.close();
 

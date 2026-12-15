@@ -999,6 +999,13 @@ export const expenseSchema = z
 export type ExpenseInput = z.infer<typeof expenseSchema>;
 
 export const financeSummaryQuerySchema = z.object({ departmentId: uuidSchema.optional(), from: isoDate.optional(), to: isoDate.optional() });
+// (20270504000100) Department and Sales / Support summary of income and expenses
+export const divisionSummaryQuerySchema = z.object({
+  departmentId: uuidSchema.optional(),
+  division: z.enum(['SALES', 'SUPPORT', 'UNCLASSIFIED'], { errorMap: () => ({ message: 'Choose Sales, Support or Not classified.' }) }).optional(),
+  from: isoDate.optional(),
+  to: isoDate.optional()
+});
 export const incomeQuerySchema = z.object({
   search: z.string().trim().max(100).optional(),
   departmentId: uuidSchema.optional(),

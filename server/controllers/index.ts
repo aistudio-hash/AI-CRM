@@ -898,6 +898,7 @@ export const pipelineController = {
 export const accountsFinanceController = {
   summary: (async ctx => ok(await svc(ctx).finance.summary(ctx.req.query))) as Handler,
   departments: (async ctx => ok(await svc(ctx).finance.byDepartment())) as Handler,
+  divisionSummary: (async ctx => ok(await svc(ctx).finance.divisionSummary(ctx.req.query))) as Handler,
   income: (async ctx => ok(await svc(ctx).finance.income(ctx.req.query))) as Handler,
   financeMail: (async ctx => ok(await svc(ctx).finance.financeMail(ctx.req.query))) as Handler,
   retryFinanceMail: (async ctx => ok(await svc(ctx).finance.retryFinanceMail(ctx.params.id))) as Handler,
