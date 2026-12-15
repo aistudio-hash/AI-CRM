@@ -1344,6 +1344,14 @@ export const previousReportsController = {
 }
 
 // Amuwa Design Studio weekly reports (20270328000100): the Department Head's weekly view, PDFs, forwarding, and the recipients' review
+// Employee Performance reports (20270507000100): HR's Employee Performance, and each person's own / team / department report by the hierarchy
+export const performanceReportController = {
+  access: (async ctx => ok(await svc(ctx).performanceReports.access())) as Handler,
+  options: (async ctx => ok(await svc(ctx).performanceReports.options())) as Handler,
+  report: (async ctx => ok(await svc(ctx).performanceReports.report(ctx.req.query))) as Handler,
+  pdf: (async ctx => ok(await svc(ctx).performanceReports.pdf(ctx.req.query))) as Handler
+};
+
 // Crocodial activity reports (20270502000100): an Operations / Department Head's export and Send to HR, and HR's Crocodial Activity inbox
 export const crocodialReportController = {
   access: (async ctx => ok(await svc(ctx).crocodialReports.access())) as Handler,

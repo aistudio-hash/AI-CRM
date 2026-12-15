@@ -10966,3 +10966,27 @@ export interface CrocHrEmployeeActivity {
   followups: { total: number; items: CrocHrFollowup[] };
 }
 export interface CrocHrOptions { departments: { id: string; name: string; divisions: CrocReportDivision[] }[] }
+
+import type { PerfDesignation } from './performanceMetrics.js';
+// ---- Employee Performance reports (migration 20270507000100) ----
+export interface PerfEmployee {
+  profileId: string; name: string; designation: PerfDesignation; departmentId: string; departmentName: string; teamName: string | null;
+  /** key > number; null = not available (never zero); the keys of shared/performanceMetrics.ts */
+  metrics: Record<string, number | null>;
+}
+export interface PerfSection {
+  departmentId: string; departmentName: string; designation: PerfDesignation; employeeCount: number; employees: PerfEmployee[];
+  /** the people added up; a key is null when nobody's figure was available; `unavailable` says how many people had none */
+  totals: Record<string, number | null>; unavailable: Record<string, number>;
+}
+export interface PerfReport {
+  from: string; to: string; timezone: string; generatedAt: string;
+  filters: { departmentId: string | null; designation: PerfDesignation | null; profileId: string | null };
+  caller: { id: string; name: string }; hasData: boolean; sections: PerfSection[];
+  /** per department: proposals and money counted ONCE even when credited to both a Business Associate and a Sales Executive */
+  departments: { departmentId: string; departmentName: string; once: { proposalsSent: number; amountProposed: number; amountReceived: number } }[];
+}
+export interface PerfOptions {
+  departments: { id: string; name: string }[];
+  employees: { id: string; name: string; departmentId: string; designation: PerfDesignation }[];
+}

@@ -47,6 +47,7 @@ import {
   previousReportsController as previousReports,
   designStudioWeeklyController as dsWeekly,
   crocodialReportController as crocReports,
+  performanceReportController as perfReports,
   bugReportController as bugReports,
   aiDesignStudioController as ads,
   hrReviewsController as hrReviews,
@@ -722,6 +723,11 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/crocodial/reports', handler: crocReports.list },
   { method: 'GET', path: '/crocodial/reports/filters', handler: crocReports.filters },
   { method: 'GET', path: '/crocodial/reports/:id/file', handler: crocReports.file, options: S },
+  // Employee Performance reports (20270507000100): the database applies the hierarchy; the PDF is drawn from the same answer
+  { method: 'GET', path: '/employee-performance/access', handler: perfReports.access },
+  { method: 'GET', path: '/employee-performance/options', handler: perfReports.options },
+  { method: 'GET', path: '/employee-performance/report', handler: perfReports.report },
+  { method: 'GET', path: '/employee-performance/pdf', handler: perfReports.pdf, options: S },
   // HR's direct access to the Crocodial activity (20270503000100)
   { method: 'GET', path: '/crocodial/hr/activity', handler: crocReports.hrActivity },
   { method: 'GET', path: '/crocodial/hr/options', handler: crocReports.hrOptions },
