@@ -6063,7 +6063,7 @@ export type CrocReportsListQuery = z.infer<typeof crocReportsListQuerySchema>;
 export const crocReportFileQuerySchema = z.object({ action: z.enum(['VIEW', 'DOWNLOAD']).default('VIEW') }).strict();
 
 // ---------------------------------------------------------------------------
-// Employee transfer between departments (Super Admin; migration 20270503000200). The database re-checks everything.
+// Employee transfer between departments (Super Admin; migration 20270503000250). The database re-checks everything.
 // ---------------------------------------------------------------------------
 export const EMPLOYEE_TRANSFER_STATUSES = ['PENDING', 'COMPLETED', 'CANCELLED', 'REJECTED'] as const;
 const transferDate = z

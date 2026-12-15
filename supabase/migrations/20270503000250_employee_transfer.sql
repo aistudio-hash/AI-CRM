@@ -32,7 +32,7 @@ begin
      or to_regprocedure('private.offboarding_scan(uuid)') is null
      or to_regprocedure('private.operations_owner_for(uuid, text)') is null
      or to_regprocedure('public.set_head_division(uuid, text)') is null then
-    raise exception 'This migration (20270503000200) needs these migrations to be run first: 20270415003200_staff_placement_change.sql, 20261223000400_employee_offboarding.sql, 20261224000100_department_function_scopes.sql, 20261120000100_department_head_division.sql.';
+    raise exception 'This migration (20270503000250) needs these migrations to be run first: 20270415003200_staff_placement_change.sql, 20261223000400_employee_offboarding.sql, 20261224000100_department_function_scopes.sql, 20261120000100_department_head_division.sql.';
   end if;
 end $$;
 
