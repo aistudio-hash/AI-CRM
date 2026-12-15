@@ -106,7 +106,6 @@ export const CrocodialCallsPanel: React.FC<{
     <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-3" aria-label="Calls" data-testid="croc-calls">
       <div>
         <h2 className="text-sm font-bold text-slate-800">Calls</h2>
-        <p className="text-xs text-slate-500">"Lead tag" is the linked lead's tag now, not the outcome of the call. Calls without a verified CRM lead are shown as Unlinked.</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <FilterDrawer activeCount={chips.length} label="Call filters">

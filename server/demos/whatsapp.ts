@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { getServiceClient, hasServiceClient } from '../db/supabase.js';
 import { WabastoreClient, wabastoreConfig, type MessageOutcome, type WabastoreFetch } from '../automations/subscriptionMessages.js';
 import { automationSettings } from '../automations/config.js';
-import { guardPhone } from '../security/stagingGuard.js';
+import { isStaging } from '../security/stagingGuard.js';
 
 /**
  * Demo WhatsApp: the client of a Business Associate demo gets the date, time, Business Associate and Google Meet link (docs/DEMO_WHATSAPP.md).
@@ -14,8 +14,8 @@ import { guardPhone } from '../security/stagingGuard.js';
  *   dry_run  (default) each message is decided and logged as "would send"; nothing leaves the server.
  *   live     sent, and only for a template the settings mark approved. AUTOMATION_TEST_RECIPIENTS still limits who receives it.
  *
- * Where it is sent: WHATSAPP_WEBHOOK_URL (the WhatsApp automation's webhook, which sends the message; demoWebhookPayload is its JSON) when
- * set, else Wabastore (WABASTORE_WEBHOOK_URL). Never both: one booking is one message.
+ * Where it is sent: the Business Associate WhatsApp automation webhook in the Worker variable `business` when set, else WHATSAPP_WEBHOOK_URL
+ * (demoWebhookPayload is the JSON for either), else Wabastore (WABASTORE_WEBHOOK_URL). Exactly one of them: one booking is one message.
  */
 export type DemoWhatsAppMode = 'off' | 'dry_run' | 'live';
 
@@ -29,7 +29,7 @@ export function demoWhatsAppDelivery(env: NodeJS.ProcessEnv = process.env): { mo
   const mode = demoWhatsAppMode(env);
   if (mode === 'off') return { mode, ready: false, note: 'The server has the demo WhatsApp switched off (AUTOMATION_MODE_DEMO_WHATSAPP or AUTOMATION_MODE is "off"). Nothing is sent.' };
   if (mode === 'dry_run') return { mode, ready: false, note: 'The server is in test mode: messages are prepared and logged but NOT sent to clients. Set AUTOMATION_MODE_DEMO_WHATSAPP=live to send.' };
-  if (whatsAppWebhookUrl(env)) return { mode, ready: true, note: 'Messages go to the WhatsApp automation webhook (WHATSAPP_WEBHOOK_URL).' };
+  if (whatsAppWebhookUrl(env)) return { mode, ready: true, note: `Messages go to the WhatsApp automation webhook (${businessWebhookUrl(env) ? 'business' : 'WHATSAPP_WEBHOOK_URL'}).` };
   if (!wabastoreConfig(env).webhookUrl) return { mode, ready: false, note: 'No WhatsApp sender is connected on the server (WHATSAPP_WEBHOOK_URL or WABASTORE_WEBHOOK_URL). Nothing is sent.' };
   return { mode, ready: true, note: 'Messages go through Wabastore.' };
 }
@@ -124,9 +124,9 @@ export function demoWhatsAppPayload(job: DemoWhatsAppJob): Record<string, unknow
   };
 }
 
-/** The WhatsApp automation's webhook (https only; a local address for tests), from the server's environment: never stored or shown. */
-export function whatsAppWebhookUrl(env: NodeJS.ProcessEnv = process.env): string | null {
-  const raw = env.WHATSAPP_WEBHOOK_URL?.trim();
+/** https only (a local address for tests); never stored or shown. */
+function safeHookUrl(raw: string | undefined): string | null {
+  raw = raw?.trim();
   if (!raw) return null;
   try {
     const u = new URL(raw);
@@ -135,6 +135,19 @@ export function whatsAppWebhookUrl(env: NodeJS.ProcessEnv = process.env): string
   } catch {
     return null;
   }
+}
+
+/** The Business Associate demo WhatsApp webhook: the Worker variable `business`. */
+export function businessWebhookUrl(env: NodeJS.ProcessEnv = process.env): string | null {
+  return safeHookUrl(env.business);
+}
+
+/**
+ * Where demo messages are posted: `business` when it is set, otherwise the older WHATSAPP_WEBHOOK_URL. Only one is used, so a booking is never
+ * sent through both (the onboarding and invoice messages keep WHATSAPP_WEBHOOK_URL).
+ */
+export function whatsAppWebhookUrl(env: NodeJS.ProcessEnv = process.env): string | null {
+  return businessWebhookUrl(env) ?? safeHookUrl(env.WHATSAPP_WEBHOOK_URL);
 }
 
 const STAGE: Record<DemoWhatsAppKind, { code: string; status: string; event: string }> = {
@@ -184,6 +197,14 @@ export function demoWebhookPayload(job: DemoWhatsAppJob, now = new Date()): Reco
     requested_by: (job.requestedByName ?? '').trim(),
     request_source: job.requestSource ?? 'OTHER',
     service: job.serviceName ?? job.service ?? '',
+    // plain names for the Business Associate WhatsApp automation's template
+    customer_name: (job.leadName ?? '').trim() || 'Customer',
+    customer_whatsapp: `91${ten}`,
+    business_name: job.company ?? '',
+    product: job.serviceName ?? job.service ?? '',
+    business_associate_name: (job.baName ?? '').trim(),
+    google_meet_link: link ?? '',
+    sent_on_behalf_of: (job.baName ?? '').trim(),
     template_name: job.template.name,
     template_language: job.template.language,
     template_parameters: demoWhatsAppParameters(job),
@@ -212,11 +233,10 @@ export class WebhookDemoSender implements DemoWhatsAppSender {
   constructor(private readonly url: string, private readonly doFetch: WebhookFetch = (u, i) => fetch(u, i), private readonly timeoutMs = 10_000) {}
   async send(job: DemoWhatsAppJob): Promise<MessageOutcome> {
     if (!/^\+91[6-9]\d{9}$/.test(job.to)) return { outcome: 'FAILED', detail: 'The client has no valid Indian mobile number, so nothing was sent.' };
-    // the staging allow-list, as for every WhatsApp the CRM sends (AUTOMATION_TEST_RECIPIENTS)
+    // The owner asked (Dec 2026) for the demo confirmation to reach every client on the test site too, as on the live CRM, so the staging
+    // allow-list (guardPhone) is not applied here. Every other sender keeps it. Outside staging AUTOMATION_TEST_RECIPIENTS still limits it.
     const tests = automationSettings().testRecipients;
-    const staging = guardPhone(job.to, tests);
-    if (!staging.allowed) return { outcome: 'SKIPPED', detail: staging.detail };
-    if (tests && !tests.phones.has(job.to.slice(-10))) return { outcome: 'SKIPPED', detail: 'Not sent: this number is not in AUTOMATION_TEST_RECIPIENTS.' };
+    if (!isStaging() && tests && !tests.phones.has(job.to.slice(-10))) return { outcome: 'SKIPPED', detail: 'Not sent: this number is not in AUTOMATION_TEST_RECIPIENTS.' };
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), this.timeoutMs);
     try {

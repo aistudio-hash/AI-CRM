@@ -116,7 +116,10 @@ try {
 
   // ---- Client details on a converted lead
   page = await open('converted');
-  await page.getByRole('button', { name: 'Add client details for Gupta' }).click();
+  await page.getByRole('button', { name: 'Add client details for Gupta' }).first().waitFor();
+  check(await page.getByText('In Appointo').count() > 0 && await page.getByRole('button', { name: 'Book a demo for Gupta' }).count() === 0
+    && await page.getByRole('button', { name: /Demo required/ }).count() === 0, 'a lead already with the Business Associate shows In Appointo, without Demo required or Book demo');
+  await page.getByRole('button', { name: 'Add client details for Gupta' }).first().click();
   await page.getByRole('button', { name: 'Send to Business Associate' }).click();
   await page.getByText('Add the website, the Instagram link or the client\'s requirements.').waitFor();
   check(calls.length === 0, 'an empty form is not sent');

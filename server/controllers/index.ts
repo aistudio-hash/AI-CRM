@@ -898,6 +898,7 @@ export const pipelineController = {
 export const accountsFinanceController = {
   summary: (async ctx => ok(await svc(ctx).finance.summary(ctx.req.query))) as Handler,
   departments: (async ctx => ok(await svc(ctx).finance.byDepartment())) as Handler,
+  divisionSummary: (async ctx => ok(await svc(ctx).finance.divisionSummary(ctx.req.query))) as Handler,
   income: (async ctx => ok(await svc(ctx).finance.income(ctx.req.query))) as Handler,
   financeMail: (async ctx => ok(await svc(ctx).finance.financeMail(ctx.req.query))) as Handler,
   retryFinanceMail: (async ctx => ok(await svc(ctx).finance.retryFinanceMail(ctx.params.id))) as Handler,
@@ -1231,6 +1232,7 @@ export const demoPipelineController = {
   slots: (async ctx => ok(await svc(ctx).demoPipeline.slots(ctx.params.id, ctx.req.query))) as Handler,
   baOptions: (async ctx => ok(await svc(ctx).demoPipeline.baOptions(ctx.params.id, ctx.req.query))) as Handler,
   book: (async ctx => ok(await svc(ctx).demoPipeline.book(ctx.params.id, ctx.req.body), 201)) as Handler,
+  saveBusinessDetails: (async ctx => ok(await svc(ctx).demoPipeline.saveBusinessDetails(ctx.params.id, ctx.req.body))) as Handler,
   mine: (async ctx => ok(await svc(ctx).demoPipeline.mine(ctx.req.query))) as Handler,
   schedulingRequests: (async ctx => ok(await svc(ctx).demoPipeline.schedulingRequests())) as Handler,
   config: (async ctx => ok(await svc(ctx).demoPipeline.config())) as Handler,
@@ -1582,4 +1584,17 @@ export const supportAllocationController = {
   overview: (async ctx => ok(await svc(ctx).supportAllocation.overview())) as Handler,
   preview: (async ctx => ok(await svc(ctx).supportAllocation.preview(ctx.req.body))) as Handler,
   save: (async ctx => ok(await svc(ctx).supportAllocation.save(ctx.req.body))) as Handler
+};
+
+/** Employee transfer between departments (Super Admin; docs/EMPLOYEE_TRANSFER.md) */
+export const employeeTransferController = {
+  employees: (async ctx => ok(await svc(ctx).employeeTransfer.employees(ctx.actor, ctx.req.query))) as Handler,
+  destinations: (async ctx => ok(await svc(ctx).employeeTransfer.destinations(ctx.actor))) as Handler,
+  history: (async ctx => ok(await svc(ctx).employeeTransfer.history(ctx.actor, ctx.req.query))) as Handler,
+  impact: (async ctx => ok(await svc(ctx).employeeTransfer.impact(ctx.actor, ctx.params.id))) as Handler,
+  preview: (async ctx => ok(await svc(ctx).employeeTransfer.preview(ctx.actor, ctx.req.body))) as Handler,
+  create: (async ctx => ok(await svc(ctx).employeeTransfer.create(ctx.actor, ctx.req.body))) as Handler,
+  cancel: (async ctx => ok(await svc(ctx).employeeTransfer.cancel(ctx.actor, ctx.params.id, ctx.req.body))) as Handler,
+  reassignImpact: (async ctx => ok(await svc(ctx).employeeTransfer.reassignImpact(ctx.actor, ctx.params.id))) as Handler,
+  reassignWork: (async ctx => ok(await svc(ctx).employeeTransfer.reassignWork(ctx.actor, ctx.params.id, ctx.req.body))) as Handler
 };

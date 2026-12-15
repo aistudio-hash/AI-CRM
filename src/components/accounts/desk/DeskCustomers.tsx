@@ -146,6 +146,7 @@ const CustomerHistory: React.FC<{ customerId: string }> = ({ customerId }) => {
                   ['Company', data.customer.company],
                   ['Customer code', data.customer.customerCode],
                   ['Phone', data.customer.phone],
+                  ['Address', [data.customer.address, data.customer.city].filter(Boolean).join(', ')],
                   ['E-mail', data.customer.email],
                   ['Customer since', data.customer.customerSince ? fmtDay(data.customer.customerSince) : null],
                   ['Departments', [...new Set(data.invoices.map(i => i.department).concat(data.orders.map(o => o.department)).filter(Boolean))].join(', ')],
@@ -160,7 +161,7 @@ const CustomerHistory: React.FC<{ customerId: string }> = ({ customerId }) => {
               </dl>
             </section>
             {!data.hasHistory ? (
-              <Empty title="No previous purchase history available for this customer." />
+              <Empty title="No previous service history found." />
             ) : (
               <>
                 <section className="relative bg-white rounded-2xl border border-slate-200/80 overflow-x-auto" aria-label="Purchases">

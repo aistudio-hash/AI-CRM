@@ -20,6 +20,7 @@ import {
   X
 } from 'lucide-react';
 import { Customer } from '../../types/crm';
+import { PhoneFold } from '../common/PhoneFold';
 import { useCustomers } from '../../hooks/useCustomers';
 import { customerCreateSchema } from '../../../shared/validation';
 import { segmentFromLabel, statusFromLabel } from '../../lib/customers';
@@ -257,7 +258,8 @@ export const MemberCustomersDashboard: React.FC<MemberCustomersDashboardProps> =
         </div>
       </div>
 
-      {/* 2. TOP 4 KPI METRIC CARDS */}
+      {/* 2. TOP 4 KPI METRIC CARDS (folded on a phone so the customer list comes first) */}
+      <PhoneFold label="counts" testId="customer-counts">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Card 1: Total Customers */}
         <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs flex items-center justify-between">
@@ -327,6 +329,7 @@ export const MemberCustomersDashboard: React.FC<MemberCustomersDashboardProps> =
           </div>
         </div>
       </div>
+      </PhoneFold>
 
       {/* 3. MAIN WORKSPACE GRID: TABLE */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">

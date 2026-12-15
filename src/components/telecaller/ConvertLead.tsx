@@ -18,7 +18,7 @@ export const ConvertLead: React.FC<{ lead: TelecallerLead; onDone: () => void }>
   if (lead.converted) {
     return (
       <>
-        <span className="inline-flex px-2.5 py-1 rounded-full text-xs font-bold whitespace-nowrap bg-emerald-50 text-emerald-700" title={`Handed over to ${lead.converted.businessAssociate || 'a Business Associate'}`}>Converted</span>
+        <span className="inline-flex px-2.5 py-1 rounded-full text-xs font-bold whitespace-nowrap bg-emerald-50 text-emerald-700" title={`Handed over to ${lead.converted.businessAssociate || 'a Business Associate'}`}>In Appointo</span>
         <button type="button" className={tcBtn.row} onClick={() => setOpen(true)} aria-label={`Add client details for ${lead.name}`} title="Send the website, Instagram link and requirements to the Business Associate">
           <FilePlus2 className="w-3.5 h-3.5" aria-hidden="true" /> Client details
         </button>

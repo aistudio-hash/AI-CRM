@@ -114,6 +114,13 @@ export const CrocodialLeadsPanel: React.FC<{ profileId?: string; title?: string;
   const pages = Math.max(1, Math.ceil(total / PAGE));
   const chips: [Filter, string, number | undefined][] = [['ALL', 'All', counts?.all], ['FOLLOW_UP_DUE', 'Follow-up due', counts?.followUpDue], ['NEVER_CALLED', 'Never called', counts?.neverCalled]];
 
+  const action = (l: NonNullable<NonNullable<typeof data>['items']>[number]) => (
+    demoText(l.crm) ? <span className="text-[11px] font-semibold text-emerald-700">In Appointo</span>
+      // linked to a CRM record past the lead stage: Demo required works on leads only (the database refuses it too)
+      : l.crm?.linkStatus === 'PROTECTED' ? <span className="text-[11px] font-semibold text-slate-500" title="This client is already past the lead stage in the CRM.">Past lead stage</span> : (
+      <button type="button" className="rounded-lg border border-blue-600 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-50" onClick={() => setRequesting(l)}
+        aria-label={`Demo required for ${l.company || l.name || `Crocodial lead ${l.id}`}`}>Demo required</button>)
+  );
   return (
     <section aria-label={title} className="space-y-3" data-testid="crocodial-leads">
       <div className="flex flex-wrap items-end justify-between gap-2">
@@ -140,7 +147,28 @@ export const CrocodialLeadsPanel: React.FC<{ profileId?: string; title?: string;
       {!data && !error ? <p className="text-xs text-slate-500" role="status">Loading…</p> : null}
       {data?.enabled ? (
         <div className="rounded-xl border border-slate-200 bg-white overflow-x-auto">
-          <table className="w-full text-left text-xs" data-testid="croc-leads-table">
+          {/* a phone gets one card per lead (status, follow-up and the action without swiping); the table from 768 px up */}
+          {(data.items ?? []).length ? (
+          <ul className="md:hidden divide-y divide-slate-100" data-testid="croc-leads-cards">
+            {(data.items ?? []).map(l => (
+              <li key={l.id} className="px-3 py-2.5 space-y-1 text-xs" data-testid="croc-lead-card">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0"><span className="font-semibold text-sm text-slate-800">{l.name || '—'}</span>
+                    {(l.company || l.city) && <span className="block text-[11px] text-slate-500">{[l.company, l.city].filter(Boolean).join(' · ')}</span>}</div>
+                  <span className="font-mono whitespace-nowrap text-slate-600">{l.phone ?? '—'}</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-600">
+                  <span>{l.status ?? '—'}{l.called === false ? <span className="ml-1 rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">never called</span> : null}</span>
+                  <span>Calls: {l.calls}</span>
+                  {l.nextFollowupAt && <span className={l.followUpDue ? 'text-rose-700 font-semibold' : ''}>Follow-up {when(l.nextFollowupAt)}{l.followUpDue ? ' (due)' : ''}</span>}
+                  {hasCrm && demoText(l.crm) && <span className="font-semibold text-slate-800">{demoText(l.crm)}</span>}
+                </div>
+                {canRequest && <div>{action(l)}</div>}
+              </li>
+            ))}
+          </ul>
+          ) : null}
+          <table className={`w-full text-left text-xs ${(data.items ?? []).length ? 'hidden md:table' : ''}`} data-testid="croc-leads-table">
             <thead className="bg-slate-50 text-[11px] uppercase text-slate-500">
               <tr>{['Lead', 'Phone', 'Status', 'Calls by you', 'Next follow-up', 'Last activity', ...(hasCrm ? ['CRM lead', 'Demo'] : []), ...(canRequest ? ['Action'] : [])].map(h => <th key={h} className="px-2.5 py-2 font-semibold whitespace-nowrap">{h}</th>)}</tr>
             </thead>
@@ -157,11 +185,7 @@ export const CrocodialLeadsPanel: React.FC<{ profileId?: string; title?: string;
                   {hasCrm && <td className={`px-2.5 py-2 whitespace-nowrap ${l.crm?.leadId ? 'text-emerald-700' : 'text-slate-500'}`} title={l.crm?.leadId ?? undefined}>{linkText(l.crm)}</td>}
                   {hasCrm && <td className="px-2.5 py-2 whitespace-nowrap" data-testid="croc-lead-demo">{demoText(l.crm) ? <><span className="font-semibold text-slate-800">{demoText(l.crm)}</span>
                     <span className="block text-[11px] text-slate-500">{[l.crm?.businessAssociate, l.crm?.demoStartsAt ? when(l.crm.demoStartsAt) : null].filter(Boolean).join(' · ') || ' '}</span></> : '—'}</td>}
-                  {canRequest && <td className="px-2.5 py-2 whitespace-nowrap">{demoText(l.crm) ? <span className="text-[11px] font-semibold text-emerald-700">In Appointo</span>
-                    // linked to a CRM record past the lead stage: Demo required works on leads only (the database refuses it too)
-                    : l.crm?.linkStatus === 'PROTECTED' ? <span className="text-[11px] font-semibold text-slate-500" title="This client is already past the lead stage in the CRM.">Past lead stage</span> : (
-                    <button type="button" className="rounded-lg border border-blue-600 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-50" onClick={() => setRequesting(l)}
-                      aria-label={`Demo required for ${l.company || l.name || `Crocodial lead ${l.id}`}`}>Demo required</button>)}</td>}
+                  {canRequest && <td className="px-2.5 py-2 whitespace-nowrap">{action(l)}</td>}
                 </tr>
               ))}
             </tbody>

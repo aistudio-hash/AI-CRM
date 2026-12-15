@@ -14,6 +14,9 @@ select set_config('request.jwt.claims', '', false);
 \i supabase/migrations/20270302000100_ai_studio_hr_performance.sql
 -- 20270308000100: the Team Lead's approval of a Team Member's report is final (Team Member -> Team Lead -> HR); report_hierarchy_test.sql tests it in full
 \i supabase/migrations/20270308000100_report_hierarchy.sql
+-- 20270506000100: AI Studio reports reach HR on submission; a Team Lead's own report needs no Department Head approval (applied twice: safe to run twice)
+\i supabase/migrations/20270506000100_ai_studio_reports_direct_to_hr.sql
+\i supabase/migrations/20270506000100_ai_studio_reports_direct_to_hr.sql
 
 create or replace function test.hd(p_day integer) returns date language sql stable as $$ select (now() at time zone 'Asia/Kolkata')::date + p_day $$;
 create or replace function test.words(n integer) returns text language sql immutable as $$ select string_agg('word' || g, ' ') from generate_series(1, n) g $$;
@@ -84,11 +87,11 @@ select test.must_fail($$select ai_studio_daily_report_save(null, test.hd(-20), '
   'more than 150 words: not submitted', 'at most 150 words');
 select test.must_fail($$select ai_studio_daily_report_save(null, test.hd(-20), '{}'::uuid[], 'Wrote the onboarding screens', null, null, null, null, true)$$,
   'no description: not submitted', 'at least 10 words');
-insert into hp_r select 'm1', (ai_studio_daily_report_save(null, test.hd(-20), '{}'::uuid[], 'Wrote the onboarding screens', 'The tests', 'Waiting for the API keys', null, 'Good day',
+insert into hp_r select 'm1', (ai_studio_daily_report_save(null, test.hd(-20), '{}'::uuid[], 'Wrote the onboarding screens for the client dashboard and fixed the mobile layout', 'The tests', 'Waiting for the API keys', null, 'Good day',
   true, p_description => 'Built the onboarding screens for the client dashboard and fixed two layout bugs on mobile.') ->> 'id')::uuid;
 reset role;
-select test.check((test.hrow('m1')).status = 'PENDING_TL_APPROVAL' and (test.hrow('m1')).lead_id = test.id('ai_tl1') and (test.hrow('m1')).hr_sent_at is null,
-  'a valid report waits for the member''s own Team Lead (Pending Approval), not yet with HR');
+select test.check((test.hrow('m1')).status = 'PENDING_TL_APPROVAL' and (test.hrow('m1')).lead_id = test.id('ai_tl1') and (test.hrow('m1')).hr_sent_at is not null,
+  'a valid report reaches HR on submission (20270506000100); its own Team Lead can still review it');
 select test.check(test.hnotes('ai_tm1b', 'AI_STUDIO_REPORT_SUBMITTED_OK', test.hr('m1')) = 1, 'the member is told it was submitted successfully');
 select test.check(test.hnotes('ai_tl1', 'AI_STUDIO_REPORT_SUBMITTED', test.hr('m1')) = 1, 'the Team Lead is told a new report waits');
 -- a draft can hold fewer words; the database refuses a submission without them whatever function submits
@@ -114,8 +117,8 @@ select test.check((test.hrow('m1')).tl_reviewed_by = test.id('ai_tl1') and (test
 select test.check(test.hevents(test.hr('m1'), 'SENT_TO_HR') = 1 and test.hevents(test.hr('m1'), 'APPROVED') = 1, 'the history says approved, then sent to HR');
 set role authenticated;
 select test.login('ai_tm1b');
-select test.check((ai_studio_report_get(test.hr('m1')) -> 'history' -> -1 ->> 'action') = 'SENT_TO_HR' and (ai_studio_report_get(test.hr('m1')) -> 'history' -> -2 ->> 'action') = 'APPROVED',
-  'the member reads it in order: approved by the Team Lead, then sent to HR');
+select test.check((ai_studio_report_get(test.hr('m1')) -> 'history' -> -1 ->> 'action') = 'APPROVED' and (ai_studio_report_get(test.hr('m1')) -> 'history' -> -2 ->> 'action') = 'SENT_TO_HR',
+  'the member reads it in order: sent to HR on submission, then approved by the Team Lead (20270506000100)');
 reset role;
 select test.check(test.hnotes('hrp_viewer', 'AI_STUDIO_REPORT_TO_HR', test.hr('m1')) = 1, 'the named HR employee is notified');
 select test.check(test.hnotes('hr_head', 'AI_STUDIO_REPORT_TO_HR', test.hr('m1')) = 0, 'another HR employee is not');
@@ -127,18 +130,18 @@ select test.must_fail($$select ai_studio_report_review(test.hr('m1'), 'APPROVE')
 reset role;
 select test.check(test.hevents(test.hr('m1'), 'SENT_TO_HR') = 1 and test.hnotes('hrp_viewer', 'AI_STUDIO_REPORT_TO_HR', test.hr('m1')) = 1, 'still sent once, one notification');
 
-\echo '   return and reject never reach HR'
+\echo '   returned and rejected reports reached HR on submission and keep their status (20270506000100)'
 set role authenticated;
 select test.login('ai_tm2a');
-insert into hp_r select 'm2r', (ai_studio_daily_report_save(null, test.hd(-20), '{}'::uuid[], 'Designed the QR flow', null, null, null, null, true,
+insert into hp_r select 'm2r', (ai_studio_daily_report_save(null, test.hd(-20), '{}'::uuid[], 'Designed the QR flow for the AIQR studio and discussed it with the lead', null, null, null, null, true,
   p_description => 'Designed the QR code flow for the AIQR studio and discussed it with the Team Lead today.') ->> 'id')::uuid;
-insert into hp_r select 'm2x', (ai_studio_daily_report_save(null, test.hd(-21), '{}'::uuid[], 'Copied a report', null, null, null, null, true,
+insert into hp_r select 'm2x', (ai_studio_daily_report_save(null, test.hd(-21), '{}'::uuid[], 'Copied a report from another day with the same work as before again', null, null, null, null, true,
   p_description => 'This report repeats the work of another day and should not be approved by anyone at all.') ->> 'id')::uuid;
 select test.login('ai_tl2');
 select test.check((ai_studio_report_review(test.hr('m2r'), 'RETURN', 'Add the screens you finished') ->> 'status') = 'RETURNED_BY_TL', 'returned for correction');
 select test.check((ai_studio_report_review(test.hr('m2x'), 'REJECT', 'Same work as yesterday') ->> 'status') = 'REJECTED_BY_TL', 'rejected with a reason');
 reset role;
-select test.check((test.hrow('m2r')).hr_sent_at is null and (test.hrow('m2x')).hr_sent_at is null, 'neither is sent to HR');
+select test.check((test.hrow('m2r')).hr_sent_at is not null and (test.hrow('m2x')).hr_sent_at is not null, 'both reached HR when they were submitted');
 select test.check(test.hnotes('ai_tm2a', 'AI_STUDIO_REPORT_REJECTED', test.hr('m2x')) = 1 and test.hnotes('ai_tm2a', 'AI_STUDIO_REPORT_RETURNED', test.hr('m2r')) = 1,
   'the member is told about the return and the rejection');
 select test.check(test.hevents(test.hr('m2x'), 'REJECTED') = 1, 'the rejection is in the history');
@@ -152,10 +155,11 @@ select test.must_fail($$select ai_studio_report_review(test.hr('m1'), 'REJECT', 
 
 \echo '   the Team Lead report'
 select test.login('ai_tl1');
-insert into hp_r select 'l1', (ai_studio_daily_report_save(null, test.hd(-20), '{}'::uuid[], 'Reviewed the team''s work and planned the sprint', null, null, null, 'Team on track', true,
+insert into hp_r select 'l1', (ai_studio_daily_report_save(null, test.hd(-20), '{}'::uuid[], 'Reviewed the team''s work and planned the sprint with every member of my team', null, null, null, 'Team on track', true,
   p_description => 'Reviewed the onboarding screens of my team, approved the reports and planned the next sprint.') ->> 'id')::uuid;
 reset role;
-select test.check((test.hrow('l1')).status = 'PENDING_DH_APPROVAL' and (test.hrow('l1')).hr_sent_at is not null, 'a Team Lead''s own report goes to the Department Head and to HR');
+select test.check((test.hrow('l1')).status = 'APPROVED' and (test.hrow('l1')).hr_sent_at is not null and (test.hrow('l1')).dh_reviewed_by is null,
+  'a Team Lead''s own report goes straight to HR, final with no Department Head approval (20270506000100)');
 select test.check(test.hnotes('hrp_viewer', 'AI_STUDIO_REPORT_TO_HR_LEAD', test.hr('l1')) = 1, 'the named HR employee is told a Team Lead report arrived');
 
 \echo '   what the named HR employee sees'
@@ -165,10 +169,12 @@ create temp table hp_v as select ai_studio_hr_performance(test.hd(-30), test.hd(
 select test.check((select count(*) = 1 from hp_v, jsonb_array_elements(j -> 'memberReports') x where x ->> 'id' = test.hr('m1')::text
                     and x ->> 'memberName' = 'AI Member 1B' and x ->> 'leadName' = 'AI Lead One' and x ->> 'teamName' = 'AI Lead One''s team'
                     and x ->> 'approvalStatus' = 'APPROVED' and x ->> 'approvedAt' is not null and x ->> 'description' like 'Built the onboarding screens%'
-                    and x ->> 'workCompleted' = 'Wrote the onboarding screens' and x ->> 'pendingWork' = 'The tests' and x ->> 'blockers' = 'Waiting for the API keys' and x ->> 'remarks' = 'Good day'),
+                    and x ->> 'workCompleted' like 'Wrote the onboarding screens%' and x ->> 'pendingWork' = 'The tests' and x ->> 'blockers' = 'Waiting for the API keys' and x ->> 'remarks' = 'Good day'),
   'the approved member report, with its team, Team Lead, description, work, pending work, challenges, remarks and approval time');
-select test.check((select not exists (select 1 from jsonb_array_elements(j -> 'memberReports') x where x ->> 'id' in (test.hr('m2r')::text, test.hr('m2x')::text, test.hr('m1draft')::text)) from hp_v),
-  'returned, rejected and draft reports are not there');
+select test.check((select not exists (select 1 from jsonb_array_elements(j -> 'memberReports') x where x ->> 'id' = test.hr('m1draft')::text) from hp_v)
+                  and (select x ->> 'status' = 'REJECTED_BY_TL' from hp_v, jsonb_array_elements(j -> 'memberReports') x where x ->> 'id' = test.hr('m2x')::text)
+                  and (select x ->> 'status' = 'RETURNED_BY_TL' from hp_v, jsonb_array_elements(j -> 'memberReports') x where x ->> 'id' = test.hr('m2r')::text),
+  'every submitted report is there with its status (returned, rejected); a draft is not');
 select test.check((select x ->> 'teamName' = 'AI Lead One''s team' and (x ->> 'approvedMemberReports')::int = 1 and (x ->> 'teamMembers')::int >= 2
                      from hp_v, jsonb_array_elements(j -> 'leadReports') x where x ->> 'id' = test.hr('l1')::text),
   'the Team Lead report carries the team''s day from approved member reports only');
@@ -188,13 +194,13 @@ select test.check(exists (select 1 from jsonb_array_elements(ai_studio_hr_perfor
   'it stays in HR''s approved list');
 -- the report the Team Lead returned: corrected, approved, sent to HR once (revision 2)
 select test.login('ai_tm2a');
-select ai_studio_daily_report_save(test.hr('m2r'), test.hd(-20), '{}'::uuid[], 'Designed the QR flow and its three screens', null, null, null, null, true,
+select ai_studio_daily_report_save(test.hr('m2r'), test.hd(-20), '{}'::uuid[], 'Designed the QR flow and its three screens for the AIQR studio with the lead', null, null, null, null, true,
   p_description => 'Designed the QR code flow for the AIQR studio, finished its three screens and discussed them with the Team Lead.');
 select test.login('ai_tl2');
 select test.check((ai_studio_report_review(test.hr('m2r'), 'APPROVE') ->> 'status') = 'APPROVED', 'the corrected report is approved by its Team Lead');
 reset role;
-select test.check((test.hrow('m2r')).hr_sent_revision = 2 and test.hevents(test.hr('m2r'), 'SENT_TO_HR') = 1 and test.hnotes('hrp_viewer', 'AI_STUDIO_REPORT_TO_HR', test.hr('m2r')) = 1,
-  'the corrected revision is sent to HR once (one entry and one notification)');
+select test.check((test.hrow('m2r')).hr_sent_revision = 2 and test.hevents(test.hr('m2r'), 'SENT_TO_HR') = 2,
+  'each submitted revision is sent to HR once (20270506000100: at submission; the approval sends nothing more)');
 
 \echo '   taking the access away'
 set role authenticated;

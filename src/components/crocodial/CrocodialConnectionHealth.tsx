@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Activity, CheckCircle2, XCircle } from 'lucide-react';
-import type { CrocodialConnectionHealth as Health, CrocodialHealthReport, CrocodialRuntimeReport } from '../../../shared/contracts';
+import type { CrocodialConnection, CrocodialConnectionHealth as Health, CrocodialHealthReport, CrocodialRuntimeReport } from '../../../shared/contracts';
+import { ConnectionMenu, HiddenConnections } from './CrocodialHiddenConnections';
 import { ApiError } from '../../lib/api/client';
 import { crocodialApi } from '../../lib/api/endpoints';
 
@@ -57,7 +58,10 @@ const Row: React.FC<{ k: string; children: React.ReactNode }> = ({ k, children }
   <div className="flex flex-wrap gap-x-2 py-1 border-b border-slate-100 last:border-0"><dt className="w-56 shrink-0 text-slate-500">{k}</dt><dd className="min-w-0 text-slate-800">{children}</dd></div>
 );
 
-export const CrocodialConnectionHealth: React.FC<{ reloadKey?: number }> = ({ reloadKey }) => {
+/** hidden / onHide / onUnhide: the page's one hide setting (CrocodialHiddenConnections), shared with the Connections list; hiding only changes what is shown. */
+export const CrocodialConnectionHealth: React.FC<{
+  reloadKey?: number; hidden?: string[]; restored?: string[]; onHide?: (c: CrocodialConnection) => void; onUnhide?: (c: CrocodialConnection) => void;
+}> = ({ reloadKey, hidden = [], restored = [], onHide, onUnhide }) => {
   const [report, setReport] = useState<CrocodialHealthReport | null>(null);
   const [error, setError] = useState('');
   const load = useCallback(() => {
@@ -78,13 +82,21 @@ export const CrocodialConnectionHealth: React.FC<{ reloadKey?: number }> = ({ re
         {' '}Each server that runs the CRM reads its own secrets; the token is never shown.
       </p>
       {!report.connections.length ? <p className="text-xs text-slate-500">No connection yet.</p> : null}
-      {report.connections.map(h => {
+      {report.connections.length > 0 && report.connections.every(h => hidden.includes(h.connection.id)) ? (
+        <p className="text-xs text-slate-500" data-testid="croc-health-all-hidden">Every connection is hidden from your list. Unhide one below to see its health here.</p>
+      ) : null}
+      {(() => {
+      // one connection's health: in the list, or in place of its Hidden connections entry right after Unhide (kept indented as before)
+      const healthCard = (h: CrocodialHealthReport['connections'][number]) => {
         const cat = healthCategory(h);
         const mix = serverMismatch(h.runtimes);
         return (
           <div key={h.connection.id} className="rounded-xl border border-slate-200 p-3 space-y-2 text-xs" data-testid="croc-health-connection">
-            <div className={`rounded-lg border px-3 py-2 ${TONE[cat.tone]}`} role="status" data-testid="croc-health-category">
-              <b>{h.connection.name}: {cat.label}.</b>{cat.detail ? ` ${cat.detail}` : ''}
+            <div className="flex items-start gap-2">
+              <div className={`min-w-0 flex-1 rounded-lg border px-3 py-2 ${TONE[cat.tone]}`} role="status" data-testid="croc-health-category">
+                <b>{h.connection.name}: {cat.label}.</b>{cat.detail ? ` ${cat.detail}` : ''}
+              </div>
+              {onHide ? <ConnectionMenu connection={h.connection} onHide={() => onHide(h.connection)} /> : null}
             </div>
             {h.lastSyncAt && cat.tone !== 'ok' ? (
               <p className="text-slate-600" data-testid="croc-health-historical">Data read on {when(h.lastSyncAt)} is still shown on the dashboards, but the connection is not working now.</p>
@@ -129,7 +141,16 @@ export const CrocodialConnectionHealth: React.FC<{ reloadKey?: number }> = ({ re
             </div>
           </div>
         );
-      })}
+      };
+      return <>
+        {report.connections.filter(h => !hidden.includes(h.connection.id) && !(onUnhide && restored.includes(h.connection.id))).map(healthCard)}
+        {onUnhide ? (
+          <HiddenConnections connections={report.connections.map(h => h.connection).filter(c => hidden.includes(c.id) || restored.includes(c.id))} hidden={hidden}
+            renderRestored={c => { const h = report.connections.find(x => x.connection.id === c.id); return h ? healthCard(h) : null; }}
+            onUnhide={id => { const c = report.connections.find(h => h.connection.id === id)?.connection; if (c) onUnhide(c); }} />
+        ) : null}
+      </>;
+      })()}
     </section>
   );
 };

@@ -376,17 +376,18 @@ select test.check((select count(*) = 9 from jsonb_array_elements(ai_studio_repor
               and (ai_studio_report_get((select id from ai_t where name = 'r1')) -> 'history' -> -1 ->> 'actorName') = 'AI Head', 'the full history is kept: reviewer, time, status and remarks of every step');
 select test.check((ai_studio_report_get((select id from ai_t where name = 'r1')) -> 'history' @> '[{"action":"RETURNED","stage":"TEAM_LEAD","comment":"Add the test results"}]'::jsonb), 'including the remarks of each return');
 
-\echo '   a Team Lead''s own report goes to the Department Head'
+\echo '   a Team Lead''s own report goes straight to HR, final without the Department Head (20270506000100)'
 select test.login('ai_tl1');
 insert into ai_t select 'r2', (ai_studio_report_save(null, test.proj('AI CRM'), (select id from ai_t where name = 'lead'), (now() at time zone 'Asia/Kolkata')::date, 'Sprint planned', null, 'Review', null, null, true) ->> 'id')::uuid;
-select test.check(test.sq($q$select status = 'PENDING_DH_APPROVAL' and lead_id is null from ai_studio_daily_reports where id = (select id from ai_t where name = 'r2')$q$)::boolean, 'a Team Lead''s report waits for the Department Head only');
+select test.check(test.sq($q$select status = 'APPROVED' and lead_id is null and hr_sent_at is not null and approved_at is not null from ai_studio_daily_reports where id = (select id from ai_t where name = 'r2')$q$)::boolean, 'a Team Lead''s report is final on submission and sent to HR at once');
 select test.must_fail($$select ai_studio_report_review((select id from ai_t where name = 'r2'), 'APPROVE', null)$$, 'a Team Lead cannot approve their own report', 'FORBIDDEN');
 select test.check((ai_studio_reports_list('mine') ->> 'total')::int = 1 and not ((ai_studio_reports_list('team') -> 'items') @> '[{"authorRole":"LEAD"}]'::jsonb), 'it is in My Daily Reports, not in the team list of members'' reports');
 select test.login('ai_tl2');
 select test.must_fail($$select ai_studio_report_get((select id from ai_t where name = 'r2'))$$, 'another Team Lead cannot read it', 'NOT_FOUND');
 select test.login('ai_dh');
 select test.check(test.sq($q$select count(*) = 1 from notifications where recipient_id = test.id('ai_dh') and type = 'AI_STUDIO_REPORT_PENDING_HEAD' and entity_id = (select id from ai_t where name = 'r2')$q$)::boolean, 'the Department Head is told');
-select test.check((ai_studio_report_review((select id from ai_t where name = 'r2'), 'APPROVE', null) ->> 'status') = 'APPROVED', 'the Department Head approves it');
+select test.check((ai_studio_report_get((select id from ai_t where name = 'r2')) ->> 'status') = 'APPROVED', 'the Department Head still reads it');
+select test.must_fail($$select ai_studio_report_review((select id from ai_t where name = 'r2'), 'APPROVE', null)$$, 'no Department Head approval is needed (nothing to decide)', 'CONFLICT');
 select test.must_fail($$select ai_studio_reports_list('mine')$$, 'the Head has no "my reports"', 'FORBIDDEN');
 
 \echo '   drafts stay private; other departments see nothing'
@@ -462,12 +463,12 @@ select test.login('ai_tl2');
 select test.must_fail($$select ai_studio_report_get((select id from ai_t where name = 'r4'))$$, 'another Team Lead sees nothing of it', 'NOT_FOUND');
 select test.login('dh_wab');
 select test.must_fail($$select ai_studio_report_review((select id from ai_t where name = 'r4'), 'RETURN', 'Not mine to decide')$$, 'another department''s head cannot decide it', 'FORBIDDEN');
--- a Team Lead's own report goes to the Super Admin
+-- (20270506000100) a Team Lead's own report needs no approval: final on submission, the Super Admin still reads it
 select test.login('ai_tl2');
 insert into ai_t select 'r5', (ai_studio_report_save(null, test.proj('AIQR'), null, (now() at time zone 'Asia/Kolkata')::date, 'Reviewed the AIQR designs', null, null, null, null, true) ->> 'id')::uuid;
-select test.check(test.sq($q$select status = 'PENDING_DH_APPROVAL' from ai_studio_daily_reports where id = (select id from ai_t where name = 'r5')$q$)::boolean, 'a Team Lead''s own report waits for the Super Admin');
+select test.check(test.sq($q$select status = 'APPROVED' from ai_studio_daily_reports where id = (select id from ai_t where name = 'r5')$q$)::boolean, 'a Team Lead''s own report is final on submission');
 select test.login('sa');
-select test.check((ai_studio_report_review((select id from ai_t where name = 'r5'), 'APPROVE', null) ->> 'status') = 'APPROVED', 'and the Super Admin approves it');
+select test.check((ai_studio_report_get((select id from ai_t where name = 'r5')) ->> 'status') = 'APPROVED', 'and the Super Admin reads it');
 select test.check((ai_studio_overview() -> 'department' ->> 'reportsAwaitingHead')::int >= 0 and (ai_studio_overview() ->> 'role') = 'ADMIN', 'the Super Admin''s AI Studio overview works');
 select test.must_fail($$select ai_studio_task_update((select id from ai_t where name = 'b1'), 'IN_PROGRESS', 10, 'x')$$, 'the Super Admin is not a worker: tasks are updated by their assignee', 'FORBIDDEN');
 

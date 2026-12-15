@@ -233,7 +233,7 @@ export const MemberSections: React.FC<Props> = ({ section, currentUserId, userNa
             <div className="flex items-center justify-between">
               <div>
                 <h1 className="text-xl sm:text-2xl font-bold font-heading text-slate-900">
-                  Tasks & Follow-ups
+                  Customer follow-ups
                 </h1>
                 <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
                   Track your scheduled calls, WhatsApp messages, meetings, and overdue reminders.

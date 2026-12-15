@@ -148,11 +148,18 @@ select test.check((select (m ->> 'connectedCalls')::int = 2 and (m ->> 'callSeco
 select test.check((select (m ->> 'uniqueVisits')::int = 3 and (m ->> 'shopsCovered')::int = 2 and (m ->> 'demos')::int = 1 and (m ->> 'proposalsSent')::int = 1 and (m ->> 'amountProposed')::numeric = 500 and (m ->> 'amountReceived')::numeric = 300
                      from (select pg_temp.emp(v, 'PF Seller') -> 'metrics' as m from pr where k = 'hr') x),
   'Sales Executive: 3 unique visits (the same shop twice in a day counts once), 2 shops, and the demo, proposal and payment of the lead they captured stay theirs after it was transferred to the Associate');
-select test.check((select (s -> 'totals' ->> 'calls')::int = 5 and (s -> 'unavailable' ->> 'calls')::int = 1 and (s -> 'totals' ->> 'demosScheduled')::int = 3
-                     from (select pg_temp.sec(v, 'TELECALLER') as s from pr where k = 'hr') x), 'the Telecaller totals add the people with data and say one is unavailable');
-select test.check((select (d -> 'once' ->> 'amountReceived')::numeric = 1000 and (d -> 'once' ->> 'proposalsSent')::int = 2 and (d -> 'once' ->> 'amountProposed')::numeric = 1700
-                     from (select d from pr, jsonb_array_elements(v -> 'departments') d where k = 'hr') x),
-  'the department''s own figure counts the 300 credited to both the Associate and the Seller once: 1000 received (not 1300), 2 proposals once');
+-- other test files leave their own people in this department, so the totals are checked against the people listed (and must hold at least these fixtures)
+select test.check((select (s -> 'totals' ->> 'calls')::int = (select sum((e -> 'metrics' ->> 'calls')::int) from jsonb_array_elements(s -> 'employees') e)
+                          and (s -> 'unavailable' ->> 'calls')::int = (select count(*) from jsonb_array_elements(s -> 'employees') e where e -> 'metrics' -> 'calls' = 'null'::jsonb) and (s -> 'unavailable' ->> 'calls')::int >= 1
+                          and (s -> 'totals' ->> 'calls')::int >= 5 and (s -> 'totals' ->> 'demosScheduled')::int = (select sum((e -> 'metrics' ->> 'demosScheduled')::int) from jsonb_array_elements(s -> 'employees') e) and (s -> 'totals' ->> 'demosScheduled')::int >= 3
+                     from (select pg_temp.sec(v, 'TELECALLER') as s from pr where k = 'hr') x), 'the Telecaller totals add the people with data, leave the unavailable out and say how many');
+-- the department's own figure: the Associate's and the Seller's figures added, less what is credited to both (1 proposal, 500 proposed, 300 received)
+select test.check((select (d -> 'once' ->> 'amountReceived')::numeric = (ba -> 'totals' ->> 'amountReceived')::numeric + (se -> 'totals' ->> 'amountReceived')::numeric - 300
+                          and (d -> 'once' ->> 'proposalsSent')::int = (ba -> 'totals' ->> 'proposalsSent')::int + (se -> 'totals' ->> 'proposalsSent')::int - 1
+                          and (d -> 'once' ->> 'amountProposed')::numeric = (ba -> 'totals' ->> 'amountProposed')::numeric + (se -> 'totals' ->> 'amountProposed')::numeric - 500
+                          and (ba -> 'totals' ->> 'amountReceived')::numeric >= 1000
+                     from (select d, pg_temp.sec(v, 'BUSINESS_ASSOCIATE') ba, pg_temp.sec(v, 'SALES_EXECUTIVE') se from pr, jsonb_array_elements(v -> 'departments') d where k = 'hr' and d ->> 'departmentName' = 'M Pillar Corporation') x),
+  'the department''s own figure counts the 300 credited to both the Associate and the Seller once (not twice), and so the proposals and the amount proposed');
 select test.check((select (select count(*) from jsonb_array_elements(v -> 'sections')) = 3 from pr where k = 'hr'), 'one section per designation for the department');
 
 \echo '   who may read'

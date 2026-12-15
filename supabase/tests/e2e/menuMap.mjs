@@ -8,10 +8,10 @@
 export const MENU_MAP = [
   // Sales Executive / Business Associate (1.1)
   [/\/business-associate\/dashboard\//, {
-    'Dashboard': ['Home'], 'Lead Pipeline': ['Appointo', 'Board'], 'Assigned Leads': ['Appointo', 'All handovers'], 'Demo Management': ['Appointo', 'To schedule'],
+    'Dashboard': ['Home'], 'Lead Pipeline': ['Sales pipeline', 'My clients'], 'Assigned Leads': ['Sales pipeline', 'My clients'], 'Demo Management': ['Appointo', 'To schedule'],
     'Demo Schedule': ['Appointo', 'Upcoming'], 'Quotation': ['Quotations', 'Mine'], 'Scope of Project': ['Project scope'], 'My Customers': ['Customers'],
     'Tasks & Follow-ups': ['Customer follow-ups'], 'Delivery Queue': ['Service delivery'], 'Notification Center': ['Notifications'], 'My Languages': ['Demo languages'],
-    'Leads': ['Sales pipeline'], 'My Leads': ['Sales pipeline'], 'Potential': ['Sales pipeline', 'Potential customers'], 'Customer onboarding': ['Sales pipeline', 'Onboarding'],
+    'Leads': ['Sales pipeline', 'Leads'], 'My Leads': ['Sales pipeline', 'Leads'], 'Potential': ['Sales pipeline', 'Potential customers'], 'Customer onboarding': ['Sales pipeline', 'Onboarding'],
     'Part payments': ['Sales pipeline', 'Payment status'], 'Field Visit': ['Field visits'], 'Field Visit Overview': ['Field visits'],
     'My Field Visits': ['Field visits', 'My visits'], 'Visit History': ['Field visits', 'History'], 'Department Head Assigned Leads': ['Field visits', 'Assigned'],
     'My Tasks': ['My tasks'], 'Daily Reports': ['Daily reports'], 'Raise an Issue': ['Raise an issue']
