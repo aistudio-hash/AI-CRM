@@ -1,28 +1,23 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, FileDown, History, Send } from 'lucide-react';
-import type {
-  CrocReport, CrocReportDesignationFilter, CrocReportDivision, CrocReportOptions, CrocReportSection, CrocReportSubmitResult, CrocSubmittedReportPage, CrocSubmittedReport
-} from '../../../../shared/contracts';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { AlertTriangle, FileDown } from 'lucide-react';
+import type { CrocReport, CrocReportDesignationFilter, CrocReportDivision, CrocReportOptions, CrocReportSection } from '../../../../shared/contracts';
 import { crocReportApi, type CrocReportFilter } from '../../../lib/api/crocodialReports';
 import { savePdf } from '../../../lib/api/designStudioWeekly';
 import { errorMessage } from '../../../lib/api/client';
 import { useLatestRequest } from '../../../lib/latestRequest';
-import { confirmAction, toast } from '../../feedback/AppFeedback';
+import { toast } from '../../feedback/AppFeedback';
 import { DIVISION_LABEL, istDateTime, percent, periodText, roleLabel, talkTime } from './format';
-import { ReportPdfDialog } from './ReportPdfDialog';
-import { SubmittedReportsTable } from './SubmittedReportsTable';
 import { ui } from '../ui';
 
 /**
  * The Operations Head's / Department Head's reporting tools on the Crocodial dashboard (migration 20270502000100): filters (department, division,
- * designation, employee; the period is the dashboard's own date filter above), a live report, Export PDF and Send to HR, and the history of what was
- * sent. The report on screen is the very object the database builds for the PDF (croc_report_build), so the screen, the PDF and what HR receives
- * show the same figures. Department, side, designation and employee only narrow what the database already allows this person to see.
+ * designation, employee; the period is the dashboard's own date filter above), a live report and Export PDF. (There is no "Send to HR" any more: HR reads
+ * the activity directly in its own Crocodial Activity page, 20270503000100.) The report on screen is the very object the database builds for the PDF
+ * (croc_report_build), so the screen and the PDF show the same figures. Department, side, designation and employee only narrow what the database already allows this person to see.
  */
 const DESIGNATIONS: { value: CrocReportDesignationFilter; label: string }[] = [
   { value: 'DEPARTMENT_HEAD', label: 'Department Head' }, { value: 'TEAM_HEAD', label: 'Team Lead' }, { value: 'TEAM_MEMBER', label: 'Team Member' }
 ];
-const newRequestId = (): string => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now().toString(16)}-0000-4000-8000-${Math.random().toString(16).slice(2, 14).padEnd(12, '0')}`);
 
 const Stat: React.FC<{ label: string; value: React.ReactNode; hint?: string; tone?: 'ok' | 'bad' | 'warn' }> = ({ label, value, hint, tone }) => (
   <div className="rounded-lg border border-slate-200 bg-white px-2.5 py-2">
@@ -41,7 +36,6 @@ const SectionView: React.FC<{ s: CrocReportSection }> = ({ s }) => {
         <h3 className="text-sm font-bold text-slate-900">{s.departmentName} <span className="font-medium text-slate-500">· {DIVISION_LABEL[s.division]}</span></h3>
         <p className="text-[11px] text-slate-500">{s.connectedEmployees} employee{s.connectedEmployees === 1 ? '' : 's'}{s.unavailable ? ` (${withData} with data)` : ''} · last synchronised {s.lastSyncAt ? istDateTime(s.lastSyncAt) : 'not available'}</p>
       </div>
-      {s.alreadySent ? <p className="flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs text-emerald-800" data-testid="croc-already-sent"><CheckCircle2 className="h-3.5 w-3.5" aria-hidden /> Already sent to HR on {istDateTime(s.alreadySent.sentAt)} (nothing has changed since).</p> : null}
       {s.unavailable ? <p className="flex items-start gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800" role="status"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden /> {s.unavailable} of {s.connectedEmployees} employee{s.connectedEmployees === 1 ? '' : 's'} {s.unavailable === 1 ? 'has' : 'have'} no synchronised Crocodial data yet: listed as "not available" and left out of the totals (never shown as zero).</p> : null}
       {s.anyStale ? <p className="flex items-start gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800" role="status"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden /> Some of this data is more than 24 hours old (marked *). Sync the data for current figures.</p> : null}
       <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
@@ -108,20 +102,11 @@ export const CrocodialReportPanel: React.FC<{
   const [report, setReport] = useState<CrocReport | null>(null);
   const [error, setError] = useState('');
   const [exporting, setExporting] = useState(false);
-  const [sending, setSending] = useState(false);
-  const [lastSend, setLastSend] = useState<CrocReportSubmitResult | null>(null);
-  const [history, setHistory] = useState<CrocSubmittedReportPage | null>(null);
-  const [historyError, setHistoryError] = useState('');
-  const [open, setOpen] = useState<CrocSubmittedReport | null>(null);
-  const [showHistory, setShowHistory] = useState(false);
   const latest = useLatestRequest();
-  // one id per click on Send to HR: a retry of the same click (a network failure, a double click) is the same request, never a second report
-  const requestId = useRef(newRequestId());
 
   const filter: CrocReportFilter = useMemo(() => ({
     from, to, departmentId: department || undefined, division: division || undefined, designation: designation || undefined, profileId: profileId || undefined
   }), [from, to, department, division, designation, profileId]);
-  useEffect(() => { requestId.current = newRequestId(); setLastSend(null); }, [filter]);
 
   useEffect(() => { crocReportApi.options().then(setOptions).catch(() => setOptions({ departments: [], employees: [] })); }, []);
   const loadReport = useCallback(() => {
@@ -132,11 +117,6 @@ export const CrocodialReportPanel: React.FC<{
   }, [filter, latest]);
   // after a short pause, so changing two filters or a date does not ask twice
   useEffect(() => { const t = setTimeout(loadReport, 250); return () => clearTimeout(t); }, [loadReport]);
-  const loadHistory = useCallback(() => {
-    setHistoryError('');
-    crocReportApi.list({ mine: true, pageSize: 20 }).then(setHistory).catch(e => setHistoryError(errorMessage(e)));
-  }, []);
-  useEffect(() => { loadHistory(); }, [loadHistory]);
 
   const divisions = useMemo(() => {
     const set = new Set<CrocReportDivision>();
@@ -149,9 +129,6 @@ export const CrocodialReportPanel: React.FC<{
   useEffect(() => { if (profileId && !employees.some(e => e.id === profileId)) setProfileId(''); }, [profileId, employees]);
 
   const sections = report?.sections ?? [];
-  const sendable = sections.filter(s => s.connectedEmployees > s.unavailable && !s.alreadySent);
-  const allSent = sections.length > 0 && sections.every(s => s.alreadySent);
-  const noFigures = sections.length > 0 && sections.every(s => s.connectedEmployees === s.unavailable);
 
   const exportPdf = async () => {
     setExporting(true);
@@ -161,45 +138,14 @@ export const CrocodialReportPanel: React.FC<{
     } catch (e) { toast.error(errorMessage(e)); } finally { setExporting(false); }
   };
 
-  const send = () => {
-    if (!sendable.length) return;
-    void confirmAction({
-      title: 'Send this report to HR?',
-      description: `HR receives ${sendable.length === 1 ? 'one report' : `${sendable.length} separate reports (one per department and division)`} in their Crocodial Activity page, and is notified. This cannot be unsent.`,
-      details: [`Reporting period: ${periodText(from, to)} (${presetLabel})`, ...sendable.map(s => `${s.departmentName}, ${DIVISION_LABEL[s.division]}: ${s.totals.made} outgoing calls, ${s.totals.connected} connected, ${percent(s.totals.connectRate)}`)],
-      confirmLabel: 'Send to HR',
-      onConfirm: async () => {
-        setSending(true);
-        try {
-          const res = await crocReportApi.submit({ ...filter, preset: presetLabel, requestId: requestId.current });
-          // the click succeeded: the next one is a new request
-          requestId.current = newRequestId();
-          setLastSend(res);
-          toast.success(res.sent.length === 1 ? 'The report was sent to HR.' : `${res.sent.length} reports were sent to HR.`);
-          loadReport();
-          loadHistory();
-        } finally { setSending(false); }
-      }
-    });
-  };
-  const download = async (r: CrocSubmittedReport) => {
-    try { savePdf(await crocReportApi.file(r.id, 'DOWNLOAD')); } catch (e) { toast.error(errorMessage(e)); }
-  };
-
   return (
     <section className="space-y-3 rounded-xl border border-indigo-100 bg-white p-3" aria-label="Crocodial activity report" data-testid="croc-report-panel">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-sm font-bold text-slate-900">Activity report: export and send to HR</h2>
+          <h2 className="text-sm font-bold text-slate-900">Activity report</h2>
           <p className="text-xs text-slate-500">Period: <b className="text-slate-700">{periodText(from, to)}</b> ({presetLabel}; change it with the date buttons above). Sales and Support are reported separately.</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" className={ui.btn.secondary} onClick={exportPdf} disabled={exporting || !report?.hasData} data-testid="croc-export-pdf"><FileDown className="h-4 w-4" aria-hidden /> {exporting ? 'Preparing…' : 'Export PDF'}</button>
-          <button type="button" className={ui.btn.primary} onClick={send} disabled={sending || !sendable.length} data-testid="croc-send-hr"
-            title={allSent ? 'This report was already sent to HR and nothing has changed since' : noFigures ? 'No Crocodial data has been read for these employees yet' : !report?.hasData ? 'There is nothing to send for these filters' : undefined}>
-            <Send className="h-4 w-4" aria-hidden /> {sending ? 'Sending…' : 'Send to HR'}
-          </button>
-        </div>
+        <button type="button" className={ui.btn.secondary} onClick={exportPdf} disabled={exporting || !report?.hasData} data-testid="croc-export-pdf"><FileDown className="h-4 w-4" aria-hidden /> {exporting ? 'Preparing…' : 'Export PDF'}</button>
       </div>
 
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-4" role="group" aria-label="Report filters">
@@ -229,33 +175,11 @@ export const CrocodialReportPanel: React.FC<{
         </label>
       </div>
 
-      {lastSend ? (
-        <div className="space-y-1 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900" role="status" data-testid="croc-send-result">
-          <p className="font-semibold">{lastSend.sent.length === 1 ? 'Report sent to HR.' : `${lastSend.sent.length} reports sent to HR.`} {lastSend.notified ? `${lastSend.notified} notification${lastSend.notified === 1 ? '' : 's'} delivered.` : ''}</p>
-          {lastSend.sent.map(r => <p key={r.id}>Sent: {r.department}, {DIVISION_LABEL[r.division]} ({periodText(r.periodStart, r.periodEnd)})</p>)}
-          {lastSend.skipped.map(x => <p key={`${x.departmentName}${x.division}`} className="text-amber-800">Not sent: {x.departmentName}, {DIVISION_LABEL[x.division]}: {x.reason === 'ALREADY_SENT' ? 'already sent and unchanged' : 'no Crocodial data has been read yet'}</p>)}
-          {lastSend.failed.map(x => <p key={`${x.departmentName}${x.division}`} className="text-rose-800">Failed: {x.departmentName}, {DIVISION_LABEL[x.division]}: {x.message}</p>)}
-        </div>
-      ) : null}
-
       {error ? <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800" role="alert">{error} <button type="button" className="underline" onClick={loadReport}>Try again</button></p> : null}
       {!report && !error ? <p className="text-xs text-slate-500" role="status">Preparing the report…</p> : null}
       {report && !report.hasData ? <p className="rounded-lg border border-dashed border-slate-200 px-3 py-4 text-sm text-slate-500" data-testid="croc-report-empty">No connected employees match these filters, so there is nothing to export or send. (Employees appear once the administrator approves their Crocodial accounts.)</p> : null}
       {report?.sections.map(s => <SectionView key={`${s.departmentId}:${s.division}`} s={s} />)}
 
-      <div className="border-t border-slate-100 pt-2">
-        <button type="button" className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-700 hover:underline" aria-expanded={showHistory} onClick={() => setShowHistory(v => !v)} data-testid="croc-history-toggle">
-          <History className="h-3.5 w-3.5" aria-hidden /> Reports I sent to HR{history ? ` (${history.total})` : ''}
-        </button>
-        {showHistory ? (
-          <div className="mt-2 space-y-2">
-            {historyError ? <p className="text-xs text-rose-700" role="alert">{historyError} <button type="button" className="underline" onClick={loadHistory}>Try again</button></p> : null}
-            {history && history.total === 0 ? <p className="text-xs text-slate-500">You have not sent any report to HR yet.</p> : null}
-            {history && history.total > 0 ? <SubmittedReportsTable items={history.items} onView={setOpen} onDownload={download} label="Reports I sent to HR" /> : null}
-          </div>
-        ) : null}
-      </div>
-      {open ? <ReportPdfDialog id={open.id} title={`${open.department} · ${DIVISION_LABEL[open.division]} · ${periodText(open.periodStart, open.periodEnd)}`} onClose={() => setOpen(null)} /> : null}
     </section>
   );
 };

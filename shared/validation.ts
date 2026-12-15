@@ -6063,7 +6063,7 @@ export type CrocReportsListQuery = z.infer<typeof crocReportsListQuerySchema>;
 export const crocReportFileQuerySchema = z.object({ action: z.enum(['VIEW', 'DOWNLOAD']).default('VIEW') }).strict();
 
 // ---------------------------------------------------------------------------
-// Employee transfer between departments (Super Admin; migration 20270503000100). The database re-checks everything.
+// Employee transfer between departments (Super Admin; migration 20270503000200). The database re-checks everything.
 // ---------------------------------------------------------------------------
 export const EMPLOYEE_TRANSFER_STATUSES = ['PENDING', 'COMPLETED', 'CANCELLED', 'REJECTED'] as const;
 const transferDate = z
@@ -6155,3 +6155,16 @@ export const candidateTalentPoolSchema = z
 export const recruiterTalentPoolQuerySchema = z
   .object({ q: z.string().trim().max(100, 'Keep the search under 100 characters.').optional(), page: z.coerce.number().int().min(1).max(1000).default(1) })
   .strict();
+
+// ---- Crocodial Activity: HR's direct access (migration 20270503000100) ----
+export const crocHrEmployeeQuerySchema = z.object({
+  profileId: uuidSchema, from: isoDate, to: isoDate,
+  page: z.coerce.number().int().min(1).max(10000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(50)
+}).strict()
+  .refine(crocReportPeriodOk, { message: 'The start date is after the end date.', path: ['from'] })
+  .refine(crocReportPeriodShort, { message: `Choose at most ${CROC_REPORT_MAX_DAYS} days.`, path: ['to'] });
+export type CrocHrEmployeeQuery = z.infer<typeof crocHrEmployeeQuerySchema>;
+export const crocHrEmployeePdfQuerySchema = z.object({ profileId: uuidSchema, from: isoDate, to: isoDate }).strict()
+  .refine(crocReportPeriodOk, { message: 'The start date is after the end date.', path: ['from'] })
+  .refine(crocReportPeriodShort, { message: `Choose at most ${CROC_REPORT_MAX_DAYS} days.`, path: ['to'] });
