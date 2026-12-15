@@ -7016,11 +7016,11 @@ export interface AiStudioHrMemberReport {
   id: string; reportDate: string; memberId: string; memberName: string; leadId: string | null; leadName: string | null; teamName: string;
   tasks: AiStudioHrTask[]; projectIds: string[];
   description: string | null; workCompleted: string | null; pendingWork: string | null; blockers: string | null; remarks: string | null;
-  status: AiStudioReportStatus; approvalStatus: 'APPROVED'; approvedBy: string | null; approvedAt: string | null; sentToHrAt: string; revision: number;
+  status: AiStudioReportStatus; approvalStatus: AiStudioReportStatus; approvedBy: string | null; approvedAt: string | null; sentToHrAt: string | null; revision: number;
   completedTasks: number; pendingTasks: number;
 }
 export interface AiStudioHrLeadReport {
-  id: string; reportDate: string; leadId: string; leadName: string; teamName: string; status: AiStudioReportStatus; sentToHrAt: string;
+  id: string; reportDate: string; leadId: string; leadName: string; teamName: string; status: AiStudioReportStatus; sentToHrAt: string | null;
   description: string | null; workCompleted: string | null; pendingWork: string | null; blockers: string | null; remarks: string | null;
   tasks: AiStudioHrTask[]; projectIds: string[];
   /** The team's day, from the APPROVED member reports of that date only. */
