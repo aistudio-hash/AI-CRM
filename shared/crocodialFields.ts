@@ -127,9 +127,9 @@ export function callDuration(seconds: number | null | undefined, connected?: boo
 // ---- the call figures every Sales screen shows ---------------------------------------------------------------------------------------
 /** The figures counted from the call log (private.croc_call_summary). The same keys, labels and order everywhere. */
 export const CROCODIAL_CALL_FIGURES = [
-  { key: 'made', label: 'Total calls', hint: 'Outgoing calls (call_type outgoing)' },
-  { key: 'connected', label: 'Connected', hint: 'Outgoing, connected = yes' },
-  { key: 'notConnected', label: 'Not connected', hint: 'Outgoing, connected = no' },
+  { key: 'made', label: 'Total calls', hint: 'Calls you made' },
+  { key: 'connected', label: 'Connected', hint: 'The client picked up' },
+  { key: 'notConnected', label: 'Not connected', hint: 'The client did not pick up' },
   { key: 'uniqueNumbers', label: 'Unique numbers', hint: 'Different phone numbers called' },
   { key: 'talkSeconds', label: 'Talk time', hint: 'Duration of the connected calls' }
 ] as const;

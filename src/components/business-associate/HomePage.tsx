@@ -93,16 +93,13 @@ export const HomePage: React.FC<HomeProps> = ({ go, workspace, pipelineCounts, o
       )}
       {data && (
         <>
-          <section aria-label="Sales summary" className="hidden md:grid grid-cols-2 xl:grid-cols-4 gap-4">
-            <StatCard label="Total Leads" value={kpis.totalLeads} tone="blue" hint={`${kpis.newLeadsThisWeek} new in the last 7 days`} onClick={() => go('leads')} />
+          {/* the counts already in "Assigned leads and demos" above (assigned leads, upcoming demos, follow-ups) are not repeated here */}
+          <section aria-label="Sales summary" className="hidden md:grid grid-cols-2 xl:grid-cols-3 gap-4">
+            <StatCard label="Leads you added" value={kpis.totalLeads} tone="blue" hint={`${kpis.newLeadsThisWeek} new in the last 7 days`} onClick={() => go('leads')} />
             <StatCard label="Converted Customers" value={kpis.convertedLeads} tone="green" hint={`${kpis.conversionRate}% conversion`} onClick={() => open('customers')} />
-            <StatCard label="Pending Follow-ups" value={data.followUpsDue + followUps.filter(f => f.status !== 'completed').length} tone="red"
-              hint={`${data.followUpsDue} contact / lead follow-ups due · ${followUps.filter(f => f.status !== 'completed').length} scheduled tasks open`} onClick={() => open('follow-ups')} />
             <StatCard label="Accounts Created" value={pipelineCounts?.onboarding.all ?? '-'} tone="neutral" hint="Customers in onboarding" onClick={() => open('onboarding')} />
             <StatCard label="Active Subscriptions" value={subs ? subs.counts.active : '-'} tone="green" hint={subs ? `${subs.counts.notStarted} waiting for the panel` : undefined} onClick={() => open('subscriptions')} />
             <StatCard label="Pending Payments" value={pipelineCounts?.partPayments ?? '-'} tone="amber" hint="Part payments still to collect" onClick={() => open('part-payments')} />
-            <StatCard label="Assigned Leads" value={data.assignedContacts} tone="blue" hint={data.newContacts ? `${data.newContacts} newly assigned` : undefined} onClick={() => go('assigned-leads')} />
-            <StatCard label="Upcoming Demos" value={data.upcomingDemos} tone="blue" onClick={() => go('demos')} />
             <StatCard label="Quotations" value={data.quotationsDrafted} tone="amber" hint={`${data.quotationsAwaitingReview} AI drafts you have not reviewed`} onClick={() => go('quotation')} />
           </section>
 
@@ -110,15 +107,15 @@ export const HomePage: React.FC<HomeProps> = ({ go, workspace, pipelineCounts, o
           {data.filterCounts && (
             // the first four are the ones a phone shows
             <section aria-label="Lead pipeline" className="grid grid-cols-2 lg:grid-cols-4 xl:grid-cols-6 gap-4 max-md:[&>*:nth-child(n+5)]:hidden">
-              <StatCard label="Hot Leads" value={data.filterCounts.HOT ?? 0} tone="red" onClick={() => go('tasks', { filter: 'HOT' })} />
+              <div className="md:hidden"><StatCard label="Hot Leads" value={data.filterCounts.HOT ?? 0} tone="red" onClick={() => go('tasks', { filter: 'HOT' })} /></div>
               <StatCard label="Uncontacted" value={data.filterCounts.CONTACT_PENDING ?? 0} tone="amber" onClick={() => go('tasks', { filter: 'CONTACT_PENDING' })} />
-              <StatCard label="Follow-ups Due" value={data.filterCounts.FOLLOW_UP ?? 0} tone="red" onClick={() => go('tasks', { filter: 'FOLLOW_UP' })} />
+              <div className="md:hidden"><StatCard label="Follow-ups Due" value={data.filterCounts.FOLLOW_UP ?? 0} tone="red" onClick={() => go('tasks', { filter: 'FOLLOW_UP' })} /></div>
               <StatCard label="Research Pending" value={data.filterCounts.RESEARCH_PENDING ?? 0} tone="neutral" onClick={() => go('tasks', { filter: 'RESEARCH_PENDING' })} />
-              <StatCard label="Mediocre Leads" value={data.filterCounts.MEDIOCRE ?? 0} tone="amber" onClick={() => go('tasks', { filter: 'MEDIOCRE' })} />
-              <StatCard label="Cold Leads" value={data.filterCounts.COLD ?? 0} tone="blue" onClick={() => go('tasks', { filter: 'COLD' })} />
+              <div className="md:hidden"><StatCard label="Mediocre Leads" value={data.filterCounts.MEDIOCRE ?? 0} tone="amber" onClick={() => go('tasks', { filter: 'MEDIOCRE' })} /></div>
+              <div className="md:hidden"><StatCard label="Cold Leads" value={data.filterCounts.COLD ?? 0} tone="blue" onClick={() => go('tasks', { filter: 'COLD' })} /></div>
               <StatCard label="Research Completed" value={data.filterCounts.RESEARCH_DONE ?? 0} tone="green" onClick={() => go('tasks', { filter: 'RESEARCH_DONE' })} />
-              <StatCard label="Today's Demos" value={data.todaysDemos ?? 0} tone="blue" onClick={() => go('demos')} />
-              <StatCard label="Completed Demos" value={data.completedDemos ?? 0} tone="green" onClick={() => go('demos')} />
+              <div className="md:hidden"><StatCard label="Today's Demos" value={data.todaysDemos ?? 0} tone="blue" onClick={() => go('demos')} /></div>
+              <div className="md:hidden"><StatCard label="Completed Demos" value={data.completedDemos ?? 0} tone="green" onClick={() => go('demos')} /></div>
               <StatCard label="Quotations Sent" value={data.quotationsSent ?? 0} tone="blue" onClick={() => go('quotation')} />
               <StatCard label="Converted" value={data.convertedContacts ?? 0} tone="green" onClick={() => go('tasks', { filter: 'CONVERTED' })} />
               <StatCard label="Conversion Rate" value={data.conversionRate == null ? '-' : `${data.conversionRate}%`} tone="green" hint="Converted of all assigned leads" onClick={() => go('tasks', { filter: 'CONVERTED' })} />
@@ -152,7 +149,7 @@ export const HomePage: React.FC<HomeProps> = ({ go, workspace, pipelineCounts, o
               <Card label="Upcoming demos">
                 <CardHead title="Upcoming demos" />
                 {data.upcoming.length === 0 ? (
-                  <EmptyState title="No demo is scheduled">Book a demo from a contact's page, or from Demo Schedule.</EmptyState>
+                  <EmptyState title="No demo is scheduled">Book a demo from a client's page, or from Appointo › Upcoming.</EmptyState>
                 ) : (
                   <ul className="divide-y divide-slate-100 border-t border-slate-100">
                     {data.upcoming.map(d => (
@@ -173,7 +170,7 @@ export const HomePage: React.FC<HomeProps> = ({ go, workspace, pipelineCounts, o
               <Card label="Recent activity">
                 <CardHead title="Recent activity" hint="The latest hand-overs and updates on your contacts." />
                 {data.recent.length === 0 ? (
-                  <EmptyState title="No activity yet">When a Telecaller hands a contact over, it appears here and in Tasks.</EmptyState>
+                  <EmptyState title="No activity yet">When a Telecaller hands a client over, it appears here and in Sales pipeline › My clients.</EmptyState>
                 ) : (
                   <Paged items={data.recent} pageSize={5} noun="updates">{rows => (
                   <ul className="divide-y divide-slate-100 border-t border-slate-100">

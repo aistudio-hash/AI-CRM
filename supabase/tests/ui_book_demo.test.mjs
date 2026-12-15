@@ -161,6 +161,11 @@ try {
   check(['Lead ID', 'Department', 'Call status', 'Demo Ready date', 'Call remarks', 'Assignment status', 'Demo status', 'Action'].every(h => head.toLowerCase().includes(h.toLowerCase())), 'the table has the Appointo columns', head);
   const kale = await page.locator('tbody tr', { hasText: 'Kale Dairy' }).first().innerText();
   check(/Pending assignment/.test(kale) && /Wabastore/.test(kale) && /demo ready/.test(kale), 'a Demo Ready lead shows Pending assignment, its department and the Crocodial status', kale);
+  // on a laptop the table scrolls sideways, but Assign Business Associate stays on screen (pinned Action column)
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const assignBox = await page.getByRole('button', { name: 'Assign a Business Associate for Kale Dairy' }).boundingBox();
+  check(assignBox !== null && assignBox.x >= 0 && assignBox.x + assignBox.width <= 1280, 'at 1280 px the Assign Business Associate button is visible without scrolling', assignBox);
+  await page.setViewportSize({ width: 1600, height: 900 });
   await page.getByRole('button', { name: 'View details of Kale Dairy' }).click();
   check(/Wants a demo/.test(await page.getByTestId('my-demo-details').innerText()), 'View details shows the hand-over note');
   await page.locator('#md-assign').selectOption('PENDING_ASSIGNMENT');

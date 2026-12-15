@@ -60,7 +60,7 @@ async function openLead(page, name) {
   await page.setViewportSize({ width: 1366, height: 900 }); // the table (not the phone cards) has the actions menu
   const btn = page.locator('[data-testid="assigned-leads-table"]').getByRole('button', { name: `Actions for ${name}` });
   await btn.waitFor(); await btn.scrollIntoViewIfNeeded(); await btn.click();
-  await page.getByRole('menu', { name: `Actions for ${name}` }).getByRole('menuitem', { name: 'View Lead', exact: true }).click();
+  await page.getByRole('menu', { name: `Actions for ${name}` }).getByRole('menuitem', { name: 'Quick look', exact: true }).click();
   return page.getByRole('dialog');
 }
 try {

@@ -32,7 +32,7 @@ const ws = (id: string) => m.groups.flatMap(g => g.workspaces).find(w => w.id ==
 check(ws('calling-lists')?.tabs[0].page === 'tasks' && WORKSPACES['calling-lists'].label === 'Calling lists', 'the calling sheets are "Calling lists"');
 check(ws('my-leads')?.tabs[0].page === 'leads', 'My leads is the Telecaller\'s leads page');
 check(JSON.stringify(ws('demos')?.tabs.map(t => t.label)) === JSON.stringify(['My appointments']), 'Appointo: My appointments (Appointo V1; was My bookings)');
-check(JSON.stringify(ws('crocodial')?.tabs.map(t => t.label)) === JSON.stringify(['My calls', 'My leads']), 'Crocodial: My calls, My leads');
+check(JSON.stringify(ws('crocodial')?.tabs.map(t => t.label)) === JSON.stringify(['My calls', 'Crocodial leads']), 'Crocodial: My calls, Crocodial leads');
 check(JSON.stringify(ws('field-visits')?.tabs.map(t => t.label)) === JSON.stringify(['Overview', 'Assigned', 'My visits', 'History']), 'Field visits: the four tabs');
 check(ws('my-performance')?.tabs[0].page === 'call-performance' && WORKSPACES['my-performance'].label === 'My performance', 'My Call Performance is "My performance"');
 check(!!ws('notifications') && !!ws('raise-issue') && !ws('chat') && !ws('settings'), 'Help: Notifications and Raise an issue (no Chat or Settings added)');

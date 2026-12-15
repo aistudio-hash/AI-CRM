@@ -33,7 +33,7 @@ begin
      or to_regprocedure('private.lead_origin(uuid, public.ba_contacts)') is null
      or to_regprocedure('private.demo_presenter_of(uuid)') is null
      or to_regprocedure('private.profile_instagram(jsonb)') is null then
-    raise exception 'This migration (20270502000400) needs these migrations to be run first: 20270327000100_telecaller_ba_sync.sql, 20270411000200_ba_handover_business_associates_only.sql, 20270419000100_demo_allocation_and_ba_availability.sql, 20270423000100_appointo_hybrid_allocation.sql, 20270426000100_appointo_telecaller_choose_ba.sql, 20270502000200_demo_business_details.sql.';
+    raise exception 'This migration (20270505000100) needs these migrations to be run first: 20270327000100_telecaller_ba_sync.sql, 20270411000200_ba_handover_business_associates_only.sql, 20270419000100_demo_allocation_and_ba_availability.sql, 20270423000100_appointo_hybrid_allocation.sql, 20270426000100_appointo_telecaller_choose_ba.sql, 20270502000200_demo_business_details.sql.';
   end if;
 end $$;
 

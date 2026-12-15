@@ -52,13 +52,14 @@ const tabsOf = (m: typeof ba, id: string) => m.groups.flatMap(g => g.workspaces)
 // Appointo V1: a Sales Executive who never held a hand-over has Appointo with My appointments only (the demos of the leads they added)
 check(JSON.stringify(tabsOf(se, 'demos')) === JSON.stringify(['My appointments']) && pathOfPage(se, 'appointments') === 'demos', 'a Sales Executive\'s Appointo is My appointments only', tabsOf(se, 'demos'));
 check(WORKSPACES.demos.label === 'Appointo' && WORKSPACES.demos.segment === 'demos', 'the workspace is called Appointo and keeps its /demos address');
-check(JSON.stringify(tabsOf(ba, 'demos')) === JSON.stringify(['To schedule', 'Upcoming', 'History', 'All handovers', 'Board', 'Dashboard', 'My availability']),
-  'Appointo: To schedule, Upcoming, History, All handovers, Board, Dashboard, My availability', tabsOf(ba, 'demos'));
+check(JSON.stringify(tabsOf(ba, 'demos')) === JSON.stringify(['To schedule', 'Upcoming', 'History', 'Dashboard', 'My availability']),
+  'Appointo: To schedule, Upcoming, History, Dashboard, My availability (the handed-over leads are Sales pipeline › My clients)', tabsOf(ba, 'demos'));
 check(pathOfPage(ba, 'demos') === 'demos/scheduled' && pathOfPage(ba, 'demos-done') === 'demos/done', 'Upcoming and History keep the addresses of Scheduled and Done');
 check(JSON.stringify(tabsOf(seHeld, 'demos')) === JSON.stringify(['To schedule', 'Upcoming', 'History', 'All handovers', 'Board', 'Project scope', 'My appointments']),
   'one who held a hand-over also has My appointments', tabsOf(seHeld, 'demos'));
 check(!tabsOf(seHeld, 'demos').includes('Dashboard'), 'the demo dashboard is for Business Associates only (demos are booked with them)');
-check(JSON.stringify(tabsOf(ba, 'pipeline')) === JSON.stringify(['Leads', 'Potential customers', 'Onboarding', 'Payment status']), 'Sales pipeline: Leads, Potential customers, Onboarding, Payment status');
+check(JSON.stringify(tabsOf(ba, 'pipeline')) === JSON.stringify(['My clients', 'Leads', 'Potential customers', 'Onboarding', 'Payment status']), 'Sales pipeline: My clients first, then Leads, Potential customers, Onboarding, Payment status');
+check(JSON.stringify(tabsOf(se, 'pipeline')) === JSON.stringify(['Leads', 'Potential customers', 'Onboarding', 'Payment status']), 'a Sales Executive\'s Sales pipeline is unchanged');
 check(JSON.stringify(tabsOf(se, 'field-visits')) === JSON.stringify(['Overview', 'Leads I added', 'Assigned', 'My visits', 'History']), 'Field visits: Overview, Leads I added, Assigned, My visits, History', tabsOf(se, 'field-visits'));
 check(JSON.stringify(tabsOf(ba, 'field-visits')) === JSON.stringify(tabsOf(se, 'field-visits')), 'a Business Associate has the same Field visits tabs');
 check(pathOfPage(se, 'fv-added') === 'field-visits/added' && pageFromPath(se, ['field-visits', 'added'], 'home') === 'fv-added', 'Leads I added has an address (project 2)');
@@ -66,8 +67,8 @@ check(JSON.stringify(tabsOf(ba, 'quotations')) === JSON.stringify(['Mine', 'All 
 check(workspaceOfPage(ba, 'research')?.id === 'research' && pathOfPage(ba, 'research') === 'research' && pageFromPath(ba, ['research'], 'home') === 'research',
   'Business research is in the Business Associate menu, at its old address');
 check(!workspaceOfPage(se, 'research') && pageFromPath(se, ['research'], 'home') === 'research', 'a Sales Executive still opens Business research by address, not from the menu');
-check(JSON.stringify(tabsOf(ba, 'crocodial')) === JSON.stringify(['My calls', 'My leads', 'Assigned clients']), 'Crocodial for a Business Associate: My calls, My leads, Assigned clients', tabsOf(ba, 'crocodial'));
-check(JSON.stringify(tabsOf(se, 'crocodial')) === JSON.stringify(['My calls', 'My leads']), 'Crocodial for a Sales Executive: My calls, My leads');
+check(JSON.stringify(tabsOf(ba, 'crocodial')) === JSON.stringify(['My calls', 'Crocodial leads', 'Assigned clients']), 'Crocodial for a Business Associate: My calls, Crocodial leads, Assigned clients', tabsOf(ba, 'crocodial'));
+check(JSON.stringify(tabsOf(se, 'crocodial')) === JSON.stringify(['My calls', 'Crocodial leads']), 'Crocodial for a Sales Executive: My calls, Crocodial leads');
 // My availability (migration 20270419000100): a Business Associate's own calendar; Appointo V1 moved it into Appointo, its old address still opens it
 check(workspaceOfPage(ba, 'availability')?.id === 'demos' && pathOfPage(ba, 'availability') === 'demos/availability' && pageFromPath(ba, ['availability'], 'home') === 'availability'
   && pageFromPath(ba, ['demos', 'availability'], 'home') === 'availability', 'My availability is Appointo › My availability, and /availability still opens it');
@@ -79,10 +80,11 @@ check(pathOfPage(ba, 'demo-board') === 'demos/dashboard' && pathOfPage(ba, 'croc
 
 // old addresses
 const segs = (s: string) => s.split('/');
-check(pageFromPath(ba, segs('assigned-leads'), 'home') === 'assigned-leads' && pathOfPage(ba, 'assigned-leads') === 'demos/all-handovers', 'old Assigned Leads address lands on Demos › All handovers');
+check(pageFromPath(ba, segs('assigned-leads'), 'home') === 'tasks' && resolvePage(ba, 'assigned-leads', 'home') === 'tasks', 'old Assigned Leads address and links open Sales pipeline › My clients');
 check(pageFromPath(ba, segs('demo-management'), 'home') === 'demos-to-schedule', 'old Demo Management lands on Demos › To schedule');
 check(pageFromPath(ba, segs('demo-schedule'), 'home') === 'demos', 'old Demo Schedule lands on Appointo › Upcoming');
-check(pageFromPath(ba, segs('tasks'), 'home') === 'tasks' && pathOfPage(ba, 'tasks') === 'demos/board', 'old Lead Pipeline ("tasks") lands on Demos › Board');
+check(pageFromPath(ba, segs('tasks'), 'home') === 'tasks' && pathOfPage(ba, 'tasks') === 'pipeline' && pathOfPage(ba, 'leads') === 'pipeline/leads', 'Sales pipeline opens on My clients ("tasks"); Leads is its second tab');
+check(pageFromPath(ba, segs('leads'), 'home') === 'leads', 'the old Leads address still opens Leads');
 check(['field-visit-all-leads', 'field-visit-my-leads', 'field-visit-department-leads', 'field-visit-to-accounts', 'field-visit-returned'].every(s => pageFromPath(se, [s], 'home') === 'fv-overview'),
   'the old field-visit lead lists open Field visits › Overview');
 check(pageFromPath(se, ['field-visit-add-lead'], 'home') === 'fv-add' && pageFromPath(se, ['add-lead'], 'home') === 'fv-add', 'Add lead keeps an address');

@@ -8781,7 +8781,7 @@ export type DemoWorkflowStatus = (typeof DEMO_WORKFLOW_STATUSES)[number];
 /** The statuses a Business Associate may set by hand (the others follow from the demo itself). */
 export const BA_SETTABLE_DEMO_STATUSES = ['DEMO_PENDING', 'DEMO_PROPOSED', 'DEMO_CONFIRMED', 'FOLLOW_UP_REQUIRED'] as const;
 export const DEMO_WORKFLOW_LABEL: Record<DemoWorkflowStatus, string> = {
-  DEMO_REQUIRED: 'Demo Required', DEMO_PENDING: 'Demo Pending', DEMO_PROPOSED: 'Demo Proposed', DEMO_SCHEDULED: 'Demo Scheduled', DEMO_CONFIRMED: 'Demo Confirmed',
+  DEMO_REQUIRED: 'Demo Ready', DEMO_PENDING: 'Demo Pending', DEMO_PROPOSED: 'Demo Proposed', DEMO_SCHEDULED: 'Demo Scheduled', DEMO_CONFIRMED: 'Demo Confirmed',
   DEMO_RESCHEDULED: 'Demo Rescheduled', DEMO_COMPLETED: 'Demo Done', DEMO_CANCELLED: 'Demo Cancelled', CLIENT_NO_SHOW: 'Client No-show', FOLLOW_UP_REQUIRED: 'Follow-up Required'
 };
 /** Stored HOT / WARM / COLD; the screens say Hot, Mediocre, Cold. */
@@ -8802,12 +8802,12 @@ export interface BaAssignedLead {
   leadTemperature: LeadTemperature | null; callStatus: string | null; stage: BaStage;
   demoRequired: boolean; demoStatus: DemoWorkflowStatus | null; demoStatusChangedAt: string | null; demo: SyncedDemo | null;
   followUpDate: string | null; sourceTelecaller: { id: string; name: string } | null; assignedBa: { id: string; name: string } | null; assignedAt: string; lastUpdated: string;
-  // Appointo: Sales Executive (20270502000400): absent before that migration is run
+  // Appointo: Sales Executive (20270505000100): absent before that migration is run
   request?: DemoRequestInfo; appointoStatus?: AppointoStatusOrOther | null;
 }
 export interface BaAssignedLeadList {
   total: number; page: number; pageSize: number; demoStatusCounts: Partial<Record<DemoWorkflowStatus, number>>; items: BaAssignedLead[];
-  // Appointo: Sales Executive (20270502000400): absent before that migration is run
+  // Appointo: Sales Executive (20270505000100): absent before that migration is run
   appointoCounts?: Partial<Record<AppointoStatusOrOther, number>>; sourceCounts?: Partial<Record<DemoRequestSourceKind, number>>;
 }
 export interface BaDashboardMetrics {
@@ -10405,7 +10405,7 @@ export interface BaDemoBoardItem {
   fieldVisit: { count: number; lastAt: string | null; lastOutcome: string | null; lastNotes: string | null } | null;
   crocodial: { calls: number; connected: number; talkSeconds: number; lastCallAt: string | null; externalStatus: string | null } | null;
   allocationReason: string | null;
-  /** Appointo: Sales Executive (20270502000400): absent before that migration is run */
+  /** Appointo: Sales Executive (20270505000100): absent before that migration is run */
   request?: DemoRequestInfo;
 }
 export type BaDemoBoardFilter = 'ALL' | 'TELECALLER' | 'FIELD_VISIT' | 'TODAY' | 'UPCOMING' | 'COMPLETED' | 'PENDING' | 'RESCHEDULED' | 'CANCELLED' | 'CONVERTED' | 'HOT' | 'WARM' | 'COLD';
@@ -10500,7 +10500,7 @@ export interface CrocodialLeadEventsLink {
 export interface CrocodialLeadEventsCreated extends CrocodialLeadEventsLink { key: string; path: string }
 
 // ---------------------------------------------------------------------------
-// Appointo: Sales Executive → Appointo → Business Associate (20270502000400)
+// Appointo: Sales Executive → Appointo → Business Associate (20270505000100)
 // ---------------------------------------------------------------------------
 /** The three statuses the Appointo dashboards share; the stored demo statuses are unchanged. OTHER: cancelled, no-show, follow-up without a demo. */
 export const APPOINTO_STATUSES = ['DEMO_READY', 'DEMO_SCHEDULED', 'DEMO_DONE'] as const;
@@ -10757,6 +10757,8 @@ export interface CrocReportPerson {
   departmentId: string; departmentName: string; division: CrocReportDivision;
   /** false: Crocodial data has not been read for this person yet: no figures (never zeros) */
   available: boolean; stale: boolean; lastSyncAt: string | null;
+  /** the time of the person's latest call of any kind in the period (HR's "activity date"); null when there was none */
+  lastActivityAt?: string | null;
   calls: CrocReportCalls | null; followups: CrocReportFollowups | null;
 }
 export interface CrocReportTotals {
@@ -10776,7 +10778,7 @@ export interface CrocReportSection {
 export interface CrocReport {
   from: string; to: string; timezone: string; generatedAt: string;
   filters: { departmentId: string | null; division: CrocReportDivision | null; designation: CrocReportDesignationFilter | null; profileId: string | null };
-  caller: { id: string; name: string; designation: 'OH' | 'DH'; designationName: string };
+  caller: { id: string; name: string; designation: 'OH' | 'DH' | 'HR'; designationName: string };
   hasData: boolean; sections: CrocReportSection[];
 }
 /** A submitted report as the lists show it (the saved figures and the file stay on the server). */
@@ -10798,3 +10800,193 @@ export interface CrocReportSubmitResult {
 }
 /** A PDF as the API returns it: base64 inside the usual JSON answer. */
 export interface CrocReportFile { fileName: string; contentBase64: string }
+
+// ---------------------------------------------------------------------------
+// Employee transfer between departments (Super Admin; migration 20270503000200)
+// ---------------------------------------------------------------------------
+export type EmployeeTransferStatus = 'PENDING' | 'COMPLETED' | 'CANCELLED' | 'REJECTED';
+export interface EmployeeTransferPerson { id: string; name: string }
+export interface EmployeeTransferRow {
+  id: string;
+  /** The first 8 characters of the account id: the CRM keeps no separate employee number. */
+  employeeId: string;
+  name: string;
+  email: string;
+  role: Role;
+  status: string;
+  isCeo: boolean;
+  departmentId: string;
+  department: string;
+  teamId: string | null;
+  team: string | null;
+  division: 'SALES' | 'SUPPORT' | null;
+  ceo: EmployeeTransferPerson | null;
+  departmentHead: EmployeeTransferPerson | null;
+  teamLead: EmployeeTransferPerson | null;
+  canTransfer: boolean;
+  pendingTransfer: boolean;
+}
+export interface EmployeeTransferList { items: EmployeeTransferRow[]; total: number; page: number; pageSize: number }
+export interface EmployeeTransferDestinationTeam {
+  id: string;
+  name: string;
+  division: 'SALES' | 'SUPPORT' | 'GENERAL';
+  ceo: EmployeeTransferPerson | null;
+  leads: EmployeeTransferPerson[];
+}
+export interface EmployeeTransferDestinations {
+  departments: {
+    id: string;
+    name: string;
+    ceoSales: EmployeeTransferPerson | null;
+    ceoSupport: EmployeeTransferPerson | null;
+    ceo: EmployeeTransferPerson | null;
+    teams: EmployeeTransferDestinationTeam[];
+  }[];
+}
+export interface EmployeeTransferImpact {
+  employee: { id: string; name: string; role: Role; status: string };
+  customersOwned: number;
+  customersAsMember: number;
+  customersAsLead: number;
+  customersAsVerifier: number;
+  openTickets: number;
+  openTasks: number;
+  directReports: number;
+  reportsToReview: number;
+  conversations: number;
+  /** Customers and tickets block the transfer: reassign them first (nothing moves with the person). */
+  blocksTransfer: boolean;
+}
+export interface EmployeeTransferSide {
+  ceo: EmployeeTransferPerson | null;
+  departmentId: string | null;
+  department: string | null;
+  role: Role | null;
+  teamId: string | null;
+  team: string | null;
+  division: 'SALES' | 'SUPPORT' | null;
+  departmentHead: EmployeeTransferPerson | null;
+  teamLead: EmployeeTransferPerson | null;
+  salesRole: string | null;
+  headDivision?: 'SALES' | 'SUPPORT' | null;
+}
+export interface EmployeeTransferPlan {
+  ok: boolean;
+  errors: string[];
+  warnings: string[];
+  blockers: { kind: string; count: number; message: string }[];
+  impact: Omit<EmployeeTransferImpact, 'employee' | 'blocksTransfer'>;
+  effectiveDate: string;
+  /** The effective date is today: the transfer is applied at once. A later date is saved as Pending. */
+  applyNow: boolean;
+  employee: { id: string; name: string; email: string; status: string };
+  from: EmployeeTransferSide;
+  to: EmployeeTransferSide;
+}
+export interface EmployeeTransferResult {
+  id: string;
+  status: EmployeeTransferStatus;
+  profileId: string;
+  effectiveDate?: string;
+  departmentId?: string | null;
+  teamId?: string | null;
+  role?: Role;
+}
+export interface EmployeeTransferHistoryItem {
+  id: string;
+  profileId: string | null;
+  employeeName: string;
+  employeeEmail: string;
+  status: EmployeeTransferStatus;
+  fromCeo: EmployeeTransferPerson | null;
+  toCeo: EmployeeTransferPerson | null;
+  fromDepartment: string | null;
+  toDepartment: string | null;
+  fromRole: string | null;
+  toRole: string;
+  fromTeam: string | null;
+  toTeam: string | null;
+  fromTeamLead: EmployeeTransferPerson | null;
+  toTeamLead: EmployeeTransferPerson | null;
+  reason: string;
+  remarks: string | null;
+  effectiveDate: string;
+  initiatedBy: EmployeeTransferPerson | null;
+  initiatedAt: string;
+  decidedBy: EmployeeTransferPerson | null;
+  decidedAt: string | null;
+  statusReason: string | null;
+  accessRevoked: { departmentId: string; division: string }[] | null;
+}
+export interface EmployeeTransferHistoryList { items: EmployeeTransferHistoryItem[]; total: number; page: number; pageSize: number }
+
+// ---- Employee transfer, part 3: Reassign work (migration 20270504000200; docs/EMPLOYEE_TRANSFER.md) ----
+export interface EmployeeReassignWorkItem { id: string; label: string }
+export interface EmployeeReassignWorkCounts {
+  customersOwned: number;
+  customersAsMember: number;
+  customersAsLead: number;
+  customersAsVerifier: number;
+  openTickets: number;
+}
+export interface EmployeeReassignWorkImpact {
+  employee: { id: string; name: string; role: Role; status: string; department: string | null; team: string | null };
+  counts: EmployeeReassignWorkCounts;
+  /** The first 100 of each kind, by name. */
+  items: Record<keyof EmployeeReassignWorkCounts, EmployeeReassignWorkItem[]>;
+  /** Items of this person already waiting in the Reassignment Required queue. */
+  waitingInQueue: number;
+  /** Active colleagues who could take the work (the offboarding candidates): never chosen automatically. */
+  candidates: { id: string; name: string; role: string }[];
+  /** Only an active employee's work is reassigned here. */
+  canReassign: boolean;
+}
+export interface EmployeeReassignWorkResult {
+  moved: { owner: number; member: number; lead: number; verifier: number; tickets: number };
+  /** Items waiting in the queue: nothing was chosen for them, or the colleague could not take them. They stay with the person until a manager resolves them. */
+  queued: number;
+  remaining: EmployeeReassignWorkCounts;
+  /** The person still holds work, so a transfer is still blocked. */
+  stillBlocks: boolean;
+}
+
+// Talent pool (migration 20270504000100): candidates who asked to be e-mailed when a matching role opens
+// ---------------------------------------------------------------------------
+export type TalentJobType = 'FULL_TIME' | 'INTERNSHIP' | 'ANY';
+/** GET/POST /candidate/talent-pool: the candidate's own choice */
+export interface TalentPoolChoice { member: boolean; joinedAt: string | null; interests: string; hobbies: string; jobType: TalentJobType }
+/** One member as HR sees them (no phone or e-mail in the list) */
+export interface TalentPoolMember {
+  id: string; name: string; city: string; education: string; experience: string; skills: string;
+  /** used for matching */
+  interests: string;
+  /** for HR to read only: never used for matching */
+  hobbies: string;
+  jobType: TalentJobType; joinedAt: string;
+  /** the newest ready resume; open it with GET /recruiter/talent-pool/resumes/:id/url */
+  resumeId: string | null;
+  /** new-role e-mails sent so far */
+  alerts: number;
+}
+/** GET /recruiter/talent-pool */
+export interface RecruiterTalentPool { items: TalentPoolMember[]; total: number; page: number }
+
+// ---- Crocodial Activity: HR's direct access (migration 20270503000100) ----
+// HR reads the activity of the people in its scope straight from the synchronised data (no report is sent): the same CrocReport, one employee's call log.
+export interface CrocHrCall {
+  callAt: string; type: string;
+  /** true / false as Crocodial marked it; null: Crocodial left it empty (shown as "unknown", never as failed) */
+  connected: boolean | null;
+  durationSeconds: number | null; contactName: string | null;
+  /** masked to its last four digits, as on every Crocodial screen */
+  phone: string | null; leadStatus: string | null;
+}
+export interface CrocHrFollowup { scheduledAt: string; done: boolean; note: string | null; leadName: string | null; overdue: boolean }
+export interface CrocHrEmployeeActivity {
+  person: CrocReportPerson; from: string; to: string; timezone: string; generatedAt: string; caller: CrocReport['caller'];
+  /** the calls of the period, newest first; `total` is exact, `items` is the page asked for */
+  calls: { total: number; offset: number; limit: number; items: CrocHrCall[] };
+  followups: { total: number; items: CrocHrFollowup[] };
+}
+export interface CrocHrOptions { departments: { id: string; name: string; divisions: CrocReportDivision[] }[] }

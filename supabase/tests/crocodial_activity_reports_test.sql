@@ -15,6 +15,9 @@ reset role;
 \i supabase/migrations/20270416000100_crocodial_telecaller_demos.sql
 \i supabase/migrations/20270502000100_crocodial_activity_reports.sql
 \i supabase/migrations/20270502000100_crocodial_activity_reports.sql
+-- HR's direct access (20270503000100) moves the report builder into a shared core: the heads' answers below must not change
+\i supabase/migrations/20270503000100_crocodial_hr_activity.sql
+\i supabase/migrations/20270503000100_crocodial_hr_activity.sql
 
 delete from crocodial_connections where credential_ref like 'CROCODIAL_TOKEN_RRTEST%';
 delete from croc_activity_reports;
@@ -409,6 +412,67 @@ select test.login('sa');
 select test.check((select (public.croc_reports_list() ->> 'total')::int = 4), 'the Super Admin reads everything');
 reset role;
 select test.check(pg_temp.audit_n('CROC_ACTIVITY_REPORT_DOWNLOAD') = 1 and pg_temp.audit_n('CROC_ACTIVITY_REPORT_VIEW') >= 2, 'opening and downloading are audited');
+
+
+-- 7. HR reads the activity directly (20270503000100): no report has to be sent -----------------------------------------------------------------------
+\echo '   HR reads the activity directly'
+set role authenticated;
+select test.login('hr_head');
+insert into rq select 'hr_all', public.croc_hr_activity((select d - 6 from today), (select d from today));
+insert into rq select 'hr_opts', public.croc_hr_options();
+insert into rq select 'hr_emp', public.croc_hr_employee_activity(test.id('rr_s1'), (select d - 6 from today), (select d from today));
+insert into rq select 'hr_emp3', public.croc_hr_employee_activity(test.id('rr_s1'), (select d - 6 from today), (select d from today), 3, 0);
+insert into rq select 'hr_emp_na', public.croc_hr_employee_activity(test.id('rr_s3'), (select d - 6 from today), (select d from today));
+insert into rq select 'hr_dsg', public.croc_hr_activity((select d - 6 from today), (select d from today), null, null, 'TEAM_HEAD');
+select test.login('rr_dhr');
+insert into rq select 'hr_dept', public.croc_hr_activity((select d - 6 from today), (select d from today));
+insert into rq select 'hr_dept_emp', public.croc_hr_employee_activity(test.id('rr_d1'), (select d - 6 from today), (select d from today));
+select test.login('rr_dh_mp');
+insert into rq select 'mp_after', public.croc_report_build((select d - 6 from today), (select d from today), test.dept('mpillar'));
+reset role;
+select test.check((select string_agg(s ->> 'departmentName' || '/' || (s ->> 'division'), ',' order by s ->> 'departmentName' || '/' || (s ->> 'division'))
+                     from rq, jsonb_array_elements(v -> 'sections') s where k = 'hr_all') = 'Digitree Infotech/SALES,M Pillar Corporation/SALES,M Pillar Corporation/SUPPORT',
+  'HR sees every department, Sales and Support as separate sections, without anything having been sent');
+select test.check((select (v -> 'caller' ->> 'designation') = 'HR' from rq where k = 'hr_all'), 'and the report says it was read by HR');
+select test.check((select jsonb_array_length(v -> 'departments') = 2 from rq where k = 'hr_opts'), 'the department choices are those with connected employees');
+select test.check((select jsonb_array_length(v -> 'sections') = 1 and v -> 'sections' -> 0 -> 'people' -> 0 ->> 'name' = 'RR Lead' from rq where k = 'hr_dsg'), 'the designation filter works for HR');
+select test.check((select (a -> 'totals') = (b -> 'totals') and jsonb_array_length(a -> 'people') = jsonb_array_length(b -> 'people')
+                          and (select jsonb_agg(p -> 'calls' order by p ->> 'name') from jsonb_array_elements(a -> 'people') p) = (select jsonb_agg(p -> 'calls' order by p ->> 'name') from jsonb_array_elements(b -> 'people') p)
+                     from (select s as a from rq, jsonb_array_elements(v -> 'sections') s where k = 'hr_all' and s ->> 'departmentName' = 'M Pillar Corporation' and s ->> 'division' = 'SALES') x,
+                          (select s as b from rq, jsonb_array_elements(v -> 'sections') s where k = 'mp_after' and s ->> 'division' = 'SALES') y),
+  'HR''s figures for a department and side are exactly the head''s (totals and every person''s calls)');
+select test.check((select jsonb_array_length(v -> 'sections') = 2 from rq where k = 'mp_after'), 'the head''s report is unchanged by the shared builder');
+select test.check((select jsonb_array_length(v -> 'sections') = 1 and v -> 'sections' -> 0 ->> 'departmentName' = 'Digitree Infotech' from rq where k = 'hr_dept'), 'a Department HR sees only their own department');
+select test.check((select (v -> 'person' ->> 'name') = 'RR Esha' from rq where k = 'hr_dept_emp'), 'and can open one of its employees');
+select test.check((select (v -> 'calls' ->> 'total')::int = 7 and jsonb_array_length(v -> 'calls' -> 'items') = 7 and (v -> 'person' -> 'calls' ->> 'made')::int + (v -> 'person' -> 'calls' ->> 'incoming')::int + (v -> 'person' -> 'calls' ->> 'missed')::int = 7
+                     from rq where k = 'hr_emp'), 'one employee: every call of the period is listed, and they are the report''s outgoing + incoming + missed calls');
+select test.check((select (v -> 'calls' -> 'items' -> 0 ->> 'callAt') = (v -> 'person' ->> 'lastActivityAt') and (v -> 'calls' -> 'items' -> 0 ->> 'callAt') >= (v -> 'calls' -> 'items' -> 1 ->> 'callAt')
+                          and not exists (select 1 from jsonb_array_elements(v -> 'calls' -> 'items') c where c ->> 'phone' is not null and c ->> 'phone' !~ '^XXXXXX[0-9]{4}$')
+                     from rq where k = 'hr_emp'), 'newest first, the first one is the activity date, and phone numbers are masked');
+select test.check((select exists (select 1 from jsonb_array_elements(v -> 'calls' -> 'items') c where c ->> 'type' = 'outgoing' and c -> 'connected' = 'true'::jsonb and (c ->> 'durationSeconds')::int = 60)
+                          and exists (select 1 from jsonb_array_elements(v -> 'calls' -> 'items') c where c -> 'connected' = 'null'::jsonb) from rq where k = 'hr_emp'),
+  'each call has its type, duration and status (connected / not connected / unknown)');
+select test.check((select (v -> 'followups' ->> 'total')::int = 2 and (v -> 'followups' ->> 'total')::int = (v -> 'person' -> 'followups' ->> 'scheduled')::int from rq where k = 'hr_emp'), 'the follow-ups listed are the follow-ups counted');
+select test.check((select (v -> 'calls' ->> 'total')::int = 7 and jsonb_array_length(v -> 'calls' -> 'items') = 3 from rq where k = 'hr_emp3'), 'the call log pages (3 of 7), the total stays exact');
+select test.check((select not (v -> 'person' ->> 'available')::boolean and (v -> 'calls' ->> 'total')::int = 0 and jsonb_array_length(v -> 'calls' -> 'items') = 0 from rq where k = 'hr_emp_na'), 'an employee whose data was never read has no call log (not made-up zeros)');
+set role authenticated;
+select test.login('rr_dhr');
+select test.must_fail(format($$select public.croc_hr_employee_activity(%L, current_date - 6, current_date)$$, test.id('rr_s1')), 'a Department HR cannot open another department''s employee', 'NOT_FOUND');
+select test.login('hr_head');
+select test.must_fail(format($$select public.croc_hr_employee_activity(%L, current_date - 6, current_date)$$, test.id('rr_hr2')), 'nor someone who is not connected to Crocodial', 'NOT_FOUND');
+select test.must_fail($$select public.croc_hr_activity(current_date, current_date - 3)$$, 'a start date after the end date is refused', 'start date is after');
+select test.must_fail($$select public.croc_hr_activity(current_date - 200, current_date)$$, 'more than 93 days is refused', 'at most 93 days');
+select test.login('rr_dh_mp');
+select test.must_fail($$select public.croc_hr_activity()$$, 'a Department Head does not get HR''s direct access', 'FORBIDDEN');
+select test.must_fail($$select public.croc_hr_options()$$, 'nor the department choices', 'FORBIDDEN');
+select test.login('rr_rec');
+select test.must_fail($$select public.croc_hr_activity()$$, 'an HR Recruiter is refused', 'FORBIDDEN');
+select test.login('rr_s1');
+select test.must_fail($$select public.croc_hr_activity()$$, 'an employee is refused', 'FORBIDDEN');
+select test.must_fail(format($$select public.croc_hr_employee_activity(%L)$$, test.id('rr_s1')), 'and cannot open even their own call log this way', 'FORBIDDEN');
+set role anon;
+select test.must_fail($$select public.croc_hr_activity()$$, 'signed out: refused', 'permission denied');
+reset role;
 
 -- the signed-out role and the table's grants ---------------------------------------------------------------------------------------------------------
 select test.check(not has_table_privilege('authenticated', 'public.croc_activity_reports', 'select') and not has_table_privilege('anon', 'public.croc_activity_reports', 'select'),

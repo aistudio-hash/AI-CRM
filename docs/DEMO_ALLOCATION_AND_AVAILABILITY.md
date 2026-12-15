@@ -289,7 +289,7 @@ Known limits (not built here):
 * The Business Associate's statuses map to the existing ones: started = In progress, no-show = Customer not available, and the end-of-demo
   form records Completed or Follow-up required.
 
-## Appointo for a Sales Executive, and the demo request source (migration `20270502000400`)
+## Appointo for a Sales Executive, and the demo request source (migration `20270505000100`)
 
 A Sales Executive (a Team Member of a Sales team with no Sales sub-role) sends their own lead to Appointo. It goes the same way as a
 Telecaller's lead: the same tables (`ba_contacts`, `ba_demos`), the same booking (`demo_book` → `private.demo_book_core`), the same hybrid

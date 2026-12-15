@@ -36,7 +36,7 @@ export const assignNote = (requirements: string, remarks: string, notes: string)
  * the Telecaller's remarks (pre-filled from the last Crocodial remark or the hand-over note) and additional notes sent to the presenter.
  */
 /**
- * `salesExecutive` (Appointo, 20270502000400): the same booking for a Sales Executive's Demo Ready lead, with the customer's requirements and
+ * `salesExecutive` (Appointo, 20270505000100): the same booking for a Sales Executive's Demo Ready lead, with the customer's requirements and
  * additional notes; the Business Associate is always chosen by the hybrid allocation (no manual choice, no fixed pair).
  */
 export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onBooked?: (d: PipelineDemo) => void; assign?: { remarks?: string | null; department?: string | null }; salesExecutive?: boolean }> = ({ leadId, onClose, onBooked, assign, salesExecutive }) => {
