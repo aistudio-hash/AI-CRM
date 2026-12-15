@@ -3,7 +3,7 @@
 --
 -- public.accounts_division_summary(p_department, p_division, p_from, p_to) reads the figures the Accounts dashboard already uses and only
 -- groups them, so nothing can be counted twice and nothing changes:
---   income    verified customer payments (private.business_ledger, status COLLECTED; the division stored with the order's attribution)
+--   income    verified payments exactly as the department cards count them (private.verified_income_attributed); the division comes from private.business_ledger
 --             + active manual income (manual_income_entries.division)
 --   expenses  department expense allocations (department_expenses.division; the amount allocated to the department)
 -- A row exists for each side the department has (private.desk_department_sides: Sales and Support, or the one side of a single-side
@@ -26,11 +26,12 @@ begin
     raise exception 'VALIDATION_ERROR: The start date is after the end date.' using errcode = 'P0001';
   end if;
   with inc as (
-    select l.department_id, coalesce(l.division, 'UNCLASSIFIED') as division, l.amount
-      from private.business_ledger() l
-     where l.status = 'COLLECTED' and l.department_id is not null
-       and (p_from is null or (l.occurred_at at time zone 'Asia/Kolkata')::date >= p_from)
-       and (p_to is null or (l.occurred_at at time zone 'Asia/Kolkata')::date <= p_to)
+    select v.department_id, coalesce(l.division, 'UNCLASSIFIED') as division, v.amount
+      from private.verified_income_attributed() v
+      left join private.business_ledger() l on l.source_id = v.id and l.status = 'COLLECTED'
+     where v.department_id is not null
+       and (p_from is null or (v.paid_at at time zone 'Asia/Kolkata')::date >= p_from)
+       and (p_to is null or (v.paid_at at time zone 'Asia/Kolkata')::date <= p_to)
     union all
     select m.department_id, coalesce(m.division, 'UNCLASSIFIED'), m.amount
       from private.manual_income_active(p_from, p_to) m where m.department_id is not null

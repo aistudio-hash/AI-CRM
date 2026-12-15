@@ -8,6 +8,11 @@
 
 begin;
 reset role;
+-- an earlier suite re-applies older finance functions: bring rounds 2, 3 and 4 back (each safe to run twice)
+drop function if exists private.desk_invoice_rows(uuid);
+\i supabase/migrations/20270421000100_accounts_desk_round2.sql
+\i supabase/migrations/20270422000100_accounts_other_customers_gst.sql
+\i supabase/migrations/20270423000100_accounts_desk_all_staff.sql
 \i supabase/migrations/20270506000100_accounts_division_summary.sql
 \i supabase/migrations/20270506000100_accounts_division_summary.sql
 select test.dept('whatsbox') as wb, test.dept('wabastore') as ws, test.dept('wabatalk') as wt \gset
