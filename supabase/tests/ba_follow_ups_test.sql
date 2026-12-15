@@ -30,5 +30,7 @@ select test.check(exists (select 1 from jsonb_array_elements(ba_contacts_list(nu
   'a demo marked Follow-up required counts');
 select test.check(not exists (select 1 from jsonb_array_elements(ba_contacts_list(null, null, 1, 100, 'FOLLOW_UP') -> 'items') i where i ->> 'name' in ('FU Lost', 'FU Later')),
   'a lost client and a follow-up still to come do not');
+select test.check((select i ->> 'nextFollowUp' from jsonb_array_elements(ba_contacts_list(null, null, 1, 100, 'FOLLOW_UP') -> 'items') i where i ->> 'name' = 'FU Lead Date')
+                  = ((now() - interval '1 day') at time zone 'Asia/Kolkata')::date::text, 'the row shows the lead''s follow-up date when the contact has none (20270505000300)');
 reset role;
 \echo '   BA follow-ups: all checks passed'

@@ -137,6 +137,8 @@ try {
     await page.evaluate(() => window.mount({ profileId: '11111111-1111-4111-8111-111111111111', title: 'Sachin — Crocodial activity' }));
     await page.getByRole('heading', { name: /Sachin — Crocodial activity/ }).waitFor();
     check(last().query.profileId === '11111111-1111-4111-8111-111111111111' && !state.calls.some(c => c.path === '/crocodial/me'), `${label}: a manager's view asks for that person (the database decides)`);
+    await page.getByText('Total calls').waitFor();
+    check(!(await page.getByRole('heading', { name: 'Recent calls' }).count()), `${label}: one person's view has no second "Recent calls" list (the Calls table lists them)`);
     await ctx.close();
   }
   console.log(`=== ${passed} CROCODIAL ACTIVITY BROWSER CHECKS PASSED ===`);
