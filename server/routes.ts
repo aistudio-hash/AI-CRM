@@ -655,7 +655,7 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/support-allocation/mapping', handler: supportAllocation.overview },
   { method: 'POST', path: '/support-allocation/mapping/preview', handler: supportAllocation.preview },
   { method: 'POST', path: '/support-allocation/mapping', handler: supportAllocation.save, options: S },
-  // Employee transfer between departments (Super Admin; 20270503000200): the screen's lists, the summary before confirming, the transfer, its history
+  // Employee transfer between departments (Super Admin; 20270503000250): the screen's lists, the summary before confirming, the transfer, its history
   { method: 'GET', path: '/employee-transfers/employees', handler: employeeTransfer.employees },
   { method: 'GET', path: '/employee-transfers/destinations', handler: employeeTransfer.destinations },
   { method: 'GET', path: '/employee-transfers/history', handler: employeeTransfer.history },
@@ -723,7 +723,7 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/crocodial/reports', handler: crocReports.list },
   { method: 'GET', path: '/crocodial/reports/filters', handler: crocReports.filters },
   { method: 'GET', path: '/crocodial/reports/:id/file', handler: crocReports.file, options: S },
-  // Employee Performance reports (20270505000100): the database applies the hierarchy; the PDF is drawn from the same answer
+  // Employee Performance reports (20270507000100): the database applies the hierarchy; the PDF is drawn from the same answer
   { method: 'GET', path: '/employee-performance/access', handler: perfReports.access },
   { method: 'GET', path: '/employee-performance/options', handler: perfReports.options },
   { method: 'GET', path: '/employee-performance/report', handler: perfReports.report },

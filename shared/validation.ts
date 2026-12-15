@@ -6070,7 +6070,7 @@ export type CrocReportsListQuery = z.infer<typeof crocReportsListQuerySchema>;
 export const crocReportFileQuerySchema = z.object({ action: z.enum(['VIEW', 'DOWNLOAD']).default('VIEW') }).strict();
 
 // ---------------------------------------------------------------------------
-// Employee transfer between departments (Super Admin; migration 20270503000200). The database re-checks everything.
+// Employee transfer between departments (Super Admin; migration 20270503000250). The database re-checks everything.
 // ---------------------------------------------------------------------------
 export const EMPLOYEE_TRANSFER_STATUSES = ['PENDING', 'COMPLETED', 'CANCELLED', 'REJECTED'] as const;
 const transferDate = z
@@ -6190,7 +6190,7 @@ export const crocHrEmployeePdfQuerySchema = z.object({ profileId: uuidSchema, fr
   .refine(crocReportPeriodOk, { message: 'The start date is after the end date.', path: ['from'] })
   .refine(crocReportPeriodShort, { message: `Choose at most ${CROC_REPORT_MAX_DAYS} days.`, path: ['to'] });
 
-// ---- Employee Performance reports (migration 20270505000100) ----
+// ---- Employee Performance reports (migration 20270507000100) ----
 export const PERF_DESIGNATION_VALUES = ['TELECALLER', 'BUSINESS_ASSOCIATE', 'SALES_EXECUTIVE'] as const;
 const perfFields = {
   from: isoDate, to: isoDate, departmentId: uuidSchema.optional(),

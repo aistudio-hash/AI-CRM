@@ -11,7 +11,7 @@ import { rangeOf, stepAnchor, todayIst, type PeriodMode } from './period';
 import { ui } from '../ui';
 
 /**
- * HR > Employee Performance (migration 20270505000100): the performance of Telecallers, Business Associates and Sales Executives, department by
+ * HR > Employee Performance (migration 20270507000100): the performance of Telecallers, Business Associates and Sales Executives, department by
  * department. The filters depend on each other: Department > Designation (only those the department has) > Employee Name (only those of that
  * department and designation). "View Report" shows the figures; the three downloads are the individual, the designation-wise and the complete
  * department PDF. What HR may see is decided by the database; a figure that could not be read says N/A, never 0.

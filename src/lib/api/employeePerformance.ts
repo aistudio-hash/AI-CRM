@@ -2,7 +2,7 @@ import type { CrocReportFile, PerfOptions, PerfReport } from '../../../shared/co
 import type { PerfDesignation } from '../../../shared/performanceMetrics';
 import { api } from './client';
 
-/** Employee Performance reports (20270505000100). Who may see whom is decided by the database from the login. */
+/** Employee Performance reports (20270507000100). Who may see whom is decided by the database from the login. */
 export interface PerfFilter { from: string; to: string; departmentId?: string; designation?: PerfDesignation; profileId?: string }
 export type PerfPdfScope = 'INDIVIDUAL' | 'DESIGNATION' | 'DEPARTMENT';
 

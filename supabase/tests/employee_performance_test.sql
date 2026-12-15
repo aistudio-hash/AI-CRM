@@ -1,5 +1,5 @@
 -- =============================================================================
--- Employee Performance reports (migration 20270505000100): the figures of a Telecaller, a Business Associate and a Sales Executive from Crocodial,
+-- Employee Performance reports (migration 20270507000100): the figures of a Telecaller, a Business Associate and a Sales Executive from Crocodial,
 -- Appointo, the Sales Pipeline, Field Visit, proposals and Accounts, with the counting rules (a Hot lead once, a rescheduled demo once, a revised
 -- proposal once, only VERIFIED payments, a payment credited to two people once in the department's figure, the Sales Executive's original
 -- attribution after a transfer, unavailable Crocodial data is NULL not zero) and who may read what. Synthetic data only.
@@ -14,8 +14,8 @@ select set_config('request.jwt.claims', '', false);
 \i supabase/migrations/20270416000100_crocodial_telecaller_demos.sql
 \i supabase/migrations/20270502000100_crocodial_activity_reports.sql
 \i supabase/migrations/20270503000100_crocodial_hr_activity.sql
-\i supabase/migrations/20270505000100_employee_performance_reports.sql
-\i supabase/migrations/20270505000100_employee_performance_reports.sql
+\i supabase/migrations/20270507000100_employee_performance_reports.sql
+\i supabase/migrations/20270507000100_employee_performance_reports.sql
 
 create or replace function test.pf_user(p_name text, p_full text, p_role text, p_team text) returns void language plpgsql as $$
 begin

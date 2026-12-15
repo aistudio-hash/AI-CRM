@@ -6,7 +6,7 @@ import { INVOICE_IMAGES } from '../invoices/assets.js';
 import { pdfSafe } from '../reports/weeklyPdf.js';
 
 /**
- * The PDFs of the Employee Performance reports (migration 20270505000100): one employee, one designation of a department, or the complete department.
+ * The PDFs of the Employee Performance reports (migration 20270507000100): one employee, one designation of a department, or the complete department.
  * Everything printed comes from the PerfReport the database built as the signed-in person (the same object the screen shows), so a download can never
  * show more than the screen may and the two cannot differ. Nothing is calculated here except formatting and the bar lengths: a figure that is not
  * available prints "N/A" (never 0) and draws no bar.

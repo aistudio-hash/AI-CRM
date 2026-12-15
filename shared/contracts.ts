@@ -10756,7 +10756,7 @@ export interface CrocReportSubmitResult {
 export interface CrocReportFile { fileName: string; contentBase64: string }
 
 // ---------------------------------------------------------------------------
-// Employee transfer between departments (Super Admin; migration 20270503000200)
+// Employee transfer between departments (Super Admin; migration 20270503000250)
 // ---------------------------------------------------------------------------
 export type EmployeeTransferStatus = 'PENDING' | 'COMPLETED' | 'CANCELLED' | 'REJECTED';
 export interface EmployeeTransferPerson { id: string; name: string }
@@ -10968,7 +10968,7 @@ export interface CrocHrEmployeeActivity {
 export interface CrocHrOptions { departments: { id: string; name: string; divisions: CrocReportDivision[] }[] }
 
 import type { PerfDesignation } from './performanceMetrics.js';
-// ---- Employee Performance reports (migration 20270505000100) ----
+// ---- Employee Performance reports (migration 20270507000100) ----
 export interface PerfEmployee {
   profileId: string; name: string; designation: PerfDesignation; departmentId: string; departmentName: string; teamName: string | null;
   /** key > number; null = not available (never zero); the keys of shared/performanceMetrics.ts */

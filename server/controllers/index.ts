@@ -1344,7 +1344,7 @@ export const previousReportsController = {
 }
 
 // Amuwa Design Studio weekly reports (20270328000100): the Department Head's weekly view, PDFs, forwarding, and the recipients' review
-// Employee Performance reports (20270505000100): HR's Employee Performance, and each person's own / team / department report by the hierarchy
+// Employee Performance reports (20270507000100): HR's Employee Performance, and each person's own / team / department report by the hierarchy
 export const performanceReportController = {
   access: (async ctx => ok(await svc(ctx).performanceReports.access())) as Handler,
   options: (async ctx => ok(await svc(ctx).performanceReports.options())) as Handler,

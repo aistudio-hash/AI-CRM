@@ -1,5 +1,5 @@
 /**
- * The figures of the Employee Performance reports (migration 20270505000100): one list per designation, used by the screen and the PDFs so they cannot
+ * The figures of the Employee Performance reports (migration 20270507000100): one list per designation, used by the screen and the PDFs so they cannot
  * differ. A value of null is "not available" (its source could not be read): it is shown as N/A, never as zero.
  */
 export type PerfDesignation = 'TELECALLER' | 'BUSINESS_ASSOCIATE' | 'SALES_EXECUTIVE';

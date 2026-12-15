@@ -3,7 +3,7 @@ import type { PerfOptions, PerfReport } from '../../shared/contracts.js';
 import type { PerfReportQuery } from '../../shared/validation.js';
 import { unwrap } from './base.js';
 
-/** Employee Performance reports (20270505000100): every call is one database function that reads the caller from the login and decides who may be seen. */
+/** Employee Performance reports (20270507000100): every call is one database function that reads the caller from the login and decides who may be seen. */
 export class PerformanceReportRepository {
   constructor(private readonly db: SupabaseClient) {}
   private async rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T> { return unwrap(await this.db.rpc(fn, args)) as T; }

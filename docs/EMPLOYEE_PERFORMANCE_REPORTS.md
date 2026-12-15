@@ -4,7 +4,7 @@ HR > **Employee Performance** (sidebar, Reports group; also in a Department HR's
 and Sales Executives**, department by department. It reuses the existing modules and creates no new data: every figure is read, as the signed-in person, by
 one database function from the tables that already hold it.
 
-Migration: `supabase/migrations/20270505000100_employee_performance_reports.sql` (read-only; safe to run twice; run it **after** `20270503000100`, then
+Migration: `supabase/migrations/20270507000100_employee_performance_reports.sql` (read-only; safe to run twice; run it **after** `20270503000100`, then
 `notify pgrst, 'reload schema';`). Before it is run the code simply shows no "Employee Performance" entry.
 
 ## Screen and downloads

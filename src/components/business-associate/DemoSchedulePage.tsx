@@ -259,13 +259,12 @@ export const DemoForm: React.FC<{ demo?: BaDemo; date?: string; contactId?: stri
     if (starts && ends && ends <= starts) found.end = 'The end time must be after the start time.';
     if (starts && (!demo || starts.toISOString() !== demo.startsAt) && starts.getTime() < Date.now() - 5 * 60e3) found.date = 'Choose a time that has not passed yet.';
     if (f.mode === 'IN_PERSON' && !f.location.trim()) found.location = 'Enter where the demo takes place.';
-    if (f.mode === 'ONLINE' && !f.location.trim() && !f.meetingLink.trim()) found.location = 'Enter the meeting platform or the link.';
     if (f.meetingLink.trim() && !/^https?:\/\//i.test(f.meetingLink.trim())) found.meetingLink = 'The link must start with http:// or https://.';
     setErrors(found);
     if (Object.keys(found).length > 0 || !starts || !ends) return;
     busy.current = true; setSaving(true); setError(null);
     try {
-      const body = { title: f.title.trim(), description: f.description.trim() || null, startsAt: starts.toISOString(), endsAt: ends.toISOString(), mode: f.mode, location: f.location.trim() || null, meetingLink: f.mode === 'ONLINE' ? f.meetingLink.trim() || null : null, internalNotes: f.internalNotes.trim() || null };
+      const body = { title: f.title.trim(), description: f.description.trim() || null, startsAt: starts.toISOString(), endsAt: ends.toISOString(), mode: f.mode, location: f.mode === 'ONLINE' ? (f.meetingLink.trim() ? f.location.trim() || null : f.location.trim() || 'Google Meet') : f.location.trim() || null, meetingLink: f.mode === 'ONLINE' ? f.meetingLink.trim() || null : null, internalNotes: f.internalNotes.trim() || null };
       onSaved(demo ? await businessAssociateApi.updateDemo(demo.id, body) : await businessAssociateApi.createDemo(f.contactId, body), !demo);
     } catch (err) { setError(errorMessage(err)); busy.current = false; setSaving(false); }
   };
@@ -295,8 +294,10 @@ export const DemoForm: React.FC<{ demo?: BaDemo; date?: string; contactId?: stri
               {(['ONLINE', 'IN_PERSON'] as const).map(m => <button key={m} type="button" role="radio" aria-checked={f.mode === m} onClick={() => set('mode', m)} className={`flex-1 px-3 py-2.5 rounded-xl text-sm font-bold ring-1 ring-inset ${f.mode === m ? 'bg-blue-50 text-blue-700 ring-blue-300' : 'bg-white text-slate-600 ring-slate-200 hover:bg-slate-50'}`}>{m === 'ONLINE' ? 'Online' : 'In person'}</button>)}
             </div>
           </div>
-          <Field label={f.mode === 'ONLINE' ? 'Meeting platform' : 'Location'} htmlFor="dm-loc" required error={errors.location}><input id="dm-loc" className={tcInput} maxLength={300} value={f.location} onChange={e => set('location', e.target.value)} placeholder={f.mode === 'ONLINE' ? 'e.g. Google Meet, Zoom' : 'Address of the meeting'} /></Field>
-          {f.mode === 'ONLINE' && <div className="sm:col-span-2"><Field label="Meeting link" htmlFor="dm-link" error={errors.meetingLink}><input id="dm-link" type="url" className={tcInput} maxLength={500} value={f.meetingLink} onChange={e => set('meetingLink', e.target.value)} placeholder="https://…" /></Field></div>}
+          {f.mode === 'IN_PERSON'
+            ? <Field label="Location" htmlFor="dm-loc" required error={errors.location}><input id="dm-loc" className={tcInput} maxLength={300} value={f.location} onChange={e => set('location', e.target.value)} placeholder="Address of the meeting" /></Field>
+            : <div className="rounded-xl bg-blue-50 px-3 py-2 text-xs text-blue-800 self-end" data-testid="dm-auto-meet">A Google Meet link is made automatically on the Business Associate's Google Calendar. Only paste a link below to use Zoom or another meeting instead.</div>}
+          {f.mode === 'ONLINE' && <div className="sm:col-span-2"><Field label="Meeting link (optional)" htmlFor="dm-link" error={errors.meetingLink}><input id="dm-link" type="url" className={tcInput} maxLength={500} value={f.meetingLink} onChange={e => set('meetingLink', e.target.value)} placeholder="Leave empty for Google Meet" /></Field></div>}
           <div className="sm:col-span-2"><Field label="Internal notes" htmlFor="dm-notes"><textarea id="dm-notes" className={`${tcInput} min-h-[70px]`} maxLength={3000} value={f.internalNotes} onChange={e => set('internalNotes', e.target.value)} /></Field></div>
           <div><span className="block text-xs font-medium text-slate-600 mb-1">Meeting status</span>{demo ? <StatusBadge s={demo.status} /> : <StatusBadge s="SCHEDULED" />}</div>
         </div>
