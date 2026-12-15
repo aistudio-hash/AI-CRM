@@ -258,3 +258,23 @@ Run after `20270128000100_ceo_meeting_queue.sql`. Additive and safe to run twice
 - `supabase/tests/ui_bugs.test.mjs`: the two recipients, the conversation, whole rows, HR's page and the escalation
 - `supabase/tests/ui_meeting_presence.test.mjs`: Meetings → HR meeting requests
 - `supabase/tests/e2e/employee-issues.e2e.mjs`, updated for the new layout
+
+## Simple Bugs table, Delete bug, and the bug report to HR (migration `20270504000100_dev_bug_reports_and_delete.sql`)
+
+*Decision / verified on a scratch database (`supabase/tests/bug_reports_test.sql`) and in the browser harness (`supabase/tests/ui_bugs.test.mjs`).*
+
+* **Developers > Bugs** is one table: Bug Title, Description, Reported By, Assigned To, Priority, Status, Reported Date, Actions (Edit, Delete), with one search box, one status
+  filter (Pending / In Progress / Resolved groups) and a one-line count. **Add Bug** opens the existing report form; **Edit** opens the existing bug panel (progress updates,
+  replies, triage, tasks), unchanged. `bug_board()` returns every bug with its description in one call (developers only); *Assigned To* is the primary contact, otherwise the
+  developers who worked on the bug.
+* **Delete** (`bug_dev_delete`): the Team Lead any bug, a developer only the bugs they reported themselves; everyone else is refused by the database. The bug, its history, its
+  file records, task links and reply timers go with it (they all belong to it by foreign key); the deletion is audited with a copy of the bug's reference, title, status and reporter.
+  The files themselves stay in private storage (nothing is removed from the bucket). A report already sent keeps its own copy and PDF.
+* **Export PDF** (`GET /bugs/report/pdf`) downloads the report as it is now. **Send to HR** (`POST /bugs/report/send`) draws the same PDF, stores it privately under
+  `bug-reports/` in the `hr-documents` bucket, and `bug_report_submit` records it (a copy of the bugs, the totals, the file's checksum), tells HR and audits. The database reads
+  the board again and refuses if it changed meanwhile; it refuses a report identical to the last one sent (*already sent*); a retried request id is the same report.
+* **HR > Bugs** (`bug_reports_list`, `bug_report_get`): central HR (not Recruiters) and the Super Admin, read only: Report Name, Sent By, Submitted Date, Total Bugs, View PDF
+  and Download PDF, newest first, as the history. The file is read through the API only after the database allowed it, and its checksum is verified. No function changes or
+  deletes a report. A Department HR (scoped to one department) does not get the page.
+* The code works before the migration is run: the Bugs table then comes from the existing list (no descriptions; no Delete, Export PDF or Send to HR, which the report access
+  switches on), and HR has no Bugs entry. After it is run, everything above appears.
