@@ -10,7 +10,7 @@ import { DIVISION_LABEL, istDateTime, percent, periodText, roleLabel, talkTime }
 import { ui } from '../ui';
 
 /**
- * "View Activity": one employee's Crocodial activity for the period HR is looking at, read straight from the synchronised data: the figures (the same as
+ * One employee's Crocodial activity for the period HR is looking at, read straight from the synchronised data: the figures (the same as
  * the department report), every call with its type, duration and status (newest first, paged), and the follow-ups. Phone numbers show their last four
  * digits only, as on every Crocodial screen.
  */
@@ -22,7 +22,7 @@ const Stat: React.FC<{ label: string; value: React.ReactNode }> = ({ label, valu
   </div>
 );
 
-export const HrEmployeeActivityDialog: React.FC<{ profileId: string; name: string; from: string; to: string; onClose: () => void }> = ({ profileId, name, from, to, onClose }) => {
+export const HrEmployeeActivityPanel: React.FC<{ profileId: string; name: string; from: string; to: string; onClose: () => void }> = ({ profileId, name, from, to, onClose }) => {
   const [data, setData] = useState<CrocHrEmployeeActivity | null>(null);
   const [page, setPage] = useState(1);
   const [error, setError] = useState('');
@@ -32,11 +32,6 @@ export const HrEmployeeActivityDialog: React.FC<{ profileId: string; name: strin
     crocReportApi.hrEmployee(profileId, from, to, page, PAGE).then(setData).catch(e => setError(errorMessage(e)));
   }, [profileId, from, to, page]);
   useEffect(load, [load]);
-  useEffect(() => {
-    const on = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', on);
-    return () => window.removeEventListener('keydown', on);
-  }, [onClose]);
   const download = async () => {
     setBusy(true);
     try { savePdf(await crocReportApi.hrEmployeePdf(profileId, from, to)); } catch (e) { toast.error(errorMessage(e)); } finally { setBusy(false); }
@@ -44,8 +39,7 @@ export const HrEmployeeActivityDialog: React.FC<{ profileId: string; name: strin
   const p = data?.person;
   const pages = data ? Math.max(1, Math.ceil(data.calls.total / PAGE)) : 1;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-3" role="dialog" aria-modal="true" aria-label={`${name}: Crocodial activity`} data-testid="hr-employee-dialog">
-      <div className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl bg-white shadow-xl">
+    <section className="overflow-hidden rounded-xl border border-slate-200 bg-white" aria-label={`${name}: Crocodial activity`} data-testid="hr-employee-panel">
         <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-4 py-3">
           <div className="min-w-0">
             <h2 className="truncate text-sm font-bold text-slate-900">{name}</h2>
@@ -53,10 +47,10 @@ export const HrEmployeeActivityDialog: React.FC<{ profileId: string; name: strin
           </div>
           <div className="flex items-center gap-2">
             <button type="button" className={ui.btn.secondarySm} onClick={download} disabled={busy || !!error} data-testid="hr-employee-pdf"><Download className="h-3.5 w-3.5" aria-hidden /> {busy ? 'Preparing…' : 'Download PDF'}</button>
-            <button type="button" className={ui.btn.ghostSm} onClick={onClose} aria-label="Close"><X className="h-4 w-4" aria-hidden /></button>
+            <button type="button" className={ui.btn.ghostSm} onClick={onClose} aria-label="Back to all employees"><X className="h-4 w-4" aria-hidden /></button>
           </div>
         </div>
-        <div className="space-y-3 overflow-y-auto p-4">
+        <div className="space-y-3 p-4">
           {error ? <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800" role="alert">{error} <button type="button" className="underline" onClick={load}>Try again</button></p> : null}
           {!data && !error ? <p className="text-xs text-slate-500" role="status">Loading…</p> : null}
           {data && p ? (
@@ -121,8 +115,7 @@ export const HrEmployeeActivityDialog: React.FC<{ profileId: string; name: strin
             </>
           ) : null}
         </div>
-      </div>
-    </div>
+    </section>
   );
 };
-export default HrEmployeeActivityDialog;
+export default HrEmployeeActivityPanel;

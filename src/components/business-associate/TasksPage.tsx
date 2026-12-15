@@ -18,7 +18,7 @@ import { nextStep, type NextStepKind } from './nextStep';
 
 const FILTER_LABELS: Record<BaLeadFilter, string> = {
   ALL: 'All assigned', HOT: 'Hot', MEDIOCRE: 'Mediocre', COLD: 'Cold', NEW: 'Newly assigned', CONTACT_PENDING: 'Contact pending',
-  RESEARCH_PENDING: 'Research pending', RESEARCH_DONE: 'Research completed', DEMO_SCHEDULED: 'Demo scheduled', FOLLOW_UP: 'Follow-up required', CONVERTED: 'Converted'
+  RESEARCH_PENDING: 'Research pending', RESEARCH_DONE: 'Research completed', DEMO_SCHEDULED: 'Demo coming up', FOLLOW_UP: 'Follow-up required', CONVERTED: 'Converted'
 };
 const CHANNEL_LABELS: Record<BaContactChannel, string> = { CALL: 'Phone call', WHATSAPP: 'WhatsApp', EMAIL: 'E-mail', MEETING: 'Meeting', OTHER: 'Other' };
 // Kanban columns: the pipeline stages in order (empty legacy stages are hidden), then Converted, which is a fact from Accounts, not a stage.
@@ -34,7 +34,9 @@ export const TasksPage: React.FC<{ go: BaNavigate; initialContactId?: string; in
 
 const researchText = (c: BaContactRow) => (c.researchedAt ? `Done ${dateText(c.researchedAt)}` : 'Pending');
 const demoText = (c: BaContactRow) =>
-  c.nextDemo ? dateTimeText(c.nextDemo.startsAt) : c.lastDemo ? c.lastDemo.status.charAt(0) + c.lastDemo.status.slice(1).toLowerCase() : 'None';
+  c.nextDemo ? dateTimeText(c.nextDemo.startsAt)
+  // lastDemo still Scheduled once nextDemo is gone: its time is over and the outcome was never recorded
+  : c.lastDemo ? (c.lastDemo.status === 'SCHEDULED' || c.lastDemo.status === 'RESCHEDULED' ? 'Outcome pending' : c.lastDemo.status.charAt(0) + c.lastDemo.status.slice(1).toLowerCase()) : 'None';
 
 const ContactList: React.FC<{ go: BaNavigate; initialStage?: string; initialFilter?: string; onOpen: (id: string) => void }> = ({ go, initialStage, initialFilter, onOpen }) => {
   const [stage, setStage] = useState<'' | BaStage>((BA_STAGES as readonly string[]).includes(initialStage || '') ? (initialStage as BaStage) : '');

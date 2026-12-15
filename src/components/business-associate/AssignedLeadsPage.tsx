@@ -171,7 +171,7 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
                       <td className="px-3 py-3 whitespace-nowrap">{l.phone || '-'}</td>
                       <td className="px-3 py-3 text-slate-600 whitespace-nowrap">{l.sourceTelecaller?.name || '-'}</td>
                       <td className="px-3 py-3"><QualificationBadge value={l.leadTemperature} /></td>
-                      <td className="px-3 py-3"><DemoWorkflowBadge status={l.demoStatus} /></td>
+                      <td className="px-3 py-3"><DemoWorkflowBadge status={l.demoStatus} endsAt={l.demo?.endsAt} /></td>
                       <td className="px-3 py-3 whitespace-nowrap">{dayText(l.demo?.startsAt)}</td>
                       <td className="px-3 py-3 whitespace-nowrap">{l.demo ? `${clockText(l.demo.startsAt)} – ${clockText(l.demo.endsAt)}` : '-'}</td>
                       <td className="px-3 py-3"><DemoMeetLink demo={l.demo} live={live(l)} viewer="ba" google={google} compact /></td>
@@ -193,7 +193,7 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
                     </button>
                     {actionsButton(l)}
                   </div>
-                  <div className="flex flex-wrap items-center gap-2"><QualificationBadge value={l.leadTemperature} /><DemoWorkflowBadge status={l.demoStatus} /></div>
+                  <div className="flex flex-wrap items-center gap-2"><QualificationBadge value={l.leadTemperature} /><DemoWorkflowBadge status={l.demoStatus} endsAt={l.demo?.endsAt} /></div>
                   <div className="text-xs text-slate-500">
                     {l.phone ? <a href={`tel:${l.phone}`} className="text-blue-600">{l.phone}</a> : 'No number'}
                     {l.demo ? ` · Demo ${dayText(l.demo.startsAt)} ${clockText(l.demo.startsAt)}` : ''}{l.followUpDate ? ` · Follow-up ${dayText(l.followUpDate)}` : ''}
@@ -289,7 +289,7 @@ const ViewLead: React.FC<{ lead: BaAssignedLead; onClose: () => void; onOpenCont
     <dl>
       <Row k="E-mail" v={l.email} /><Row k="Interested services" v={l.interestedServices.join(', ')} /><Row k="Call remarks" v={l.callRemarks} />
       <Row k="Lead qualification" v={<QualificationBadge value={l.leadTemperature} />} /><Row k="Follow-up date" v={dayText(l.followUpDate)} />
-      <Row k="Demo requirement" v={l.demoRequired ? 'Yes' : 'No'} /><Row k="Demo status" v={<DemoWorkflowBadge status={l.demoStatus} />} />
+      <Row k="Demo requirement" v={l.demoRequired ? 'Yes' : 'No'} /><Row k="Demo status" v={<DemoWorkflowBadge status={l.demoStatus} endsAt={l.demo?.endsAt} />} />
       <Row k="Demo" v={l.demo ? `${dayText(l.demo.startsAt)}, ${clockText(l.demo.startsAt)} – ${clockText(l.demo.endsAt)}` : null} />
       {l.demo && <Row k="Messages to the client" v={<DemoMessages demoId={l.demo.id} viewer="ba" />} />}
       <Row k="Source Telecaller" v={l.sourceTelecaller?.name} /><Row k="Assigned Business Associate" v={l.assignedBa?.name} /><Row k="Last updated" v={stampText(l.lastUpdated)} />

@@ -51,6 +51,7 @@ const AiStudioHrPerformance = lazy(() => import('./components/hr/AiStudioHrPerfo
 const HrDepartmentWeekly = lazy(() => import('./components/reports/dsWeekly/HrDepartmentWeekly'));
 // (20270502000100) the Crocodial activity reports Operations / Department Heads send to HR
 const HrCrocodialActivity = lazy(() => import('./components/crocodial/reports/HrCrocodialActivity'));
+const HrBugReports = lazy(() => import('./components/hr/HrBugReports'));
 const EmployeeIssuesManagement = lazy(() => import('./components/hr/EmployeeIssuesManagement').then(m => ({ default: m.EmployeeIssuesManagement })));
 const HrRaiseIssuePage = lazy(() => import('./components/hr/HrRaiseIssuePage').then(m => ({ default: m.HrRaiseIssuePage })));
 const HrEmployeeRequestsPage = lazy(() => import('./components/employees/HrEmployeeRequestsPage').then(m => ({ default: m.HrEmployeeRequestsPage })));
@@ -721,6 +722,8 @@ const MainAppContent: React.FC = () => {
               <Suspense fallback={<ScreenLoader />}><HrDepartmentWeekly /></Suspense>
             ) : currentActiveTab === 'hr_crocodial_activity' && currentDeptId === 'hr' ? (
               <Suspense fallback={<ScreenLoader />}><HrCrocodialActivity /></Suspense>
+            ) : currentActiveTab === 'hr_bug_reports' && currentDeptId === 'hr' ? (
+              <Suspense fallback={<ScreenLoader />}><HrBugReports /></Suspense>
             ) : currentActiveTab === 'client_notices' && currentDeptId === 'hr' ? (
               <ClientNotices />
             ) : currentActiveTab === 'business_reports' && currentDeptId === 'accounts' ? (

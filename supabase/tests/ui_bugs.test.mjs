@@ -97,11 +97,13 @@ try {
     check(await navHas(page, 'Bugs') === 1, `${name} has "Bugs" in the menu`);
     await openBugs(page);
     const r = await rows(page);
-    check(r.length === 2 && r.some(x => /Invoice PDF is blank/.test(x) && /Priya Sales/.test(x) && /Wabastore/.test(x) && /0%/.test(x) && /No update yet/.test(x)) && r.some(x => /Ticket list is slow/.test(x)) && !r.some(x => /Unassigned/.test(x)),
-      `${name} sees both new bugs with the employee's details, 0% progress and nobody assigned`, r);
+    check(r.length === 2 && r.some(x => /Invoice PDF is blank/.test(x) && /The invoice PDF opens with an empty page/.test(x) && /Priya Sales/.test(x) && /Unassigned/.test(x)) && r.some(x => /Ticket list is slow/.test(x) && /Unassigned/.test(x)),
+      `${name} sees both new bugs: title, description, reporter, nobody assigned`, r);
+    check(JSON.stringify(await page.$$eval('[data-testid="bugs-table"] th', ths => ths.map(t => t.textContent))) === JSON.stringify(['Bug Title', 'Description', 'Reported By', 'Assigned To', 'Priority', 'Status', 'Reported Date', 'Actions']),
+      `${name}: the table has the eight simple columns`);
   }
   // Siddhesh (still signed in) opens a new bug: the progress form, replies and requests for information; no assignment control
-  await page.click('button[aria-label^="Open BUG-2026-00001"]');
+  await page.click('button[aria-label^="Edit BUG-2026-00001"]');
   await page.waitForSelector('[data-testid="bug-drawer"] >> text=The invoice PDF opens with an empty page');
   check(!(await page.locator('#bug-assignee').count()) && await page.isVisible('[data-testid="bug-progress-form"]') && !(await page.locator('[data-testid="status-locked"]').count()),
     'a developer has no assignment control, but can update any bug at once (nobody has to be assigned first)');
@@ -111,10 +113,10 @@ try {
   check(JSON.stringify(statuses) === JSON.stringify(['Pending', 'Under Review', 'In Progress', 'Testing', 'Pending Information', 'Resolved', 'Rejected', 'Closed']), 'the statuses include Testing next to the existing ones', statuses);
   await page.keyboard.press('Escape');
   await page.waitForTimeout(250);
-  // the whole row opens a bug (here: a click on the reporter's name)
-  await page.click('[data-testid="bug-row"]:has-text("Ticket list is slow") >> text=Priya Sales');
+  // Edit opens a bug
+  await page.click('[data-testid="bug-row"]:has-text("Ticket list is slow") >> button:has-text("Edit")');
   await page.waitForSelector('[data-testid="bug-drawer"] >> text=Opening the ticket list takes more than a minute');
-  check(/High/.test(await page.innerText('[data-testid="bug-drawer"] [data-testid="bug-tags"]')), 'clicking anywhere on the row opens it, with its priority');
+  check(/High/.test(await page.innerText('[data-testid="bug-drawer"] [data-testid="bug-tags"]')), 'Edit opens the bug, with its priority');
   await page.keyboard.press('Escape');
   await page.waitForTimeout(250);
 
@@ -122,8 +124,8 @@ try {
   await reset(page);
   await open(page, 'dev');
   await openBugs(page);
-  check(/whole team works on them together/.test(await page.innerText('[data-testid="bugs-page"]')), 'the Bugs page says the team works on the bugs together');
-  await page.click('button[aria-label^="Open BUG-2026-00001"]');
+  check(/2 total · 2 pending/.test(await page.innerText('[data-testid="bug-counts"]')), 'the Bugs page shows the totals in one line');
+  await page.click('button[aria-label^="Edit BUG-2026-00001"]');
   await page.waitForSelector('#bug-assignee');
   const contacts = await page.$$eval('#bug-assignee option', os => os.map(o => o.textContent));
   check(contacts.length === 3 && contacts[0].startsWith('None') && contacts.includes('Ashish Sinha') && contacts.includes('Siddhesh Shinde') && !contacts.includes('Shreya Mande'), 'her optional primary-contact list: none, Ashish Sinha or Siddhesh Shinde', contacts);
@@ -132,9 +134,6 @@ try {
   check(/Named by Shreya Mande/.test(await page.innerText('[data-testid="bug-assignment"]')), 'the primary contact is named, with who and when');
   await page.keyboard.press('Escape');
   await page.waitForTimeout(250);
-  await page.waitForSelector('[data-testid="team-workload"]');
-  const wl = await page.innerText('[data-testid="team-workload"]');
-  check(/Shreya Mande\s*0 progress updates/.test(wl) && /Ashish Sinha\s*0 progress updates/.test(wl) && /Siddhesh Shinde\s*0 progress updates/.test(wl), 'the team panel lists the three developers with their updates', wl);
   check((await rows(page)).length === 2, 'and she still sees both bugs');
 
   // ---- Ashish (the primary contact) asks the reporter for information; the others still see the bug
@@ -143,7 +142,7 @@ try {
   await openBugs(page);
   let r = await rows(page);
   check(r.length === 2, 'Ashish sees both bugs', r);
-  await page.click('button[aria-label^="Open BUG-2026-00001"]');
+  await page.click('button[aria-label^="Edit BUG-2026-00001"]');
   await page.waitForSelector('[data-testid="ask-info"]');
   await page.fill('#bug-reply-text', 'Which customer was it? Please send the invoice number.');
   await page.click('[data-testid="ask-info"]');
@@ -168,7 +167,7 @@ try {
     await reset(page);
     await open(page, who);
     await openBugs(page);
-    await page.click('button[aria-label^="Open BUG-2026-00001"]');
+    await page.click('button[aria-label^="Edit BUG-2026-00001"]');
     await page.waitForSelector('[data-testid="bug-progress-form"]');
     await page.fill('#bug-work', workText);
     await page.selectOption('#bug-status', status);
@@ -199,13 +198,13 @@ try {
   await page.keyboard.press('Escape');
   await page.waitForTimeout(250);
   let tr = await rows(page);
-  check(/75%/.test(tr.find(x => /Invoice PDF is blank/.test(x))) && /Ashish Sinha/.test(tr.find(x => /Invoice PDF is blank/.test(x))), 'the list shows the progress and the contributors', tr);
+  check(/Ashish Sinha/.test(tr.find(x => /Invoice PDF is blank/.test(x))), 'the list shows who worked on it under Assigned To', tr);
 
   // ---- a colleague saved first: the old screen is told, nothing is overwritten
   await reset(page);
   await open(page, 'siddhesh');
   await openBugs(page);
-  await page.click('button[aria-label^="Open BUG-2026-00001"]');
+  await page.click('button[aria-label^="Edit BUG-2026-00001"]');
   await page.waitForSelector('[data-testid="bug-progress-form"]');
   await page.evaluate(async () => {
     const mine = window.__profile;
@@ -236,7 +235,7 @@ try {
   await page.waitForTimeout(250);
 
   // ---- Siddhesh resolves the other bug through the same form
-  await page.click('button[aria-label^="Open BUG-2026-00002"]');
+  await page.click('button[aria-label^="Edit BUG-2026-00002"]');
   await page.waitForSelector('#bug-status');
   await page.selectOption('#bug-status', 'RESOLVED');
   check(await page.isDisabled('[data-testid="bug-save-update"]'), 'resolving needs the update text first');
@@ -252,16 +251,12 @@ try {
   await reset(page);
   await open(page, 'dev');
   await openBugs(page);
-  await page.click('[role="tab"]:has-text("Resolved")');
-  await page.waitForSelector('[data-testid="bug-row"]:has-text("Ticket list is slow")');
+  await page.selectOption('select[aria-label="Status"]', 'RESOLVED');
   await page.waitForFunction(() => document.querySelectorAll('[data-testid="bug-row"]').length === 1);
-  check(/Resolved/.test((await rows(page))[0]) && /100%/.test((await rows(page))[0]) && /Siddhesh Shinde/.test((await rows(page))[0]), 'Shreya sees the resolved bug under Resolved, 100%, with who worked on it');
-  await page.click('[role="tab"]:has-text("Testing")');
-  await page.waitForSelector('[data-testid="bug-row"]:has-text("Invoice PDF is blank")');
-  check((await rows(page)).length === 1, 'and the other one under Testing');
-  await page.click('[role="tab"]:has-text("I worked on")');
+  check(/Resolved/.test((await rows(page))[0]) && /Ticket list is slow/.test((await rows(page))[0]) && /Siddhesh Shinde/.test((await rows(page))[0]), 'Shreya sees the resolved bug under Resolved, with who worked on it');
+  await page.selectOption('select[aria-label="Status"]', 'IN_PROGRESS');
   await page.waitForFunction(() => document.querySelectorAll('[data-testid="bug-row"]').length === 1);
-  check(/Invoice PDF is blank/.test((await rows(page))[0]), '"I worked on" lists the bug she added an update to');
+  check(/Invoice PDF is blank/.test((await rows(page))[0]) && /Testing/.test((await rows(page))[0]), 'and the other one under In Progress (Testing is part of it)');
   await reset(page);
   await open(page, 'employee');
   await page.click('[data-testid="recipient-dev"]');
@@ -269,6 +264,34 @@ try {
   const mine = await page.$$eval('[data-testid="my-bug-row"]', rs => rs.map(x => x.innerText).join(' | '));
   check(/Resolved/.test(mine) && /Added an index/.test(mine) && /Developer: Ashish Sinha/.test(mine), 'the employee sees the resolution and the primary contact', mine);
   check(!/Reproduced with INV-2026-0042|Needs the embedded font|Reviewed the fix/.test(mine), 'but none of the developers\' internal work log', mine);
+
+  // ---- Export PDF, Send to HR (once), Delete bug (20270504000100)
+  await reset(page);
+  await open(page, 'siddhesh');
+  await openBugs(page);
+  check(await page.locator('[data-testid="bug-delete"]').count() === 0, 'a developer sees no Delete on bugs somebody else reported');
+  await page.click('[data-testid="bug-export-pdf"]');
+  await page.waitForFunction(() => window.__calls.some(c => c.path === '/api/v1/bugs/report/pdf'));
+  check(true, 'Export PDF asks for the report');
+  await page.click('[data-testid="bug-send-hr"]');
+  await page.click('[data-testid="confirm-dialog-confirm"]');
+  await page.waitForSelector('[data-testid="toast-success"]');
+  check(/sent to HR/.test(await page.innerText('[data-testid="toast-success"]')), 'Send to HR asks first, then says it was sent');
+  await page.click('[data-testid="bug-send-hr"]');
+  await page.click('[data-testid="confirm-dialog-confirm"]');
+  await page.waitForSelector('[data-testid="toast-error"]');
+  check(/already sent to HR/.test(await page.innerText('[data-testid="toast-error"]')), 'sending the same report again is refused with the reason');
+  await reset(page);
+  await open(page, 'dev');
+  await openBugs(page);
+  const before = (await rows(page)).length;
+  await page.click('[data-testid="bug-row"]:has-text("Ticket list is slow") >> [data-testid="bug-delete"]');
+  await page.waitForSelector('[data-testid="confirm-dialog-confirm"]');
+  check(/Reports already sent to HR are not changed/.test(await page.innerText('[data-testid="app-dialog-layer"]')), 'Delete asks for confirmation and says sent reports are not changed');
+  await page.click('[data-testid="confirm-dialog-confirm"]');
+  await page.waitForFunction(n => document.querySelectorAll('[data-testid="bug-row"]').length === n - 1, before);
+  check(!(await rows(page)).some(x => /Ticket list is slow/.test(x)), 'the Team Lead deletes a bug and it leaves the table');
+
   await page.close();
 
   // ---- HR's Raise an Issue: A. report to the Developer Team, B. the employee issues received (escalate once)

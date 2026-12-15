@@ -19,8 +19,12 @@ const DEMO_STYLE: Record<DemoWorkflowStatus, string> = {
   FOLLOW_UP_REQUIRED: 'bg-orange-50 text-orange-800'
 };
 
-export const DemoWorkflowBadge: React.FC<{ status: DemoWorkflowStatus | null | undefined }> = ({ status }) =>
-  status ? <span data-demo-status={status} className={`${chip} ${DEMO_STYLE[status]}`}>{DEMO_WORKFLOW_LABEL[status]}</span> : <span className="text-slate-400">No demo</span>;
+// a booked demo whose time is over but nobody recorded how it went: the Business Associate still has to mark it Done / No-show (Appointo › To schedule)
+const outcomePending = (status: DemoWorkflowStatus | null | undefined, endsAt?: string | null) =>
+  !!endsAt && (status === 'DEMO_SCHEDULED' || status === 'DEMO_CONFIRMED' || status === 'DEMO_RESCHEDULED') && new Date(endsAt) < new Date();
+export const DemoWorkflowBadge: React.FC<{ status: DemoWorkflowStatus | null | undefined; endsAt?: string | null }> = ({ status, endsAt }) =>
+  outcomePending(status, endsAt) ? <span data-demo-status="OUTCOME_PENDING" className={`${chip} bg-amber-50 text-amber-800 border border-amber-200`} title="The demo time is over: mark it Done or No-show">Outcome pending</span>
+  : status ? <span data-demo-status={status} className={`${chip} ${DEMO_STYLE[status]}`}>{DEMO_WORKFLOW_LABEL[status]}</span> : <span className="text-slate-400">No demo</span>;
 
 /** Hot / Mediocre / Cold (the database stores HOT / WARM / COLD). */
 export const QualificationBadge: React.FC<{ value: LeadTemperature | null | undefined }> = ({ value }) =>
@@ -39,7 +43,7 @@ export const stampText = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }) : '-';
 
 /** The Business Associate's overview cards. The numbers come from one database function that counts the rows the tables list. */
-export const BaMetricCards: React.FC<{ metrics: BaDashboardMetrics | null; onOpen?: (target: 'leads' | 'demos') => void }> = ({ metrics: m, onOpen }) => {
+export const BaMetricCards: React.FC<{ metrics: BaDashboardMetrics | null; onOpen?: (target: 'leads' | 'demos' | 'follow-ups') => void }> = ({ metrics: m, onOpen }) => {
   const v = (n: number | undefined) => (m ? n ?? 0 : '…');
   return (
     <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3" data-testid="ba-metrics" aria-busy={!m}>
@@ -52,7 +56,7 @@ export const BaMetricCards: React.FC<{ metrics: BaDashboardMetrics | null; onOpe
       <StatCard label="Today's Demos" value={v(m?.todaysDemos)} />
       <StatCard label="Completed Demos" value={v(m?.completedDemos)} tone="green" />
       <StatCard label="Cancelled Demos" value={v(m?.cancelledDemos)} />
-      <StatCard label="Pending Follow-ups" value={v(m?.pendingFollowUps)} tone="amber" />
+      <StatCard label="Pending Follow-ups" value={v(m?.pendingFollowUps)} tone="amber" onClick={onOpen ? () => onOpen('follow-ups') : undefined} />
     </div>
   );
 };

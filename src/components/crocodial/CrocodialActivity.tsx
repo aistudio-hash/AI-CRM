@@ -129,8 +129,9 @@ export const CrocodialActivityPanel: React.FC<{ profileId?: string; title?: stri
               <Stat label="Cancelled demos" value={data.demos.cancelled} />
             </div>
           ) : null}
-          <div className="grid gap-3 lg:grid-cols-2">
-            <div className="rounded-xl border border-slate-200 bg-white p-3">
+          {/* the full Calls table below lists the same calls for one person (an employee's own, or a manager's drill-in): no second list then */}
+          <div className={`grid gap-3 ${profileId || caps?.kind === 'EMPLOYEE' ? '' : 'lg:grid-cols-2'}`}>
+            {profileId || caps?.kind === 'EMPLOYEE' ? null : <div className="rounded-xl border border-slate-200 bg-white p-3">
               <h3 className="text-sm font-bold text-slate-800 mb-2">Recent calls</h3>
               {!data.recentCalls?.length ? <p className="text-xs text-slate-500">No calls in this period.</p> : (
                 <ul className="divide-y divide-slate-100 text-xs" data-testid="croc-recent-calls">
@@ -145,7 +146,7 @@ export const CrocodialActivityPanel: React.FC<{ profileId?: string; title?: stri
                   ))}
                 </ul>
               )}
-            </div>
+            </div>}
             <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3">
               <h3 className="text-sm font-bold text-slate-800 mb-2">Open follow-ups</h3>
               {!data.upcomingFollowups?.length ? <p className="text-xs text-slate-500">No open follow-ups.</p> : (

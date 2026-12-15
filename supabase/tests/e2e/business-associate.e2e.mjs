@@ -255,7 +255,7 @@ const heads = (await b1.locator('thead th').allInnerTexts()).map(s => s.trim().t
 await expect(heads.join('|') === 'business|contact|next step|category|location|temperature|stage|telecaller|assigned|last contacted|research|follow-up|demo|actions', 'Lead Pipeline: the thirteen columns', heads);
 // the page's own filters (not the Demos workspace's tabs above the page, pull request 1.1)
 const tabs = (await b1.getByRole('tab').allInnerTexts()).map(s => s.replace(/\s*\d+$/, '').trim()).filter(t => !['To schedule', 'Scheduled', 'Done', 'All handovers', 'Board', 'Project scope', 'My clients', 'Leads', 'Potential customers', 'Onboarding', 'Payment status'].includes(t));
-await expect(tabs.join('|') === 'All assigned|Hot|Mediocre|Cold|Newly assigned|Contact pending|Research pending|Research completed|Demo scheduled|Follow-up required|Converted', 'Lead Pipeline: the eleven filters', tabs);
+await expect(tabs.join('|') === 'All assigned|Hot|Mediocre|Cold|Newly assigned|Contact pending|Research pending|Research completed|Demo coming up|Follow-up required|Converted', 'My clients: the eleven filters', tabs);
 const row = await b1.locator('tbody tr', { hasText: 'Meera Kapoor' }).innerText();
 await expect(/Tele One/.test(row) && /Newly Assigned/.test(row) && /Not yet/.test(row) && /Pending/.test(row), 'Lead Pipeline: the row shows the Telecaller, the stage, not contacted yet and research pending', row);
 await b1.getByRole('tab', { name: /^Converted/ }).click();
@@ -572,7 +572,7 @@ for (const label of ['Quotation', 'Demo Schedule', 'Scope of Project']) {
 }
 ok('Sales member: Quotation, Demo Schedule and Scope of Project open');
 // the pages that came from the Sales Team Member dashboard are in the unified one
-for (const [label, heading] of [['My Customers', /My Customers|Customers/], ['Tasks & Follow-ups', /Tasks & Follow-ups/], ['Calendar', /Calendar/], ['Invoices', /Invoices/], ['Subscriptions', /^Subscriptions$/], ['Settings', /Settings|Targets/]]) {
+for (const [label, heading] of [['My Customers', /My Customers|Customers/], ['Tasks & Follow-ups', /Customer follow-ups/], ['Calendar', /Calendar/], ['Invoices', /Invoices/], ['Subscriptions', /^Subscriptions$/], ['Settings', /Settings|Targets/]]) {
   await menu(sm, label);
   await sm.getByRole('heading', { name: heading }).first().waitFor({ timeout: 15000 }).catch(() => fail(`Sales member: ${label} did not open in the unified dashboard`));
 }

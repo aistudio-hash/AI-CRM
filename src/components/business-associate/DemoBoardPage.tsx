@@ -44,7 +44,8 @@ export const talkTime = (s: number | null | undefined) => (!s ? '0m' : s >= 3600
 const PAGE = 20;
 
 export const DemoBoardPage: React.FC<{ go: BaNavigate }> = ({ go }) => {
-  const [filter, setFilter] = useState<BaDemoBoardFilter>('UPCOMING');
+  // opens on every demo: opening on Upcoming showed an empty list beside full cards when nothing was upcoming
+  const [filter, setFilter] = useState<BaDemoBoardFilter>('ALL');
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -100,7 +101,9 @@ export const DemoBoardPage: React.FC<{ go: BaNavigate }> = ({ go }) => {
 };
 
 const BoardItem: React.FC<{ d: BaDemoBoardItem; go: BaNavigate; onHistory: () => void }> = ({ d, go, onHistory }) => {
-  const lc = LIFECYCLE[d.lifecycle] ?? LIFECYCLE.SCHEDULED;
+  // the same rule as the Appointo lists: a booked demo whose time is over and whose outcome nobody recorded
+  const over = (d.lifecycle === 'SCHEDULED' || d.lifecycle === 'RESCHEDULED') && new Date(d.endsAt) < new Date();
+  const lc = over ? { label: 'Outcome pending', cls: 'bg-amber-50 text-amber-800 ring-amber-200' } : LIFECYCLE[d.lifecycle] ?? LIFECYCLE.SCHEDULED;
   const live = d.status === 'SCHEDULED' || d.status === 'RESCHEDULED';
   const act = 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50';
   return (

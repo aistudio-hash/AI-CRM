@@ -27,5 +27,8 @@ check(label({ nextDemo: demo('2026-12-16T11:00:00+05:30') }) === 'Research befor
 check(label({ nextDemo: demo('2026-12-16T11:00:00+05:30'), researchedAt: '2026-12-13T10:00:00Z' }) === 'Demo booked', 'a demo on another day, researched: Demo booked');
 check(label({ lastDemo: { id: 'd', startsAt: '2026-12-12T10:00:00Z', status: 'COMPLETED' }, lastContactedAt: '2026-12-12T10:00:00Z' }) === 'Send quotation', 'demo done, no quotation: Send quotation');
 check(label({ quotation: { id: 'q', status: 'SENT' } as unknown as BaContactRow['quotation'] }) === 'Follow up the quotation', 'a quotation exists: Follow up the quotation');
+check(label({ nextFollowUp: '2026-12-11' }) === 'Follow up (due 11 Dec)', 'a follow-up date that has come: Follow up (due 11 Dec)');
+check(label({ nextFollowUp: '2026-12-20' }) === 'Call the client', 'a follow-up still to come does not change the step');
+check(label({ nextDemo: demo('2026-12-14T16:00:00+05:30'), nextFollowUp: '2026-12-11' }) === 'Join demo today', 'a demo today comes before a follow-up');
 check(label({ converted: true }) === null && label({ stage: 'LOST' }) === null, 'a converted or lost client has no next step');
 console.log(`=== ${passed} MY CLIENTS NEXT STEP CHECKS PASSED ===`);

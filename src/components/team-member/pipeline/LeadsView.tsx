@@ -312,10 +312,11 @@ export const LeadsView: React.FC<{
             </label>
             <select aria-label="Filter by service" className={selectCls} value={service} onChange={e => setService(e.target.value)}>
               <option value="">All services</option>
-              {services.map(s => (
-                <option key={s.code} value={s.code}>
-                  {s.name}
-                </option>
+              {/* grouped by catalogue category: similar names belong to different teams (Meta Ads under Amuwa Design Studio vs Meta Ads Management) */}
+              {[...new Set(services.map(s => s.category))].map(cat => (
+                <optgroup key={cat} label={cat}>
+                  {services.filter(s => s.category === cat).map(s => <option key={s.code} value={s.code}>{s.name}</option>)}
+                </optgroup>
               ))}
             </select>
             <select aria-label="Filter by source" className={selectCls} value={source} onChange={e => setSource(e.target.value)}>
