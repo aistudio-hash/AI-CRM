@@ -74,7 +74,7 @@ export const TasksPage: React.FC<{ initialStatus?: string }> = ({ initialStatus 
 
   return (
     <div className="space-y-5">
-      <PageTitle title="Tasks" subtitle="The contact sheets assigned to you. Call each contact and record how it went." />
+      <PageTitle title="Calling lists" subtitle="The contact sheets assigned to you. Call each contact and record how it went." />
 
       {error && <ErrorBanner message={error} onRetry={() => (load(), loadSheets())} />}
       {notice && <div role="status" className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium">{notice}</div>}

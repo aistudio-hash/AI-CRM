@@ -137,7 +137,7 @@ export const LeadsPage: React.FC<{
           <>
             <div className="hidden xl:block">
               <table className="w-full table-fixed text-left text-[13px]" aria-busy={loading}>
-                <colgroup>{[14, 10, 10, 18, 7, 8, 11, 7, 7, 8].map((w, i) => <col key={i} style={{ width: `${w}%` }} />)}</colgroup>
+                <colgroup>{[14, 10, 10, 10, 7, 8, 11, 7, 7, 16].map((w, i) => <col key={i} style={{ width: `${w}%` }} />)}</colgroup>
                 <thead>
                   <tr className="text-left text-[11px] text-slate-500 bg-slate-50/60">
                     {['Customer Name', 'Company / Business Name', 'Phone', 'Email', 'Lead Source', 'Lead Temperature', 'Call Status', 'Follow-up Date', 'Created Date', 'Actions'].map(h => (
@@ -161,7 +161,7 @@ export const LeadsPage: React.FC<{
                       <td className="px-3 py-3 text-slate-600">{dateText(l.followUpDate)}</td>
                       <td className="px-3 py-3 text-slate-600">{dateText(l.createdAt)}</td>
                       <td className="px-3 py-3">
-                        <div className="flex flex-col items-stretch gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <button type="button" className={tcBtn.row} onClick={() => setDialog({ mode: 'view', lead: l })} aria-label={`View ${l.name}`}><Eye className="w-3.5 h-3.5" aria-hidden="true" /> View</button>
                           {own(l) && <button type="button" className={tcBtn.row} onClick={() => setDialog({ mode: 'edit', lead: l })} aria-label={`Edit ${l.name}`}><Pencil className="w-3.5 h-3.5" aria-hidden="true" /> Edit</button>}
                           {own(l) && renderRowAction?.(l, load)}

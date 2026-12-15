@@ -1341,6 +1341,11 @@ export const crocodialReportController = {
   submit: (async ctx => ok(await svc(ctx).crocodialReports.submit(ctx.req.body), 201)) as Handler,
   list: (async ctx => ok(await svc(ctx).crocodialReports.list(ctx.req.query))) as Handler,
   filters: (async ctx => ok(await svc(ctx).crocodialReports.filters())) as Handler,
+  hrActivity: (async ctx => ok(await svc(ctx).crocodialReports.hrActivity(ctx.req.query))) as Handler,
+  hrOptions: (async ctx => ok(await svc(ctx).crocodialReports.hrOptions())) as Handler,
+  hrPdf: (async ctx => ok(await svc(ctx).crocodialReports.hrPdf(ctx.req.query))) as Handler,
+  hrEmployee: (async ctx => ok(await svc(ctx).crocodialReports.hrEmployee(ctx.req.query))) as Handler,
+  hrEmployeePdf: (async ctx => ok(await svc(ctx).crocodialReports.hrEmployeePdf(ctx.req.query))) as Handler,
   file: (async ctx => ok(await svc(ctx).crocodialReports.file(ctx.params.id, ctx.req.query))) as Handler
 };
 
@@ -1559,4 +1564,17 @@ export const supportAllocationController = {
   overview: (async ctx => ok(await svc(ctx).supportAllocation.overview())) as Handler,
   preview: (async ctx => ok(await svc(ctx).supportAllocation.preview(ctx.req.body))) as Handler,
   save: (async ctx => ok(await svc(ctx).supportAllocation.save(ctx.req.body))) as Handler
+};
+
+/** Employee transfer between departments (Super Admin; docs/EMPLOYEE_TRANSFER.md) */
+export const employeeTransferController = {
+  employees: (async ctx => ok(await svc(ctx).employeeTransfer.employees(ctx.actor, ctx.req.query))) as Handler,
+  destinations: (async ctx => ok(await svc(ctx).employeeTransfer.destinations(ctx.actor))) as Handler,
+  history: (async ctx => ok(await svc(ctx).employeeTransfer.history(ctx.actor, ctx.req.query))) as Handler,
+  impact: (async ctx => ok(await svc(ctx).employeeTransfer.impact(ctx.actor, ctx.params.id))) as Handler,
+  preview: (async ctx => ok(await svc(ctx).employeeTransfer.preview(ctx.actor, ctx.req.body))) as Handler,
+  create: (async ctx => ok(await svc(ctx).employeeTransfer.create(ctx.actor, ctx.req.body))) as Handler,
+  cancel: (async ctx => ok(await svc(ctx).employeeTransfer.cancel(ctx.actor, ctx.params.id, ctx.req.body))) as Handler,
+  reassignImpact: (async ctx => ok(await svc(ctx).employeeTransfer.reassignImpact(ctx.actor, ctx.params.id))) as Handler,
+  reassignWork: (async ctx => ok(await svc(ctx).employeeTransfer.reassignWork(ctx.actor, ctx.params.id, ctx.req.body))) as Handler
 };

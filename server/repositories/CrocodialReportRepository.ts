@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { CrocReport, CrocReportAccess, CrocReportFilterChoices, CrocReportOptions, CrocSubmittedReport, CrocSubmittedReportPage } from '../../shared/contracts.js';
+import type { CrocHrEmployeeActivity, CrocHrOptions, CrocReport, CrocReportAccess, CrocReportFilterChoices, CrocReportOptions, CrocSubmittedReport, CrocSubmittedReportPage } from '../../shared/contracts.js';
 import type { CrocReportQuery, CrocReportsListQuery } from '../../shared/validation.js';
 import { unwrap } from './base.js';
 
@@ -18,6 +18,16 @@ export class CrocodialReportRepository {
     return unwrap(await this.db.rpc(fn, args)) as T;
   }
 
+  // HR's direct access (20270503000100): the same report for the people HR may see, and one employee's call log
+  hrActivity(q: CrocReportQuery) {
+    return this.rpc<CrocReport>('croc_hr_activity', {
+      p_from: q.from, p_to: q.to, p_department: q.departmentId ?? null, p_division: q.division ?? null, p_designation: q.designation ?? null, p_profile: q.profileId ?? null
+    });
+  }
+  hrOptions() { return this.rpc<CrocHrOptions>('croc_hr_options'); }
+  hrEmployee(profileId: string, from: string, to: string, limit: number, offset: number) {
+    return this.rpc<CrocHrEmployeeActivity>('croc_hr_employee_activity', { p_profile: profileId, p_from: from, p_to: to, p_limit: limit, p_offset: offset });
+  }
   access() { return this.rpc<CrocReportAccess>('croc_report_access'); }
   options() { return this.rpc<CrocReportOptions>('croc_report_options'); }
   build(q: CrocReportQuery) {

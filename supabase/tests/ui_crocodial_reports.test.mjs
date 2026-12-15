@@ -1,7 +1,6 @@
-// Browser test of the Crocodial activity reports (migration 20270502000100): the Operations / Department Head's filters, live report, Export PDF and
-// Send to HR (confirmation, one request per click, no double send, duplicate and error messages, history, View / Download), and HR's Crocodial
-// Activity page (the columns, Sales and Support apart, filters, search, paging, empty / error / not-allowed, View in the CRM, Download), at desktop
-// and phone width. The API is a fake.
+// Browser test of the Crocodial activity screens: the Operations / Department Head's filters, live report and Export PDF (there is no Send to HR any
+// more), and HR's Crocodial Activity page: direct employee activity (Daily / Weekly / Monthly / Custom, department, designation and name filters, Sales and
+// Support apart, View Activity, employee and department PDFs) and the archive of reports sent earlier, at desktop and phone width. The API is a fake.
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -30,7 +29,7 @@ const MP = 'aaaaaaaa-0000-4000-8000-000000000001', DG = 'aaaaaaaa-0000-4000-8000
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF');
 let state;
 const reset = () => {
-  state = { submit: true, read: true, empty: false, allSent: false, noData: false, slow: 0, submitFails: null, calls: [], reports: [], filtersFail: false, listFails: false, forbidden: false };
+  state = { hrForbidden: false, submit: true, read: true, empty: false, allSent: false, noData: false, slow: 0, submitFails: null, calls: [], reports: [], filtersFail: false, listFails: false, forbidden: false };
   state.reports = [
     { id: 'r1', departmentId: MP, department: 'M Pillar Corporation', division: 'SALES', periodStart: '2026-12-06', periodEnd: '2026-12-12', periodPreset: 'Last 7 Days', designationFilter: null, employeeFilterId: null, employeeFilterName: null,
       submittedById: 'u1', submittedBy: 'Ravi Mehta', submittedDesignation: 'DH', submittedAt: '2026-12-12T08:35:00.000Z', lastSyncAt: now, fileName: 'Crocodial-Activity-M-Pillar-Corporation-Sales-2026-12-06-to-2026-12-12.pdf', fileSize: 20000, summary: { totals: {}, employees: 2, unavailable: 0 } },
@@ -66,6 +65,26 @@ function reportFor(q) {
   if (state.noData) for (const s of sections) { s.people = s.people.map(p => ({ ...p, available: false, calls: null, followups: null })); s.unavailable = s.people.length; s.totals = total([]); }
   return { from: q.get('from'), to: q.get('to'), timezone: 'Asia/Kolkata', generatedAt: now, filters: {}, caller: { id: 'h', name: 'Ravi Mehta', designation: 'DH', designationName: 'Department Head' }, hasData: sections.length > 0, sections };
 }
+const hrPerson = (p, i) => ({ ...p, lastActivityAt: p.available ? new Date(Date.UTC(2026, 11, 12, 8, 35 - i)).toISOString() : null });
+function hrActivity(q) {
+  const r = reportFor(q);
+  let k = 0;
+  r.caller = { id: 'hr', name: 'Hema HR', designation: 'HR', designationName: 'HR' };
+  if (q.get('departmentId') && q.get('departmentId') !== MP) { r.sections = []; r.hasData = false; }
+  r.sections = r.sections.map(s => ({ ...s, people: s.people.map(p => hrPerson(p, k++)) }));
+  return r;
+}
+const CALLS = Array.from({ length: 60 }, (_, i) => ({ callAt: new Date(Date.UTC(2026, 11, 12, 8, 35) - i * 600_000).toISOString(), type: i % 10 === 9 ? 'missed' : i % 7 === 6 ? 'incoming' : 'outgoing',
+  connected: i % 4 === 3 ? null : i % 3 !== 0, durationSeconds: i % 3 === 0 ? 0 : 65 + i, contactName: `Contact ${i}`, phone: `XXXXXX${1000 + i}`, leadStatus: 'Interested' }));
+function hrEmployee(q) {
+  const r = hrActivity(new URLSearchParams({ from: q.get('from'), to: q.get('to') }));
+  const person = r.sections.flatMap(s => s.people).find(p => p.profileId === q.get('profileId'));
+  if (!person) return null;
+  const page = Number(q.get('page') || 1), size = Number(q.get('pageSize') || 50);
+  return { person, from: q.get('from'), to: q.get('to'), timezone: 'Asia/Kolkata', generatedAt: now, caller: r.caller,
+    calls: { total: person.available ? CALLS.length : 0, offset: (page - 1) * size, limit: size, items: person.available ? CALLS.slice((page - 1) * size, page * size) : [] },
+    followups: { total: 1, items: [{ scheduledAt: '2026-12-11T05:30:00.000Z', done: false, note: 'Call back', leadName: 'Ravi Traders', overdue: true }] } };
+}
 function list(q) {
   if (state.listFails) return null;
   let items = state.reports.slice();
@@ -89,6 +108,11 @@ async function api(req, res, body) {
   if (p === '/crocodial/team-leads') return ok(res, { connectedEmployees: 0, totals: {}, statuses: [] });
   if (p === '/crocodial/refresh-capabilities') return ok(res, { kind: 'DEPARTMENT_HEAD', active: false, departments: [], self: { state: 'NOT_CONNECTED' } });
   if (p === '/crocodial/me') return ok(res, { enabled: false });
+  if (p === '/crocodial/hr/options') return state.hrForbidden ? err(res, 'FORBIDDEN', 403, 'You cannot open Crocodial activity.') : ok(res, { departments: [{ id: MP, name: 'M Pillar Corporation', divisions: ['SALES', 'SUPPORT'] }, { id: DG, name: 'Digitree Infotech', divisions: ['SALES'] }] });
+  if (p === '/crocodial/hr/activity') return state.hrForbidden ? err(res, 'FORBIDDEN', 403, 'You cannot open Crocodial activity.') : ok(res, hrActivity(q));
+  if (p === '/crocodial/hr/employee') { const e = hrEmployee(q); return e ? ok(res, e) : err(res, 'NOT_FOUND', 404, 'Employee not found.'); }
+  if (p === '/crocodial/hr/pdf') return ok(res, { fileName: q.get('departmentId') ? 'Crocodial-Activity-M-Pillar-Corporation-Sales-2026-12-12-to-2026-12-12.pdf' : 'Crocodial-Activity-Report-2026-12-12-to-2026-12-12.pdf', contentBase64: PDF.toString('base64') });
+  if (p === '/crocodial/hr/employee/pdf') return ok(res, { fileName: 'Crocodial-Activity-Anita-Shah-2026-12-12-to-2026-12-12.pdf', contentBase64: PDF.toString('base64') });
   if (p === '/crocodial/report/options') return ok(res, { departments: [{ id: MP, name: 'M Pillar Corporation', divisions: ['SALES', 'SUPPORT'] }], employees: [
     { id: 'p1', name: 'Anita Shah', designation: 'Team Lead', role: 'TEAM_HEAD', departmentId: MP, division: 'SALES' }, { id: 'p2', name: 'Bharat Joshi', designation: 'Team Member', role: 'TEAM_MEMBER', departmentId: MP, division: 'SALES' },
     { id: 'p5', name: 'Deepa Nair', designation: 'Team Member', role: 'TEAM_MEMBER', departmentId: MP, division: 'SUPPORT' }] });
@@ -149,7 +173,7 @@ try {
     const fl = name => panel.getByRole('combobox', { name: new RegExp(`^${name}`) });
     await panel.waitFor();
     await page.getByTestId('croc-report-section').first().waitFor();
-    check(await panel.getByTestId('croc-export-pdf').isVisible() && await panel.getByTestId('croc-send-hr').isVisible(), `${label}: Export PDF and Send to HR are on the dashboard`);
+    check(await panel.getByTestId('croc-export-pdf').isVisible() && await panel.getByTestId('croc-send-hr').count() === 0 && await page.getByText('Send to HR').count() === 0, `${label}: Export PDF is on the dashboard and there is no Send to HR`);
     const sections = panel.getByTestId('croc-report-section');
     check(await sections.count() === 2 && /M Pillar Corporation\s*·\s*Sales/.test(await sections.nth(0).innerText()) && /M Pillar Corporation\s*·\s*Support/.test(await sections.nth(1).innerText()), `${label}: Sales and Support are separate sections`);
     const first = await sections.nth(0).innerText();
@@ -203,78 +227,105 @@ try {
     const ex = last('GET', '/crocodial/report/pdf').query;
     check(ex.from === pv30.from && ex.to === pv30.to && !ex.division, `${label}: for the same filters and period as the screen`, ex);
 
-    // Send to HR: confirm first, one request, no double send
-    state.slow = 400;
-    await panel.getByTestId('croc-send-hr').click();
-    const dialog = confirmBox();
-    await dialog.waitFor();
-    const dtext = await dialog.innerText();
-    check(/Send this report to HR\?/.test(dtext) && /2 separate reports/.test(dtext) && /Sales: \d+ outgoing calls/.test(dtext) && /Support: \d+ outgoing calls/.test(dtext) && /Last 30 days/.test(dtext), `${label}: it asks first, saying HR gets one report per department and side`, dtext);
-    check(calledWith('POST', '/crocodial/report/submit').length === 0, `${label}: nothing is sent before the person confirms`);
-    const confirm = dialog.getByRole('button', { name: 'Send to HR' });
-    await confirm.click();
-    await confirm.click({ timeout: 300 }).catch(() => undefined);   // an impatient second click
-    await page.getByTestId('croc-send-result').waitFor();
-    check(calledWith('POST', '/crocodial/report/submit').length === 1, `${label}: a double click sends one request`, calledWith('POST', '/crocodial/report/submit').length);
-    const sub = last('POST', '/crocodial/report/submit').body;
-    check(/^[0-9a-f-]{36}$/.test(sub.requestId) && sub.preset === 'Last 30 days' && sub.from === pv30.from && !('departmentId' in sub), `${label}: the request carries a request id, the period and its label`, sub);
-    const result = await page.getByTestId('croc-send-result').innerText();
-    check(/2 reports sent to HR/.test(result) && /4 notifications delivered/.test(result) && /Sent: M Pillar Corporation, Sales/.test(result) && /Sent: M Pillar Corporation, Support/.test(result), `${label}: a confirmation says what was sent and that HR was notified`, result);
-    check(await page.getByText('The report was sent to HR', { exact: false }).count() + await page.getByText('reports were sent to HR').count() >= 1, `${label}: a success message is shown`);
-    // duplicates: after sending, the same report is marked, and cannot be sent again
-    await page.waitForFunction(() => document.querySelectorAll('[data-testid="croc-already-sent"]').length === 2);
-    check(await panel.getByTestId('croc-send-hr').isDisabled(), `${label}: the report just sent is marked "already sent" and Send to HR is disabled`);
-    check(/Already sent to HR on .* IST/.test(await panel.getByTestId('croc-already-sent').first().innerText()), `${label}: with the date it was sent, in India time`);
-    state.slow = 0;
-
-    // history
-    await panel.getByTestId('croc-history-toggle').click();
-    await panel.getByTestId('croc-reports-table').waitFor();
-    check((await panel.getByTestId('croc-reports-table').locator('thead th').allTextContents()).join('|') === 'Department|Division|Reporting Period|Submitted By|Designation|Submitted On|Actions', `${label}: the history has the same columns as HR's list`);
-    check(last('GET', '/crocodial/reports').query.mine === 'true', `${label}: and is the sender's own`);
-    // View inside the CRM
-    await panel.getByRole('button', { name: /View the M Pillar Corporation Sales report/ }).first().click();
-    const viewer = page.getByTestId('croc-report-dialog');
-    await viewer.waitFor();
-    await page.getByTestId('croc-report-frame').waitFor();
-    check((await page.getByTestId('croc-report-frame').getAttribute('src')).startsWith('blob:'), `${label}: View opens the PDF inside the CRM (from a blob, not a public link)`);
-    const fileCalls = state.calls.filter(c => /\/crocodial\/reports\/[^/]+\/file$/.test(c.path));
-    check(fileCalls.length >= 1 && fileCalls.at(-1).query.action === 'VIEW', `${label}: opening is asked as a view`, fileCalls.at(-1));
-    const [dl2] = await Promise.all([page.waitForEvent('download'), viewer.getByRole('button', { name: 'Download' }).click()]);
-    check(/^Crocodial-Activity-.*\.pdf$/.test(dl2.suggestedFilename()) && state.calls.filter(c => /\/file$/.test(c.path)).at(-1).query.action === 'DOWNLOAD', `${label}: the viewer's Download saves the file (asked as a download)`);
-    await page.keyboard.press('Escape');
-    await viewer.waitFor({ state: 'detached' });
-    check(true, `${label}: Escape closes the viewer`);
-
-    // errors and empty states
-    reset();
-    state.submitFails = 'This report was already sent to HR on 12 Dec 2026 14:05 and nothing has changed since.';
-    await page.goto(base); await page.evaluate(() => window.mountHead());
-    await page.getByTestId('croc-report-section').first().waitFor();
-    await page.getByTestId('croc-send-hr').click();
-    await confirmBox().getByRole('button', { name: 'Send to HR' }).click();
-    await confirmBox().getByText(/already sent to HR on 12 Dec 2026/).waitFor();
-    check(await page.getByTestId('croc-send-result').count() === 0, `${label}: a refused send shows the server's message and no success`);
-    await confirmBox().getByRole('button', { name: /Cancel|Close/ }).first().click();
+    // empty state
     reset(); state.empty = true;
     await page.goto(base); await page.evaluate(() => window.mountHead());
     await page.getByTestId('croc-report-empty').waitFor();
-    check(await page.getByTestId('croc-export-pdf').isDisabled() && await page.getByTestId('croc-send-hr').isDisabled(), `${label}: with nobody to report on, Export PDF and Send to HR are off and it says why`);
-    reset(); state.noData = true;
-    await page.goto(base); await page.evaluate(() => window.mountHead());
-    await page.getByTestId('croc-report-section').first().waitFor();
-    check(await page.getByTestId('croc-send-hr').isDisabled() && /No Crocodial data has been read/.test(await page.getByTestId('croc-send-hr').getAttribute('title')), `${label}: when nobody's data was ever read there is nothing to send, and the button says so`);
-    reset(); state.allSent = true;
-    await page.goto(base); await page.evaluate(() => window.mountHead());
-    await page.getByTestId('croc-already-sent').first().waitFor();
-    check(await page.getByTestId('croc-send-hr').isDisabled() && /already sent to HR/.test(await page.getByTestId('croc-send-hr').getAttribute('title')), `${label}: an already sent report cannot be sent again`);
+    check(await page.getByTestId('croc-export-pdf').isDisabled(), `${label}: with nobody to report on, Export PDF is off and it says why`);
     check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${label}: the dashboard does not scroll sideways`);
 
     // ---- HR's Crocodial Activity ------------------------------------------------------------------------------------------------------------
     reset();
     await page.goto(base); await page.evaluate(() => window.mountHr());
-    await page.getByTestId('croc-reports-sales').waitFor();
+    await page.getByTestId('hr-side-sales').waitFor();
     check(await page.getByRole('heading', { name: 'Crocodial Activity' }).isVisible(), `${label}: HR's page is "Crocodial Activity"`);
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+    const hrq = () => last('GET', '/crocodial/hr/activity').query;
+    check(hrq().from === today && hrq().to === today && await page.getByTestId('hr-side-support').isVisible(), `${label}: HR sees employees directly (today), Sales and Support in separate sections`);
+    const hrSales = page.getByTestId('hr-side-sales');
+    check(await hrSales.getByRole('heading', { name: /M Pillar Corporation/ }).isVisible(), `${label}: department by department`);
+    check((await hrSales.locator('thead th').allTextContents()).slice(0, 5).join('|') === 'Employee Name|Department|Designation|Activity Date|Actions', `${label}: the columns are Employee Name, Department, Designation, Activity Date, Actions`);
+    const anita = hrSales.getByTestId('hr-employee-row').filter({ hasText: 'Anita Shah' });
+    check(/M Pillar Corporation/.test(await anita.innerText()) && /Team Lead/.test(await anita.innerText()) && /12 Dec 2026/.test(await anita.innerText()), `${label}: name, department, designation and the activity date (India date)`, await anita.innerText());
+    check(/Not synced yet/.test(await hrSales.getByTestId('hr-employee-row').filter({ hasText: 'Chetan Rao' }).innerText()), `${label}: someone never synced is "Not synced yet", not a made-up date`);
+    check(await anita.getByRole('button', { name: /View activity of Anita Shah/ }).isVisible() && await anita.getByRole('button', { name: /Download PDF of Anita Shah/ }).isVisible(), `${label}: View Activity and Download PDF against each employee`);
+    // periods: weekly / monthly / previous / custom
+    await page.getByRole('button', { name: 'Weekly' }).click();
+    await page.waitForFunction(() => /–|to/.test(document.querySelector('[data-testid="hr-period-label"]')?.textContent ?? ''));
+    await page.waitForTimeout(300);
+    check(hrq().from !== hrq().to && (new Date(hrq().to) - new Date(hrq().from)) / 86400000 === 6 && new Date(`${hrq().from}T00:00:00Z`).getUTCDay() === 1, `${label}: Weekly asks for Monday to Sunday`, hrq());
+    await page.getByRole('button', { name: 'Monthly' }).click();
+    await page.waitForTimeout(400);
+    check(hrq().from.endsWith('-01') && Number(hrq().to.slice(8)) >= 28, `${label}: Monthly asks for the whole month`, hrq());
+    const monthNow = hrq().from;
+    await page.getByRole('button', { name: 'Previous period' }).click();
+    await page.waitForFunction(m => document.querySelector('[data-testid="hr-period-label"]') !== null && true, monthNow);
+    await page.waitForTimeout(400);
+    check(hrq().to < monthNow && hrq().from.endsWith('-01'), `${label}: Previous goes back a month (history stays reachable)`, hrq());
+    await page.getByRole('button', { name: 'Custom' }).click();
+    await page.getByLabel('From date').fill('2026-11-01');
+    await page.getByLabel('To date').fill('2026-11-20');
+    await page.waitForTimeout(500);
+    check(hrq().from === '2026-11-01' && hrq().to === '2026-11-20', `${label}: Custom asks for the chosen dates`, hrq());
+    await page.getByRole('button', { name: 'Daily' }).click();
+    await page.waitForTimeout(400);
+    // filters
+    await page.getByRole('combobox', { name: /^Department/ }).selectOption(MP);
+    await page.waitForTimeout(400);
+    check(hrq().departmentId === MP, `${label}: the department filter`);
+    await page.getByRole('combobox', { name: /^Designation/ }).selectOption('TEAM_HEAD');
+    await page.waitForTimeout(400);
+    check(hrq().designation === 'TEAM_HEAD', `${label}: the designation filter`);
+    await page.getByRole('combobox', { name: /^Designation/ }).selectOption('');
+    await page.getByRole('combobox', { name: /^Department/ }).selectOption('');
+    await page.waitForTimeout(400);
+    const hrBefore = calledWith('GET', '/crocodial/hr/activity').length;
+    await page.getByPlaceholder('Search by name').fill('bharat');
+    await page.waitForTimeout(200);
+    check(await page.getByTestId('hr-employee-row').count() === 1 && /Bharat Joshi/.test(await page.getByTestId('hr-employee-row').innerText()) && calledWith('GET', '/crocodial/hr/activity').length === hrBefore, `${label}: the employee-name filter narrows the list at once, without asking again`);
+    await page.getByPlaceholder('Search by name').fill('zzz');
+    await page.getByTestId('hr-employee-empty').waitFor();
+    await page.getByPlaceholder('Search by name').fill('');
+    await page.getByTestId('hr-side-sales').waitFor();
+    // View Activity
+    await anita.getByRole('button', { name: /View activity of Anita Shah/ }).click();
+    const dlg = page.getByTestId('hr-employee-dialog');
+    await dlg.getByTestId('hr-employee-calls').waitFor();
+    const eq = last('GET', '/crocodial/hr/employee').query;
+    check(eq.profileId === 'p1' && eq.from === hrq().from && eq.to === hrq().to, `${label}: View Activity asks for that employee and the period on screen`, eq);
+    const callsTxt = await dlg.getByTestId('hr-employee-calls').innerText();
+    check((await dlg.getByTestId('hr-employee-calls').locator('thead th').allTextContents()).join('|') === 'Date and time|Type|Contact|Phone|Lead status|Duration|Status' && /XXXXXX1000/.test(callsTxt) && /1m 06s/.test(callsTxt)
+      && /Connected/.test(callsTxt) && /Not connected/.test(callsTxt) && /Unknown/.test(callsTxt) && /Missed/.test(callsTxt) && /Incoming/.test(callsTxt) && /IST/.test(callsTxt), `${label}: every call with its time (India), type, masked number, duration and status`);
+    check(await dlg.getByText('Page 1 of 2').isVisible() && await dlg.getByText('Calls (60)').isVisible(), `${label}: the call log pages and says how many calls there are`);
+    await dlg.getByRole('button', { name: 'Next' }).click();
+    await dlg.getByText('Page 2 of 2').waitFor();
+    check(last('GET', '/crocodial/hr/employee').query.page === '2', `${label}: the next page is asked for`);
+    check(await dlg.getByText('Follow-ups scheduled in this period (1)').isVisible() && /Call back/.test(await dlg.innerText()), `${label}: follow-ups are listed`);
+    const [dlE] = await Promise.all([page.waitForEvent('download'), dlg.getByTestId('hr-employee-pdf').click()]);
+    check(/^Crocodial-Activity-Anita-Shah-.*\.pdf$/.test(dlE.suggestedFilename()) && last('GET', '/crocodial/hr/employee/pdf').query.profileId === 'p1', `${label}: Download PDF in the dialog saves that employee's PDF`);
+    await page.keyboard.press('Escape');
+    await dlg.waitFor({ state: 'detached' });
+    // PDFs from the list
+    const [dlR] = await Promise.all([page.waitForEvent('download'), anita.getByRole('button', { name: /Download PDF of Anita Shah/ }).click()]);
+    check(/^Crocodial-Activity-Anita-Shah-/.test(dlR.suggestedFilename()) && last('GET', '/crocodial/hr/employee/pdf').query.from === hrq().from, `${label}: Download PDF against an employee`);
+    const [dlD] = await Promise.all([page.waitForEvent('download'), hrSales.getByRole('button', { name: /M Pillar Corporation Sales department PDF/ }).click()]);
+    const dq = last('GET', '/crocodial/hr/pdf').query;
+    check(/Sales/.test(dlD.suggestedFilename()) && dq.departmentId === MP && dq.division === 'SALES', `${label}: a department PDF for one side`, dq);
+    const [dlC] = await Promise.all([page.waitForEvent('download'), page.getByTestId('hr-consolidated-pdf').click()]);
+    const cq = last('GET', '/crocodial/hr/pdf').query;
+    check(/^Crocodial-Activity-Report-/.test(dlC.suggestedFilename()) && !cq.departmentId && !cq.division, `${label}: the consolidated PDF for everything in view`, cq);
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${label}: the page does not scroll sideways`);
+    // refused
+    reset(); state.hrForbidden = true;
+    await page.goto(base); await page.evaluate(() => window.mountHr());
+    await page.getByRole('alert').first().waitFor();
+    check(/cannot open Crocodial activity/.test(await page.getByRole('alert').first().innerText()) && await page.getByTestId('hr-employee-row').count() === 0, `${label}: someone not allowed gets the refusal and no rows`);
+
+    // ---- the archive: reports sent before HR could read the activity directly ---------------------------------------------------------------
+    reset();
+    const archive = async () => { await page.goto(base); await page.evaluate(() => window.mountHr()); await page.getByRole('tab', { name: /Sent reports/ }).click(); };
+    await archive();
+    await page.getByTestId('croc-reports-sales').waitFor();
     const sales = page.getByTestId('croc-reports-sales'), support = page.getByTestId('croc-reports-support');
     check(await sales.getByTestId('croc-report-row').count() === 2 && await support.getByTestId('croc-report-row').count() === 1, `${label}: Sales and Support reports are in separate sections (2 and 1)`);
     check((await sales.locator('thead th').first().locator('xpath=ancestor::tr').innerText()).replace(/\s+/g, '|').length > 0 && (await sales.locator('thead th').allTextContents()).join('|').includes('Department|Division|Reporting Period|Submitted By|Designation|Submitted On|Actions'), `${label}: the columns are Department, Division, Reporting Period, Submitted By, Designation, Submitted On, Actions`);
@@ -321,11 +372,11 @@ try {
 
     // the other states
     reset(); state.reports = [];
-    await page.goto(base); await page.evaluate(() => window.mountHr());
+    await archive();
     await page.getByTestId('croc-reports-empty').waitFor();
     check(/No Crocodial activity reports have been submitted yet/.test(await page.getByTestId('croc-reports-empty').innerText()), `${label}: nothing submitted yet says so`);
     reset(); state.listFails = true;
-    await page.goto(base); await page.evaluate(() => window.mountHr());
+    await archive();
     await page.getByRole('alert').waitFor();
     check(/Try again/.test(await page.getByRole('alert').innerText()), `${label}: a failure shows an error with a retry`);
     state.listFails = false;
@@ -333,7 +384,7 @@ try {
     await page.getByTestId('croc-reports-sales').waitFor();
     check(true, `${label}: and Try again reloads the list`);
     reset(); state.forbidden = true;
-    await page.goto(base); await page.evaluate(() => window.mountHr());
+    await archive();
     await page.getByRole('alert').waitFor();
     check(/cannot open Crocodial activity reports/.test(await page.getByRole('alert').innerText()) && await page.getByTestId('croc-report-row').count() === 0, `${label}: someone not allowed gets the database's refusal and no rows`);
     check(errors.length === 0, `${label}: no script errors`, errors);

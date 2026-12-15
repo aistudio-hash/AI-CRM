@@ -33,6 +33,8 @@ const AssignmentBadge: React.FC<{ value?: string }> = ({ value }) => !value ? <s
 );
 const remarkOf = (d: TelecallerDemoRow) => d.crocodial?.lastRemark || d.handoverNote || '';
 const shortId = (id: string) => id.slice(0, 8).toUpperCase();
+// the table is wider than a laptop screen: the Action column (Assign Business Associate, View details) stays pinned to the right edge
+const stickyAction = 'sticky right-0 z-10 shadow-[-6px_0_6px_-6px_rgba(15,23,42,0.18)]';
 
 /**
  * Appointo, the Telecaller's workspace (20270426000300): the Demo Ready leads with the Crocodial call status and remarks, whether a Business
@@ -143,7 +145,7 @@ export const MyDemosPage: React.FC<{ highlightLeadId?: string }> = ({ highlightL
           <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-[13px] min-w-[1520px]" data-testid="my-demos-table">
               <thead><tr className="text-[11px] text-slate-500 bg-slate-50/60">
-                {['Lead ID', 'Customer', 'Business', 'Contact', 'Department', 'Call status', 'Demo Ready date', 'Call remarks', 'Business Associate', 'Demo date', 'Demo time', 'Meeting link', 'Assignment status', 'Demo status', 'Action'].map(h => <th key={h} scope="col" className="px-3 py-2.5 font-medium whitespace-nowrap">{h}</th>)}
+                {['Lead ID', 'Customer', 'Business', 'Contact', 'Department', 'Call status', 'Demo Ready date', 'Call remarks', 'Business Associate', 'Demo date', 'Demo time', 'Meeting link', 'Assignment status', 'Demo status', 'Action'].map(h => <th key={h} scope="col" className={`px-3 py-2.5 font-medium whitespace-nowrap${h === 'Action' ? ` ${stickyAction} bg-slate-50` : ''}`}>{h}</th>)}
               </tr></thead>
               <tbody className="divide-y divide-slate-100">
                 {data.items.map(d => (
@@ -163,7 +165,7 @@ export const MyDemosPage: React.FC<{ highlightLeadId?: string }> = ({ highlightL
                     <td className="px-3 py-3"><DemoMeetLink demo={d.demo} live={liveDemo(d)} viewer="telecaller" compact /></td>
                     <td className="px-3 py-3"><AssignmentBadge value={d.assignmentStatus} /></td>
                     <td className="px-3 py-3"><DemoWorkflowBadge status={d.demoStatus} /></td>
-                    <td className="px-3 py-3 whitespace-nowrap">
+                    <td className={`px-3 py-3 whitespace-nowrap ${stickyAction} bg-white`}>
                       <div className="flex gap-2">
                         {canAssign(d) && <button type="button" className={`${tcBtn.row} !border-blue-600 !text-blue-700`} onClick={() => setAssigning(d)} aria-label={`Assign a Business Associate for ${d.businessName || d.clientName}`}>Assign Business Associate</button>}
                         <button type="button" className={tcBtn.row} aria-expanded={open === d.id} onClick={() => setOpen(o => o === d.id ? null : d.id)} aria-label={`View details of ${d.businessName || d.clientName}`}>{open === d.id ? 'Hide details' : 'View details'}</button>

@@ -51,6 +51,7 @@ export const TeamMemberDashboard: React.FC<TeamMemberDashboardProps> = ({ curren
             section={activeNav}
             counts={pipelineCounts}
             resetKey={navNonce}
+            appointo
             onNavigate={nav => setActiveNav(nav)}
           />
         )}

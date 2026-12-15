@@ -6,6 +6,37 @@ import { sendEmail } from './providers.js';
 interface CareerMail {
   id: string;
   recipient: string;
+  /** the career event behind the message (newer databases); a new-role alert also carries the role */
+  kind?: string | null;
+  title?: string | null;
+  postingId?: string | null;
+}
+
+const escapeHtml = (v: string) => v.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+
+/**
+ * The words of one candidate e-mail. A talent pool alert (CAREER_NEW_ROLE) names the role and links to it when CAREERS_SITE_URL is set;
+ * every other message stays the general "there is an update" note. No personal details are put in any message.
+ */
+export function careerMailContent(job: CareerMail, careersUrl = process.env.CAREERS_SITE_URL ?? '') {
+  if (job.kind === 'CAREER_NEW_ROLE' && job.title) {
+    const base = careersUrl.trim().replace(/\/+$/, '');
+    const link = base && job.postingId && /^[0-9a-f-]{36}$/i.test(job.postingId) ? `${base}/jobs/${job.postingId}` : '';
+    const where = link ? `See the role and apply: ${link}` : 'Sign in to the Amuwa candidate portal to see the role and apply.';
+    const stop = 'You get this because you joined the Amuwa talent pool. To stop these e-mails, sign in and turn off "E-mail me about new roles" in My profile.';
+    return {
+      subject: `A new role at Amuwa may suit you: ${job.title}`,
+      text: `A new role has opened that matches your profile: ${job.title}.\n\n${where}\n\n${stop}`,
+      html: `<p>A new role has opened that matches your profile: <strong>${escapeHtml(job.title)}</strong>.</p><p>${link ? `<a href="${escapeHtml(link)}">See the role and apply</a>` : escapeHtml(where)}</p><p style="color:#667085;font-size:13px">${escapeHtml(stop)}</p>`,
+      template: 'candidate-new-role',
+    };
+  }
+  return {
+    subject: 'An update to your Amuwa application',
+    text: 'There is an update to your recruitment journey. Sign in to the Amuwa candidate portal to review your applications and next steps.',
+    html: '<p>There is an update to your recruitment journey.</p><p>Sign in to the Amuwa candidate portal to review your applications and next steps.</p>',
+    template: 'candidate-update',
+  };
 }
 /** Separate opt-in from existing customer/finance automations; messages contain no candidate personal documents. */
 export async function runCareerAutomation() {
@@ -43,6 +74,10 @@ export async function runCareerAutomation() {
         );
     }
   }
+  // talent pool: match newly published roles to the pool (an older database without the migration simply has no such function)
+  const talent = await db.rpc('career_talent_match_run');
+  if (talent.error && talent.error.code !== 'PGRST202')
+    throw new Error('Talent pool matching failed.');
   const mode = process.env.CAREER_EMAIL_MODE ?? 'off';
   if (mode === 'off') return { mode };
   const settings = senderSettings('careers', automationSettings());
@@ -65,6 +100,7 @@ export async function runCareerAutomation() {
   let sent = 0;
   for (const job of jobs) {
     let success = false;
+    const content = careerMailContent(job);
     try {
       const outcome = await sendEmail(
         {
@@ -73,13 +109,9 @@ export async function runCareerAutomation() {
           email: { ...settings.email, cc: [], bcc: [] },
         },
         { email: job.recipient, name: 'Candidate' },
-        {
-          subject: 'An update to your Amuwa application',
-          text: 'There is an update to your recruitment journey. Sign in to the Amuwa candidate portal to review your applications and next steps.',
-          html: '<p>There is an update to your recruitment journey.</p><p>Sign in to the Amuwa candidate portal to review your applications and next steps.</p>',
-        },
+        { subject: content.subject, text: content.text, html: content.html },
         undefined,
-        { category: 'RECRUITMENT', application: 'CANDIDATE_PORTAL', template: 'candidate-update', idempotencyKey: `career-mail:${job.id}` },
+        { category: 'RECRUITMENT', application: 'CANDIDATE_PORTAL', template: content.template, idempotencyKey: `career-mail:${job.id}` },
       );
       success = outcome.ok;
       if (success) sent++;

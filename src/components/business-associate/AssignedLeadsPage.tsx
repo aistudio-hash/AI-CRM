@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { ChevronDown, Search } from 'lucide-react';
 import {
   LEAD_TEMPERATURES, QUALIFICATION_LABEL,
-  type BaAssignedLead, type BaAssignedLeadList, type BaDashboardMetrics, type BaDemo, type DemoWorkflowStatus
+  type BaAssignedLead, type BaAssignedLeadList, type BaDemo, type DemoWorkflowStatus
 } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
 import { businessAssociateApi, demoPipelineApi } from '../../lib/api/endpoints';
@@ -17,7 +17,7 @@ import type { BaNavigate } from './BusinessAssociateDashboard';
 import { DemoMessages } from '../demo-pipeline/DemoWhatsApp';
 import { DemoMeetLink, useMeetLinkFollowUp, useMyGoogleCalendar, waitsForMeetLink } from '../demo-pipeline/DemoMeetLink';
 import { DemoForm, FinishDialog } from './DemoSchedulePage';
-import { BaMetricCards, DemoWorkflowBadge, QualificationBadge, clockText, dayText, stampText } from './SyncParts';
+import { DemoWorkflowBadge, QualificationBadge, clockText, dayText, stampText } from './SyncParts';
 import { BA_CHANGED, notifyBaChanged } from './ui';
 
 const live = (l: BaAssignedLead) => l.demo?.status === 'SCHEDULED' || l.demo?.status === 'RESCHEDULED';
@@ -51,7 +51,6 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
   const [page, setPage] = useState(1);
   const q = useDebounced(search.trim(), 300);
   const [data, setData] = useState<BaAssignedLeadList | null>(null);
-  const [metrics, setMetrics] = useState<BaDashboardMetrics | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [dlg, setDlg] = useState<Dlg | null>(null);
@@ -69,7 +68,6 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
       r => { if (alive.current && n === seq.current) setData(r); },
       err => { if (alive.current && n === seq.current) { setError(errorMessage(err)); setData(d => d ?? { total: 0, page: 1, pageSize: FEED_PAGE_SIZE, demoStatusCounts: {}, items: [] }); } }
     );
-    businessAssociateApi.metrics().then(m => { if (alive.current) setMetrics(m); }, () => undefined);
   }, [q, temperature, demoStatus, mode, page]);
   useEffect(() => { setPage(1); }, [q, temperature, demoStatus, mode]);
   useEffect(load, [load]);
@@ -91,7 +89,8 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
     } catch (err) { setError(errorMessage(err)); } finally { setBusy(null); }
   };
 
-  const title = mode === 'leads' ? 'Assigned Leads' : 'Demo Management';
+  // each Appointo tab's title matches its tab: To schedule / History (a Sales Executive's All handovers keeps Assigned Leads)
+  const title = mode === 'leads' ? 'Assigned Leads' : initialDemoStatus === 'DEMO_COMPLETED' ? 'Demo history' : 'Demos to schedule';
   const subtitle = mode === 'leads'
     ? 'The leads your Telecallers handed to you. Their qualification, remarks and demo status update here as soon as they change.'
     : 'Coordinate each demo with the client: schedule it, send the Google Meet link, record how it went. The Telecaller sees every status change.';
@@ -112,7 +111,7 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
       {([
         ['Open client', () => go('tasks', { contactId: l.id }), true],
         ['Business Research', () => go('research', { contactId: l.id }), true],
-        ['View Lead', () => setDlg({ kind: 'view', lead: l }), true],
+        ['Quick look', () => setDlg({ kind: 'view', lead: l }), true],
         ['Contact Client', () => setDlg({ kind: 'contact', lead: l }), true],
         ['Schedule Demo', () => setDlg({ kind: 'schedule', lead: l }), !live(l)],
         ['Reschedule Demo', () => void withDemo(l, d => ({ kind: 'reschedule', lead: l, demo: d })), live(l)],
@@ -131,8 +130,6 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
   return (
     <div className="space-y-5">
       <PageTitle title={title} subtitle={subtitle} />
-      {/* phones go straight to the list */}
-      <div className="hidden md:block"><BaMetricCards metrics={metrics} onOpen={t => go(t === 'leads' ? 'assigned-leads' : 'demo-management')} /></div>
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <div role="status" className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium">{notice}</div>}
 

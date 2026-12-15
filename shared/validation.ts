@@ -6079,3 +6079,110 @@ export const crocReportsListQuerySchema = z.object({
   .refine(v => !v.from || !v.to || v.from <= v.to, { message: 'The start date is after the end date.', path: ['from'] });
 export type CrocReportsListQuery = z.infer<typeof crocReportsListQuerySchema>;
 export const crocReportFileQuerySchema = z.object({ action: z.enum(['VIEW', 'DOWNLOAD']).default('VIEW') }).strict();
+
+// ---------------------------------------------------------------------------
+// Employee transfer between departments (Super Admin; migration 20270503000200). The database re-checks everything.
+// ---------------------------------------------------------------------------
+export const EMPLOYEE_TRANSFER_STATUSES = ['PENDING', 'COMPLETED', 'CANCELLED', 'REJECTED'] as const;
+const transferDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter a valid effective date.')
+  .refine(v => !Number.isNaN(Date.parse(v)), 'Enter a valid effective date.');
+/** Where the person goes: the same fields for the preview (the summary the Super Admin confirms) and for the transfer itself. */
+export const employeeTransferPlanSchema = z
+  .object({
+    profileId: uuidSchema,
+    role: assignableRoleSchema,
+    /** The CEO of the destination department for that function; empty when it has none. The database checks it is the real one. */
+    ceoId: uuidSchema.nullable().optional(),
+    departmentId: uuidSchema.nullable().optional(),
+    teamId: uuidSchema.nullable().optional(),
+    teamLeadId: uuidSchema.nullable().optional(),
+    /** When a Team Lead leaves: the Team Lead of their team their Team Members report to now. */
+    successorLeadId: uuidSchema.nullable().optional(),
+    salesSubRole: z.enum(SALES_SUB_ROLES).nullable().optional(),
+    /** A Department Head's side in the destination department. */
+    headDivision: z.enum(['SALES', 'SUPPORT']).nullable().optional(),
+    /** Today or later (India date). Empty = today. */
+    effectiveDate: transferDate.nullable().optional()
+  })
+  .strict();
+export const employeeTransferCreateSchema = employeeTransferPlanSchema
+  .extend({
+    reason: z.string().trim().min(3, 'Give the reason for the transfer.').max(500, 'The reason is too long (500 characters at most).'),
+    remarks: optionalText(1000),
+    /** The Super Admin confirmed the summary. */
+    confirm: z.literal(true, { errorMap: () => ({ message: 'Confirm the transfer after checking the summary.' }) })
+  })
+  .strict();
+export const employeeTransferCancelSchema = z.object({ note: optionalText(500) }).strict();
+
+// ---- Employee transfer, part 3: Reassign work (docs/EMPLOYEE_TRANSFER.md). One colleague per kind of work; a kind with none chosen goes to the queue. ----
+export const employeeReassignWorkSchema = z
+  .object({
+    toMemberId: uuidSchema.nullable().optional(),
+    toLeadId: uuidSchema.nullable().optional(),
+    toVerifierId: uuidSchema.nullable().optional(),
+    toOwnerId: uuidSchema.nullable().optional(),
+    toTicketAssigneeId: uuidSchema.nullable().optional(),
+    reason: z.string().trim().min(3, 'Give the reason for reassigning this work.').max(500, 'The reason is too long (500 characters at most).'),
+    confirm: z.literal(true, { errorMap: () => ({ message: 'Confirm the reassignment after checking the summary.' }) })
+  })
+  .strict();
+export type EmployeeReassignWorkInput = z.infer<typeof employeeReassignWorkSchema>;
+export const employeeTransferEmployeesQuerySchema = z
+  .object({
+    search: z.string().trim().max(120).optional(),
+    ceoId: uuidSchema.optional(),
+    departmentId: uuidSchema.optional(),
+    role: assignableRoleSchema.optional(),
+    teamId: uuidSchema.optional(),
+    status: z.enum(['ACTIVE', 'SUSPENDED', 'PENDING', 'REVOKED', 'REJECTED']).optional(),
+    page: z.coerce.number().int().min(1).max(10000).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(20)
+  })
+  .strict();
+export const employeeTransferHistoryQuerySchema = z
+  .object({
+    profileId: uuidSchema.optional(),
+    search: z.string().trim().max(120).optional(),
+    ceoId: uuidSchema.optional(),
+    departmentId: uuidSchema.optional(),
+    status: z.enum(EMPLOYEE_TRANSFER_STATUSES).optional(),
+    page: z.coerce.number().int().min(1).max(10000).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(20)
+  })
+  .strict();
+export type EmployeeTransferPlanInput = z.infer<typeof employeeTransferPlanSchema>;
+export type EmployeeTransferCreateInput = z.infer<typeof employeeTransferCreateSchema>;
+export type EmployeeTransferEmployeesQuery = z.infer<typeof employeeTransferEmployeesQuerySchema>;
+export type EmployeeTransferHistoryQuery = z.infer<typeof employeeTransferHistoryQuerySchema>;
+
+// Talent pool (migration 20270504000100)
+// ---------------------------------------------------------------------------
+const talentText = z.string().trim().max(500, 'Keep this under 500 characters.');
+/** The candidate joins (with interests, hobbies and job type) or leaves the talent pool */
+export const candidateTalentPoolSchema = z
+  .object({
+    join: z.boolean({ message: 'Say whether to join or leave the talent pool.' }),
+    interests: talentText.optional(),
+    hobbies: talentText.optional(),
+    jobType: z.enum(['FULL_TIME', 'INTERNSHIP', 'ANY']).optional()
+  })
+  .strict();
+export const recruiterTalentPoolQuerySchema = z
+  .object({ q: z.string().trim().max(100, 'Keep the search under 100 characters.').optional(), page: z.coerce.number().int().min(1).max(1000).default(1) })
+  .strict();
+
+// ---- Crocodial Activity: HR's direct access (migration 20270503000100) ----
+export const crocHrEmployeeQuerySchema = z.object({
+  profileId: uuidSchema, from: isoDate, to: isoDate,
+  page: z.coerce.number().int().min(1).max(10000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(50)
+}).strict()
+  .refine(crocReportPeriodOk, { message: 'The start date is after the end date.', path: ['from'] })
+  .refine(crocReportPeriodShort, { message: `Choose at most ${CROC_REPORT_MAX_DAYS} days.`, path: ['to'] });
+export type CrocHrEmployeeQuery = z.infer<typeof crocHrEmployeeQuerySchema>;
+export const crocHrEmployeePdfQuerySchema = z.object({ profileId: uuidSchema, from: isoDate, to: isoDate }).strict()
+  .refine(crocReportPeriodOk, { message: 'The start date is after the end date.', path: ['from'] })
+  .refine(crocReportPeriodShort, { message: `Choose at most ${CROC_REPORT_MAX_DAYS} days.`, path: ['to'] });

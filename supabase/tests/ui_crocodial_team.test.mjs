@@ -189,7 +189,7 @@ try {
     check(await page.getByRole('button', { name: 'Schedule the demo now' }).isVisible(), `${label}: and can schedule it at once`);
     await page.getByRole('button', { name: 'Done' }).click();
     await page.getByRole('row', { name: /Ravi Patel/ }).getByText('In Appointo').waitFor();
-    check(/Demo Required/.test(await page.getByRole('row', { name: /Ravi Patel/ }).innerText()), `${label}: the row shows Demo Required and In Appointo`);
+    check(/Demo Ready/.test(await page.getByRole('row', { name: /Ravi Patel/ }).innerText()), `${label}: the row shows Demo Ready and In Appointo`);
     check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${label}: My leads does not scroll sideways`);
     reset();
     await page.goto(base);

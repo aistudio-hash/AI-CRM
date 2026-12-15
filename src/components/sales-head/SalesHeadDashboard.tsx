@@ -215,7 +215,7 @@ export const SalesHeadDashboard: React.FC = () => {
       {page === 'demo-whatsapp' && <DemoWhatsAppSettingsPage />}
       {page === 'crocodial' && <CrocodialTeamPanel title={operationsHead ? 'Crocodial Overview — My Sales Departments' : 'Department Crocodial Activity'} />}
       {page === 'crocodial-me' && <CrocodialActivityPanel title="My Crocodial Activity" showDemos={false} />}
-      {page === 'crocodial-setup' && operationsHead && <CrocodialAdminPage scope="CEO" />}
+      {page === 'crocodial-setup' && operationsHead && <CrocodialAdminPage scope="CEO" userId={user?.id} />}
       {page === 'crocodial-leads' && <CrocodialLeadsPanel title="My Crocodial Leads" hideWhenOff={false} />}
       {page === 'notices' && <ClientNotices />}
       {page === 'employee-reviews' && <MyReviews showSummary={!!profile?.isOperationsHead} />}
