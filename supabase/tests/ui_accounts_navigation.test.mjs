@@ -64,8 +64,8 @@ try {
     const { ctx, page } = await open();
     const labels = await top(page);
     const at = n => labels.indexOf(n);
-    const inOrder = ['Attendance', 'Meetings', 'Notice Board', 'Wallet', 'Home', 'Payments', 'Finance', 'Finance Email', 'Reports', 'GST', 'Customers'].every((n, i, all) => at(n) >= 0 && (i === 0 || at(all[i - 1]) < at(n)));
-    check(inOrder && at('Finance Email') === at('Finance') + 1 && at('GST') === at('Reports') + 1 && at('Customers') === at('GST') + 1, 'sidebar: Attendance, Meetings, Notice Board, Wallet, Home, Payments, Finance, Finance Email, Reports, GST, Customers', labels);
+    const inOrder = ['Attendance', 'Meetings', 'Notice Board', 'Wallet', 'Home', 'Payments', 'Finance', 'Finance Email', 'Reports', 'Customer', 'GST'].every((n, i, all) => at(n) >= 0 && (i === 0 || at(all[i - 1]) < at(n)));
+    check(inOrder && at('Finance Email') === at('Finance') + 1 && at('Customer') === at('Reports') + 1 && at('GST') === at('Customer') + 1, 'sidebar: Attendance, Meetings, Notice Board, Wallet, Home, Payments, Finance, Finance Email, Reports, Customer, GST', labels);
     const fin = side(page).getByRole('button', { name: 'Finance', exact: true });
     check((await fin.getAttribute('aria-expanded')) === 'false', 'Finance starts collapsed on Home');
     await fin.click();
@@ -81,7 +81,7 @@ try {
     check((await side(page).getByRole('button', { name: 'Expenses' }).getAttribute('aria-current')) === 'page', 'the open Finance page is marked');
     check((await page.getByRole('tablist', { name: 'Finance sections' }).count()) === 0, 'no horizontal Finance tabs');
     check((await page.getByRole('tablist', { name: 'Payments sections' }).count()) === 0, 'Payments tabs are not shown on the Finance page');
-    await side(page).getByRole('button', { name: 'Customers' }).click();
+    await side(page).getByRole('button', { name: 'Customer', exact: true }).click();
     await page.waitForTimeout(300);
     check(pathOf(page) === `${BASE}/customers`, 'Customers opens its own address', pathOf(page));
     check((await fin.getAttribute('aria-expanded')) === 'true', 'Finance can stay open while another page is open (the person closes it)');
@@ -90,7 +90,7 @@ try {
     check(pathOf(page) === `${BASE}/gst`, 'GST opens its own address', pathOf(page));
     await page.goBack(); await page.waitForTimeout(300);
     check(pathOf(page) === `${BASE}/customers`, 'Back returns to Customers', pathOf(page));
-    check((await side(page).getByRole('button', { name: 'Customers' }).getAttribute('aria-current')) === 'page', 'Back marks Customers');
+    check((await side(page).getByRole('button', { name: 'Customer', exact: true }).getAttribute('aria-current')) === 'page', 'Back marks Customers');
     await page.goBack(); await page.waitForTimeout(300);
     check(pathOf(page) === `${BASE}/finance/expenses`, 'Back returns to Expenses', pathOf(page));
     check((await side(page).getByRole('button', { name: 'Expenses' }).getAttribute('aria-current')) === 'page', 'Back marks Expenses in the Finance list');
@@ -114,7 +114,7 @@ try {
   {
     const { ctx, page } = await open({ desk: false });
     const labels = await top(page);
-    check(!labels.includes('GST') && !labels.includes('Customers') && labels.includes('Finance') && labels.includes('Reports'), 'without the desk there is no GST or Customers entry', labels);
+    check(!labels.includes('GST') && !labels.includes('Customer') && labels.includes('Finance') && labels.includes('Reports'), 'without the desk there is no GST or Customers entry', labels);
     await ctx.close();
   }
   // ---- a phone: the menu holds the Finance list
@@ -165,6 +165,38 @@ try {
     await nd.page.getByTestId('department-box-other').waitFor();
     check((await nd.page.getByTestId('other-label').innerText()) === 'Miscellaneous income' && (await nd.page.getByTestId('other-label-edit').count()) === 0, 'without the desk the name is shown without an Edit icon');
     await nd.ctx.close();
+  }
+  // ---- Department Income: income and expenses by department and division
+  {
+    const { ctx, page } = await open({ at: `${BASE}/finance/department-income` });
+    const box = page.getByTestId('division-summary');
+    await box.getByTestId('division-row').first().waitFor();
+    const cats = await box.locator('[data-testid="income-category"], [data-testid="expense-category"]').allInnerTexts();
+    for (const c of ['Whatsbox Sales Income', 'Whatsbox Support Income', 'Whatsbox Sales Expense', 'Whatsbox Support Expense', 'Wabastore Sales Income', 'Wabastore Support Income', 'Wabastore Sales Expense', 'Wabastore Support Expense'])
+      check(cats.includes(c), `the category "${c}" is shown`);
+    const totals = await box.getByTestId('division-total').allInnerTexts();
+    check(totals[0].includes('Whatsbox total') && totals[0].includes('₹1,500') && totals[0].includes('₹200') && totals[0].includes('₹1,300'), 'Whatsbox total = Sales + Support: income 1,500, expense 200, net 1,300', totals[0]);
+    check(totals[1].includes('Wabastore total') && totals[1].includes('₹340') && totals[1].includes('₹450') && totals[1].includes('-₹110'), 'Wabastore total includes the not-classified record: income 340, expense 450, net -110', totals[1]);
+    check((await box.getByTestId('division-unclassified').innerText()).includes('Wabastore'), 'records with no division are flagged for classification, not guessed');
+    await box.getByTestId('division-division').selectOption('SUPPORT');
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="division-row"]').length === 2);
+    check((await page.evaluate(() => window.__divQueries.at(-1).division)) === 'SUPPORT', 'the division filter is sent');
+    await box.getByTestId('division-department').selectOption({ label: 'Wabastore' }).catch(() => {});
+    await box.getByTestId('division-from').fill('2026-12-02');
+    await box.getByTestId('division-to').fill('2026-12-01');
+    check((await box.getByRole('alert').innerText()).includes('start date is after'), 'a backwards date range is refused on screen');
+    await box.getByTestId('division-to').fill('2026-12-31');
+    await page.waitForFunction(() => window.__divQueries.at(-1).from === '2026-12-02' && window.__divQueries.at(-1).to === '2026-12-31');
+    check(true, 'the date range is sent');
+    const [dl] = await Promise.all([page.waitForEvent('download'), box.getByTestId('division-export').click()]);
+    const csv = await (await import('node:fs/promises')).readFile(await dl.path(), 'utf8');
+    check(csv.includes('Whatsbox Support Income') || csv.includes('Wabastore Support Income'), 'the CSV carries the same classification', csv.slice(0, 200));
+    check(!(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)), 'desktop: the page does not scroll sideways');
+    await ctx.close();
+    const ph = await open({ at: `${BASE}/finance/department-income`, viewport: { width: 390, height: 844 } });
+    await ph.page.getByTestId('division-row').first().waitFor();
+    check(!(await ph.page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)), 'phone: the summary does not scroll the page sideways (the table scrolls inside its card)');
+    await ph.ctx.close();
   }
   check(errors.length === 0, 'no page error and no native dialog', errors);
   console.log(`=== ${passed} ACCOUNTS NAVIGATION BROWSER CHECKS PASSED ===`);

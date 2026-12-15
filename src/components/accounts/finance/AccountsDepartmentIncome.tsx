@@ -10,6 +10,7 @@ import { DepartmentBusinessDetail } from '../../reports/DepartmentBusinessDetail
 import { MANUAL_INCOME_OTHER } from '../../../../shared/validation';
 import { userMessage } from '../../../lib/feedback/errors';
 import { ManualIncomeForm } from '../desk/ManualIncome';
+import { DivisionSummaryTable } from './DivisionSummaryTable';
 import { OtherAddMenu, OtherTransactionForm, OtherTransactionsModal } from '../desk/OtherTransactions';
 import type { OtherKind } from '../../../../shared/contracts';
 
@@ -152,6 +153,7 @@ export const AccountsDepartmentIncome: React.FC<{ extra?: React.ReactNode; desk?
                 />
               </div>
             </div>
+            <DivisionSummaryTable />
             {shown.length === 0 ? (
               <Empty title="No department matches your search" />
             ) : (

@@ -45,9 +45,9 @@ const REPORT_STYLE: Record<AiStudioReportStatus, string> = {
   APPROVED: 'bg-emerald-50 text-emerald-700'
 };
 export const ReportStatusBadge: React.FC<{ status: AiStudioReportStatus }> = ({ status }) => <span className={`${chip} ${REPORT_STYLE[status]}`}>{AI_STUDIO_REPORT_STATUS_LABELS[status]}</span>;
-/** 20270302000100: the report reached HR's AI Studio Performance (and is still approved: a later return or rejection takes it off). */
+/** 20270302000100: the report reached HR's AI Studio Performance. 20270506000100: it does so on submission (a return or rejection takes it off). */
 export const isSentToHr = (r: { status: AiStudioReportStatus; sentToHrAt?: string | null }) =>
-  !!r.sentToHrAt && (r.status === 'PENDING_DH_APPROVAL' || r.status === 'APPROVED');
+  !!r.sentToHrAt && (r.status === 'PENDING_TL_APPROVAL' || r.status === 'PENDING_DH_APPROVAL' || r.status === 'APPROVED');
 export const SentToHrBadge: React.FC<{ at?: string | null }> = ({ at }) => (
   <span className={`${chip} bg-indigo-50 text-indigo-700`} title={at ? `Sent to HR ${new Date(at).toLocaleString('en-IN')}` : undefined} data-testid="sent-to-hr">Sent to HR</span>
 );

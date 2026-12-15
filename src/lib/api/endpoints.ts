@@ -161,7 +161,7 @@ import type {
   ChecklistItem,
   ConsultantNote,
   ExpensesPage,
-  CustomerRevenuePage, DepartmentFinance, FinanceMailList,
+  CustomerRevenuePage, DepartmentFinance, DivisionSummary, FinanceMailList,
   FinanceSummary,
   FinanceTrend,
   IncomePage,
@@ -569,6 +569,7 @@ export const financeApi = {
   summary: (q: { departmentId?: string; from?: string; to?: string } = {}) => api.get<FinanceSummary>('/accounts/finance/summary', { ...q }),
   /** Earnings and expenses of each revenue department (Accounts, Education & Training and HR are left out). */
   departments: () => api.get<DepartmentFinance[]>('/accounts/finance/departments'),
+  divisionSummary: (q: { departmentId?: string; division?: string; from?: string; to?: string } = {}) => api.get<DivisionSummary>('/accounts/finance/division-summary', { ...q }),
   income: (q: { search?: string; departmentId?: string; from?: string; to?: string; page?: number; pageSize?: number } = {}) =>
     api.get<IncomePage>('/accounts/finance/income', { ...q }),
   financeMail: (q: { status?: string; limit?: number } = {}) => api.get<FinanceMailList>('/accounts/finance-mail', { ...q }),
