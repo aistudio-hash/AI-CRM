@@ -88,7 +88,7 @@ export const HomePage: React.FC<HomeProps> = ({ go, workspace, pipelineCounts, o
         // phones show only the key numbers below (owner, 9 Dec 2026: Home must be easy to read on a phone)
         <section aria-label="Assigned leads and demos" className="hidden md:block space-y-2">
           <h2 className="text-sm font-extrabold text-slate-900">Assigned leads and demos</h2>
-          <BaMetricCards metrics={metrics} onOpen={t => go(t === 'leads' ? 'assigned-leads' : 'demo-management')} />
+          <BaMetricCards metrics={metrics} onOpen={t => t === 'follow-ups' ? go('tasks', { filter: 'FOLLOW_UP' }) : go(t === 'leads' ? 'assigned-leads' : 'demo-management')} />
         </section>
       )}
       {data && (

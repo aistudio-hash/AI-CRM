@@ -43,7 +43,7 @@ export const stampText = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }) : '-';
 
 /** The Business Associate's overview cards. The numbers come from one database function that counts the rows the tables list. */
-export const BaMetricCards: React.FC<{ metrics: BaDashboardMetrics | null; onOpen?: (target: 'leads' | 'demos') => void }> = ({ metrics: m, onOpen }) => {
+export const BaMetricCards: React.FC<{ metrics: BaDashboardMetrics | null; onOpen?: (target: 'leads' | 'demos' | 'follow-ups') => void }> = ({ metrics: m, onOpen }) => {
   const v = (n: number | undefined) => (m ? n ?? 0 : '…');
   return (
     <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3" data-testid="ba-metrics" aria-busy={!m}>
@@ -56,7 +56,7 @@ export const BaMetricCards: React.FC<{ metrics: BaDashboardMetrics | null; onOpe
       <StatCard label="Today's Demos" value={v(m?.todaysDemos)} />
       <StatCard label="Completed Demos" value={v(m?.completedDemos)} tone="green" />
       <StatCard label="Cancelled Demos" value={v(m?.cancelledDemos)} />
-      <StatCard label="Pending Follow-ups" value={v(m?.pendingFollowUps)} tone="amber" />
+      <StatCard label="Pending Follow-ups" value={v(m?.pendingFollowUps)} tone="amber" onClick={onOpen ? () => onOpen('follow-ups') : undefined} />
     </div>
   );
 };

@@ -572,7 +572,7 @@ for (const label of ['Quotation', 'Demo Schedule', 'Scope of Project']) {
 }
 ok('Sales member: Quotation, Demo Schedule and Scope of Project open');
 // the pages that came from the Sales Team Member dashboard are in the unified one
-for (const [label, heading] of [['My Customers', /My Customers|Customers/], ['Tasks & Follow-ups', /Tasks & Follow-ups/], ['Calendar', /Calendar/], ['Invoices', /Invoices/], ['Subscriptions', /^Subscriptions$/], ['Settings', /Settings|Targets/]]) {
+for (const [label, heading] of [['My Customers', /My Customers|Customers/], ['Tasks & Follow-ups', /Customer follow-ups/], ['Calendar', /Calendar/], ['Invoices', /Invoices/], ['Subscriptions', /^Subscriptions$/], ['Settings', /Settings|Targets/]]) {
   await menu(sm, label);
   await sm.getByRole('heading', { name: heading }).first().waitFor({ timeout: 15000 }).catch(() => fail(`Sales member: ${label} did not open in the unified dashboard`));
 }
