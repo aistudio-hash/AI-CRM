@@ -445,7 +445,8 @@ export const ThemePicker: React.FC = () => {
 
 /** The signed-in person: initials, name and role. */
 export const UserChip: React.FC<{ name: string; role: string }> = ({ name, role }) => (
-  <div className="flex items-center gap-2.5 pl-2.5 ml-1">
+  // hidden on a phone: the initials are decorative and the top bar has no room left for Sign out
+  <div className="hidden sm:flex items-center gap-2.5 pl-2.5 ml-1">
     <div className="w-[38px] h-[38px] rounded-full bg-navy-800 text-white font-extrabold text-[13px] flex items-center justify-center shrink-0 ring-2 ring-white shadow-[0_0_0_3px_rgb(var(--c-blue-100))]" aria-hidden="true">
       {initialsOf(name)}
     </div>

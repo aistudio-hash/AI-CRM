@@ -1,5 +1,5 @@
 -- =============================================================================
--- Late Arrival notification (migration 20270506000100): a first Punch In of today at 10:30 India time or later tells the employee's
+-- Late Arrival notification (migration 20270506000300): a first Punch In of today at 10:30 India time or later tells the employee's
 -- Operations Head, Department Head and HR, once per employee and day, with the delay counted from 10:00. Before 10:30: nothing.
 -- The Late marking (20270212000100) is not changed. Own rows are removed at the start and the end.
 -- =============================================================================
@@ -18,8 +18,8 @@ delete from test.users where name like 'la\_%';
 delete from teams where department_id in (select id from departments where slug like 'la-%');
 delete from departments where slug like 'la-%';
 
-\i supabase/migrations/20270506000100_attendance_late_arrival_alert.sql
-\i supabase/migrations/20270506000100_attendance_late_arrival_alert.sql
+\i supabase/migrations/20270506000300_attendance_late_arrival_alert.sql
+\i supabase/migrations/20270506000300_attendance_late_arrival_alert.sql
 
 \echo '   the rule'
 create or replace function test.la_at(p_day date, p_time text) returns timestamptz language sql immutable as $$

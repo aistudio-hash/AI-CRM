@@ -15,6 +15,7 @@ import { DemoMeetLink, useMeetLinkFollowUp, waitsForMeetLink } from './DemoMeetL
 import { languageName } from './locales';
 import { DemoReadyPanel } from './DemoReadyPanel';
 import { SchedulingRequestsPanel } from './SchedulingRequestsPanel';
+import { PhoneFold } from '../common/PhoneFold';
 
 /**
  * My Demos (Telecaller): every lead of this Telecaller that has a demo status, read from the same lead / contact / demo rows the Business
@@ -89,29 +90,38 @@ export const MyDemosPage: React.FC<{ highlightLeadId?: string }> = ({ highlightL
   return (
     <div className="space-y-5">
       <PageTitle title="My Demos" subtitle="The demos of your leads. The Business Associate schedules and runs them; every status change appears here. The demo incentive counts when the demo is completed with the authorised person present." />
+      <PhoneFold label="counts" testId="my-demos-counts">
       {appointo ? (
         <div className="grid grid-cols-2 md:grid-cols-6 gap-3" data-testid="tc-appointo-metrics">
           <StatCard label="Demo Ready Leads" value={appointo.demoReady} onClick={clear} />
           <StatCard label="Pending Assignment" value={appointo.pendingAssignment} tone="amber" onClick={() => pick('PENDING_ASSIGNMENT', '')} />
           <StatCard label="Assigned" value={appointo.assigned} tone="blue" onClick={() => pick('ASSIGNED', '')} />
-          <StatCard label="Scheduled" value={appointo.scheduled} tone="blue" onClick={() => pick('', 'DEMO_SCHEDULED')} />
+          {/* only demos still to come (telecaller_appointo_metrics: ends_at > now); a past demo nobody closed is not counted here */}
+          <StatCard label="Upcoming" value={appointo.scheduled} tone="blue" onClick={() => pick('', 'DEMO_SCHEDULED')} />
           <StatCard label="Completed" value={appointo.completed} tone="green" onClick={() => pick('', 'DEMO_COMPLETED')} />
           <StatCard label="Cancelled" value={appointo.cancelled} tone="red" onClick={() => pick('', 'DEMO_CANCELLED')} />
         </div>
       ) : <TelecallerDemoCards metrics={metrics} />}
+      </PhoneFold>
       <DemoReadyPanel onBooked={load} />
       <SchedulingRequestsPanel onBooked={load} />
       {error && <ErrorBanner message={error} onRetry={load} />}
       {mine?.row && (
+        <PhoneFold label="this week">
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3" data-testid="my-demo-week">
           {[['Completed this week', String(mine.row.completed)], ['Booked this week', String(mine.row.booked ?? 0)], ['Show rate', mine.row.showRate === null ? '–' : `${mine.row.showRate}%`],
             ['Rank in your group', mine.row.peerRank ? `${mine.row.peerRank} of ${mine.row.peerSize}` : 'Not evaluated yet']].map(([k, v]) => (
             <div key={k} className="rounded-xl border border-slate-200 bg-white p-3"><div className="text-[11px] text-slate-500">{k}</div><div className="text-lg font-extrabold text-slate-900">{v}</div></div>
           ))}
         </div>
+        </PhoneFold>
       )}
       <Card>
         <div className="p-4 flex flex-wrap items-center gap-3 border-b border-slate-100">
+          <label htmlFor="md-search" className="sr-only">Search</label>
+          <input id="md-search" type="search" className={tcInput} placeholder="Search name, business, phone or lead ID" maxLength={100} value={search} onChange={e => setSearch(e.target.value)} />
+          <PhoneFold label="filters" testId="my-demos-filters">
+          <div className="flex flex-wrap items-center gap-3">
           <label htmlFor="md-status" className="sr-only">Demo status</label>
           <select id="md-status" className={tcSelect} value={status} onChange={e => setStatus(e.target.value)}>
             <option value="">All demo statuses</option>
@@ -131,11 +141,11 @@ export const MyDemosPage: React.FC<{ highlightLeadId?: string }> = ({ highlightL
               </select>
               <label className="flex items-center gap-1 text-xs text-slate-600">From <input type="date" aria-label="From date" className={tcInput} value={from} max={to || undefined} onChange={e => setFrom(e.target.value)} /></label>
               <label className="flex items-center gap-1 text-xs text-slate-600">To <input type="date" aria-label="To date" className={tcInput} value={to} min={from || undefined} onChange={e => setTo(e.target.value)} /></label>
-              <label htmlFor="md-search" className="sr-only">Search</label>
-              <input id="md-search" type="search" className={tcInput} placeholder="Search name, business, phone or lead ID" maxLength={100} value={search} onChange={e => setSearch(e.target.value)} />
-              {filtered && <button type="button" className={tcBtn.secondary} onClick={clear}>Clear filters</button>}
             </>
           )}
+          </div>
+          </PhoneFold>
+          {filtered && <button type="button" className={tcBtn.secondary} onClick={clear}>Clear filters</button>}
         </div>
         {data === null ? <Spinner label="Loading demos…" /> : data.items.length === 0 ? (
           filtered ? <EmptyState title="Nothing matches these filters">Change or clear the filters.</EmptyState>

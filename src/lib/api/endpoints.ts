@@ -1335,7 +1335,7 @@ export const crocodialApi = {
   saveConnection: (body: { id?: string; name: string; externalAccountLabel?: string | null; credentialRef?: string | null; enabled?: boolean; departmentIds?: string[] }) =>
     api.post<CrocodialConnection>('/crocodial/connections', body),
   testConnection: (id: string) => api.post<CrocodialTestResult>(`/crocodial/connections/${id}/test`, {}),
-  /** (20270428000300) remove a switched-off connection that never counted anything; the name is typed to confirm */
+  /** (20270503000200) remove a switched-off connection that never counted anything; the name is typed to confirm */
   removeConnection: (id: string, confirmName: string) => api.post<CrocodialAdminOverview>(`/crocodial/connections/${id}/remove`, { confirmName }),
   /** (20270328000100) the Admin account: branches, users, mapping, counts and overlaps */
   account: (id: string) => api.get<CrocodialAccount>(`/crocodial/connections/${id}/account`),
@@ -1520,7 +1520,7 @@ export const supportAllocationApi = {
     api.post<SupportMappingSaved>('/support-allocation/mapping', body)
 };
 
-/** Employee transfer between departments: the Super Admin's screen (migration 20270503000200; the database checks the role and every rule) */
+/** Employee transfer between departments: the Super Admin's screen (migration 20270503000250; the database checks the role and every rule) */
 export type EmployeeTransferPlacement = {
   profileId: string; role: 'DEPARTMENT_HEAD' | 'TEAM_HEAD' | 'TEAM_MEMBER'; ceoId?: string | null; departmentId?: string | null; teamId?: string | null;
   teamLeadId?: string | null; successorLeadId?: string | null; salesSubRole?: string | null; headDivision?: 'SALES' | 'SUPPORT' | null; effectiveDate?: string | null;

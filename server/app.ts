@@ -381,7 +381,7 @@ app.on(['GET', 'POST'], '/internal/automations/dispatch', async c => {
     if (error) log('error', 'ticket escalation failed', c, { message: error.message });
     else ticketsEscalated = Number(data) || 0;
   }
-  // Employee transfers dated for a later day (20270503000200): apply the ones that are due, each in its own sub-transaction; a failed one is marked
+  // Employee transfers dated for a later day (20270503000250): apply the ones that are due, each in its own sub-transaction; a failed one is marked
   // Rejected with its reason. Quiet when the migration has not been run yet.
   let employeeTransfers: unknown = null;
   if (hasServiceClient()) {

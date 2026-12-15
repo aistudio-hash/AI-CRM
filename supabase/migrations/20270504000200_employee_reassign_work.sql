@@ -1,6 +1,6 @@
 -- Employee transfer, part 3: "Reassign work" (Super Admin). See docs/EMPLOYEE_TRANSFER.md.
 --
--- WHY: part 1 (20270503000200_employee_transfer.sql) refuses to transfer a person who still owns customers, looks after customers (Support Team Member, Team Lead,
+-- WHY: part 1 (20270503000250_employee_transfer.sql) refuses to transfer a person who still owns customers, looks after customers (Support Team Member, Team Lead,
 -- Meta verifier) or has open tickets, because a customer follows its owner and nothing may move silently. This migration adds the separate, explicit step that
 -- clears those holdings: the Super Admin looks at what the person holds, chooses an eligible colleague for each kind of work, and gives a reason.
 --
@@ -13,7 +13,7 @@
 --   * public.reassignment_resolve also resolves the two new kinds (the colleague is checked by the same rules).
 -- RULES (decision of the owner, 2026-12): an owner changes only to a colleague of the SAME team as the customer, so the customer's team and department do not change
 -- and revenue attribution (customers.acquisition_department_id) is never touched; Accounts' payment owner is a different field and is not touched either.
--- Super Admin only, enforced here. Run after 20270503000200_employee_transfer.sql. Safe to run again.
+-- Super Admin only, enforced here. Run after 20270503000250_employee_transfer.sql. Safe to run again.
 
 alter table public.reassignment_queue drop constraint if exists reassignment_queue_kind_check;
 alter table public.reassignment_queue add constraint reassignment_queue_kind_check

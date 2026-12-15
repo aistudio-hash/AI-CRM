@@ -1,6 +1,6 @@
 -- =============================================================================
 -- Late Arrival notification (docs/ATTENDANCE_MANAGEMENT.md "Late Arrival notification").
--- Run after 20270505000300_ba_contact_follow_up_date.sql. Additive and safe to run twice; no attendance row is changed or deleted.
+-- Run after 20270506000200_attendance_day_starts_1000.sql. Additive and safe to run twice; no attendance row is changed or deleted.
 --
 -- When an employee's first Punch In of the day is at 10:30 India time or later (to the minute: 10:29:59 is 10:29, no alert; 10:30:00 is
 -- an alert), the CRM bell of these people gets ONE "Late arrival" notification:

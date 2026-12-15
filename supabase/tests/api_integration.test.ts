@@ -19350,7 +19350,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   }
 }
 
-// --- Employee transfer between departments (migration 20270503000200): the Super Admin's screen, API and daily job ---
+// --- Employee transfer between departments (migration 20270503000250): the Super Admin's screen, API and daily job ---
 {
   const mkd = async (slug: string, name: string) => {
     const d = (await db.query(`insert into departments (slug, name) values ($1, $2) returning id`, [slug, name])).rows[0].id as string;

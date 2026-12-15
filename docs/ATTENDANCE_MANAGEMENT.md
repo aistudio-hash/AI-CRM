@@ -175,6 +175,11 @@ Technical Consultant, AI Studio, AI Design Studio, International, Reseller, HR a
 | 11:00 | Late | 30 |
 
 - The official reporting time stays **10:00** (reminders, "Not punched in" and "Absent" are unchanged). Late counts from **10:30**.
+- **Day starts** is **10:00 for every employee** in every department (migration `20270506000200_attendance_day_starts_1000.sql`):
+  Today's Attendance Overview ("Day starts"), Team attendance ("Day started …", Shift not started / Not punched in / Absent for today)
+  and the attendance statement (shift start, shift filter) all use `private.attendance_reporting_time()`. Before, they showed each
+  person's own Punch In reminder time, else the company reminder time. The reminders themselves still use those times; no attendance
+  record or reminder preference was changed. Tests: `supabase/tests/attendance_day_starts_test.sql`.
 - The Punch In is read in Asia/Kolkata and cut to the whole minute (10:30:59 is still Present), matching the time shown on screen.
 - It lives in one database function, `private.attendance_late_minutes(punch_in_at)` (with `private.attendance_reporting_time()` and
   `private.attendance_late_after()`). Team attendance (`attendance_team_overview`: Department Heads, CEOs, Team Leads, HR, Super Admin,
@@ -189,7 +194,7 @@ Technical Consultant, AI Studio, AI Design Studio, International, Reseller, HR a
 
 ## Late Arrival notification (10:30 or later)
 
-Migration `20270506000100_attendance_late_arrival_alert.sql`. When an employee's **first Punch In of today** is at **10:30 India time or
+Migration `20270506000300_attendance_late_arrival_alert.sql`. When an employee's **first Punch In of today** is at **10:30 India time or
 later** (to the minute: 10:29:59 sends nothing, 10:30:00 sends), the CRM bell of these people gets one "Late arrival" notification:
 
 | Punch In | 09:45 | 10:00 | 10:15 | 10:29 | 10:30 | 10:31 | 10:45 | 11:00 |

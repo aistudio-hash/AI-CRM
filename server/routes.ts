@@ -654,7 +654,7 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/support-allocation/mapping', handler: supportAllocation.overview },
   { method: 'POST', path: '/support-allocation/mapping/preview', handler: supportAllocation.preview },
   { method: 'POST', path: '/support-allocation/mapping', handler: supportAllocation.save, options: S },
-  // Employee transfer between departments (Super Admin; 20270503000200): the screen's lists, the summary before confirming, the transfer, its history
+  // Employee transfer between departments (Super Admin; 20270503000250): the screen's lists, the summary before confirming, the transfer, its history
   { method: 'GET', path: '/employee-transfers/employees', handler: employeeTransfer.employees },
   { method: 'GET', path: '/employee-transfers/destinations', handler: employeeTransfer.destinations },
   { method: 'GET', path: '/employee-transfers/history', handler: employeeTransfer.history },

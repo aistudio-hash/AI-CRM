@@ -133,6 +133,8 @@ try {
   await page.keyboard.press('Escape').catch(() => undefined);
   await page.reload();
   await page.evaluate(() => window.mount('mine'));
+  // on a phone the counts fold behind "Show counts" (PhoneFold) so the demo list comes first
+  await page.getByTestId('my-demos-counts-toggle').click();
   await page.getByTestId('tc-appointo-metrics').waitFor();
   check(/Pending Assignment/.test(await page.getByTestId('tc-appointo-metrics').innerText()), 'the Appointo cards replace the older cards');
   await page.getByRole('button', { name: 'Assign a Business Associate for Kale Dairy' }).click();

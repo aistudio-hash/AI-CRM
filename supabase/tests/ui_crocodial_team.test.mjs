@@ -150,14 +150,19 @@ try {
     check(await page.getByLabel('By team').getByText(/^Department Head: 1 connected/).isVisible() && !(await page.getByLabel('By team').getByText(/No team/).count()),
       `${label}: and grouped as Department Head, not "No team"`);
 
+    // a phone shows one card per lead, wider screens the table (CrocodialLeads)
+    const phone = label === 'phone';
+    const listId = phone ? 'croc-leads-cards' : 'croc-leads-table';
+    const itemId = phone ? 'croc-lead-card' : 'croc-lead-row';
+    const rowOf = re => phone ? page.getByTestId('croc-lead-card').filter({ hasText: re }) : page.getByRole('row', { name: re });
     // "My Crocodial Leads": the leads Crocodial assigns to the person, with filters, search and paging
     reset(); state.self = true;
     await page.goto(base);
     await page.evaluate(() => window.mountLeads());
-    await page.getByTestId('croc-leads-table').waitFor();
+    await page.getByTestId(listId).waitFor();
     check(!last('/crocodial/leads').query.profileId && last('/crocodial/leads').auth === 'Bearer test-token', `${label}: leads are read for the signed-in person (no person id sent)`);
-    check(await page.getByTestId('croc-lead-row').count() === 25 && await page.getByText('Showing 1–25 of 30').isVisible(), `${label}: one page of 25 leads`);
-    const ravi = page.getByRole('row', { name: /Ravi Patel/ });
+    check(await page.getByTestId(itemId).count() === 25 && await page.getByText('Showing 1–25 of 30').isVisible(), `${label}: one page of 25 leads`);
+    const ravi = rowOf(/Ravi Patel/);
     check(await ravi.getByText('XXXXXX1000').isVisible() && await ravi.getByText(/\(due\)/).isVisible(), `${label}: masked phone, and a due follow-up is marked`);
     await page.getByRole('button', { name: 'Next page' }).click();
     await page.getByText('Showing 26–30 of 30').waitFor();
@@ -168,16 +173,16 @@ try {
     await page.getByRole('button', { name: /^All/ }).click();
     await page.getByLabel('Search Crocodial leads').fill('ravi');
     await page.waitForTimeout(600);
-    check(last('/crocodial/leads').query.search === 'ravi' && await page.getByTestId('croc-lead-row').count() === 1, `${label}: search`);
+    check(last('/crocodial/leads').query.search === 'ravi' && await page.getByTestId(itemId).count() === 1, `${label}: search`);
     check(!(await page.getByRole('button', { name: /^Demo required/ }).count()), `${label}: a Team Lead's or head's own list has no Demo required button`);
 
     // the Telecaller's My leads: Demo required sends the lead to Appointo; afterwards it shows In Appointo
     reset(); state.self = true; state.crm = true;
     await page.goto(base);
     await page.evaluate(() => window.mountTcLeads());
-    await page.getByTestId('croc-leads-table').waitFor();
+    await page.getByTestId(listId).waitFor();
     check(await page.getByRole('button', { name: /^Demo required for / }).count() === 24, `${label}: every lead not in Appointo has Demo required`);
-    const past = page.getByRole('row', { name: /Lead 2\b/ });
+    const past = rowOf(/Lead 2(?!\d)/);
     check(await past.getByText('Past lead stage').isVisible() && !(await past.getByRole('button', { name: /^Demo required/ }).count()), `${label}: a lead past the lead stage says so, with no button`);
     await page.getByRole('button', { name: 'Demo required for Ravi Traders' }).click();
     await page.getByRole('heading', { name: 'Demo required' }).waitFor();
@@ -188,8 +193,8 @@ try {
     check(/Bina BA/.test(await page.getByTestId('croc-demo-sent').innerText()), `${label}: the Telecaller sees who has it`);
     check(await page.getByRole('button', { name: 'Schedule the demo now' }).isVisible(), `${label}: and can schedule it at once`);
     await page.getByRole('button', { name: 'Done' }).click();
-    await page.getByRole('row', { name: /Ravi Patel/ }).getByText('In Appointo').waitFor();
-    check(/Demo Ready/.test(await page.getByRole('row', { name: /Ravi Patel/ }).innerText()), `${label}: the row shows Demo Ready and In Appointo`);
+    await rowOf(/Ravi Patel/).getByText('In Appointo').waitFor();
+    check(/Demo Ready/.test(await rowOf(/Ravi Patel/).innerText()), `${label}: the row shows Demo Ready and In Appointo`);
     check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${label}: My leads does not scroll sideways`);
     reset();
     await page.goto(base);

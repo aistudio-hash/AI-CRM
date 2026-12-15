@@ -7,6 +7,7 @@ import { crocodialApi } from '../../lib/api/endpoints';
 import { CrocodialCallsPanel } from './CrocodialCallsPanel';
 import { CrocodialRefreshControl } from './CrocodialRefreshControl';
 import { CROCODIAL_CALL_FIGURES, callDuration, callTypeLabel, connectedLabel } from '../../../shared/crocodialFields';
+import { chipRow } from '../common/PhoneFold';
 
 /**
  * "My Crocodial Activity": a person's calling and follow-up work in Crocodial (read-only, part 3 of docs/CROCODIAL_INTEGRATION.md), on the
@@ -85,7 +86,7 @@ export const CrocodialActivityPanel: React.FC<{ profileId?: string; title?: stri
           <CrocodialRefreshControl scope="SELF" label="Sync My Data" lastSyncAt={data?.lastSyncAt ?? caps.self.lastSyncAt} onCompleted={load}
             resume={caps.recent?.scope === 'SELF' ? caps.recent : null} />
         ) : null}
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Period">
+        <div className={`${chipRow} items-center gap-1.5`} role="group" aria-label="Period">
           {CROC_PERIODS.map(({ id, label }) => (
             <button key={id} type="button" aria-pressed={preset === id} onClick={() => choose(id)}
               className={`px-2.5 py-1 rounded-full text-xs font-semibold border ${preset === id ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}>{label}</button>
