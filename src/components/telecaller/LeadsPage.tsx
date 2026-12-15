@@ -7,6 +7,7 @@ import { AI_WEBSITE_BUSINESS_TYPES, telecallerLeadSchema } from '../../../shared
 import { errorMessage } from '../../lib/api/client';
 import { leadScopeApi, telecallerApi } from '../../lib/api/endpoints';
 import { UploadLeadsButton } from '../leads/LeadUpload';
+import { leadNextStep } from './leadNextStep';
 import { AccountsDetails, LEAD_SCOPE_EMPTY, LeadOwner, LeadScopeTabs, ReadOnlyLeadDialog, useLeadScopeCounts } from '../leads/LeadScope';
 import { WorkflowBadge } from '../payments/PaymentBits';
 import { PageTitle } from '../layout/shell';
@@ -191,6 +192,7 @@ export const LeadsPage: React.FC<{
                     <CallStatusBadge status={l.callStatus} />
                   </div>
                   <div className="text-xs text-slate-500">{l.leadSource || 'No source'}{l.followUpDate ? ` · Follow-up ${dateText(l.followUpDate)}` : ''} · Created {dateText(l.createdAt)}</div>
+                  {own(l) && leadNextStep(l, todayIso()) && <div className="text-sm font-semibold text-blue-700" data-testid="tc-lead-next-step">Next: {leadNextStep(l, todayIso())}</div>}
                   <div className="flex flex-wrap gap-2">
                     <button type="button" className={tcBtn.secondary} onClick={() => setDialog({ mode: 'view', lead: l })}>View</button>
                     {own(l) && <button type="button" className={tcBtn.secondary} onClick={() => setDialog({ mode: 'edit', lead: l })}>Edit</button>}

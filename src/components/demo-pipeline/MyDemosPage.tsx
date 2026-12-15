@@ -89,7 +89,7 @@ export const MyDemosPage: React.FC<{ highlightLeadId?: string }> = ({ highlightL
 
   return (
     <div className="space-y-5">
-      <PageTitle title="My Demos" subtitle="The demos of your leads. The Business Associate schedules and runs them; every status change appears here. The demo incentive counts when the demo is completed with the authorised person present." />
+      <PageTitle title="My Demos" subtitle="Your leads' demos, run by the Business Associate. The incentive counts once the demo is completed with the authorised person." />
       <PhoneFold label="counts" testId="my-demos-counts">
       {appointo ? (
         <div className="grid grid-cols-2 md:grid-cols-6 gap-3" data-testid="tc-appointo-metrics">
@@ -194,7 +194,7 @@ export const MyDemosPage: React.FC<{ highlightLeadId?: string }> = ({ highlightL
                 <div className="flex items-start justify-between gap-3"><div className="min-w-0"><div className="font-semibold text-slate-900 text-sm truncate">{d.businessName || d.clientName}{d.demo?.service ? ` · ${d.demo.service}` : ''}</div><div className="text-xs text-slate-500">{d.clientName}</div></div><DemoWorkflowBadge status={d.demoStatus} endsAt={d.demo?.endsAt} /></div>
                 <div className="text-xs text-slate-500">
                   {d.demo ? `${d.demo.clientLocalStart ? `${d.demo.clientLocalStart} (client time)` : `${dayText(d.demo.startsAt)}, ${clockText(d.demo.startsAt)}`}` : 'Not scheduled yet'}
-                  {d.demo?.language ? ` · ${languageName(d.demo.language)}` : ''} · with {whoText(d) || 'a Business Associate'}{d.demo?.youInterpret ? ' · you interpret' : ''}
+                  {d.demo?.language ? ` · ${languageName(d.demo.language)}` : ''} · {d.demo ? `with ${whoText(d) || 'a Business Associate'}` : `client's BA: ${d.businessAssociate?.name ?? 'not set'}`}{d.demo?.youInterpret ? ' · you interpret' : ''}
                 </div>
                 {(d.assignmentStatus || d.crocodial?.status) && <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500"><AssignmentBadge value={d.assignmentStatus} />{d.crocodial?.status && <span>Call: {d.crocodial.status}</span>}</div>}
                 {canAssign(d) && <button type="button" className={tcBtn.primary} onClick={() => setAssigning(d)} aria-label={`Assign a Business Associate for ${d.businessName || d.clientName}`}>Assign Business Associate</button>}

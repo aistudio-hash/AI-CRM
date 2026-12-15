@@ -10756,7 +10756,7 @@ export interface CrocReportSubmitResult {
 export interface CrocReportFile { fileName: string; contentBase64: string }
 
 // ---------------------------------------------------------------------------
-// Employee transfer between departments (Super Admin; migration 20270503000200)
+// Employee transfer between departments (Super Admin; migration 20270503000250)
 // ---------------------------------------------------------------------------
 export type EmployeeTransferStatus = 'PENDING' | 'COMPLETED' | 'CANCELLED' | 'REJECTED';
 export interface EmployeeTransferPerson { id: string; name: string }
