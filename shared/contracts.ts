@@ -2587,7 +2587,9 @@ export type LeaveStatus = 'PENDING_DEPARTMENT_HEAD' | 'PENDING_HR' | 'APPROVED' 
   // the multi-level chain (20261225000200)
   | 'PENDING_TEAM_LEAD' | 'PENDING_OPERATIONS_HEAD' | 'REJECTED_BY_TEAM_LEAD' | 'REJECTED_BY_OPERATIONS_HEAD' | 'REVISION_REQUIRED'
   // HR's own leave is approved by the Super Admin (20261228000200)
-  | 'PENDING_SUPER_ADMIN' | 'REJECTED_BY_SUPER_ADMIN';
+  | 'PENDING_SUPER_ADMIN' | 'REJECTED_BY_SUPER_ADMIN'
+  // AI Studio: the Super Admin (Department Head) and HR decide together after the Team Lead (20270508000200)
+  | 'PENDING_DH_HR';
 export interface LeaveDecision {
   name: string | null;
   at: string;
@@ -2624,8 +2626,18 @@ export interface LeaveRequest {
   /** The Super Admin's decision on HR's own leave (20261228000200). */
   superAdmin?: LeaveDecision | null;
   timeline?: LeaveTimelineEntry[];
+  /** The status of the Team Lead, Department Head and HR steps (20270508000200). */
+  stageStatus?: Partial<Record<'TEAM_LEAD' | 'DEPARTMENT_HEAD' | 'HR', LeaveStepStatus>>;
 }
-export type LeaveStage = 'TEAM_LEAD' | 'DEPARTMENT_HEAD' | 'OPERATIONS_HEAD' | 'HR' | 'SUPER_ADMIN';
+/** A row of the Super Admin's AI Studio Leave Management page. */
+export interface AiStudioLeaveRequest extends LeaveRequest {
+  designation: string | null;
+  /** The signed-in Super Admin can decide a waiting step now. */
+  canDecide: boolean;
+}
+export type LeaveStage = 'TEAM_LEAD' | 'DEPARTMENT_HEAD' | 'OPERATIONS_HEAD' | 'HR' | 'SUPER_ADMIN' | 'DH_HR';
+/** One step of a request: NOT_REQUIRED (not in its chain), WAITING (not reached), PENDING, APPROVED, REJECTED, NOT_DECIDED (the request ended first). */
+export type LeaveStepStatus = 'NOT_REQUIRED' | 'WAITING' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'NOT_DECIDED';
 export interface LeaveTimelineEntry {
   stage: LeaveStage | 'SUBMITTED' | 'RESUBMITTED';
   decision: 'SUBMITTED' | 'APPROVED' | 'REJECTED' | 'REVISION_REQUESTED';
