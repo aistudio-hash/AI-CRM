@@ -8,6 +8,8 @@
     <!-- installable app (attendance reminders): see public/manifest.webmanifest and public/sw.js -->
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="theme-color" content="#0f172a" />
+    <!-- Chrome / Edge want mobile-web-app-capable (the apple- name is deprecated there); iOS Safari still reads the apple- one, so both stay -->
+    <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Amuwa CRM" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />

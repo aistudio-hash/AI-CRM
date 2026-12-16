@@ -50,7 +50,7 @@ const DepartmentHeadAssign: React.FC<{ data: WorkTaskData; query?: string }> = (
     if (direct) await workTasksApi.assignDirect(input);
     else await workTasksApi.assignToTeamLead(input);
     await data.reload();
-    return `Task assigned to ${people.find(p => p.id === assigneeId)?.name ?? nameOf(data.people, assigneeId)}.`;
+    return `Task assigned to ${people.find(p => p.id === assigneeId)?.name ?? nameOf(data.directory, assigneeId)}.`;
   };
 
   const counts = {
@@ -62,7 +62,7 @@ const DepartmentHeadAssign: React.FC<{ data: WorkTaskData; query?: string }> = (
   const q = find.trim().toLowerCase();
   const shown = leadTasks
     .filter(t => (filter === 'all' ? true : filter === 'progress' ? t.status === 'IN_PROGRESS' : filter === 'completed' ? t.status === 'COMPLETED' : isOverdue(t)))
-    .filter(t => !q || t.title.toLowerCase().includes(q) || nameOf(data.people, t.assigneeId).toLowerCase().includes(q));
+    .filter(t => !q || t.title.toLowerCase().includes(q) || nameOf(data.directory, t.assigneeId).toLowerCase().includes(q));
 
   return (
     <div className="space-y-6">
@@ -84,7 +84,7 @@ const DepartmentHeadAssign: React.FC<{ data: WorkTaskData; query?: string }> = (
         </div>
       </Card>
 
-      <TaskTracker tasks={data.tasks} people={data.people} meId={profile?.id ?? ''} loading={data.loading} onChanged={() => void data.reload()} deletable={data.deletable}
+      <TaskTracker tasks={data.tasks} people={data.directory} meId={profile?.id ?? ''} loading={data.loading} onChanged={() => void data.reload()} deletable={data.deletable}
         title="Task tracker" emptyHint="Tasks you assign appear here with their progress." />
 
       <section aria-label="Assigned tasks" className="space-y-3">
@@ -127,7 +127,7 @@ const DepartmentHeadAssign: React.FC<{ data: WorkTaskData; query?: string }> = (
 const LeadTaskCard: React.FC<{ task: WorkTask; data: WorkTaskData; ws: ReturnType<typeof useTaskWorkspace> }> = ({ task, data, ws }) => {
   const [open, setOpen] = useState(false);
   // a task given straight to a Team Member (20270114000100) has no members below it
-  const toMember = data.people.find(p => p.id === task.assigneeId)?.role === 'TEAM_MEMBER';
+  const toMember = data.directory.find(p => p.id === task.assigneeId)?.role === 'TEAM_MEMBER';
   const children = data.tasks.filter(c => c.parentId === task.id);
   const done = children.filter(c => c.status === 'COMPLETED').length;
   const leadUpdates = data.updates.filter(u => u.taskId === task.id);
@@ -141,11 +141,11 @@ const LeadTaskCard: React.FC<{ task: WorkTask; data: WorkTaskData; ws: ReturnTyp
             <PriorityPill priority={task.priority} />
           </div>
           <p className="text-[13px] text-slate-500 mt-1">
-            {toMember ? 'Team member' : 'Team lead'}: <strong className="text-slate-700">{nameOf(data.people, task.assigneeId)}</strong> · <DueLabel task={task} />
+            {toMember ? 'Team member' : 'Team lead'}: <strong className="text-slate-700">{nameOf(data.directory, task.assigneeId)}</strong> · <DueLabel task={task} />
           </p>
         </div>
         <span className="flex items-center gap-2">
-          {data.deletable.has(task.id) && <TaskCardDelete task={task} assigneeName={nameOf(data.people, task.assigneeId)} />}
+          {data.deletable.has(task.id) && <TaskCardDelete task={task} assigneeName={nameOf(data.directory, task.assigneeId)} />}
           <StatusPill status={task.status} />
         </span>
       </div>
@@ -162,7 +162,7 @@ const LeadTaskCard: React.FC<{ task: WorkTask; data: WorkTaskData; ws: ReturnTyp
         </p>
       )}
       {/* Work updates: ask the person this task is assigned to how it is going, and read their answers (the database checks the hierarchy) */}
-      <TaskWorkUpdates taskId={task.id} assigneeName={nameOf(data.people, task.assigneeId)} />
+      <TaskWorkUpdates taskId={task.id} assigneeName={nameOf(data.directory, task.assigneeId)} />
       {/* Department Head -> Team Lead -> Team Members: who got which part, read from the stored member tasks (never generated here) */}
       {!toMember && <section className="mt-4" aria-label={`Assigned to Team Members: ${task.title}`} data-testid="delegated-members">
         <div className="flex items-center justify-between gap-2 mb-2">
@@ -176,21 +176,21 @@ const LeadTaskCard: React.FC<{ task: WorkTask; data: WorkTaskData; ws: ReturnTyp
             {children.map(c => (
               <li key={c.id} className="p-3 text-[13px]">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-bold text-slate-900">{nameOf(data.people, c.assigneeId)}</span>
-                  <span className="flex items-center gap-2"><PriorityPill priority={c.priority} /><StatusPill status={c.status} />{data.deletable.has(c.id) && <TaskCardDelete task={c} assigneeName={nameOf(data.people, c.assigneeId)} />}</span>
+                  <span className="font-bold text-slate-900">{nameOf(data.directory, c.assigneeId)}</span>
+                  <span className="flex items-center gap-2"><PriorityPill priority={c.priority} /><StatusPill status={c.status} />{data.deletable.has(c.id) && <TaskCardDelete task={c} assigneeName={nameOf(data.directory, c.assigneeId)} />}</span>
                 </div>
                 <p className="mt-1 text-slate-700">{c.assignmentNote || <span className="text-slate-500">The whole task</span>}</p>
                 <div className="mt-1.5 flex items-center gap-2">
-                  <div className="flex-1"><ProgressBar value={c.progress} label={`Progress of ${nameOf(data.people, c.assigneeId)}`} /></div>
+                  <div className="flex-1"><ProgressBar value={c.progress} label={`Progress of ${nameOf(data.directory, c.assigneeId)}`} /></div>
                   <span className="text-xs font-bold text-slate-700">{c.progress}%</span>
                 </div>
                 <p className="mt-1 text-[11px] text-slate-500">
-                  Assigned by {nameOf(data.people, c.assignedBy)} on {fmtDate(c.createdAt)}
+                  Assigned by {nameOf(data.directory, c.assignedBy)} on {fmtDate(c.createdAt)}
                   {c.dueDate ? ` · due ${fmtDate(c.dueDate)}` : ''}
                   {c.completedAt ? ` · completed ${fmtDate(c.completedAt)}` : ''}
                 </p>
                 {c.lastUpdateNote && <p className="mt-1 text-xs text-slate-600"><strong>Latest:</strong> {c.lastUpdateNote}{c.lastUpdateAt ? ` (${fmtDateTime(c.lastUpdateAt)})` : ''}</p>}
-                <TaskWorkUpdates taskId={c.id} assigneeName={nameOf(data.people, c.assigneeId)} />
+                <TaskWorkUpdates taskId={c.id} assigneeName={nameOf(data.directory, c.assigneeId)} />
               </li>
             ))}
           </ul>
@@ -203,18 +203,18 @@ const LeadTaskCard: React.FC<{ task: WorkTask; data: WorkTaskData; ws: ReturnTyp
       {open && toMember && (
         <div className="mt-3 p-4 rounded-xl border border-slate-200">
           <div className="text-[13px] font-extrabold text-slate-900 mb-2">Updates from the team member</div>
-          <UpdateTimeline updates={leadUpdates} people={data.people} empty="No update from the team member yet." />
+          <UpdateTimeline updates={leadUpdates} people={data.directory} empty="No update from the team member yet." />
         </div>
       )}
       {open && !toMember && (
         <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-3">
           <div className="p-4 rounded-xl border border-slate-200">
             <div className="text-[13px] font-extrabold text-slate-900 mb-2">Updates from the team members</div>
-            <UpdateTimeline updates={data.updates.filter(u => children.some(c => c.id === u.taskId))} people={data.people} empty="No update from the team members yet." />
+            <UpdateTimeline updates={data.updates.filter(u => children.some(c => c.id === u.taskId))} people={data.directory} empty="No update from the team members yet." />
           </div>
           <div className="p-4 rounded-xl border border-slate-200">
             <div className="text-[13px] font-extrabold text-slate-900 mb-2">Updates from the team lead</div>
-            <UpdateTimeline updates={leadUpdates} people={data.people} empty="No update from the team lead yet." />
+            <UpdateTimeline updates={leadUpdates} people={data.directory} empty="No update from the team lead yet." />
           </div>
         </div>
       )}
