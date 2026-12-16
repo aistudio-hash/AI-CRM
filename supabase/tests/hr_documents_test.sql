@@ -162,6 +162,8 @@ select test.must_fail($$select hr_document_record((select a from k), 'INCREMENT'
 reset role;
 select test.check((select h = (select h from incr_before) from (select md5(string_agg(h::text, '|' order by h.id)) as h from hr_employees h) x),
   'generating an Increment Letter changes no HR employee (salary) record');
+-- hr_letter_templates_test.sql runs migration 20261231000600 again, which sets the doc_type check to the three earlier types: an INCREMENT row left here would make that re-run fail
+delete from hr_documents where doc_type = 'INCREMENT';
 
 \echo '   permissions'
 set role authenticated;
