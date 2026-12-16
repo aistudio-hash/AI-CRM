@@ -9,7 +9,9 @@ export class HrDailyReportRepository {
   async list(q: HrDailyReportsQuery): Promise<HrDailyReportsPage> {
     return unwrap(await this.db.rpc('hr_daily_reports', {
       p_division: q.division, p_from: q.from ?? null, p_to: q.to ?? null, p_designation: q.designation ?? null, p_employee: q.employeeId ?? null,
-      p_limit: q.pageSize, p_offset: (q.page - 1) * q.pageSize
+      p_limit: q.pageSize, p_offset: (q.page - 1) * q.pageSize,
+      // (20270510000100) sent only when a department is chosen, so the screen still works before that migration is run
+      ...(q.departmentId ? { p_department: q.departmentId } : {})
     })) as HrDailyReportsPage;
   }
 }

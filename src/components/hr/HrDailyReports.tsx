@@ -5,13 +5,14 @@ import { hrDailyReportsApi } from '../../lib/api/hrDailyReports';
 import { errorMessage } from '../../lib/api/client';
 import { useLatestRequest } from '../../lib/latestRequest';
 import { dayText, istDateTime, periodText } from '../crocodial/reports/format';
+import { HrSyncAll } from '../crocodial/reports/HrSyncAll';
 import { rangeOf, stepAnchor, todayIst, type PeriodMode } from '../crocodial/reports/period';
 import { ui } from '../crocodial/ui';
 
 /**
- * HR > Daily Reports > Sales / Support (migration 20270509000100): the submitted daily reports of the Department Heads, Team Leads and Team Members of one side,
+ * HR > Reports > Daily Reports (migrations 20270509000100, 20270510000100): the submitted daily reports of the Department Heads, Team Leads and Team Members of one side,
  * read from the same work_reports the employees submit to. A report is visible to HR as soon as it is submitted (no approval is waited for). Filters: Employee
- * Name, Designation and the date (Daily / Weekly / Monthly / Custom). "View Report" opens Work Completed, Work Pending and the Additional Note. Which reports HR
+ * Name, Designation, Department and the date (Daily / Weekly / Monthly / Custom). "Sync Data" is the Crocodial "Sync All Employee Data" (the existing refresh), which also reloads this list. "View Report" opens Work Completed, Work Pending and the Additional Note. Which reports HR
  * may read is decided by the database (central HR: every department; a Department HR: their own).
  */
 const PAGE = 25;
@@ -58,7 +59,9 @@ const ReportDialog: React.FC<{ r: HrDailyReportRow; onClose: () => void }> = ({ 
   );
 };
 
-export const HrDailyReports: React.FC<{ division: 'SALES' | 'SUPPORT' }> = ({ division }) => {
+export const HrDailyReports: React.FC = () => {
+  const [division, setDivision] = useState<'SALES' | 'SUPPORT'>('SALES');
+  const [departmentId, setDepartmentId] = useState('');
   const [mode, setMode] = useState<PeriodMode>('week');
   const [anchor, setAnchor] = useState(todayIst());
   const [customFrom, setCustomFrom] = useState(todayIst());
@@ -71,24 +74,25 @@ export const HrDailyReports: React.FC<{ division: 'SALES' | 'SUPPORT' }> = ({ di
   const [error, setError] = useState('');
   const [open, setOpen] = useState<HrDailyReportRow | null>(null);
   const latest = useLatestRequest();
+  const [departments, setDepartments] = useState<NonNullable<HrDailyReportsPage['departments']>>([]);
   const label = division === 'SALES' ? 'Sales' : 'Support';
 
   const [from, to] = mode === 'custom' ? [customFrom, customTo] : rangeOf(mode, anchor);
   const rangeOk = !!from && !!to && from <= to && (Date.parse(to) - Date.parse(from)) / 86_400_000 <= 366;
 
   // another side, another filter: start again
-  useEffect(() => { setDesignation(''); setEmployeeId(''); setPage(1); setData(null); setPeople([]); setOpen(null); }, [division]);
-  useEffect(() => { setPage(1); }, [from, to, designation, employeeId]);
+  useEffect(() => { setDepartmentId(''); setDesignation(''); setEmployeeId(''); setPage(1); setData(null); setPeople([]); setDepartments([]); setOpen(null); }, [division]);
+  useEffect(() => { setPage(1); }, [from, to, designation, employeeId, departmentId]);
 
   const load = useCallback(() => {
     if (!rangeOk) return;
     const current = latest();
     setError('');
     setData(null);
-    hrDailyReportsApi.list({ division, from, to, designation: designation || undefined, employeeId: employeeId || undefined, page, pageSize: PAGE })
-      .then(d => { if (current()) { setData(d); setPeople(d.people); } })
+    hrDailyReportsApi.list({ division, departmentId: departmentId || undefined, from, to, designation: designation || undefined, employeeId: employeeId || undefined, page, pageSize: PAGE })
+      .then(d => { if (current()) { setData(d); setPeople(d.people); if (d.departments) setDepartments(d.departments); } })
       .catch(e => { if (current()) setError(errorMessage(e)); });
-  }, [division, from, to, designation, employeeId, page, rangeOk, latest]);
+  }, [division, departmentId, from, to, designation, employeeId, page, rangeOk, latest]);
   useEffect(load, [load]);
 
   // the Employee Name choices follow the designation; a chosen person who no longer fits is dropped
@@ -99,10 +103,20 @@ export const HrDailyReports: React.FC<{ division: 'SALES' | 'SUPPORT' }> = ({ di
     new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', month: 'long', year: 'numeric' }).format(new Date(`${from}T00:00:00Z`));
 
   return (
-    <div className="space-y-3" data-testid={`hr-daily-reports-${division.toLowerCase()}`}>
-      <div>
-        <h1 className="text-lg font-bold text-slate-900">Daily Reports · {label}</h1>
-        <p className="text-xs text-slate-500">Submitted daily reports of the {label} Department Heads, Team Leads and Team Members. A report appears here as soon as it is submitted.</p>
+    <div className="space-y-3" data-testid="hr-daily-reports">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-lg font-bold text-slate-900">Daily Reports</h1>
+          <p className="text-xs text-slate-500">Submitted daily reports of the {label} Department Heads, Team Leads and Team Members. A report appears here as soon as it is submitted.</p>
+        </div>
+        {/* the existing Crocodial refresh for every connected employee; the list reloads when it finishes */}
+        <HrSyncAll label="Sync Data" lastSyncAt={null} hideUnknownLast onCompleted={load} />
+      </div>
+      <div className="flex gap-2" role="group" aria-label="Side">
+        {(['SALES', 'SUPPORT'] as const).map(d => (
+          <button key={d} type="button" aria-pressed={division === d} onClick={() => setDivision(d)}
+            className={`rounded-full border px-4 py-1 text-xs font-semibold ${division === d ? 'border-slate-800 bg-slate-800 text-white' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`}>{d === 'SALES' ? 'Sales' : 'Support'}</button>
+        ))}
       </div>
 
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Period">
@@ -127,7 +141,13 @@ export const HrDailyReports: React.FC<{ division: 'SALES' | 'SUPPORT' }> = ({ di
       </div>
       {!rangeOk ? <p className="text-xs text-rose-700" role="alert">Choose a start date on or before the end date, at most one year apart.</p> : null}
 
-      <div className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-white p-3 sm:grid-cols-2" role="search" aria-label="Filter daily reports">
+      <div className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-white p-3 sm:grid-cols-3" role="search" aria-label="Filter daily reports">
+        <label className="text-[11px] font-semibold text-slate-500">Department
+          <select className={`${ui.select} mt-0.5`} value={departmentId} onChange={e => { setDepartmentId(e.target.value); setEmployeeId(''); }}>
+            <option value="">All Departments</option>
+            {departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+          </select>
+        </label>
         <label className="text-[11px] font-semibold text-slate-500">Designation
           <select className={`${ui.select} mt-0.5`} value={designation} onChange={e => setDesignation(e.target.value as '' | HrDailyReportLevel)}>
             <option value="">All Designations</option>

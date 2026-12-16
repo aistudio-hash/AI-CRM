@@ -6213,6 +6213,7 @@ export type PerfPdfQuery = z.infer<typeof perfPdfQuerySchema>;
 // ---- HR > Daily Reports (migration 20270509000100) ----
 export const hrDailyReportsQuerySchema = z.object({
   division: z.enum(['SALES', 'SUPPORT'], { message: 'Choose Sales or Support.' }),
+  departmentId: uuidSchema.optional(),
   from: isoDate.optional(), to: isoDate.optional(),
   designation: z.enum(['DEPARTMENT_HEAD', 'TEAM_LEAD', 'MEMBER'], { message: 'Choose Department Head, Team Lead or Team Member.' }).optional(),
   employeeId: uuidSchema.optional(),

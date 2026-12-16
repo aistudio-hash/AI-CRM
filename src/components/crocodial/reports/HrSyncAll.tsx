@@ -14,7 +14,7 @@ const STATE_TEXT: Record<string, string> = {
   NOT_SYNCED: 'No data read yet', SYNCING: 'Syncing', REFRESH_QUEUED: 'Waiting'
 };
 
-export const HrSyncAll: React.FC<{ lastSyncAt: string | null; onCompleted: () => void }> = ({ lastSyncAt, onCompleted }) => {
+export const HrSyncAll: React.FC<{ lastSyncAt: string | null; onCompleted: () => void; label?: string; hideUnknownLast?: boolean }> = ({ lastSyncAt, onCompleted, label = 'Sync All Employee Data', hideUnknownLast }) => {
   const [status, setStatus] = useState<HrSyncStatus | null>(null);
   const [failed, setFailed] = useState(false);
   const [asked, setAsked] = useState<string | null>(null);
@@ -28,7 +28,7 @@ export const HrSyncAll: React.FC<{ lastSyncAt: string | null; onCompleted: () =>
   const ok = (status?.employees.length ?? 0) - bad.length;
   return (
     <div className="flex flex-col gap-1.5 sm:items-end" data-testid="hr-sync-all">
-      <CrocodialRefreshControl scope="HR" label="Sync All Employee Data" lastSyncAt={lastSyncAt} variant="primary" onCompleted={onCompleted} onRequest={onRequest} />
+      <CrocodialRefreshControl scope="HR" label={label} hideUnknownLast={hideUnknownLast} lastSyncAt={lastSyncAt} variant="primary" onCompleted={onCompleted} onRequest={onRequest} />
       {status ? (
         <div className="max-w-md text-[11px] text-slate-600 sm:text-right" data-testid="hr-sync-result">
           <p className={bad.length ? 'text-amber-700' : 'text-emerald-700'}>

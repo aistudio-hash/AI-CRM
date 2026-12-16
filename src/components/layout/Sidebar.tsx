@@ -103,8 +103,7 @@ export type ActiveTab =
   | 'hr_department_weekly'
   | 'hr_crocodial_activity'
   | 'hr_employee_performance'
-  | 'hr_daily_reports_sales'
-  | 'hr_daily_reports_support'
+  | 'hr_daily_reports'
   | 'hr_bug_reports'
   | 'hr_field_tracking'
   | 'hr_recharge_calls'
@@ -402,8 +401,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
     ...(dswHrAccess ? [{ id: 'hr_department_weekly' as ActiveTab, label: 'Department Weekly Reports', icon: FileText }] : []),
     ...(crocReportHrAccess ? [{ id: 'hr_crocodial_activity' as ActiveTab, label: 'Crocodial Activity', icon: PhoneCall }] : []),
     ...(perfHrAccess ? [{ id: 'hr_employee_performance' as ActiveTab, label: 'Employee Performance', icon: BarChart3 }] : []),
-    // (20270509000100) the submitted Sales and Support daily reports: an expandable "Daily Reports" section with the two sides
-    ...(crocReportHrAccess ? [{ id: 'hr_daily_reports_sales' as ActiveTab, label: 'Sales', icon: FileText }, { id: 'hr_daily_reports_support' as ActiveTab, label: 'Support', icon: FileText }] : []),
+    // (20270509000100, 20270510000100) the submitted Sales and Support daily reports, with a department dropdown and Sync Data, in the Reports section
+    ...(crocReportHrAccess ? [{ id: 'hr_daily_reports' as ActiveTab, label: 'Daily Reports', icon: FileText }] : []),
     ...(bugReportHrAccess ? [{ id: 'hr_bug_reports' as ActiveTab, label: 'Bugs', icon: Bug }] : []),
     ...(canSendClientNotices ? [{ id: 'client_notices' as ActiveTab, label: 'Client Notices', icon: Megaphone }] : []),
     // Employee Letters (own section below): generated from the HR record and stored per employee; the database refuses HR Recruiters
@@ -442,7 +441,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const COMMUNICATION_IDS = key === 'hr' ? ['chat', 'notifications'] : [];
   const LETTER_IDS: string[] = key === 'hr' ? HR_LETTER_NAV.map(i => i.id) : [];
   // (20270328000100) HR's report pages form a Reports section (each shown only to the HR members who may open it)
-  const REPORT_IDS: string[] = key === 'hr' ? ['hr_ai_studio_performance', 'hr_department_weekly', 'hr_crocodial_activity', 'hr_employee_performance', 'hr_bug_reports'].filter(id => navItems.some(i => i.id === id)) : [];
+  const REPORT_IDS: string[] = key === 'hr' ? ['hr_ai_studio_performance', 'hr_department_weekly', 'hr_crocodial_activity', 'hr_daily_reports', 'hr_employee_performance', 'hr_bug_reports'].filter(id => navItems.some(i => i.id === id)) : [];
   // Attendance, Meetings, Notice Board (and CEO Availability in HR) form the unlabelled top section
   const topCount = (key === 'hr' ? 4 : 3) + (user?.role === 'superadmin' ? 0 : 1);
   // HR (project 4, the approved proposal): People, Recruitment, Letters, Reports and Help (hrNav.ts); other departments as before

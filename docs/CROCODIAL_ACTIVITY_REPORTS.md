@@ -107,3 +107,10 @@ Run after `20270507000100`; read-only apart from the refresh request rows the ex
   Heads, Team Leads and Team Members of that side, with Employee Name, Designation and date filters, and View Report (Work Completed, Work Pending, Additional Notes).
   A report is visible as soon as it is submitted. A Department Head belongs to the side(s) in `department_access` (else `head_division`, else both). Central HR reads every
   department, a Department HR their own. AI Studio keeps its own report tables and screens (unchanged).
+
+### HR > Reports > Daily Reports: Department dropdown and Sync Data (migration `20270510000100_hr_daily_reports_department_filter.sql`)
+
+Run after `20270509000100`. The daily reports page is one entry, **Daily Reports**, in the HR sidebar's **Reports** section (it replaces the separate Sales / Support entries). It has a Sales / Support
+switch, a **Department** dropdown (the departments of that side HR may read; `hr_daily_reports` takes `p_department` and answers with `departments`), the Designation, Employee Name and date filters, and
+a **Sync Data** button: the existing Crocodial refresh for every connected employee (scope HR), which reloads the list when it finishes. The migration drops the seven-argument `hr_daily_reports` of
+`20270509000100` (PostgREST cannot choose between two functions that differ by a defaulted argument): run the migrations in order, and do not run `20270509000100` again after this one.
