@@ -11411,7 +11411,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   q = await api('aim1', 'GET', `/ai-studio/reports/${report1}`);
   // the Team Lead's approval sent it to HR: one "Sent to HR" entry besides the five steps (created, submitted, returned, resubmitted, approved)
   check(q.status === 200 && q.json.data.status === 'APPROVED' && q.json.data.history.filter((h: any) => h.action !== 'SENT_TO_HR').length === 5
-    && q.json.data.history.filter((h: any) => h.action === 'SENT_TO_HR').length === 1 && q.json.data.history[0].action === 'CREATED' && q.json.data.history[1].action === 'SUBMITTED'
+    && q.json.data.history.filter((h: any) => h.action === 'SENT_TO_HR').length === 2 /* one per submitted revision: the report was returned and resubmitted (20270506000100) */ && q.json.data.history[0].action === 'CREATED' && q.json.data.history[1].action === 'SUBMITTED'
     && q.json.data.history.filter((h: any) => h.action !== 'SENT_TO_HR').slice(-1)[0].actorName === 'AI Lead One'
     && q.json.data.history.some((h: any) => h.action === 'RETURNED' && h.comment === 'Add the test results'),
     'AI Studio: the final status (the Team Lead\'s approval) and the whole history are visible to the member', q);
