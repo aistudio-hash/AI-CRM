@@ -497,7 +497,7 @@ export const AttendancePage: React.FC<{ hrView?: boolean; defaultDepartment?: { 
             className={`px-3.5 h-9 rounded-xl text-sm font-bold border ${tab === t.id ? 'bg-blue-50 border-blue-200 text-blue-700' : 'bg-white border-slate-200 text-slate-600'}`}>{t.label}</button>)}
         </div>
       ) : null}
-      {tab === 'today' ? <TodayOverview /> : tab === 'team' ? <TeamAttendance /> : tab === 'corrections' ? <AttendanceCorrections canDecide={isManager} /> : tab === 'mine' ? <MyAttendance /> : tab === 'lunch' ? <LunchOverview /> : tab === 'health'
+      {tab === 'today' ? <TodayOverview /> : tab === 'team' ? <TeamAttendance /> : tab === 'corrections' ? <AttendanceCorrections /> : tab === 'mine' ? <MyAttendance /> : tab === 'lunch' ? <LunchOverview /> : tab === 'health'
         ? <React.Suspense fallback={<p role="status" className="text-sm text-slate-500">Loading…</p>}><NotificationHealth /></React.Suspense>
         : tab === 'reminders'
         ? <React.Suspense fallback={<p role="status" className="text-sm text-slate-500">Loading reminders…</p>}><RemindersPanel /></React.Suspense>

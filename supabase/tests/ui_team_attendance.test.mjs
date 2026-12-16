@@ -115,25 +115,37 @@ try {
   const box = await sheet.locator('[role="dialog"]').boundingBox();
   check(box && box.y + box.height >= 799 && box.height <= 800 * 0.86, 'on a phone the form is a bottom sheet, not a full screen', box);
   check(await p3.getByTestId('send-correction').isDisabled(), 'nothing is sent without a reason and a screenshot');
-  check((await sheet.getByTestId('correction-kind').locator('option').allInnerTexts()).join('|') === 'Lunch Break Exceeded (2–3 Hours or More)', 'the only type offered is Lunch Break Exceeded');
-  await sheet.getByLabel('Reason (required)').fill('Lunch ran long because of a client call');
+  const kinds = (await sheet.getByTestId('correction-kind').locator('option').allInnerTexts()).join('|');
+  check(kinds === ['Missed Punch In', 'Missed Punch Out', 'Incorrect Punch In Time', 'Incorrect Punch Out Time', 'Missed Lunch Break', 'Missed Resume Work', 'Incorrect Lunch Break Time',
+    'Incorrect Resume Work Time', 'Lunch Break Exceeded (2–3 Hours or More)', 'Other Attendance Correction', 'I punched out by mistake: resume my day'].join('|'), 'every correction type is offered, Lunch Break Exceeded among them', kinds);
+  // the fields follow the type
+  check(await sheet.getByTestId('correction-time').count() === 1 && await sheet.getByTestId('correction-end-time').count() === 0, 'a punch type asks for one time');
+  check(/Punch In/.test(await sheet.getByTestId('correction-recorded').innerText()), 'and shows the existing recorded time');
+  await sheet.getByTestId('correction-kind').selectOption('MISSED_LUNCH_BREAK');
+  check(await sheet.getByTestId('correction-time').count() === 1 && await sheet.getByTestId('correction-end-time').count() === 1, 'Missed Lunch Break asks for the lunch start and the Resume Work time');
+  await sheet.getByTestId('correction-kind').selectOption('OTHER');
+  check(await sheet.getByTestId('correction-time').count() === 0, 'Other asks for no time');
+  await sheet.getByTestId('correction-kind').selectOption('INCORRECT_PUNCH_IN');
+  await sheet.getByLabel('Reason (required)').fill('The gate log shows an earlier arrival');
   check(await p3.getByTestId('send-correction').isDisabled(), 'a reason alone is not enough: the screenshot is mandatory');
   await sheet.getByTestId('correction-proof').setInputFiles({ name: 'notes.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });
   await sheet.getByText('must be a JPG, JPEG or PNG').waitFor();
   check(await p3.getByTestId('send-correction').isDisabled(), 'a PDF is refused');
-  await sheet.getByTestId('correction-proof').setInputFiles({ name: 'lunch.png', mimeType: 'image/png', buffer: Buffer.from('89504e470d0a1a0a00', 'hex') });
+  await sheet.getByTestId('correction-proof').setInputFiles({ name: 'punch.png', mimeType: 'image/png', buffer: Buffer.from('89504e470d0a1a0a00', 'hex') });
+  check(await p3.getByTestId('send-correction').isDisabled(), 'reason and screenshot, but no time: still not sent');
+  await sheet.getByTestId('correction-time').fill('09:30');
   await p3.getByTestId('send-correction').click();
   await p3.getByText('Correction requested').waitFor();
   const sent = (await calls(p3, 'attendance_correction_request'))[0];
-  check(sent.p_kind === 'LUNCH_EXCEEDED' && /client call/.test(sent.p_reason) && sent.p_proof_name === 'lunch.png' && sent.p_proof === 'iVBORw0KGgoA' && typeof sent.p_request === 'string',
-    'the request is sent once, with its id and the screenshot', sent);
+  check(sent.p_kind === 'INCORRECT_PUNCH_IN' && sent.p_time === '09:30' && /gate log/.test(sent.p_reason) && sent.p_proof_name === 'punch.png' && sent.p_proof === 'iVBORw0KGgoA' && typeof sent.p_request === 'string',
+    'the request is sent once, with its type, time, id and the screenshot', sent);
   const item = p3.getByRole('region', { name: 'Waiting for my decision' });
   check(/Esha Early/.test(await item.innerText()) && /Sales/.test(await item.innerText()) && /2h 30m/.test(await item.innerText()), 'the reviewer sees employee, department and lunch duration');
   await item.getByTestId('view-proof').waitFor();
   await p3.getByTestId('approve-correction').click();
   await p3.waitForFunction(() => window.__calls.some(c => c.fn === 'attendance_correction_decide'));
   const decided = (await calls(p3, 'attendance_correction_decide'))[0];
-  check(decided.p_id === 'c2' && decided.p_approve === true, 'Approve decides the request in the database', decided);
+  check(decided.p_id === 'c2' && decided.p_approve === true && decided.p_time === null, 'Approve decides the request in the database', decided);
   check(await noSideScroll(p3), 'corrections fit a phone');
   check(errors.length === 0, 'no page errors', errors);
   await c3.close();
