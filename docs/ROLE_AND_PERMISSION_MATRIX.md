@@ -167,6 +167,7 @@ person who changed team stays on the tasks they already had. The task was visibl
 * **New, read only:** `public.work_task_people()` returns the name, role, team, department, status and job title (nothing else: no e-mail, phone, address,
   document) of the people on the tasks, and on the task updates, **that the caller may already read**. `private.work_task_people(uuid[])` does the work and
   keeps working if it is called with made-up ids: it returns a person only if the caller may read that profile anyway, or may read a task the person is on.
+* **Migration 20270516000100** (a 403 `permission denied for schema private` on a database where `authenticated` has no USAGE on `private`): the function the screens call is now an invoker wrapper over `public.work_task_people_for(uuid[])`, a SECURITY DEFINER door to the same private helper, which makes the same checks. Nothing is granted on `private`; who is returned is unchanged.
 * **Screens:** `useWorkTasks()` returns `people` (offer as a choice) and `directory` (look a name up: `nameOf`, `isDirectMemberTask`). Before the migration is
   run the call fails quietly and the screens behave as before.
 * **Not changed:** who may read, give or change a task; the Daily Reports panel (`public.employee_daily_reports` already read the profile on the server).

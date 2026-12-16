@@ -11,6 +11,8 @@
 reset role;
 \i supabase/migrations/20270509000200_work_task_people.sql
 \i supabase/migrations/20270509000200_work_task_people.sql
+\i supabase/migrations/20270516000100_work_task_people_without_private_usage.sql
+\i supabase/migrations/20270516000100_work_task_people_without_private_usage.sql
 select set_config('request.jwt.claims', '', false);
 delete from work_tasks where department_id in (select id from departments where slug like 'wkr-%');
 create temp table wp (k text primary key, v uuid);
@@ -86,6 +88,21 @@ select test.check((select count(*) = 1 from work_tasks where id = (select v from
 select test.check((select count(*) = 1 from work_task_people() x where x.id = test.id('tsk_tl1') and x.department_id = test.dept('wkr-b')), 'the moved person is named, with where they are now');
 reset role;
 update profiles set department_id = test.dept('wkr-a'), team_id = test.team('wkr-a', 'Support') where id = test.id('tsk_tl1');
+
+\echo '   5c. the live database: the signed-in role has no USAGE on schema private (the 403 "permission denied for schema private")'
+reset role;
+revoke usage on schema private from authenticated;
+set role authenticated;
+select test.login('wkr_ohs');
+select test.check((select count(*) >= 1 from work_task_people() x where x.id = test.id('wkr_dhb')), 'without USAGE on private: the Operations Head still gets the head''s name');
+select test.login('wkr_dhb');
+select test.check((select count(*) >= 1 from work_task_people() x where x.id = test.id('wkr_ohs')), 'without USAGE on private: the head still gets the Operations Head''s name');
+select test.login('wkr_dhs');
+select test.check((select count(*) = 0 from work_task_people() x where x.id = test.id('wkr_dhb')), 'without USAGE on private: an unrelated head still learns nobody new');
+select test.check((select count(*) = 0 from work_task_people_for(array[gen_random_uuid(), (select v from wp where k = 'B')]) x where x.id = test.id('wkr_dhb')), 'without USAGE on private: asking for a task they cannot read through the new door gives nothing');
+select test.must_fail($$select * from private.work_task_people(array[gen_random_uuid()])$$, 'the private helper itself stays out of reach', 'permission denied');
+reset role;
+grant usage on schema private to authenticated;
 
 \echo '   6. signed out'
 reset role;
