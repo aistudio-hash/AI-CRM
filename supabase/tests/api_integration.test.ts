@@ -19727,6 +19727,10 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     check(r.status === 200 && r.json.data.reports.some((x: any) => x.employeeName === 'HS Deepa') && !r.json.data.reports.some((x: any) => x.employeeName === 'HS Asha'), 'HR daily reports API: and the Support reports', r.json);
     r = await api('hsHr', 'GET', `/hr/daily-reports?division=SALES&${q}&employeeId=${s1}&designation=MEMBER`);
     check(r.status === 200 && r.json.data.reports.length === 1 && r.json.data.people.some((x: any) => x.id === s1), 'HR daily reports API: the employee and designation filters', r.json);
+    r = await api('hsHr', 'GET', `/hr/daily-reports?division=SALES&${q}&departmentId=${mp}`);
+    check(r.status === 200 && r.json.data.reports.some((x: any) => x.employeeName === 'HS Asha') && r.json.data.departments.some((d: any) => d.id === mp), 'HR daily reports API: the Department filter, and the departments to choose from', r.json);
+    r = await api('hsHr', 'GET', `/hr/daily-reports?division=SALES&${q}&departmentId=${dg}`);
+    check(r.status === 200 && !r.json.data.reports.some((x: any) => x.employeeName === 'HS Asha') && r.json.data.departments.some((d: any) => d.id === mp), 'HR daily reports API: another department\'s choice shows none of M Pillar\'s reports', r.json);
     for (const who of ['hsS1', 'hsOther']) {
       r = await api(who, 'GET', `/hr/daily-reports?division=SALES&${q}`);
       check(who === 'hsS1' ? r.status === 403 : (r.status === 200 && r.json.data.reports.length === 0), `HR daily reports API: ${who === 'hsS1' ? 'an employee is refused (403)' : 'another department\'s HR sees none of M Pillar\'s'}`, r);

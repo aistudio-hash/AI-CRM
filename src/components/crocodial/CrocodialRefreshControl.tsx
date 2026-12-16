@@ -67,7 +67,9 @@ export const CrocodialRefreshControl: React.FC<{
   variant?: 'primary' | 'secondary';
   /** called with every state of the request (HR's "Sync All Employee Data" lists each employee's result from it) */
   onRequest?: (r: CrocodialRefreshRequest) => void;
-}> = ({ scope, departmentId, label, lastSyncAt, onCompleted, resume, variant = 'secondary', onRequest }) => {
+  /** do not say "Last synced: never" while the time is not known (a page that does not load the figures) */
+  hideUnknownLast?: boolean;
+}> = ({ scope, departmentId, label, lastSyncAt, onCompleted, resume, variant = 'secondary', onRequest, hideUnknownLast }) => {
   const [req, setReq] = useState<CrocodialRefreshRequest | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -133,7 +135,7 @@ export const CrocodialRefreshControl: React.FC<{
   return (
     <div className="flex flex-col items-start gap-1 sm:items-end" data-testid={`croc-refresh-${scope.toLowerCase()}`}>
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[11px] text-slate-500" data-testid="croc-last-synced">Last synced: {ago(shownLast)}</span>
+        {hideUnknownLast && !shownLast ? null : <span className="text-[11px] text-slate-500" data-testid="croc-last-synced">Last synced: {ago(shownLast)}</span>}
         <button type="button" onClick={click} disabled={busy || running}
           className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold disabled:opacity-60 ${btn}`}>
           <RefreshCw className={`w-3.5 h-3.5 ${running || busy ? 'animate-spin' : ''}`} aria-hidden />

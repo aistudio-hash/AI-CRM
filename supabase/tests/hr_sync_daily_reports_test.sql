@@ -11,6 +11,9 @@ select set_config('request.jwt.claims', '', false);
 \i supabase/migrations/20270503000100_crocodial_hr_activity.sql
 \i supabase/migrations/20270509000100_hr_crocodial_sync_and_daily_reports.sql
 \i supabase/migrations/20270509000100_hr_crocodial_sync_and_daily_reports.sql
+-- (20270510000100) drops the seven-argument function this file creates and replaces it with the one with a department
+\i supabase/migrations/20270510000100_hr_daily_reports_department_filter.sql
+\i supabase/migrations/20270510000100_hr_daily_reports_department_filter.sql
 
 create or replace function test.hs_user(p_name text, p_full text, p_role text, p_team text) returns void language plpgsql as $$
 begin
@@ -141,6 +144,8 @@ insert into pr select 'wide', public.hr_daily_reports('SALES', (now() at time zo
 insert into pr select 'page1', public.hr_daily_reports('SALES', null, null, null, null, 1, 0);
 insert into pr select 'page2', public.hr_daily_reports('SALES', null, null, null, null, 1, 1);
 insert into pr select 'oneday', public.hr_daily_reports('SALES', (now() at time zone 'Asia/Kolkata')::date, (now() at time zone 'Asia/Kolkata')::date, null, null, 100, 0);
+insert into pr select 'dept_mp', public.hr_daily_reports('SALES', null, null, null, null, 100, 0, test.dept('mpillar'));
+insert into pr select 'dept_other', public.hr_daily_reports('SALES', null, null, null, null, 100, 0, test.dept('digitree'));
 select test.login('sa');
 insert into pr select 'sa', public.hr_daily_reports('SALES', null, null, null, null, 100, 0);
 select test.login('hs_dhr');
@@ -161,6 +166,9 @@ select test.check((select (a.v ->> 'hasMore')::boolean and jsonb_array_length(a.
 select test.check((select exists (select 1 from jsonb_array_elements(v -> 'people') p where p ->> 'name' = 'HS Telecaller' and p ->> 'designation' = 'MEMBER')
                           and exists (select 1 from jsonb_array_elements(v -> 'people') p where p ->> 'name' = 'HS Head' and p ->> 'designation' = 'DEPARTMENT_HEAD')
                           and not exists (select 1 from jsonb_array_elements(v -> 'people') p where p ->> 'name' = 'HS Support Member') from pr where k = 'sales'), 'the employee choices are the people of that side');
+select test.check((select pg_temp.n(v) = 3 and exists (select 1 from jsonb_array_elements(v -> 'people') p where p ->> 'name' = 'HS Telecaller') from pr where k = 'dept_mp'), 'the Department dropdown: M Pillar''s Sales reports, and its people for the Employee Name choice');
+select test.check((select pg_temp.n(v) = 0 and not exists (select 1 from jsonb_array_elements(v -> 'people') p where p ->> 'name' like 'HS %') from pr where k = 'dept_other'), 'another department''s choice shows none of M Pillar''s reports or people');
+select test.check((select exists (select 1 from jsonb_array_elements(v -> 'departments') d where d ->> 'name' = 'M Pillar Corporation') from pr where k = 'sales') and (select exists (select 1 from jsonb_array_elements(v -> 'departments') d where d ->> 'name' = 'M Pillar Corporation') from pr where k = 'dept_other'), 'the list of departments to choose from is not narrowed by the department chosen');
 select test.check((select pg_temp.names(v) like '%HS Head%' from pr where k = 'sa'), 'the Super Admin reads them too');
 select test.check((select pg_temp.n(v) = 0 and not exists (select 1 from jsonb_array_elements(v -> 'reports') r where r ->> 'departmentName' = 'M Pillar Corporation') from pr where k = 'dept_hr'), 'a Department HR of another department sees none of M Pillar''s reports');
 

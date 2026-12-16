@@ -724,8 +724,8 @@ const MainAppContent: React.FC = () => {
               <Suspense fallback={<ScreenLoader />}><HrDepartmentWeekly /></Suspense>
             ) : currentActiveTab === 'hr_crocodial_activity' && currentDeptId === 'hr' ? (
               <Suspense fallback={<ScreenLoader />}><HrCrocodialActivity /></Suspense>
-            ) : (currentActiveTab === 'hr_daily_reports_sales' || currentActiveTab === 'hr_daily_reports_support') && currentDeptId === 'hr' ? (
-              <Suspense fallback={<ScreenLoader />}><HrDailyReports division={currentActiveTab === 'hr_daily_reports_sales' ? 'SALES' : 'SUPPORT'} /></Suspense>
+            ) : currentActiveTab === 'hr_daily_reports' && currentDeptId === 'hr' ? (
+              <Suspense fallback={<ScreenLoader />}><HrDailyReports /></Suspense>
             ) : currentActiveTab === 'hr_employee_performance' && currentDeptId === 'hr' ? (
               <Suspense fallback={<ScreenLoader />}><HrEmployeePerformance /></Suspense>
             ) : currentActiveTab === 'hr_bug_reports' && currentDeptId === 'hr' ? (

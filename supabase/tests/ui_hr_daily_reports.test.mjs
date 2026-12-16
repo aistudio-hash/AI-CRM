@@ -1,4 +1,4 @@
-// Browser test of HR > Daily Reports (Sales / Support: filters, rows, View Report, empty / loading / error states) and of HR's "Sync All Employee Data"
+// Browser test of HR > Reports > Daily Reports (Sales / Support side, Department dropdown, filters, rows, View Report, empty / loading / error states) and of HR's "Sync All Employee Data"
 // (progress, last synced, success, the employees whose data could not be synchronised, the figures reloading). Desktop and phone width. The API is a fake.
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
@@ -40,11 +40,13 @@ function daily(q) {
   let people = PEOPLE[div];
   if (q.get('designation')) people = people.filter(p => p.designation === q.get('designation'));
   if (q.get('employeeId')) people = people.filter(p => p.id === q.get('employeeId'));
+  if (q.get('departmentId') === 'd2') people = [];
   let rows = state.empty ? [] : people.flatMap((p, i) => [report(p, i, today)]);
-  if (div === 'SALES' && !q.get('employeeId') && !q.get('designation') && !state.empty) rows = [...rows, ...Array.from({ length: 30 }, (_, i) => report(PEOPLE.SALES[2], 100 + i, today))];
+  if (div === 'SALES' && !q.get('employeeId') && !q.get('designation') && q.get('departmentId') !== 'd2' && !state.empty) rows = [...rows, ...Array.from({ length: 30 }, (_, i) => report(PEOPLE.SALES[2], 100 + i, today))];
   const page = Number(q.get('page') || 1), size = Number(q.get('pageSize') || 25);
   return { division: div, from: q.get('from'), to: q.get('to'), offset: (page - 1) * size, limit: size, hasMore: rows.length > page * size,
-    people: PEOPLE[div].map(p => ({ id: p.id, name: p.name, designation: p.designation, departmentName: 'M Pillar Corporation' })), reports: rows.slice((page - 1) * size, page * size) };
+    departments: [{ id: 'd1', name: 'M Pillar Corporation' }, { id: 'd2', name: 'Digitree Infotech' }],
+    people: people.map(p => ({ id: p.id, name: p.name, designation: p.designation, departmentName: 'M Pillar Corporation' })), reports: rows.slice((page - 1) * size, page * size) };
 }
 const req = (finished, st = 'UP_TO_DATE') => ({ id: 'req1', scope: 'HR', departmentId: null, people: 2, connections: 1, outcome: 'QUEUED', requestedAt: now, state: finished ? st : 'REFRESH_QUEUED', finished, lastSyncAt: finished ? now : null });
 const ok = (res, data) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ success: true, data })); };
@@ -89,10 +91,11 @@ try {
     // ---- HR > Daily Reports > Sales ---------------------------------------------------------------------------------------------------------
     reset();
     await page.goto(base);
-    await page.evaluate(() => window.mountDaily('SALES'));
-    await page.getByTestId('hr-daily-reports-sales').waitFor();
+    await page.evaluate(() => window.mountDaily());
+    await page.getByTestId('hr-daily-reports').waitFor();
     await page.getByTestId('hr-daily-row').first().waitFor();
-    check(await page.getByRole('heading', { name: 'Daily Reports · Sales' }).isVisible(), `${label}: the Sales page`);
+    check(await page.getByRole('heading', { name: 'Daily Reports' }).isVisible() && await page.getByRole('button', { name: 'Sales', exact: true }).getAttribute('aria-pressed') === 'true', `${label}: the Daily Reports page opens on Sales`);
+    check(await page.getByRole('button', { name: 'Sync Data' }).isVisible() && await page.getByTestId('croc-last-synced').count() === 0, `${label}: it has a Sync Data button (no "never synced" claim while the time is unknown)`);
     const q = last('/hr/daily-reports').query;
     check(q.division === 'SALES' && q.from && q.to && q.page === '1' && !q.designation && !q.employeeId, `${label}: it asks the API for Sales and the period`, q);
     check((await page.locator('thead th').allTextContents()).join('|') === 'Employee Name|Designation|Report Date|Status|Action', `${label}: the columns`);
@@ -136,25 +139,42 @@ try {
     await page.getByLabel('To date').fill('2026-12-01');
     check(await page.getByRole('alert').filter({ hasText: 'one year' }).isVisible(), `${label}: a period over a year is refused on screen`);
 
+    // the Department dropdown (the departments HR may read, for the side)
+    await page.getByRole('button', { name: 'Weekly', exact: true }).click();
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="hr-daily-row"]').length > 0);
+    check(JSON.stringify(await combo('Department').locator('option').allTextContents()) === JSON.stringify(['All Departments', 'M Pillar Corporation', 'Digitree Infotech']), `${label}: the Department dropdown lists the departments`, await combo('Department').locator('option').allTextContents());
+    await combo('Department').selectOption({ label: 'Digitree Infotech' });
+    await page.getByTestId('hr-daily-empty').waitFor();
+    check(last('/hr/daily-reports').query.departmentId === 'd2', `${label}: the Department filter asks the API for that department`, last('/hr/daily-reports').query);
+    await combo('Department').selectOption({ label: 'All Departments' });
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="hr-daily-row"]').length > 0);
+    check(!last('/hr/daily-reports').query.departmentId, `${label}: All Departments sends no department`);
+
+    // Sync Data on this page: the existing Crocodial refresh for everybody, then the list reloads
+    calls.length = 0;
+    await page.getByRole('button', { name: 'Sync Data' }).click();
+    await page.getByTestId('hr-sync-result').waitFor({ timeout: 10_000 });
+    check(last('/crocodial/refresh').body.scope === 'HR', `${label}: Sync Data asks for the HR scope (every employee)`, last('/crocodial/refresh').body);
+    check(/Last synced: /.test(await page.getByTestId('croc-last-synced').innerText()), `${label}: and then shows when it was last synced`);
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="hr-daily-row"]').length > 0);
+    check(calls.filter(c => c.path === '/hr/daily-reports').length >= 1, `${label}: the reports reload after the sync`);
+
     // Support is its own list
-    reset();
-    await page.evaluate(() => window.mountDaily('SUPPORT'));
-    await page.waitForTimeout(300);
-    await page.getByTestId('hr-daily-reports-support').waitFor();
-    await page.getByTestId('hr-daily-row').first().waitFor();
+    await page.getByRole('button', { name: 'Support', exact: true }).click();
+    await page.waitForFunction(() => /Sana Support/.test(document.querySelector('[data-testid="hr-daily-row"]')?.textContent ?? ''));
     check(last('/hr/daily-reports').query.division === 'SUPPORT' && /Sana Support/.test(await page.getByTestId('hr-daily-row').first().innerText()), `${label}: the Support page lists the Support people`);
 
     // states
     reset(); state.empty = true;
-    await page.evaluate(() => window.mountDaily('SALES'));
+    await page.evaluate(() => window.mountDaily());
     await page.getByTestId('hr-daily-empty').waitFor();
     check(true, `${label}: no reports says so`);
     reset(); state.fail = true;
-    await page.evaluate(() => window.mountDaily('SALES'));
+    await page.evaluate(() => window.mountDaily());
     await page.getByRole('alert').filter({ hasText: 'Only HR can open' }).waitFor();
     check(await page.getByTestId('hr-daily-row').count() === 0, `${label}: the database's refusal is shown and no rows`);
     reset(); state.slow = 600;
-    await page.evaluate(() => window.mountDaily('SALES'));
+    await page.evaluate(() => window.mountDaily());
     check(await page.getByTestId('hr-daily-loading').isVisible(), `${label}: a loading indicator while the reports load`);
     await page.getByTestId('hr-daily-row').first().waitFor();
     check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${label}: no sideways scrolling`);

@@ -11017,6 +11017,8 @@ export interface HrDailyReportRow {
 }
 export interface HrDailyReportsPage {
   division: 'SALES' | 'SUPPORT'; from: string; to: string; offset: number; limit: number; hasMore: boolean;
+  /** the departments of this side HR may pick (20270510000100; absent before that migration is run) */
+  departments?: { id: string; name: string }[];
   people: { id: string; name: string; designation: HrDailyReportLevel; departmentName: string | null }[];
   reports: HrDailyReportRow[];
 }
