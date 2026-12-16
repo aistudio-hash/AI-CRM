@@ -10,8 +10,8 @@ reset role;
 select set_config('request.jwt.claims', '', false);
 \i supabase/migrations/20270205000200_team_attendance_corrections.sql
 \i supabase/migrations/20270205000200_team_attendance_corrections.sql
-\i supabase/migrations/20270505000100_lunch_break_correction.sql
-\i supabase/migrations/20270505000100_lunch_break_correction.sql
+\i supabase/migrations/20270508000100_lunch_break_correction.sql
+\i supabase/migrations/20270508000100_lunch_break_correction.sql
 \i supabase/tests/legacy_correction_request.sql
 -- the company-wide late rule (Late only after 10:30) replaces this migration's team rows; re-applied after it, as on the live database
 \i supabase/migrations/20270212000100_attendance_late_after_1030.sql
@@ -268,7 +268,7 @@ select test.check((select count(*) = 1 from attendance_events where profile_id =
                      and note is null),
   'the confirmed Punch Out is recorded without a reason (and its retry through either function is not a second punch)');
 
-\echo '   20270505000100: Lunch Break Exceeded, the only request left: screenshot proof, routed to the Team Lead and HR'
+\echo '   20270508000100: Lunch Break Exceeded, the only request left: screenshot proof, routed to the Team Lead and HR'
 reset role;
 select set_config('request.jwt.claims', '', false);
 select test.tamk('ta_hr', 'TEAM_MEMBER', 'ta-a', null, 'Support');

@@ -1,4 +1,4 @@
--- Test helper: the correction request as it was before 20270505000100 (any kind, no screenshot). The public function now accepts only
+-- Test helper: the correction request as it was before 20270508000100 (any kind, no screenshot). The public function now accepts only
 -- "Lunch Break Exceeded"; the older kinds stay decidable history, so the tests that decide them create their requests here.
 create or replace function test.legacy_correction_request(p_date date, p_kind text, p_time time, p_reason text, p_details text, p_request uuid)
 returns jsonb language plpgsql security definer set search_path = '' as $$
