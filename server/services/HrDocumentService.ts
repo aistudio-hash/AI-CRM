@@ -1,9 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type {
-  HrDocPrefill, HrDocPreview, HrDocument, HrDocumentDownload, HrDocType, HrLetterTemplateState, HrLetterTemplateVersion, HrRoleOfferFields, OfferLetterheadOption,
+  HrDocIncrementFields, HrDocIncrementStored, HrDocPrefill, HrDocPreview, HrDocument, HrDocumentDownload, HrDocType, HrLetterTemplateState, HrLetterTemplateVersion, HrRoleOfferFields, OfferLetterheadOption,
   OfferTemplate, OfferTemplateFile, OfferTemplateHistory, OfferTemplateList, OfferTemplateVersion
 } from '../../shared/contracts.js';
 import { DEFAULT_EXPERIENCE_CONTENT } from '../../shared/hrLetters.js';
+import {
+  computeIncrement, DEFAULT_INCREMENT_CONTENT, incrementTemplate, incrementValues, salaryOnRecord
+} from '../../shared/hrIncrement.js';
 import { checkOfferValues, isRealDate, type OfferLetterhead, type OfferTemplateContent } from '../../shared/offerTemplates.js';
 import {
   hrDocListQuerySchema, hrDocPrefillQuerySchema, hrDocRequestSchema, hrLetterTemplateSaveSchema, hrLetterTemplateVersionParamSchema, hrLetterTypeSchema,
@@ -12,12 +15,13 @@ import {
 } from '../../shared/validation.js';
 import { AppError } from '../http/errors.js';
 import { parse } from '../http/validate.js';
-import { DEFAULT_SIGNATORY, EXPERIENCE_FILE_PREFIX, NDA_FILE_PREFIX, OFFER_FILE_PREFIX } from '../hrDocuments/constants.js';
+import { DEFAULT_SIGNATORY, EXPERIENCE_FILE_PREFIX, INCREMENT_FILE_PREFIX, NDA_FILE_PREFIX, OFFER_FILE_PREFIX } from '../hrDocuments/constants.js';
 // The PDF drawing code (and pdf-lib) is loaded only when a letter is actually generated, not on every start of the API.
 const pdfOffer = () => import('../hrDocuments/offer.js');
 const pdfLetters = () => import('../hrDocuments/render.js');
 const pdfOfferTemplate = () => import('../hrDocuments/offerTemplate.js');
 const builtinLetterheads = () => import('../hrDocuments/offerLetterheads.js');
+const incrementAssets = () => import('../hrDocuments/incrementAssets.js');
 import type { HrDocumentRepository } from '../repositories/HrDocumentRepository.js';
 import type { StorageRepository } from '../repositories/StorageRepository.js';
 
@@ -27,8 +31,11 @@ const DOWNLOAD_TTL_SECONDS = 120;
 /** "Priya Sharma" -> "Priya-Sharma" (file names carry only letters, digits and hyphens). */
 const slug = (s: string) => s.normalize('NFKD').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'Employee';
 
+/** A value from the HR record goes into the letter's text: braces and asterisks are the wording's own markers, so they are never printed from a record. */
+const plain = (s: string | null | undefined) => (s ?? '').replace(/[{}*]/g, '').replace(/\s+/g, ' ').trim();
+
 /**
- * NDA, Experience Letter and Offer Letter. The employee, the code and the joining date always come from the HR record (the database function checks the caller
+ * NDA, Experience Letter, Offer Letter and Increment Letter. The employee, the code and the joining date always come from the HR record (the database function checks the caller
  * is HR staff and that this employee may get this letter); the browser sends only the values HR may edit. The preview and the stored file are
  * made by the same renderer from the same values, so what HR previews is what is stored.
  */
@@ -37,18 +44,27 @@ export class HrDocumentService {
 
   async prefill(query: unknown): Promise<HrDocPrefill> {
     const q = parse(hrDocPrefillQuerySchema, query);
-    return { ...(await this.repo.prefill(q.employeeKey, q.type)), signatory: { ...DEFAULT_SIGNATORY } };
+    const p = await this.repo.prefill(q.employeeKey, this.recordType(q.type));
+    // the Increment Letter has no master template (and its signature is the company's picture, not a name)
+    return q.type === 'INCREMENT' ? { ...p, template: null, signatory: { ...DEFAULT_SIGNATORY } } : { ...p, signatory: { ...DEFAULT_SIGNATORY } };
   }
+
+  /**
+   * Which letter the database is asked about. An Increment Letter may be made for the same people as an Offer Letter (anyone in the HR directory), so the
+   * database's own eligibility check for an Offer Letter is used: that way the form works before migration 20270517000100 is run; only storing the letter needs it.
+   */
+  private recordType(type: HrDocType): HrDocType { return type === 'INCREMENT' ? 'OFFER' : type; }
 
   /** Verifies the employee against the record, then draws the PDF. Returns what the database keeps next to the file. */
   private async make(body: unknown) {
     const req = parse(hrDocRequestSchema, body);
-    const p = await this.repo.prefill(req.employeeKey, req.type);
+    const p = await this.repo.prefill(req.employeeKey, this.recordType(req.type));
     if (!p.ready) throw new AppError('VALIDATION_ERROR', p.problems[0]?.message ?? 'This letter cannot be made for this employee.');
     const e = p.employee;
     if (req.type === 'NDA') {
       return { req, e, fields: { ...req.fields }, bytes: await (await pdfLetters()).renderNdaPdf(req.fields), fileName: `${NDA_FILE_PREFIX}-${slug(e.name)}-${req.fields.letterDate}.pdf` };
     }
+    if (req.type === 'INCREMENT') return { req, e, ...(await this.makeIncrement(req.fields, e, salaryOnRecord(e.monthlySalary))) };
     if (req.type === 'OFFER') {
       const of = req.fields;
       // a role-based Offer Letter (a designation template, 20270206000100)
@@ -68,6 +84,40 @@ export class HrDocumentService {
       bytes: await (await pdfLetters()).renderExperiencePdf(f, e.joiningDate, content),
       fileName: `${EXPERIENCE_FILE_PREFIX}-${slug(e.name)}-${f.letterDate}.pdf`
     };
+  }
+
+  /**
+   * An Increment Letter on the company letterhead. The employee's name, ID, designation and department are the HR record's (never the browser's); the revised
+   * salary and the percentage are computed here from the two amounts HR entered. Nothing is written to payroll or to the employee's salary record: the stored
+   * row only keeps what was printed, so the issued letter is never re-drawn from later data.
+   */
+  private async makeIncrement(f: HrDocIncrementFields, e: HrDocPrefill['employee'], onRecord: number | null) {
+    const calc = computeIncrement(f.previousMonthlySalary, f.incrementAmount);
+    if (!calc.ok) throw new AppError('VALIDATION_ERROR', calc.message);
+    const designation = plain(e.designation);
+    if (!designation) throw new AppError('VALIDATION_ERROR', 'The HR record has no designation. Add it to the employee\'s record first.');
+    if (e.joiningDate && f.incrementEffectiveDate < e.joiningDate) throw new AppError('VALIDATION_ERROR', 'The increment effective date is before the joining date on record.');
+    const content = f.content ?? DEFAULT_INCREMENT_CONTENT;
+    const department = plain(e.department) || null;
+    const name = plain(e.name);
+    const remarks = f.remarks?.trim() || null;
+    const values = incrementValues({
+      employeeName: name, employeeId: plain(e.code), designation, department, letterDate: f.letterDate, effectiveDate: f.incrementEffectiveDate, figures: calc.figures,
+      remarks
+    });
+    // the company letterhead and the authorized signature and stamp, both from the supplied sample (scripts/prepare-hr-increment-assets.mjs)
+    const a = await incrementAssets();
+    const sigWidth = 90;
+    const bytes = await (await pdfOfferTemplate()).renderOfferTemplatePdf({
+      content: incrementTemplate(content, !!department, !!remarks), values, letterhead: { bytes: Buffer.from(a.INCREMENT_LETTERHEAD_BASE64, 'base64'), layout: a.INCREMENT_LAYOUT },
+      documentTitle: 'Increment Letter', letterDateIso: f.letterDate, omitPageNumberOnSinglePage: true,
+      signatureImage: { png: Buffer.from(a.INCREMENT_SIGNATURE_PNG_BASE64, 'base64'), width: sigWidth, height: Math.round((sigWidth * a.INCREMENT_SIGNATURE_SIZE.height) / a.INCREMENT_SIGNATURE_SIZE.width) }
+    });
+    const fields: HrDocIncrementStored = {
+      letterDate: f.letterDate, incrementEffectiveDate: f.incrementEffectiveDate, previousMonthlySalary: calc.figures.previous, incrementAmount: calc.figures.amount,
+      revisedMonthlySalary: calc.figures.revised, incrementPercent: calc.figures.percent, ...(remarks ? { remarks } : {}), employeeName: name, employeeId: plain(e.code), designation, department, salaryOnRecord: onRecord, content
+    };
+    return { fields: fields as unknown as Record<string, unknown>, bytes, fileName: `${INCREMENT_FILE_PREFIX}-${slug(name)}-${f.letterDate}.pdf` };
   }
 
   /**
@@ -203,6 +253,10 @@ export class HrDocumentService {
     } catch (err) {
       // no row: no orphan file either
       await this.storage.remove(HR_DOCUMENT_BUCKET, [path], stored.provider).catch(() => undefined);
+      // a database without migration 20270517000100 does not know the Increment Letter yet: say what to do instead of the database's wording
+      if (m.req.type === 'INCREMENT' && err instanceof Error && /Choose the NDA, the Offer Letter or the Experience Letter|hr_documents_doc_type_check/.test(err.message)) {
+        throw new AppError('VALIDATION_ERROR', 'The Increment Letter cannot be saved yet: the database update 20270517000100_hr_increment_letters.sql has not been run. You can still preview the letter.');
+      }
       throw err;
     }
   }

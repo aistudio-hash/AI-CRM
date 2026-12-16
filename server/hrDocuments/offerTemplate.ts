@@ -32,6 +32,10 @@ export interface OfferTemplateRenderInput {
   /** the PDF's title and the date it carries (for identical bytes on every rendering) */
   documentTitle: string;
   letterDateIso: string;
+  /** a picture (PNG with transparency) placed under the last line, for the authorized signature and stamp (the Increment Letter); width in points */
+  signatureImage?: { png: Uint8Array; width: number; height: number };
+  /** print no "1/1" when the letter fits on one page (the Increment Letter's letterhead has no page number) */
+  omitPageNumberOnSinglePage?: boolean;
 }
 
 export async function renderOfferTemplatePdf(input: OfferTemplateRenderInput): Promise<Uint8Array> {
@@ -139,8 +143,17 @@ export async function renderOfferTemplatePdf(input: OfferTemplateRenderInput): P
     }
   }
 
+  // the authorized signature and stamp under the last line (a new page when it does not fit above the footer)
+  if (input.signatureImage) {
+    const img = await doc.embedPng(input.signatureImage.png);
+    const h = input.signatureImage.height;
+    if (y + 4 - h < L.bottom) { page = await newPage(); y = L.top; }
+    page.drawImage(img, { x: LEFT - 4, y: y + 4 - h, width: input.signatureImage.width, height: h });
+  }
+
   // "n/N" where the sample's page number was
   pages.forEach((p, i) => {
+    if (input.omitPageNumberOnSinglePage && pages.length === 1) return;
     const t = `${i + 1}/${pages.length}`;
     drawText(p, t, L.pageNo.right - fonts.regular.widthOfTextAtSize(t, 7.6), L.pageNo.y, fonts.regular, 7.6);
   });

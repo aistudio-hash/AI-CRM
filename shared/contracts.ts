@@ -6030,7 +6030,7 @@ export interface FieldVisitLeadQueue {
 export interface FieldVisitTelecaller { id: string; name: string; team: string; openLeads: number }
 
 // --- HR documents: NDA and Experience Letter (migration 20261229000200) ------------------------------------------------------------------
-export type HrDocType = 'NDA' | 'EXPERIENCE' | 'OFFER';
+export type HrDocType = 'NDA' | 'EXPERIENCE' | 'OFFER' | 'INCREMENT';
 export type HrDocTitle = 'Mr.' | 'Miss' | 'Mrs.' | 'Ms.';
 export interface HrDocNdaFields { letterDate: string; employeeName: string }
 export interface HrDocExperienceFields {
@@ -6048,7 +6048,8 @@ export interface HrDocExperienceFields {
 export type HrDocRequest =
   | { type: 'NDA'; employeeKey: string; fields: HrDocNdaFields }
   | { type: 'EXPERIENCE'; employeeKey: string; fields: HrDocExperienceFields }
-  | { type: 'OFFER'; employeeKey: string; fields: HrDocOfferFields | HrRoleOfferFields };
+  | { type: 'OFFER'; employeeKey: string; fields: HrDocOfferFields | HrRoleOfferFields }
+  | { type: 'INCREMENT'; employeeKey: string; fields: HrDocIncrementFields };
 /** What the HR record says about the employee (the database decides; the browser only shows it). */
 export interface HrDocPrefill {
   employee: {
@@ -6084,7 +6085,7 @@ export interface HrDocument {
   employeeName: string;
   fileName: string;
   sizeBytes: number;
-  fields: HrDocNdaFields | HrDocExperienceFields | HrDocOfferFields;
+  fields: HrDocNdaFields | HrDocExperienceFields | HrDocOfferFields | HrDocIncrementStored;
   generatedBy: string | null;
   createdAt: string;
 }
@@ -6107,6 +6108,33 @@ export interface HrDocOfferFields {
   /** The wording of this letter (the master template's, possibly edited for this letter) and the master version it started from. */
   content: HrOfferContent;
   templateVersion: number;
+}
+// --- HR letters: the Increment Letter (migration 20270517000100) ---------------------------------------------------------------------------
+import type { HrIncrementContent } from './hrIncrement.js';
+export type { HrIncrementContent } from './hrIncrement.js';
+/** What the browser sends. The employee's name, ID, designation and department come from the HR record, and the revised salary and the percentage are computed by the server. */
+export interface HrDocIncrementFields {
+  letterDate: string;
+  incrementEffectiveDate: string;
+  /** whole rupees per month */
+  previousMonthlySalary: number;
+  /** whole rupees per month, more than zero */
+  incrementAmount: number;
+  remarks?: string;
+  /** the wording of this letter; the default wording when absent */
+  content?: HrIncrementContent;
+}
+/** What is stored with an issued Increment Letter (the exact values that were printed). Stored for the letter's history only: payroll is not changed. */
+export interface HrDocIncrementStored extends Omit<HrDocIncrementFields, 'content'> {
+  employeeName: string;
+  employeeId: string;
+  designation: string;
+  department: string | null;
+  revisedMonthlySalary: number;
+  incrementPercent: number;
+  /** the monthly salary the HR record held when the letter was made (null when it held none) */
+  salaryOnRecord: number | null;
+  content: HrIncrementContent;
 }
 export interface HrLetterTemplateVersion {
   type: HrLetterType;

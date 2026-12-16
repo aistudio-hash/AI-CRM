@@ -3,7 +3,8 @@
  * feedback). The database enforces the same rules again with constraints.
  */
 import { z } from 'zod';
-import { OFFER_FIELD_KEY, offerTemplateProblems, type OfferTemplateContent } from './offerTemplates.js';
+import { OFFER_FIELD_KEY, OFFER_MAX_AMOUNT, offerTemplateProblems, type OfferTemplateContent } from './offerTemplates.js';
+import { computeIncrement, incrementWordingProblems, INCREMENT_REMARKS_MAX } from './hrIncrement.js';
 import { mobileProblem, normalizeWebsite } from './contactValidation.js';
 import { businessProfileSchema, quotationContentSchema, scopeContentSchema, SCOPE_SECTIONS } from './baContent.js';
 import { isValidGstinFormat, normalizeGstin } from './gst.js';
@@ -2998,7 +2999,7 @@ export type CandidateRegisterInput = z.infer<typeof candidateRegisterSchema>;
 // --- HR documents: NDA and Experience Letter (migration 20261229000200) -------------------------------------------------------------------
 // The letters are drawn on the official templates by the server (server/hrDocuments). The browser sends only the values HR may edit; the
 // employee, the joining date and the employee code always come from the HR record in the database.
-export const HR_DOC_TYPES = ['NDA', 'EXPERIENCE', 'OFFER'] as const;
+export const HR_DOC_TYPES = ['NDA', 'EXPERIENCE', 'OFFER', 'INCREMENT'] as const;
 export const HR_DOC_TITLES = ['Mr.', 'Miss', 'Mrs.', 'Ms.'] as const;
 const hrDocDate = (label: string) =>
   isoDate.refine(v => { const d = new Date(`${v}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v; }, `Enter a real date for ${label}.`);
@@ -3031,7 +3032,9 @@ export const hrDocRequestSchema = z.discriminatedUnion('type', [
   // the Experience Letter may carry its edited wording and the Offer Letter always does (block "HR letters" below, migration 20261231000700)
   z.object({ type: z.literal('EXPERIENCE'), employeeKey: hrDocEmployeeKeySchema, fields: z.lazy(() => hrExperienceLetterFieldsSchema) }).strict(),
   // the Offer Letter: a role-based template (20270206000100: the template, its version and the values) or the earlier master template
-  z.object({ type: z.literal('OFFER'), employeeKey: hrDocEmployeeKeySchema, fields: z.lazy(() => z.union([hrRoleOfferFieldsSchema, hrOfferFieldsSchema])) }).strict()
+  z.object({ type: z.literal('OFFER'), employeeKey: hrDocEmployeeKeySchema, fields: z.lazy(() => z.union([hrRoleOfferFieldsSchema, hrOfferFieldsSchema])) }).strict(),
+  // the Increment Letter (20270517000100): the salary amounts are checked and added up by the server (shared/hrIncrement.ts)
+  z.object({ type: z.literal('INCREMENT'), employeeKey: hrDocEmployeeKeySchema, fields: z.lazy(() => hrIncrementFieldsSchema) }).strict()
 ]);
 export const hrDocListQuerySchema = z.object({ employeeKey: hrDocEmployeeKeySchema.optional(), type: hrDocTypeSchema.optional() }).strict();
 
@@ -3123,6 +3126,39 @@ export const hrExperienceLetterFieldsSchema = hrExperienceFieldsSchema.extend({
   content: hrExperienceContentSchema.optional(),
   templateVersion: z.number().int().min(1).optional()
 }).strict();
+// --- HR letters: the Increment Letter (migration 20270517000100) --------------------------------------------------------------------------
+const hrIncrementText = (label: string, max: number) =>
+  z.string().transform(v => v.replace(/\s+/g, ' ').trim()).pipe(z.string().min(1, `Enter ${label}.`).max(max, `${label} is too long (at most ${max} characters).`));
+export const hrIncrementContentSchema = z
+  .object({
+    subject: hrIncrementText('the subject', 120),
+    salutation: hrIncrementText('the salutation', 120),
+    paragraphs: z.array(hrIncrementText('the paragraph', 800)).min(1, 'Add at least one paragraph.').max(4, 'At most 4 paragraphs.'),
+    closing: z.array(hrIncrementText('the closing paragraph', 800)).max(4, 'At most 4 closing paragraphs.'),
+    signOff: hrIncrementText('the sign-off', 80),
+    signedBy: hrIncrementText('the signed-by line', 80)
+  })
+  .strict()
+  .superRefine((c, ctx) => { for (const m of incrementWordingProblems(c)) ctx.addIssue({ code: z.ZodIssueCode.custom, message: m }); });
+const hrIncrementAmount = (label: string) =>
+  z.number({ invalid_type_error: `Enter ${label} in whole rupees.`, required_error: `Enter ${label}.` }).int(`Enter ${label} in whole rupees.`)
+    .min(1, `${label[0].toUpperCase()}${label.slice(1)} must be more than zero.`).max(OFFER_MAX_AMOUNT, `${label[0].toUpperCase()}${label.slice(1)} is too large.`);
+export const hrIncrementFieldsSchema = z
+  .object({
+    letterDate: hrDocDate('the letter date'),
+    incrementEffectiveDate: hrDocDate('the increment effective date'),
+    previousMonthlySalary: hrIncrementAmount('the previous monthly salary'),
+    incrementAmount: hrIncrementAmount('the increment amount'),
+    remarks: z.string().transform(v => v.replace(/\s+/g, ' ').trim()).pipe(
+      z.string().max(INCREMENT_REMARKS_MAX, `The remarks are too long (at most ${INCREMENT_REMARKS_MAX} characters).`).refine(v => !/[{}*]/.test(v), 'The remarks cannot contain { } or *.')
+    ).optional(),
+    content: z.lazy(() => hrIncrementContentSchema).optional()
+  })
+  .strict()
+  .superRefine((f, ctx) => {
+    const r = computeIncrement(f.previousMonthlySalary, f.incrementAmount);
+    if (!r.ok) ctx.addIssue({ code: z.ZodIssueCode.custom, message: r.message, path: ['incrementAmount'] });
+  });
 export const hrLetterTypeSchema = z.enum(['OFFER', 'EXPERIENCE']);
 export const hrLetterTemplateSaveSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('OFFER'), content: hrOfferContentSchema, baseVersion: z.number().int().min(1), note: z.string().trim().max(200).optional() }).strict(),

@@ -123,6 +123,46 @@ select test.must_fail($$select hr_document_get(gen_random_uuid())$$, 'an unknown
 reset role;
 select test.check((select count(*) = 1 from audit_logs where action = 'HR_DOCUMENT_OPENED' and actor_id = test.id('hr_head')), 'opening a document is audited');
 
+\echo '   Increment Letter (20270517000100)'
+reset role;
+create temp table incr_before as select md5(string_agg(h::text, '|' order by h.id)) as h from hr_employees h;
+create or replace function test.hrd_incr(p_prev numeric, p_inc numeric, p_revised numeric, p_effective date) returns jsonb language sql as $$
+  select jsonb_build_object('letterDate', date '2026-08-13', 'incrementEffectiveDate', p_effective, 'previousMonthlySalary', p_prev, 'incrementAmount', p_inc,
+                            'revisedMonthlySalary', p_revised, 'incrementPercent', round(p_inc * 100 / nullif(p_prev, 0), 2), 'employeeName', 'Hrd Active', 'employeeId', 'HRD-HRD_ACTIVE',
+                            'designation', 'Business Development Executive', 'salaryOnRecord', null) $$;
+grant execute on function test.hrd_incr(numeric, numeric, numeric, date) to authenticated;
+set role authenticated;
+select test.login('hr_head');
+select test.check((hr_document_prefill((select a from k), 'OFFER') ->> 'ready')::boolean, 'the form reads the employee as for an Offer Letter (also before this migration)');
+create temp table ri as select hr_document_record((select a from k), 'INCREMENT', test.hrd_incr(20000, 2500, 22500, date '2026-09-01'),
+  'Increment-Letter-Hrd-Active.pdf', 'SUPABASE', 'hr-documents', 'INCREMENT/a1.pdf', null, null, 50000, repeat('e', 64)) as j;
+grant all on ri to authenticated;
+select test.check((select j ->> 'type' = 'INCREMENT' and (j -> 'fields' ->> 'revisedMonthlySalary')::int = 22500 from ri), 'an Increment Letter is stored with the printed salary figures');
+select test.check(jsonb_array_length(hr_documents_list((select a from k), 'INCREMENT')) = 1 and jsonb_array_length(hr_documents_list((select a from k), 'NDA')) = 1,
+  'it is listed under the employee (letter history) and does not appear among other letter types');
+select test.must_fail($$select hr_document_record((select a from k), 'INCREMENT', test.hrd_incr(20000, 2500, 22000, date '2026-09-01'), 'x.pdf', 'SUPABASE', 'hr-documents', 'INCREMENT/x1.pdf', null, null, 10, repeat('d', 64))$$,
+  'the revised salary must be previous + increment', 'VALIDATION_ERROR');
+select test.must_fail($$select hr_document_record((select a from k), 'INCREMENT', test.hrd_incr(20000, 0, 20000, date '2026-09-01'), 'x.pdf', 'SUPABASE', 'hr-documents', 'INCREMENT/x2.pdf', null, null, 10, repeat('d', 64))$$,
+  'a zero increment is refused', 'VALIDATION_ERROR');
+select test.must_fail($$select hr_document_record((select a from k), 'INCREMENT', test.hrd_incr(20000.5, 100, 20100.5, date '2026-09-01'), 'x.pdf', 'SUPABASE', 'hr-documents', 'INCREMENT/x3.pdf', null, null, 10, repeat('d', 64))$$,
+  'amounts are whole rupees', 'VALIDATION_ERROR');
+select test.must_fail($$select hr_document_record((select a from k), 'INCREMENT', test.hrd_incr(20000, 2500, 22500, date '2024-01-01'), 'x.pdf', 'SUPABASE', 'hr-documents', 'INCREMENT/x4.pdf', null, null, 10, repeat('d', 64))$$,
+  'the effective date cannot be before the joining date on record', 'VALIDATION_ERROR');
+select test.must_fail($$select hr_document_record((select a from k), 'INCREMENT', '{"employeeName":"X"}', 'x.pdf', 'SUPABASE', 'hr-documents', 'INCREMENT/x5.pdf', null, null, 10, repeat('d', 64))$$,
+  'the salary details are required', 'VALIDATION_ERROR');
+select test.must_fail($$select hr_document_record('HR:DOES-NOT-EXIST', 'INCREMENT', test.hrd_incr(20000, 2500, 22500, date '2026-09-01'), 'x.pdf', 'SUPABASE', 'hr-documents', 'INCREMENT/x6.pdf', null, null, 10, repeat('d', 64))$$,
+  'an unknown employee is not found', 'NOT_FOUND');
+select test.login('tm_a');
+select test.must_fail($$select hr_document_record((select a from k), 'INCREMENT', test.hrd_incr(20000, 2500, 22500, date '2026-09-01'), 'x.pdf', 'SUPABASE', 'hr-documents', 'INCREMENT/x7.pdf', null, null, 10, repeat('d', 64))$$,
+  'a sales member cannot record an Increment Letter', 'FORBIDDEN');
+select test.must_fail($$select hr_documents_list((select a from k), 'INCREMENT')$$, 'nor read the salary figures of one', 'FORBIDDEN');
+select test.login('hrd_rec');
+select test.must_fail($$select hr_document_record((select a from k), 'INCREMENT', test.hrd_incr(20000, 2500, 22500, date '2026-09-01'), 'x.pdf', 'SUPABASE', 'hr-documents', 'INCREMENT/x8.pdf', null, null, 10, repeat('d', 64))$$,
+  'an HR Recruiter is not HR staff for the letters', 'FORBIDDEN');
+reset role;
+select test.check((select h = (select h from incr_before) from (select md5(string_agg(h::text, '|' order by h.id)) as h from hr_employees h) x),
+  'generating an Increment Letter changes no HR employee (salary) record');
+
 \echo '   permissions'
 set role authenticated;
 select test.login('hrx_tm');
