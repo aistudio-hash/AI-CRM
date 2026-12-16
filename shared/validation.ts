@@ -6209,3 +6209,13 @@ export const perfPdfQuerySchema = z.object({ ...perfFields, scope: z.enum(['INDI
   .refine(v => v.scope === 'INDIVIDUAL' || !!v.departmentId, { message: 'Choose the department.', path: ['departmentId'] })
   .refine(v => v.scope !== 'DESIGNATION' || !!v.designation, { message: 'Choose the designation.', path: ['designation'] });
 export type PerfPdfQuery = z.infer<typeof perfPdfQuerySchema>;
+
+// ---- AI Studio leave management (the Super Admin's page, 20270508000200) ----
+export const aiStudioLeaveQuerySchema = z
+  .object({
+    search: z.string().trim().max(100).optional(),
+    from: isoDate.optional(),
+    to: isoDate.optional(),
+    status: z.enum(['PENDING', 'APPROVED', 'REJECTED', 'REVISION_REQUIRED']).optional()
+  })
+  .strict();

@@ -175,3 +175,28 @@ Opening balances are recorded per employee. The accrual runs daily when `pg_cron
 The employee chooses Paid or Unpaid. HR > Paid Leave lists every employee's balance with the ledger, corrections and the policy.
 
 Tests: `supabase/tests/paid_leave_test.sql`.
+
+## AI Studio leave: the Super Admin and HR decide together (migration 20270508000200)
+
+AI Studio only; every other department keeps its chain. The Super Admin is AI Studio's Department Head (there is no other account for it).
+
+| Requester | Steps |
+| --- | --- |
+| AI Studio Team Member | Team Lead -> **Super Admin (Department Head) and HR at the same time** |
+| AI Studio Team Lead | **Super Admin and HR at the same time** (no Team Lead step, nobody approves their own leave) |
+
+* One request row, status `PENDING_DH_HR` while both wait. The two decisions are kept apart (`dh_*` is the Super Admin's, `hr_*` is HR's) and shown as
+  separate step statuses (`stageStatus`: Team Lead, HR, Department Head). Neither waits for the other; it is `APPROVED` when both approved, and either
+  one rejecting ends it (`REJECTED_BY_DEPARTMENT_HEAD` / `REJECTED_BY_HR`, a reason is required).
+* HR is every active HR staff member (Payal, Simran, ...), as for any leave. Both are notified when the Team Lead approves. The first HR decision is the HR
+  step; a second one on the same step (the same or the other HR person) is refused ("already decided"): one HR approval.
+* No duplicate request (an overlapping request for the same days is refused), and the paid-leave ledger debits when the status becomes `APPROVED`, once
+  (a unique key per request).
+* Requests already waiting for the Department Head or HR when the migration is run finish the way they started.
+* **Super Admin > AI Studio > Leave Management** (`GET /api/v1/ai-studio/leave`, `ai_studio_leave_list`, Super Admin only): every AI Studio request, with
+  employee, designation, type, dates, days, the three step statuses and the final status; filters for the employee's name, a date range and the status;
+  View Details (reason, who decided, timeline); Approve / Reject through the usual `decide_leave`. The leave form has no attachment, so the page shows no
+  supporting documents.
+* AI Studio's daily reports already reach Payal and Simran directly (20270506000100); nothing was changed for them here.
+
+Tests: `supabase/tests/ai_studio_leave_parallel_test.sql`, `supabase/tests/ui_ai_studio_leave.test.mjs`.
