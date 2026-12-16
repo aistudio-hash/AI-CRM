@@ -1,0 +1,15 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { PerfOptions, PerfReport } from '../../shared/contracts.js';
+import type { PerfReportQuery } from '../../shared/validation.js';
+import { unwrap } from './base.js';
+
+/** Employee Performance reports (20270507000100): every call is one database function that reads the caller from the login and decides who may be seen. */
+export class PerformanceReportRepository {
+  constructor(private readonly db: SupabaseClient) {}
+  private async rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T> { return unwrap(await this.db.rpc(fn, args)) as T; }
+  access() { return this.rpc<{ hr: boolean }>('perf_access'); }
+  options() { return this.rpc<PerfOptions>('perf_options'); }
+  report(q: PerfReportQuery) {
+    return this.rpc<PerfReport>('perf_report', { p_from: q.from, p_to: q.to, p_department: q.departmentId ?? null, p_designation: q.designation ?? null, p_profile: q.profileId ?? null });
+  }
+}

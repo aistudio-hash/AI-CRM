@@ -1,5 +1,5 @@
 import React, { Suspense, useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, Bell, BookOpen, CalendarRange, FileText, FolderKanban, Gauge, LayoutDashboard, ListChecks, Radar, UserCheck, Users } from 'lucide-react';
+import { ArrowLeft, Bell, BookOpen, CalendarDays, CalendarRange, FileText, FolderKanban, Gauge, LayoutDashboard, ListChecks, Radar, UserCheck, Users } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useDepartments } from '../../context/DepartmentContext';
 import { useNotifications } from '../../context/NotificationContext';
@@ -27,10 +27,12 @@ const DepartmentTasks = lazyPage(() => import('./AiStudioProjects'), 'Department
 const ProjectManagement = lazyPage(() => import('./AiStudioProjects'), 'ProjectManagement');
 const DepartmentReports = lazyPage(() => import('./AiStudioReports'), 'DepartmentReports');
 const AdminWeeklyReports = lazyPage(() => import('./AiStudioWeekly'), 'AdminWeeklyReports');
+// 20270508000200: the Super Admin's leave requests of AI Studio
+const AiStudioLeave = lazyPage(() => import('./AiStudioLeave'), 'AiStudioLeave');
 
 const AttendancePage = React.lazy(() => import('../attendance/AttendancePage'));
 
-const AI_STUDIO_WORKSPACE_PAGES = ['command', 'overview', 'projects', 'leads', 'members', 'tasks', 'reports', 'weekly', 'performance', 'knowledge', 'chat', 'notifications'] as const;
+const AI_STUDIO_WORKSPACE_PAGES = ['command', 'overview', 'projects', 'leads', 'members', 'tasks', 'reports', 'weekly', 'leave', 'performance', 'knowledge', 'chat', 'notifications'] as const;
 type Page = (typeof AI_STUDIO_WORKSPACE_PAGES)[number];
 
 /** Reports waiting for the Super Admin's final decision (the badge of Daily Reports). */
@@ -76,6 +78,8 @@ export const AiStudioWorkspace: React.FC<{ onExit: () => void }> = ({ onExit }) 
     { id: 'reports', label: 'Daily Reports', icon: FileText, badge: awaiting },
     // (20270308000100) the Team Leads' weekly team reports, received as AI Studio's Department Head
     { id: 'weekly', label: 'Weekly Reports', icon: CalendarRange },
+    // (20270508000200) the Super Admin is AI Studio's Department Head: the leave of the department, decided together with HR
+    { id: 'leave', label: 'Leave Management', icon: CalendarDays },
     // (20270411000100) AI Studio has no Department Head: the Managing Director decides the Team Leads' performance (and that of members without a Team Lead)
     { id: 'performance', label: 'Performance', icon: Gauge },
     // (20270415002900) links to the documents and the learnings
@@ -84,7 +88,7 @@ export const AiStudioWorkspace: React.FC<{ onExit: () => void }> = ({ onExit }) 
     { id: 'notifications', label: 'Notification Center', icon: Bell, badge: unreadCount }
   ];
   const groups: ShellNavGroup[] = groupNavItems(items, [
-    { ids: ['command', 'overview', 'projects', 'leads', 'members', 'tasks', 'reports', 'weekly', 'performance', 'knowledge'] },
+    { ids: ['command', 'overview', 'projects', 'leads', 'members', 'tasks', 'reports', 'weekly', 'leave', 'performance', 'knowledge'] },
     { label: 'Communication', ids: ['chat', 'notifications'] }
   ]);
   const key = `${page}-${nonce}`;
@@ -120,6 +124,7 @@ export const AiStudioWorkspace: React.FC<{ onExit: () => void }> = ({ onExit }) 
       {page === 'tasks' && <DepartmentTasks key={key} role="ADMIN" />}
       {page === 'reports' && <DepartmentReports key={key} role="ADMIN" />}
       {page === 'weekly' && <AdminWeeklyReports key={key} />}
+      {page === 'leave' && <AiStudioLeave key={key} />}
       {page === 'performance' && (dept?.dbId
         ? <PerformanceWithScorecard key={key} role="ADMIN"><PerformanceApprovals departmentId={dept.dbId} title="Performance" subtitle="AI Studio's Team Leads, and Team Members without a Team Lead, are decided here." /></PerformanceWithScorecard>
         : <p role="status" className="p-8 text-sm text-slate-500">Loading the department…</p>)}

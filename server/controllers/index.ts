@@ -1344,6 +1344,14 @@ export const previousReportsController = {
 }
 
 // Amuwa Design Studio weekly reports (20270328000100): the Department Head's weekly view, PDFs, forwarding, and the recipients' review
+// Employee Performance reports (20270507000100): HR's Employee Performance, and each person's own / team / department report by the hierarchy
+export const performanceReportController = {
+  access: (async ctx => ok(await svc(ctx).performanceReports.access())) as Handler,
+  options: (async ctx => ok(await svc(ctx).performanceReports.options())) as Handler,
+  report: (async ctx => ok(await svc(ctx).performanceReports.report(ctx.req.query))) as Handler,
+  pdf: (async ctx => ok(await svc(ctx).performanceReports.pdf(ctx.req.query))) as Handler
+};
+
 // Crocodial activity reports (20270502000100): an Operations / Department Head's export and Send to HR, and HR's Crocodial Activity inbox
 export const crocodialReportController = {
   access: (async ctx => ok(await svc(ctx).crocodialReports.access())) as Handler,
@@ -1436,6 +1444,7 @@ export const aiStudioController = {
   assignLead: (async ctx => ok(await svc(ctx).aiStudio.assignLead(ctx.req.body))) as Handler,
   setLead: (async ctx => ok(await svc(ctx).aiStudio.setLead(ctx.params.id, ctx.req.body))) as Handler,
   projects: (async ctx => ok(await svc(ctx).aiStudio.projects())) as Handler,
+  leaveList: (async ctx => ok(await svc(ctx).aiStudio.leaveList(ctx.req.query))) as Handler,
   deadlines: (async ctx => ok(await svc(ctx).aiStudio.deadlines())) as Handler,
   createProject: (async ctx => ok(await svc(ctx).aiStudio.createProject(ctx.req.body), 201)) as Handler,
   updateProject: (async ctx => ok(await svc(ctx).aiStudio.updateProject(ctx.params.id, ctx.req.body))) as Handler,

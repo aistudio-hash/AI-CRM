@@ -1,0 +1,172 @@
+// Browser test of HR > Employee Performance: the dependent filters (Department > Designation > Employee Name), View Report with the figures of each
+// designation, N/A for a figure that is not available (never 0), the department's revenue counted once, and the three PDF downloads, each asking the
+// API for exactly what it names. At desktop and phone width. The API is a fake.
+import { createRequire } from 'node:module';
+import { createServer } from 'node:http';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { build } from 'esbuild';
+
+const require = createRequire(import.meta.url);
+let chromium;
+for (const p of ['playwright', '/opt/node-tools/node_modules/playwright', 'playwright-core']) {
+  try { ({ chromium } = require(p)); break; } catch { /* next */ }
+}
+if (!chromium) { console.log('SKIPPED - Playwright is not installed, the Employee Performance browser test did not run'); process.exit(0); }
+const cssDir = 'dist/assets';
+const css = existsSync(cssDir) ? readdirSync(cssDir).filter(f => f.endsWith('.css')).map(f => readFileSync(path.join(cssDir, f), 'utf8')).join('\n') : '';
+const stub = path.resolve('supabase/tests/ui/meetings_stubs.ts');
+const built = await build({
+  entryPoints: ['supabase/tests/ui/employee_performance_harness.tsx'], bundle: true, format: 'iife', platform: 'browser', write: false, jsx: 'automatic', logLevel: 'error',
+  define: { 'import.meta.env': '{}' }, loader: { '.css': 'empty' },
+  plugins: [{ name: 'stub-supabase', setup(b) { b.onResolve({ filter: /services\/supabaseClient$/ }, () => ({ path: stub })); } }]
+});
+const bundle = built.outputFiles[0].text;
+
+const now = new Date().toISOString();
+const WB = 'bbbbbbbb-0000-4000-8000-000000000001', SUP = 'bbbbbbbb-0000-4000-8000-000000000002';
+const PDF = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF');
+const PEOPLE = [
+  { id: 't1', name: 'Asha Telecaller', departmentId: WB, designation: 'TELECALLER' }, { id: 't2', name: 'Ravi Unmapped', departmentId: WB, designation: 'TELECALLER' },
+  { id: 'b1', name: 'Bina Associate', departmentId: WB, designation: 'BUSINESS_ASSOCIATE' }, { id: 's1', name: 'Sunil Executive', departmentId: WB, designation: 'SALES_EXECUTIVE' },
+  { id: 't3', name: 'Tara Support', departmentId: SUP, designation: 'TELECALLER' }
+];
+const M = {
+  TELECALLER: { calls: 120, callSeconds: 5400, hotLeads: 7, demosScheduled: 4, demosAttempted: 3 },
+  BUSINESS_ASSOCIATE: { connectedCalls: 60, leads: 25, callSeconds: 7300, demosGiven: 9, proposalsSent: 6, followUps: 31, amountProposed: 450000, amountReceived: 125000 },
+  SALES_EXECUTIVE: { uniqueVisits: 40, demos: 5, shopsCovered: 33, proposalsSent: 3, amountProposed: 90000, amountReceived: 25000 }
+};
+const DEPT = { [WB]: 'Wabastore', [SUP]: 'Support Desk' };
+let calls = [];
+let state;
+const reset = () => { state = { empty: false, fail: false }; calls = []; };
+reset();
+const emp = p => ({ profileId: p.id, name: p.name, designation: p.designation, departmentId: p.departmentId, departmentName: DEPT[p.departmentId], teamName: 'Team One',
+  metrics: p.id === 't2' ? { ...M.TELECALLER, calls: null, callSeconds: null, hotLeads: null } : M[p.designation] });
+function report(q) {
+  let list = PEOPLE.filter(p => (!q.get('departmentId') || p.departmentId === q.get('departmentId')) && (!q.get('designation') || p.designation === q.get('designation')) && (!q.get('profileId') || p.id === q.get('profileId')));
+  if (state.empty) list = [];
+  const sections = ['TELECALLER', 'BUSINESS_ASSOCIATE', 'SALES_EXECUTIVE'].flatMap(d => [...new Set(list.map(p => p.departmentId))].map(dep => {
+    const employees = list.filter(p => p.designation === d && p.departmentId === dep).map(emp);
+    if (!employees.length) return null;
+    const totals = {}, unavailable = {};
+    for (const k of Object.keys(M[d])) { const vals = employees.map(e => e.metrics[k]).filter(v => v !== null); totals[k] = vals.length ? vals.reduce((a, b) => a + b, 0) : null; unavailable[k] = employees.length - vals.length; }
+    return { departmentId: dep, departmentName: DEPT[dep], designation: d, employeeCount: employees.length, employees, totals, unavailable };
+  })).filter(Boolean);
+  return { from: q.get('from'), to: q.get('to'), timezone: 'Asia/Kolkata', generatedAt: now, filters: {}, caller: { id: 'hr', name: 'Hema HR' }, hasData: sections.length > 0, sections,
+    departments: [{ departmentId: WB, departmentName: 'Wabastore', once: { proposalsSent: 8, amountProposed: 500000, amountReceived: 140000 } }] };
+}
+const ok = (res, data) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ success: true, data })); };
+const srv = createServer((req, res) => {
+  const u = new URL(req.url, 'http://x');
+  if (u.pathname.startsWith('/api/v1/')) {
+    const p = u.pathname.replace(/^\/api\/v1/, '');
+    calls.push({ path: p, query: Object.fromEntries(u.searchParams) });
+    if (p === '/employee-performance/options') return ok(res, { departments: [{ id: SUP, name: 'Support Desk' }, { id: WB, name: 'Wabastore' }], employees: PEOPLE });
+    if (p === '/employee-performance/report') { if (state.fail) { res.writeHead(403, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ success: false, error: { code: 'FORBIDDEN', message: 'You cannot open this report.' } })); } return ok(res, report(u.searchParams)); }
+    if (p === '/employee-performance/pdf') return ok(res, { fileName: `Employee-Performance-${u.searchParams.get('scope')}.pdf`, contentBase64: PDF.toString('base64') });
+    res.writeHead(404, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ success: false, error: { code: 'NOT_FOUND', message: 'no fake' } }));
+  }
+  if (u.pathname === '/app.js') { res.writeHead(200, { 'Content-Type': 'application/javascript' }); return res.end(bundle); }
+  if (u.pathname === '/app.css') { res.writeHead(200, { 'Content-Type': 'text/css' }); return res.end(css); }
+  res.writeHead(200, { 'Content-Type': 'text/html' }); res.end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/app.css"><div id="root"></div><script src="/app.js"></script>');
+});
+await new Promise(r => srv.listen(0, '127.0.0.1', r));
+const base = `http://127.0.0.1:${srv.address().port}`;
+
+let passed = 0;
+const check = (cond, name, extra) => { if (!cond) { console.error('not ok -', name, extra ?? ''); process.exitCode = 1; throw new Error(`failed: ${name}`); } passed++; console.log('ok -', name); };
+const lastCall = p => calls.filter(c => c.path === p).at(-1);
+let browser;
+try { browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined }); } catch (e) { console.log('SKIPPED - Chromium could not be started:', String(e.message).split('\n')[0]); srv.close(); process.exit(0); }
+try {
+  for (const [label, viewport] of [['desktop', { width: 1280, height: 1000 }], ['phone', { width: 390, height: 800 }]]) {
+    const ctx = await browser.newContext({ viewport, timezoneId: 'Europe/London', acceptDownloads: true });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', e => errors.push(String(e)));
+    reset();
+    await page.goto(base);
+    await page.evaluate(() => window.mountHr());
+    await page.getByTestId('hr-employee-performance').waitFor();
+    const field = name => page.getByRole('combobox', { name, exact: true });
+    const opts = async name => (await field(name).locator('option').allTextContents());
+    await page.getByTestId('perf-pick').waitFor();
+    check(await page.getByRole('heading', { name: 'Employee Performance' }).isVisible(), `${label}: the page is "Employee Performance"`);
+    check(JSON.stringify(await opts('Department')) === JSON.stringify(['Select department', 'Support Desk', 'Wabastore']), `${label}: the departments come from the API`, await opts('Department'));
+    check(await field('Designation').isDisabled() && await field('Employee Name').isDisabled() && await page.getByTestId('perf-view').isDisabled(), `${label}: nothing else is open until a department is chosen`);
+
+    await field('Department').selectOption({ label: 'Support Desk' });
+    check(JSON.stringify(await opts('Designation')) === JSON.stringify(['All Designations', 'Telecaller']), `${label}: Designation lists only what the department has`, await opts('Designation'));
+    check(JSON.stringify(await opts('Employee Name')) === JSON.stringify(['All Employees', 'Tara Support (Telecaller)']), `${label}: Employee Name lists only that department's people`, await opts('Employee Name'));
+    await field('Department').selectOption({ label: 'Wabastore' });
+    check(JSON.stringify(await opts('Designation')) === JSON.stringify(['All Designations', 'Telecaller', 'Business Associate', 'Sales Executive']), `${label}: Wabastore has all three designations`, await opts('Designation'));
+    await field('Designation').selectOption({ label: 'Telecaller' });
+    check(JSON.stringify(await opts('Employee Name')) === JSON.stringify(['All Employees', 'Asha Telecaller', 'Ravi Unmapped']), `${label}: Employee Name narrows to the designation`, await opts('Employee Name'));
+    await field('Employee Name').selectOption({ label: 'Asha Telecaller' });
+    await field('Department').selectOption({ label: 'Support Desk' });
+    check(await field('Employee Name').inputValue() === '' && await field('Designation').inputValue() === '', `${label}: changing the department drops the choices that no longer fit`);
+    await field('Department').selectOption({ label: 'Wabastore' });
+
+    // the complete department
+    await page.getByTestId('perf-view').click();
+    await page.getByTestId('perf-report').waitFor();
+    check(JSON.stringify(Object.keys(lastCall('/employee-performance/report').query).sort()) === JSON.stringify(['departmentId', 'from', 'to']), `${label}: View Report asks for the department and the period`, lastCall('/employee-performance/report').query);
+    const sec = d => page.getByTestId(`perf-section-${d}`);
+    check(await sec('telecaller').isVisible() && await sec('business_associate').isVisible() && await sec('sales_executive').isVisible(), `${label}: Telecaller, Business Associate and Sales Executive are shown apart`);
+    const heads = async d => (await sec(d).locator('thead th').allTextContents()).join('|');
+    check(await heads('telecaller') === 'Employee|Total Calls|Total Call Duration|Total Hot Leads|Total Demos Scheduled|Total Demos Attempted', `${label}: the Telecaller parameters`, await heads('telecaller'));
+    check(await heads('business_associate') === 'Employee|Total Connected Calls|Total Leads|Total Call Duration|Total Demos Given|Total Proposals Sent|Total Daily Follow-ups|Total Amount Proposed|Total Amount Received', `${label}: the Business Associate parameters`);
+    check(await heads('sales_executive') === 'Employee|Total Unique Visits|Total Demos|Total Shops Covered|Total Proposals Sent|Total Amount Proposed|Total Amount Received', `${label}: the Sales Executive parameters`);
+    check(!/Positive/i.test(await page.getByTestId('hr-employee-performance').innerText()), `${label}: there is no "Positive Leads"`);
+    const unmapped = sec('telecaller').getByTestId('perf-employee-row').filter({ hasText: 'Ravi Unmapped' });
+    check((await unmapped.locator('td').allTextContents()).slice(1, 4).join('|') === 'N/A|N/A|N/A', `${label}: a figure that could not be read shows N/A, not 0`, await unmapped.locator('td').allTextContents());
+    check((await sec('telecaller').getByTestId('perf-total-row').locator('td').allTextContents()).join('|') === 'Total|120|1h 30m|7|8|6', `${label}: the total row leaves the unreadable out`, await sec('telecaller').getByTestId('perf-total-row').locator('td').allTextContents());
+    check(/Total Calls \(1 of 2\)/.test(await sec('telecaller').innerText()), `${label}: and says how many people it left out`);
+    check(/Rs\. 4,50,000/.test(await sec('business_associate').innerText()) && /Rs\. 1,25,000/.test(await sec('business_associate').innerText()), `${label}: amounts are in rupees`);
+    check(/counted once/.test(await page.getByTestId('perf-once').innerText()) && /Rs\. 1,40,000/.test(await page.getByTestId('perf-once').innerText()), `${label}: department revenue is shown counted once`);
+
+    // downloads
+    const download = async name => { const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name }).click()]); return dl.suggestedFilename(); };
+    check(await page.getByRole('button', { name: 'Download Individual PDF' }).isDisabled() && await page.getByRole('button', { name: 'Download Designation-wise PDF' }).isDisabled(), `${label}: the individual and designation PDFs wait for their choice`);
+    check(await download('Download Complete Department PDF') === 'Employee-Performance-DEPARTMENT.pdf', `${label}: the complete department PDF downloads`);
+    let q = lastCall('/employee-performance/pdf').query;
+    check(q.scope === 'DEPARTMENT' && q.departmentId === WB && !q.designation && !q.profileId, `${label}: and names the department only`, q);
+    await field('Designation').selectOption({ label: 'Business Associate' });
+    check(await download('Download Designation-wise PDF') === 'Employee-Performance-DESIGNATION.pdf', `${label}: the designation-wise PDF downloads`);
+    q = lastCall('/employee-performance/pdf').query;
+    check(q.scope === 'DESIGNATION' && q.departmentId === WB && q.designation === 'BUSINESS_ASSOCIATE' && !q.profileId, `${label}: and names the department and designation`, q);
+    await field('Employee Name').selectOption({ label: 'Bina Associate' });
+    check(await download('Download Individual PDF') === 'Employee-Performance-INDIVIDUAL.pdf', `${label}: the individual PDF downloads`);
+    q = lastCall('/employee-performance/pdf').query;
+    check(q.scope === 'INDIVIDUAL' && q.profileId === 'b1' && !q.departmentId && !q.designation, `${label}: and names the employee only`, q);
+
+    // one designation, one person
+    await page.getByTestId('perf-view').click();
+    await page.getByTestId('perf-report').waitFor();
+    check(await page.getByTestId('perf-employee-row').count() === 1 && await page.getByTestId('perf-once').count() === 0, `${label}: View Report for one employee shows that employee`);
+
+    // the period is a real range
+    await page.getByRole('button', { name: 'Custom', exact: true }).click();
+    await page.getByLabel('From date').fill('2026-01-01');
+    await page.getByLabel('To date').fill('2026-12-01');
+    check(await page.getByRole('alert').filter({ hasText: '93 days' }).isVisible() && await page.getByTestId('perf-view').isDisabled(), `${label}: a period over 93 days is refused on screen`);
+
+    // the other states
+    await page.getByRole('button', { name: 'Weekly', exact: true }).click();
+    await field('Employee Name').selectOption({ label: 'All Employees' });
+    await field('Designation').selectOption({ label: 'All Designations' });
+    state.empty = true;
+    await page.getByTestId('perf-view').click();
+    await page.getByTestId('perf-empty').waitFor();
+    check(true, `${label}: nobody matching says so`);
+    state.empty = false; state.fail = true;
+    await page.getByTestId('perf-view').click();
+    await page.getByRole('alert').filter({ hasText: 'cannot open this report' }).waitFor();
+    check(await page.getByTestId('perf-employee-row').count() === 0, `${label}: the database's refusal is shown and no figures`);
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${label}: the page does not scroll sideways (the tables scroll in their boxes)`);
+    check(errors.length === 0, `${label}: no script errors`, errors);
+    await ctx.close();
+  }
+  console.log(`=== EMPLOYEE PERFORMANCE BROWSER TESTS PASSED (${passed}) ===`);
+} finally { await browser?.close(); srv.close(); }

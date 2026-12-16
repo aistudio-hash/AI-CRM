@@ -1,5 +1,5 @@
 import type { AiStudioScorecardPolicies, AiStudioScorecardPolicy, AiStudioScorecardPreview, AiStudioMyPerformance, AiStudioPerformanceAnswered,
-  AiStudioCommandCentre, AiStudioAttentionPage, AiStudioAttentionKind, AiStudioProjectView, AiStudioPersonView } from '../../../shared/contracts';
+  AiStudioCommandCentre, AiStudioAttentionPage, AiStudioAttentionKind, AiStudioProjectView, AiStudioPersonView, AiStudioLeaveRequest } from '../../../shared/contracts';
 import type { AiStudioScorecardDraftInput, AiStudioPerformanceAnswerInput } from '../../../shared/validation';
 import type {
   AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioTaskTicket, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked, AiStudioHandoverSaved, AiStudioKbLink, AiStudioPage, AiStudioLearningSummary, AiStudioLearning, AiStudioKbSaved, AiStudioLearningSaved, AiStudioArchived,
@@ -58,6 +58,8 @@ export const aiStudioApi = {
   assignLead: (memberIds: string[], leadId: string) => api.post<{ leadId: string; assigned: number; alreadyAssigned: number }>('/ai-studio/people/assign-lead', { memberIds, leadId }),
   setLead: (memberId: string, leadId: string) => api.post<{ memberId: string; leadId: string }>(`/ai-studio/people/${memberId}/lead`, { leadId }),
   projects: () => api.get<AiStudioProject[]>('/ai-studio/projects'),
+  /** 20270508000200: the Super Admin's Leave Management list (every AI Studio leave request). */
+  leaveList: (f: { search?: string; from?: string; to?: string; status?: string }) => api.get<{ items: AiStudioLeaveRequest[] }>('/ai-studio/leave', { ...f }),
   deadlines: () => api.get<AiStudioDeadlines>('/ai-studio/deadlines'),
   createProject: (p: { name: string; description?: string; deadlineAt?: string | null }) => api.post<Pick<AiStudioProject, 'id' | 'name' | 'description' | 'status' | 'createdAt' | 'deadlineAt'>>('/ai-studio/projects', p),
   updateProject: (id: string, p: { name: string; description?: string; status?: string; deadlineAt?: string | null }) => api.patch<Pick<AiStudioProject, 'id' | 'name' | 'description' | 'status' | 'createdAt' | 'deadlineAt'>>(`/ai-studio/projects/${id}`, p),

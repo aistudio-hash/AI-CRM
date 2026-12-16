@@ -93,6 +93,8 @@ import { DesignStudioWeeklyRepository } from '../repositories/DesignStudioWeekly
 import { DesignStudioWeeklyService } from './DesignStudioWeeklyService.js';
 import { CrocodialReportRepository } from '../repositories/CrocodialReportRepository.js';
 import { CrocodialReportService } from './CrocodialReportService.js';
+import { PerformanceReportRepository } from '../repositories/PerformanceReportRepository.js';
+import { PerformanceReportService } from './PerformanceReportService.js';
 import { BugReportService } from './BugReportService.js';
 import { AiDesignStudioRepository } from '../repositories/AiDesignStudioRepository.js';
 import { AiDesignStudioService } from './AiDesignStudioService.js';
@@ -208,6 +210,8 @@ export function createServices(db: SupabaseClient) {
     // Amuwa Design Studio weekly reports, forwarded to HR / the Super Admin (20270328000100)
     designStudioWeekly: new DesignStudioWeeklyService(new DesignStudioWeeklyRepository(db)),
     // Crocodial activity reports: Export PDF / Send to HR, and HR's Crocodial Activity (20270502000100)
+    // Employee Performance reports (20270507000100)
+    performanceReports: new PerformanceReportService(new PerformanceReportRepository(db)),
     crocodialReports: new CrocodialReportService(new CrocodialReportRepository(db), new StorageRepository()),
     // Developers > Bugs: Export PDF / Send to HR, and HR > Bugs (20270504000100)
     bugReports: new BugReportService(new BugRepository(db), new StorageRepository()),

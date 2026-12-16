@@ -19,7 +19,7 @@ import {
   aiStudioReleaseSchema, aiStudioReleaseItemSchema, aiStudioReleaseEventSchema,
   aiStudioWorkSummaryQuerySchema, aiStudioScorecardDraftSchema, aiStudioScorecardPreviewQuerySchema, aiStudioPerformanceAnswerSchema, aiStudioAttentionQuerySchema,
   aiStudioTestCaseAddSchema, aiStudioTestCaseUpdateSchema, aiStudioTestCaseRemoveSchema, aiStudioTestCasesFromTemplateSchema, aiStudioTestRunSchema, aiStudioTestTemplateSchema,
-  aiStudioTaskEditSchema, aiStudioTasksQuerySchema, aiStudioTaskUpdateSchema, aiStudioWeeklyListQuerySchema, aiStudioWeeklyQuerySchema, aiStudioWeeklyReviewSchema, aiStudioWeeklySaveSchema, uuidSchema
+  aiStudioTaskEditSchema, aiStudioTasksQuerySchema, aiStudioLeaveQuerySchema, aiStudioTaskUpdateSchema, aiStudioWeeklyListQuerySchema, aiStudioWeeklyQuerySchema, aiStudioWeeklyReviewSchema, aiStudioWeeklySaveSchema, uuidSchema
 } from '../../shared/validation.js';
 import { AppError } from '../http/errors.js';
 import { parse } from '../http/validate.js';
@@ -38,6 +38,7 @@ export class AiStudioService {
   people(): Promise<AiStudioPerson[]> { return this.repo.people(); }
 
   projects(): Promise<AiStudioProject[]> { return this.repo.projects(); }
+  leaveList(query: unknown) { return this.repo.leaveList(parse(aiStudioLeaveQuerySchema, query)); }
   deadlines(): Promise<AiStudioDeadlines> { return this.repo.deadlines(); }
   createProject(body: unknown) { return this.repo.saveProject(null, parse(aiStudioProjectSchema, body)); }
   updateProject(id: string, body: unknown) { return this.repo.saveProject(parse(uuidSchema, id), parse(aiStudioProjectSchema, body)); }
