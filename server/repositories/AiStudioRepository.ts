@@ -6,7 +6,7 @@ import type { AiStudioHrAccess, AiStudioHrPerformance, AiStudioWeeklyReport, AiS
   AiStudioDailyReportOptions, AiStudioDailyReportPreview, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
   AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry,
   AiStudioWorkSummaryPeriod, AiStudioScorecardPolicies, AiStudioScorecardPolicy, AiStudioScorecardPreview,
-  AiStudioMyPerformance, AiStudioPerformanceAnswered, AiStudioCommandCentre, AiStudioAttentionPage, AiStudioProjectView, AiStudioPersonView
+  AiStudioMyPerformance, AiStudioPerformanceAnswered, AiStudioCommandCentre, AiStudioAttentionPage, AiStudioProjectView, AiStudioPersonView, AiStudioLeaveRequest
 } from '../../shared/contracts.js';
 import type { AiStudioDailyReportInput, AiStudioProjectDetailsInput, AiStudioTaskCreateFullInput, AiStudioTaskDetailsInput, AiStudioTaskMoveInput, AiStudioTaskReassignInput, AiStudioTypeRuleInput, AiStudioBlockerRaiseInput, AiStudioBlockerResolveInput, AiStudioChecklistAddInput, AiStudioTaskNoteInput, AiStudioHandoverInput, AiStudioKbLinkInput, AiStudioKbQuery, AiStudioLearningInput, AiStudioLearningQuery, AiStudioTaskPersonInput,
   AiStudioTaskLinkInput, AiStudioSubtaskCreateInput,
@@ -48,6 +48,10 @@ export class AiStudioRepository {
   people() { return this.rpc<AiStudioPerson[]>('ai_studio_people'); }
 
   projects() { return this.rpc<AiStudioProject[]>('ai_studio_projects_list'); }
+  /** 20270508000200: every AI Studio leave request, for the Super Admin (the database refuses anybody else). */
+  leaveList(q: { search?: string; from?: string; to?: string; status?: string }) {
+    return this.rpc<{ items: AiStudioLeaveRequest[] }>('ai_studio_leave_list', { p_search: q.search ?? null, p_from: q.from ?? null, p_to: q.to ?? null, p_status: q.status ?? null });
+  }
   saveProject(id: string | null, i: { name: string; description?: string | null; status?: string; deadlineAt?: string | null }) {
     const base = { p_id: id, p_name: i.name, p_description: i.description ?? null, p_status: i.status ?? null };
     // Only a request that touches the deadline uses the deadline function: a database that has not run migration 20270119000100 still saves projects as before.

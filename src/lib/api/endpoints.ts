@@ -1374,7 +1374,7 @@ export const crocodialApi = {
   refresh: (scope: CrocodialRefreshScope, departmentId?: string) =>
     api.post<CrocodialRefreshRequest>('/crocodial/refresh', departmentId ? { scope, departmentId } : { scope }),
   refreshStatus: (id: string) => api.get<CrocodialRefreshRequest>(`/crocodial/refresh/${id}`),
-  /** (20270508000100) HR's "Sync All Employee Data": each connected employee's result */
+  /** (20270509000100) HR's "Sync All Employee Data": each connected employee's result */
   hrSyncStatus: (id: string) => api.get<HrSyncStatus>(`/crocodial/hr/sync/${id}`),
   connectionHealth: () => api.get<CrocodialHealthReport>('/crocodial/connection-health'),
   teamActivity: (q: { from?: string; to?: string; departmentId?: string; teamId?: string } = {}) => api.get<CrocodialTeamActivity>('/crocodial/team-activity', { ...q }),

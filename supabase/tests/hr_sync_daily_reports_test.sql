@@ -1,5 +1,5 @@
 -- =============================================================================
--- Migration 20270508000100: HR's "Sync All Employee Data" (refresh scope HR, croc_hr_sync_status) and HR > Daily Reports (hr_daily_reports).
+-- Migration 20270509000100: HR's "Sync All Employee Data" (refresh scope HR, croc_hr_sync_status) and HR > Daily Reports (hr_daily_reports).
 -- Synthetic data only. Runs after rls_test.sql (reuses sa, hr_head, dh_wab).
 -- =============================================================================
 \set ON_ERROR_STOP 1
@@ -9,8 +9,8 @@ reset role;
 select set_config('request.jwt.claims', '', false);
 -- other test files re-run older migrations: the newest definitions are restored
 \i supabase/migrations/20270503000100_crocodial_hr_activity.sql
-\i supabase/migrations/20270508000100_hr_crocodial_sync_and_daily_reports.sql
-\i supabase/migrations/20270508000100_hr_crocodial_sync_and_daily_reports.sql
+\i supabase/migrations/20270509000100_hr_crocodial_sync_and_daily_reports.sql
+\i supabase/migrations/20270509000100_hr_crocodial_sync_and_daily_reports.sql
 
 create or replace function test.hs_user(p_name text, p_full text, p_role text, p_team text) returns void language plpgsql as $$
 begin

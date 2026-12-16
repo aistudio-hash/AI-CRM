@@ -9,7 +9,7 @@ import { rangeOf, stepAnchor, todayIst, type PeriodMode } from '../crocodial/rep
 import { ui } from '../crocodial/ui';
 
 /**
- * HR > Daily Reports > Sales / Support (migration 20270508000100): the submitted daily reports of the Department Heads, Team Leads and Team Members of one side,
+ * HR > Daily Reports > Sales / Support (migration 20270509000100): the submitted daily reports of the Department Heads, Team Leads and Team Members of one side,
  * read from the same work_reports the employees submit to. A report is visible to HR as soon as it is submitted (no approval is waited for). Filters: Employee
  * Name, Designation and the date (Daily / Weekly / Monthly / Custom). "View Report" opens Work Completed, Work Pending and the Additional Note. Which reports HR
  * may read is decided by the database (central HR: every department; a Department HR: their own).

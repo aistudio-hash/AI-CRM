@@ -94,7 +94,7 @@ is reached only through the functions.
 
 * Observed (not changed here): `croc_team_activity`, the existing dashboard function, takes about 40 s for 90 days on the 2,000,000-call scale seed (per-day chart per person); the report does not have that cost.
 
-## HR: Sync All Employee Data and Daily Reports (migration `20270508000100_hr_crocodial_sync_and_daily_reports.sql`)
+## HR: Sync All Employee Data and Daily Reports (migration `20270509000100_hr_crocodial_sync_and_daily_reports.sql`)
 
 Run after `20270507000100`; read-only apart from the refresh request rows the existing refresh writes; safe to run twice.
 

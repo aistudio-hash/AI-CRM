@@ -1345,7 +1345,7 @@ export const previousReportsController = {
 }
 
 // Amuwa Design Studio weekly reports (20270328000100): the Department Head's weekly view, PDFs, forwarding, and the recipients' review
-// HR > Daily Reports (20270508000100)
+// HR > Daily Reports (20270509000100)
 export const hrDailyReportController = {
   list: (async ctx => ok(await svc(ctx).hrDailyReports.list(ctx.req.query))) as Handler
 };
@@ -1450,6 +1450,7 @@ export const aiStudioController = {
   assignLead: (async ctx => ok(await svc(ctx).aiStudio.assignLead(ctx.req.body))) as Handler,
   setLead: (async ctx => ok(await svc(ctx).aiStudio.setLead(ctx.params.id, ctx.req.body))) as Handler,
   projects: (async ctx => ok(await svc(ctx).aiStudio.projects())) as Handler,
+  leaveList: (async ctx => ok(await svc(ctx).aiStudio.leaveList(ctx.req.query))) as Handler,
   deadlines: (async ctx => ok(await svc(ctx).aiStudio.deadlines())) as Handler,
   createProject: (async ctx => ok(await svc(ctx).aiStudio.createProject(ctx.req.body), 201)) as Handler,
   updateProject: (async ctx => ok(await svc(ctx).aiStudio.updateProject(ctx.params.id, ctx.req.body))) as Handler,

@@ -402,7 +402,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     ...(dswHrAccess ? [{ id: 'hr_department_weekly' as ActiveTab, label: 'Department Weekly Reports', icon: FileText }] : []),
     ...(crocReportHrAccess ? [{ id: 'hr_crocodial_activity' as ActiveTab, label: 'Crocodial Activity', icon: PhoneCall }] : []),
     ...(perfHrAccess ? [{ id: 'hr_employee_performance' as ActiveTab, label: 'Employee Performance', icon: BarChart3 }] : []),
-    // (20270508000100) the submitted Sales and Support daily reports: an expandable "Daily Reports" section with the two sides
+    // (20270509000100) the submitted Sales and Support daily reports: an expandable "Daily Reports" section with the two sides
     ...(crocReportHrAccess ? [{ id: 'hr_daily_reports_sales' as ActiveTab, label: 'Sales', icon: FileText }, { id: 'hr_daily_reports_support' as ActiveTab, label: 'Support', icon: FileText }] : []),
     ...(bugReportHrAccess ? [{ id: 'hr_bug_reports' as ActiveTab, label: 'Bugs', icon: Bug }] : []),
     ...(canSendClientNotices ? [{ id: 'client_notices' as ActiveTab, label: 'Client Notices', icon: Megaphone }] : []),

@@ -212,7 +212,7 @@ export function createServices(db: SupabaseClient) {
     // Amuwa Design Studio weekly reports, forwarded to HR / the Super Admin (20270328000100)
     designStudioWeekly: new DesignStudioWeeklyService(new DesignStudioWeeklyRepository(db)),
     // Crocodial activity reports: Export PDF / Send to HR, and HR's Crocodial Activity (20270502000100)
-    // HR > Daily Reports (20270508000100)
+    // HR > Daily Reports (20270509000100)
     hrDailyReports: new HrDailyReportService(new HrDailyReportRepository(db)),
     // Employee Performance reports (20270507000100)
     performanceReports: new PerformanceReportService(new PerformanceReportRepository(db)),

@@ -65,7 +65,7 @@ export class CrocodialRepository {
     return this.rpc<CrocodialRefreshRequest & { kick: string[] }>('croc_refresh_request', { p_scope: scope, p_department: departmentId });
   }
   refreshStatus(id: string) { return this.rpc<CrocodialRefreshRequest>('croc_refresh_status', { p_id: id }); }
-  /** (20270508000100) the per-employee result of HR's "Sync All Employee Data" */
+  /** (20270509000100) the per-employee result of HR's "Sync All Employee Data" */
   hrSyncStatus(id: string) { return this.rpc<HrSyncStatus>('croc_hr_sync_status', { p_id: id }); }
   connectionHealth() { return this.rpc<Omit<CrocodialConnectionHealth, 'current'>[]>('croc_connection_health'); }
   activity(profileId: string | null, from: string | null, to: string | null) {

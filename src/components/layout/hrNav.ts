@@ -17,7 +17,7 @@ export const HR_SECTIONS: { label?: string; ids: string[] }[] = [
   { label: 'Recruitment', ids: ['hr_recruitment', 'hr_recruitment_portal', 'hr_training'] },
   { label: 'Letters', ids: ['hr_letter_nda', 'hr_letter_offer', 'hr_letter_experience'] },
   { label: 'Reports', ids: ['hr_ai_studio_performance', 'hr_department_weekly', 'hr_crocodial_activity', 'hr_employee_performance', 'hr_bug_reports', 'hr_telecaller_performance', 'hr_reviews', 'hr_field_tracking', 'hr_recharge_calls'] },
-  // (20270508000100) HR reads the Sales and Support people's submitted daily reports
+  // (20270509000100) HR reads the Sales and Support people's submitted daily reports
   { label: 'Daily Reports', ids: ['hr_daily_reports_sales', 'hr_daily_reports_support'] },
   { label: 'Help', ids: ['client_notices', 'hr_raise_issue', 'chat', 'notifications'] }
 ];

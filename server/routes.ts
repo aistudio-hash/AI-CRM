@@ -445,6 +445,7 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/ai-studio/people/assign-lead', handler: aiStudio.assignLead, options: S },
   { method: 'POST', path: '/ai-studio/people/:id/lead', handler: aiStudio.setLead, options: S },
   { method: 'GET', path: '/ai-studio/projects', handler: aiStudio.projects },
+  { method: 'GET', path: '/ai-studio/leave', handler: aiStudio.leaveList },
   { method: 'GET', path: '/ai-studio/deadlines', handler: aiStudio.deadlines },
   { method: 'POST', path: '/ai-studio/projects', handler: aiStudio.createProject, options: S },
   { method: 'PATCH', path: '/ai-studio/projects/:id', handler: aiStudio.updateProject, options: S },
@@ -714,7 +715,7 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/crocodial/refresh-capabilities', handler: crocodial.refreshCapabilities },
   { method: 'POST', path: '/crocodial/refresh', handler: crocodial.refresh, options: S },
   { method: 'GET', path: '/crocodial/refresh/:id', handler: crocodial.refreshStatus },
-  // HR's "Sync All Employee Data" (20270508000100): the request is POST /crocodial/refresh with scope HR; this is the per-employee result
+  // HR's "Sync All Employee Data" (20270509000100): the request is POST /crocodial/refresh with scope HR; this is the per-employee result
   { method: 'GET', path: '/crocodial/hr/sync/:id', handler: crocodial.hrSyncStatus },
   { method: 'GET', path: '/hr/daily-reports', handler: hrDailyReports.list },
   { method: 'GET', path: '/crocodial/connection-health', handler: crocodial.connectionHealth },

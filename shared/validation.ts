@@ -6210,7 +6210,7 @@ export const perfPdfQuerySchema = z.object({ ...perfFields, scope: z.enum(['INDI
   .refine(v => v.scope !== 'DESIGNATION' || !!v.designation, { message: 'Choose the designation.', path: ['designation'] });
 export type PerfPdfQuery = z.infer<typeof perfPdfQuerySchema>;
 
-// ---- HR > Daily Reports (migration 20270508000100) ----
+// ---- HR > Daily Reports (migration 20270509000100) ----
 export const hrDailyReportsQuerySchema = z.object({
   division: z.enum(['SALES', 'SUPPORT'], { message: 'Choose Sales or Support.' }),
   from: isoDate.optional(), to: isoDate.optional(),
@@ -6220,3 +6220,13 @@ export const hrDailyReportsQuerySchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(25)
 }).strict().refine(v => !v.from || !v.to || v.from <= v.to, { message: 'The start date is after the end date.', path: ['from'] });
 export type HrDailyReportsQuery = z.infer<typeof hrDailyReportsQuerySchema>;
+
+// ---- AI Studio leave management (the Super Admin's page, 20270508000200) ----
+export const aiStudioLeaveQuerySchema = z
+  .object({
+    search: z.string().trim().max(100).optional(),
+    from: isoDate.optional(),
+    to: isoDate.optional(),
+    status: z.enum(['PENDING', 'APPROVED', 'REJECTED', 'REVISION_REQUIRED']).optional()
+  })
+  .strict();

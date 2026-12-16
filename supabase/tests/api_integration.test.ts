@@ -19666,7 +19666,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 200 && r.json.data.total === 0, 'talent pool API: after leaving they are no longer in the pool', r.json);
 }
 
-// --- HR: Sync All Employee Data and Daily Reports (20270508000100): HR asks for the read of every connected employee through the existing refresh (scope HR) and
+// --- HR: Sync All Employee Data and Daily Reports (20270509000100): HR asks for the read of every connected employee through the existing refresh (scope HR) and
 // reads the submitted Sales / Support daily reports; an employee and a head cannot; another department's HR sees nothing of M Pillar ---
 {
   const one = async (sql: string, args: unknown[] = []) => (await db.query(sql, args)).rows[0];

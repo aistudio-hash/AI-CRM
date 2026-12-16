@@ -7,7 +7,7 @@
 --    existing croc_refresh_request. One account-level read per Crocodial connection serves everybody (as for the other scopes: a read already
 --    running is joined, one completed in the last 2 minutes is not repeated); the existing sync code and mapping rules do the writing, so no record
 --    is duplicated and only APPROVED employee mappings are read. croc_hr_sync_status adds the per-employee result of a request.
---    croc_refresh_people / croc_refresh_request below are copies of 20270204000100 changed where marked (20270508000100).
+--    croc_refresh_people / croc_refresh_request below are copies of 20270204000100 changed where marked (20270509000100).
 -- 2. hr_daily_reports: HR reads the submitted daily reports of the Sales or Support people (Department Heads, Team Leads, Team Members) from
 --    work_reports (the table the existing daily report screens use), with employee, designation and date filters. Read-only; drafts are never
 --    returned; no approval is needed (a submitted report is visible as soon as it is submitted).
@@ -28,7 +28,7 @@ language sql stable security definer set search_path = '' as $$
     join public.crocodial_rollout ro on ro.department_id = m.department_id and ro.division = m.division and ro.allowed
    where private.croc_caller_active()
      and m.status = 'APPROVED' and m.ended_at is null and m.effective_from is not null and m.effective_from <= now()
-     -- (20270508000100) HR's own scope reads whom HR may see (central HR: everyone; a Department HR: their own department); the other scopes as before
+     -- (20270509000100) HR's own scope reads whom HR may see (central HR: everyone; a Department HR: their own department); the other scopes as before
      and case when p_scope = 'HR' then private.croc_hr_can_read() and private.croc_report_visible(m.profile_id, m.department_id, m.division)
               else private.croc_can_view(m.profile_id, m.department_id, m.division) end
      and case p_scope
