@@ -30,7 +30,10 @@ update profiles set status = 'ACTIVE' where id in (select id from test.users whe
 -- a Department HR of another department (Digitree)
 select test.create_auth_user('hs_dhr', 'hs.dhr@example.com', '{"full_name":"HS Digitree HR"}', jsonb_build_object('provisioned_by', test.id('sa'), 'provisioned_role', 'TEAM_MEMBER', 'provisioned_team_id', test.team('digitree', 'Digitree HR')))
   where not exists (select 1 from test.users where name = 'hs_dhr');
+-- a department's own HR (department_hr_scope reads this flag): set without the profile triggers, as other files re-apply older versions of the trigger that derives it
+set session_replication_role = replica;
 update profiles set status = 'ACTIVE', hr_sub_role = 'HR_DEPARTMENT' where id = test.id('hs_dhr');
+set session_replication_role = origin;
 
 set session_replication_role = replica;
 delete from department_access where profile_id = test.id('hs_dh');
@@ -65,7 +68,9 @@ set session_replication_role = origin;
 
 create temp table pr (k text primary key, v jsonb);
 grant all on pr to authenticated;
-create function pg_temp.names(p_v jsonb) returns text language sql as $$ select coalesce(string_agg(r ->> 'employeeName', ',' order by r ->> 'employeeName'), '') from jsonb_array_elements(p_v -> 'reports') r $$;
+-- other test files leave their own submitted reports in these departments: only this file's people (HS ...) are counted
+create function pg_temp.names(p_v jsonb) returns text language sql as $$ select coalesce(string_agg(r ->> 'employeeName', ',' order by r ->> 'employeeName'), '') from jsonb_array_elements(p_v -> 'reports') r where r ->> 'employeeName' like 'HS %' $$;
+create function pg_temp.n(p_v jsonb) returns integer language sql as $$ select count(*)::int from jsonb_array_elements(p_v -> 'reports') r where r ->> 'employeeName' like 'HS %' $$;
 grant execute on all functions in schema pg_temp to authenticated;
 
 \echo '   Sync All Employee Data'
@@ -128,36 +133,36 @@ reset role;
 \echo '   HR > Daily Reports'
 set role authenticated;
 select test.login('hr_head');
-insert into pr select 'sales', public.hr_daily_reports('SALES');
-insert into pr select 'support', public.hr_daily_reports('SUPPORT');
-insert into pr select 'des', public.hr_daily_reports('SALES', null, null, 'TEAM_LEAD');
+insert into pr select 'sales', public.hr_daily_reports('SALES', null, null, null, null, 100, 0);
+insert into pr select 'support', public.hr_daily_reports('SUPPORT', null, null, null, null, 100, 0);
+insert into pr select 'des', public.hr_daily_reports('SALES', null, null, 'TEAM_LEAD', null, 100, 0);
 insert into pr select 'emp', public.hr_daily_reports('SALES', null, null, null, test.id('hs_tc'));
-insert into pr select 'wide', public.hr_daily_reports('SALES', (now() at time zone 'Asia/Kolkata')::date - 120, (now() at time zone 'Asia/Kolkata')::date);
+insert into pr select 'wide', public.hr_daily_reports('SALES', (now() at time zone 'Asia/Kolkata')::date - 120, (now() at time zone 'Asia/Kolkata')::date, null, null, 100, 0);
 insert into pr select 'page1', public.hr_daily_reports('SALES', null, null, null, null, 1, 0);
 insert into pr select 'page2', public.hr_daily_reports('SALES', null, null, null, null, 1, 1);
-insert into pr select 'oneday', public.hr_daily_reports('SALES', (now() at time zone 'Asia/Kolkata')::date, (now() at time zone 'Asia/Kolkata')::date);
+insert into pr select 'oneday', public.hr_daily_reports('SALES', (now() at time zone 'Asia/Kolkata')::date, (now() at time zone 'Asia/Kolkata')::date, null, null, 100, 0);
 select test.login('sa');
-insert into pr select 'sa', public.hr_daily_reports('SALES');
+insert into pr select 'sa', public.hr_daily_reports('SALES', null, null, null, null, 100, 0);
 select test.login('hs_dhr');
-insert into pr select 'dept_hr', public.hr_daily_reports('SALES');
+insert into pr select 'dept_hr', public.hr_daily_reports('SALES', null, null, null, null, 100, 0);
 reset role;
 select test.check((select pg_temp.names(v) like '%HS Head%' and pg_temp.names(v) like '%HS Lead%' and pg_temp.names(v) like '%HS Telecaller%' and pg_temp.names(v) not like '%HS Support Member%' from pr where k = 'sales'),
   'Sales: the Department Head, the Team Lead and the Team Member are listed, the Support member is not');
 select test.check((select (select count(*) from jsonb_array_elements(v -> 'reports') r where r ->> 'employeeName' like 'HS %') = 3 from pr where k = 'sales'), 'a draft and a report older than 30 days are not listed by default');
-select test.check((select pg_temp.names(v) = 'HS Support Member' from pr where k = 'support' and not exists (select 1 from jsonb_array_elements(v -> 'reports') r where r ->> 'employeeName' like 'HS H%')), 'Support: only the Support side');
+select test.check((select pg_temp.names(v) = 'HS Support Member' from pr where k = 'support'), 'Support: only the Support side');
 select test.check((select (r ->> 'workCompleted') = 'Completed HS Telecaller' and (r ->> 'workPending') = 'Pending HS Telecaller' and (r ->> 'additionalNote') = 'Note HS Telecaller' and r ->> 'status' = 'SUBMITTED' and r ->> 'designation' = 'Team Member'
                           and r ->> 'reportDate' is not null and r ->> 'departmentName' = 'M Pillar Corporation'
                      from pr, jsonb_array_elements(v -> 'reports') r where k = 'sales' and r ->> 'employeeName' = 'HS Telecaller'), 'a row carries Work Completed, Work Pending, the Additional Note, the status, the designation and the date');
 select test.check((select pg_temp.names(v) = 'HS Lead' from pr where k = 'des'), 'the designation filter');
 select test.check((select pg_temp.names(v) = 'HS Telecaller' and jsonb_array_length(v -> 'reports') = 1 from pr where k = 'emp'), 'the employee filter');
-select test.check((select jsonb_array_length(v -> 'reports') = 4 and (select count(*) from jsonb_array_elements(v -> 'reports') r where r ->> 'employeeName' = 'HS Telecaller') = 2 from pr where k = 'wide'), 'the date filter widens to 120 days: the older report appears, the draft never does');
-select test.check((select jsonb_array_length(v -> 'reports') = 2 and not exists (select 1 from jsonb_array_elements(v -> 'reports') r where r ->> 'employeeName' = 'HS Head') from pr where k = 'oneday'), 'a single day shows that day''s reports only');
+select test.check((select pg_temp.n(v) = 4 and (select count(*) from jsonb_array_elements(v -> 'reports') r where r ->> 'employeeName' = 'HS Telecaller') = 2 from pr where k = 'wide'), 'the date filter widens to 120 days: the older report appears, the draft never does');
+select test.check((select pg_temp.n(v) = 2 and not exists (select 1 from jsonb_array_elements(v -> 'reports') r where r ->> 'employeeName' = 'HS Head') from pr where k = 'oneday'), 'a single day shows that day''s reports only');
 select test.check((select (a.v ->> 'hasMore')::boolean and jsonb_array_length(a.v -> 'reports') = 1 and jsonb_array_length(b.v -> 'reports') = 1 and (a.v -> 'reports' -> 0 ->> 'id') <> (b.v -> 'reports' -> 0 ->> 'id') from pr a, pr b where a.k = 'page1' and b.k = 'page2'), 'paging: the next page holds other reports');
 select test.check((select exists (select 1 from jsonb_array_elements(v -> 'people') p where p ->> 'name' = 'HS Telecaller' and p ->> 'designation' = 'MEMBER')
                           and exists (select 1 from jsonb_array_elements(v -> 'people') p where p ->> 'name' = 'HS Head' and p ->> 'designation' = 'DEPARTMENT_HEAD')
                           and not exists (select 1 from jsonb_array_elements(v -> 'people') p where p ->> 'name' = 'HS Support Member') from pr where k = 'sales'), 'the employee choices are the people of that side');
 select test.check((select pg_temp.names(v) like '%HS Head%' from pr where k = 'sa'), 'the Super Admin reads them too');
-select test.check((select jsonb_array_length(v -> 'reports') = 0 from pr where k = 'dept_hr'), 'a Department HR of another department sees none of M Pillar''s reports');
+select test.check((select pg_temp.n(v) = 0 and not exists (select 1 from jsonb_array_elements(v -> 'reports') r where r ->> 'departmentName' = 'M Pillar Corporation') from pr where k = 'dept_hr'), 'a Department HR of another department sees none of M Pillar''s reports');
 
 \echo '   who may read'
 set role authenticated;
