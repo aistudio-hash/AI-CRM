@@ -1,5 +1,5 @@
 import type {
-  CrocodialAccount, CrocodialHealthReport, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialRuntimeReport, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncRunResult, CrocodialSyncStatus, CrocodialTestResult, CrocodialActivity, CrocodialLeads, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialLeadActivity, CrocodialReconcileRun, CrocodialTeamLeads, CrocodialDemoReady, CrocodialLeadEventsLink, CrocodialLeadEventsCreated,
+  HrSyncStatus, CrocodialAccount, CrocodialHealthReport, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialRuntimeReport, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncRunResult, CrocodialSyncStatus, CrocodialTestResult, CrocodialActivity, CrocodialLeads, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialLeadActivity, CrocodialReconcileRun, CrocodialTeamLeads, CrocodialDemoReady, CrocodialLeadEventsLink, CrocodialLeadEventsCreated,
   CrocodialLeadDemoRequired,
 } from '../../shared/contracts.js';
 import {
@@ -211,6 +211,7 @@ export class CrocodialService {
     };
   }
   refreshStatus(id: string): Promise<CrocodialRefreshRequest> { return this.repo.refreshStatus(parse(uuidSchema, id)); }
+  hrSyncStatus(id: string): Promise<HrSyncStatus> { return this.repo.hrSyncStatus(parse(uuidSchema, id)); }
 
   /**
    * Super Admin: each connection's health, with what EVERY server reported about its token and this server's live check. This server's
