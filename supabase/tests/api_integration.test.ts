@@ -19581,7 +19581,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 200 && r.json.data.total === 0, 'talent pool API: after leaving they are no longer in the pool', r.json);
 }
 
-// Talent pool kinds of work (20270509000100): up to 3 kinds from a list; HR filters by kind
+// Talent pool kinds of work (20270509000200): up to 3 kinds from a list; HR filters by kind
 {
   let r = await api('rrcand', 'POST', '/candidate/talent-pool', { join: true, kinds: ['PILOT'] });
   check(r.status === 422, 'talent kinds API: a kind outside the list is refused (422)', r);

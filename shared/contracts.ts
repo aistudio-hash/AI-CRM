@@ -10908,7 +10908,7 @@ export interface EmployeeReassignWorkResult {
 // Talent pool (migration 20270504000100): candidates who asked to be e-mailed when a matching role opens
 // ---------------------------------------------------------------------------
 export type TalentJobType = 'FULL_TIME' | 'INTERNSHIP' | 'ANY';
-/** Kinds of work a candidate picks (up to 3; migration 20270509000100). Same list as TALENT_KINDS in validation.ts and in the database. */
+/** Kinds of work a candidate picks (up to 3; migration 20270509000200). Same list as TALENT_KINDS in validation.ts and in the database. */
 export type TalentKind = 'SALES' | 'MARKETING' | 'TECH' | 'SUPPORT' | 'DESIGN' | 'ACCOUNTS' | 'HR' | 'OTHER';
 /** GET/POST /candidate/talent-pool: the candidate's own choice (kinds is missing from a database that has not run the kinds migration yet) */
 export interface TalentPoolChoice { member: boolean; joinedAt: string | null; interests: string; hobbies: string; jobType: TalentJobType; kinds?: TalentKind[] }
@@ -10920,7 +10920,7 @@ export interface TalentPoolMember {
   /** for HR to read only: never used for matching */
   hobbies: string;
   jobType: TalentJobType; joinedAt: string;
-  /** the kinds of work the member chose (empty: not chosen); missing from a database that has not run migration 20270509000100 */
+  /** the kinds of work the member chose (empty: not chosen); missing from a database that has not run migration 20270509000200 */
   kinds?: TalentKind[];
   /** the newest ready resume; open it with GET /recruiter/talent-pool/resumes/:id/url */
   resumeId: string | null;
@@ -10930,7 +10930,7 @@ export interface TalentPoolMember {
 /** GET /recruiter/talent-pool */
 export interface RecruiterTalentPool {
   items: TalentPoolMember[]; total: number; page: number;
-  /** members per kind of work among the search's results (NONE: not chosen); missing before migration 20270509000100 */
+  /** members per kind of work among the search's results (NONE: not chosen); missing before migration 20270509000200 */
   kindCounts?: Record<TalentKind | 'NONE', number>;
 }
 

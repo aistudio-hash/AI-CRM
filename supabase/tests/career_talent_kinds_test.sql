@@ -1,5 +1,5 @@
 -- =============================================================================
--- Talent pool kinds of work (migration 20270509000100): a candidate picks up to 3 kinds of work on their own row only; HR staff filter the
+-- Talent pool kinds of work (migration 20270509000200): a candidate picks up to 3 kinds of work on their own row only; HR staff filter the
 -- Talent Pool by kind ('NONE' = not chosen) and nobody else can; the daily run also matches a chosen kind to a vacancy's title or team;
 -- the old two-argument call of the HR list still works. Runs after career_talent_pool_test.sql (same database): reuses its users rr_rec1
 -- (Recruiter) and tm_a (another department) and the candidates rr.c1 / rr.c2. Cleans up after itself.
@@ -8,8 +8,8 @@
 \set QUIET 1
 \echo '--- Talent pool kinds: own choice only, up to 3 from the list, HR filter, matching, old call'
 reset role;
-\i supabase/migrations/20270509000100_career_talent_kinds.sql
-\i supabase/migrations/20270509000100_career_talent_kinds.sql
+\i supabase/migrations/20270509000200_career_talent_kinds.sql
+\i supabase/migrations/20270509000200_career_talent_kinds.sql
 
 create temp table tk (k text primary key, v uuid);
 grant all on tk to authenticated, service_role;

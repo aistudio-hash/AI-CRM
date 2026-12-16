@@ -41,7 +41,7 @@ apply" comes later; interests are used for matching, hobbies are kept for HR to 
 - **E-mail wording:** `talent_pool_mail.test.ts`.
 - **HR page:** `ui_talent_pool.test.mjs`.
 
-## Kinds of work (16 Dec 2026, migration `20270509000100_career_talent_kinds.sql`)
+## Kinds of work (16 Dec 2026, migration `20270509000200_career_talent_kinds.sql`)
 
 Owner's decision: a candidate who finds no suitable role picks up to 3 kinds of work from a fixed list, so HR can filter the pool and the daily
 match can use it. Typed interests stay as they are (matching on words). Members who joined before are shown as **Not chosen** (no guessing).

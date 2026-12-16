@@ -6150,7 +6150,7 @@ export type EmployeeTransferHistoryQuery = z.infer<typeof employeeTransferHistor
 // Talent pool (migration 20270504000100)
 // ---------------------------------------------------------------------------
 const talentText = z.string().trim().max(500, 'Keep this under 500 characters.');
-// Kinds of work a candidate picks (migration 20270509000100): up to 3 from this list. The same list is in the database.
+// Kinds of work a candidate picks (migration 20270509000200): up to 3 from this list. The same list is in the database.
 export const TALENT_KINDS = ['SALES', 'MARKETING', 'TECH', 'SUPPORT', 'DESIGN', 'ACCOUNTS', 'HR', 'OTHER'] as const;
 const TALENT_KIND_FILTERS = [...TALENT_KINDS, 'NONE'] as const;
 /** The candidate joins (with interests, kinds of work, hobbies and job type) or leaves the talent pool */
