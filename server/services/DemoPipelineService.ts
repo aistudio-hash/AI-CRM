@@ -1,7 +1,7 @@
 import type { DemoBaOptions, DemoBookingContext, DemoConfig, DemoSlots, PipelineDemo, StaffLocale } from '../../shared/contracts.js';
 import {
   baAssignedCallsQuerySchema, baAvailabilityBlockSchema, baAvailabilityQuerySchema, baDemoBoardQuerySchema, baWeeklyHoursSchema, leadDuplicateQuerySchema,
-  baDemoProfileSchema, customerLocaleSchema, demoBaOptionsQuerySchema, demoBookSchema, demoDayQuerySchema, demoEndSchema, demoHandBackSchema, demoLanguageGapQuerySchema, demoOverrunSchema, demoPerformanceQuerySchema, demoPageQuerySchema, demoProductSettingSchema, demoSettingsSchema, demoSlotsQuerySchema, staffLocaleSchema, uuidSchema
+  baDemoProfileSchema, customerLocaleSchema, demoBaOptionsQuerySchema, demoBookSchema, demoBusinessDetailsSchema, demoDayQuerySchema, demoEndSchema, demoHandBackSchema, demoLanguageGapQuerySchema, demoOverrunSchema, demoPerformanceQuerySchema, demoPageQuerySchema, demoProductSettingSchema, demoSettingsSchema, demoSlotsQuerySchema, staffLocaleSchema, uuidSchema
 } from '../../shared/validation.js';
 import { parse } from '../http/validate.js';
 import type { DemoPipelineRepository } from '../repositories/DemoPipelineRepository.js';
@@ -73,6 +73,8 @@ export class DemoPipelineService {
   }
 
   context(lead: unknown): Promise<DemoBookingContext> { return this.repo.context(parse(uuidSchema, lead)); }
+  /** The booking form's business details (20270502000200): the database fills only what the lead has empty and requires the category and city. */
+  saveBusinessDetails(lead: unknown, body: unknown) { return this.repo.saveBusinessDetails(parse(uuidSchema, lead), parse(demoBusinessDetailsSchema, body)); }
 
   baOptions(lead: unknown, query: unknown): Promise<DemoBaOptions> {
     const q = parse(demoBaOptionsQuerySchema, query ?? {});

@@ -28,6 +28,11 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     assignedAt: '2027-04-08T06:00:00Z', stage: 'LEAD', hasPhoto: false, location: null, temperature: 'HOT', demoStatus: 'DEMO_SCHEDULED', businessAssociate: 'Ravi BA',
     demo: { id: 'd1', startsAt: '2027-04-12T05:30:00Z', status: 'SCHEDULED', lifecycle: 'SCHEDULED', presenter: 'Bina BA', meetingLink: 'https://meet.google.com/abc-defg-hij' } }] });
   if (p === '/ba/metrics') return json(METRICS(w.__held ?? 0));
+  // Sales pipeline › My clients: one client whose demo time has passed while it is still Scheduled (the database sends it as lastDemo)
+  if (p === '/ba/contacts') return json({ total: 1, page: 1, pageSize: 20, counts: {}, filterCounts: { ALL: 1 }, items: [{
+    id: 'c1', leadId: 'l1', name: 'Ravi', company: 'Ravi Sweets', phone: '9800000002', email: null, leadSource: 'Crocodial', telecaller: 'Tara TC', telecallerId: 't1',
+    assignedAt: '2027-04-01T05:00:00Z', businessAssociate: 'Biz Asha', assignedTo: 'u1', stage: 'DEMO_SCHEDULED', stageChangedAt: '2027-04-02T05:00:00Z', nextFollowUp: null,
+    quotation: null, nextDemo: null, scope: null, lastContactedAt: '2027-04-02T05:00:00Z', lastDemo: { id: 'd1', startsAt: '2027-04-03T05:30:00Z', status: 'SCHEDULED' } }] });
   if (p === '/bugs/access') return json({ isDeveloper: false, isLead: false, developers: [] });
   if (p === '/notices/unread-count') return json({ unread: 0 });
   if (p === '/chat/unread') return json({ total: 0, conversations: [] });

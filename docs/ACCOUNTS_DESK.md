@@ -294,3 +294,22 @@ keeps the name Other and a rename says the update is needed; everything else wor
 **Known limits (not built, on purpose).** Issued invoices are immutable (trigger `generated_invoices_immutable`), so the GSTIN, GST rate and
 applicability of an issued invoice cannot be edited here: a correction is a cancelled invoice and a new one (the existing workflow). The GST
 page records customer-side GST payments with reference and remarks (round 2/3); the CRM stores no government remittance, so none is shown.
+
+## Round 6: department and division summary, "Customer" in the sidebar (migration `20270506000100`)
+
+* **Department Income** shows, above the department cards, every revenue department split into **Sales** and **Support** with income, expense and
+  net, each row naming its categories exactly ("Whatsbox Sales Income", "Whatsbox Sales Expense", and the same for Support and for Wabastore),
+  a department total (Sales + Support + not classified) and filters for department, division and date range, plus a CSV of the filtered rows.
+  It comes from one function, `public.accounts_division_summary(department, division, from, to)`, that groups what the department cards already
+  count (verified payments by the division stored with the order's attribution, active manual income, department expense allocations), so
+  the totals equal the cards and nothing is counted twice (checked by `accounts_division_summary_test.sql`). A record whose division is not set
+  is shown as **Not classified** (amber, counted in the department total) and is never guessed: open the entry and choose its division.
+  A single-side department (Wabatalk: Support) has only its own side. Income and expenses booked to Other stay on the Other card.
+* **Sidebar.** `Customer` (the Customers page, renamed) now follows Reports, then GST. Both only for the accountant's desk, as before.
+* **Customer dialog.** Shows the customer's address (`customers.address`, `city`) where recorded, through `accounts_customer_address` (the history
+  function itself is unchanged); a customer without purchases says "No previous service history found."
+* **API.** `GET /accounts/finance/division-summary?departmentId&division&from&to` (any Accounts staff member; before the migration: CONFLICT
+  "needs 20270506000100").
+* **Rollout.** Run `supabase/migrations/20270506000100_accounts_division_summary.sql` (read-only functions, safe to run twice).
+* **Open data mapping.** Entries saved without a Sales / Support side (older manual income, older expenses) show as Not classified until Accounts
+  choose the side; nothing is assigned automatically.

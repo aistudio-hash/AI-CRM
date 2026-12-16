@@ -69,7 +69,7 @@ try {
     check(pathOf(page) === `${BASE}/my-leads`, 'Leads opens My leads', pathOf(page));
     await bar(page).getByRole('button', { name: 'Crocodial' }).click();
     check(await selectedTab(page, 'Crocodial sections') === 'My calls', 'Crocodial opens on My calls');
-    await page.getByRole('tablist', { name: 'Crocodial sections' }).getByRole('tab', { name: 'My leads' }).click();
+    await page.getByRole('tablist', { name: 'Crocodial sections' }).getByRole('tab', { name: 'Crocodial leads' }).click();
     check(pathOf(page) === `${BASE}/crocodial/leads`, 'Crocodial › My leads has its own address', pathOf(page));
     await page.goBack();
     await page.waitForTimeout(200);

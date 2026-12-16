@@ -15,6 +15,7 @@ import { DemoMeetLink, useMeetLinkFollowUp, waitsForMeetLink } from './DemoMeetL
 import { languageName } from './locales';
 import { DemoReadyPanel } from './DemoReadyPanel';
 import { SchedulingRequestsPanel } from './SchedulingRequestsPanel';
+import { PhoneFold } from '../common/PhoneFold';
 
 /**
  * My Demos (Telecaller): every lead of this Telecaller that has a demo status, read from the same lead / contact / demo rows the Business
@@ -33,6 +34,8 @@ const AssignmentBadge: React.FC<{ value?: string }> = ({ value }) => !value ? <s
 );
 const remarkOf = (d: TelecallerDemoRow) => d.crocodial?.lastRemark || d.handoverNote || '';
 const shortId = (id: string) => id.slice(0, 8).toUpperCase();
+// the table is wider than a laptop screen: the Action column (Assign Business Associate, View details) stays pinned to the right edge
+const stickyAction = 'sticky right-0 z-10 shadow-[-6px_0_6px_-6px_rgba(15,23,42,0.18)]';
 
 /**
  * Appointo, the Telecaller's workspace (20270426000300): the Demo Ready leads with the Crocodial call status and remarks, whether a Business
@@ -86,30 +89,39 @@ export const MyDemosPage: React.FC<{ highlightLeadId?: string }> = ({ highlightL
 
   return (
     <div className="space-y-5">
-      <PageTitle title="My Demos" subtitle="The demos of your leads. The Business Associate schedules and runs them; every status change appears here. The demo incentive counts when the demo is completed with the authorised person present." />
+      <PageTitle title="My Demos" subtitle="Your leads' demos, run by the Business Associate. The incentive counts once the demo is completed with the authorised person." />
+      <PhoneFold label="counts" testId="my-demos-counts">
       {appointo ? (
         <div className="grid grid-cols-2 md:grid-cols-6 gap-3" data-testid="tc-appointo-metrics">
           <StatCard label="Demo Ready Leads" value={appointo.demoReady} onClick={clear} />
           <StatCard label="Pending Assignment" value={appointo.pendingAssignment} tone="amber" onClick={() => pick('PENDING_ASSIGNMENT', '')} />
           <StatCard label="Assigned" value={appointo.assigned} tone="blue" onClick={() => pick('ASSIGNED', '')} />
-          <StatCard label="Scheduled" value={appointo.scheduled} tone="blue" onClick={() => pick('', 'DEMO_SCHEDULED')} />
+          {/* only demos still to come (telecaller_appointo_metrics: ends_at > now); a past demo nobody closed is not counted here */}
+          <StatCard label="Upcoming" value={appointo.scheduled} tone="blue" onClick={() => pick('', 'DEMO_SCHEDULED')} />
           <StatCard label="Completed" value={appointo.completed} tone="green" onClick={() => pick('', 'DEMO_COMPLETED')} />
           <StatCard label="Cancelled" value={appointo.cancelled} tone="red" onClick={() => pick('', 'DEMO_CANCELLED')} />
         </div>
       ) : <TelecallerDemoCards metrics={metrics} />}
+      </PhoneFold>
       <DemoReadyPanel onBooked={load} />
       <SchedulingRequestsPanel onBooked={load} />
       {error && <ErrorBanner message={error} onRetry={load} />}
       {mine?.row && (
+        <PhoneFold label="this week">
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3" data-testid="my-demo-week">
           {[['Completed this week', String(mine.row.completed)], ['Booked this week', String(mine.row.booked ?? 0)], ['Show rate', mine.row.showRate === null ? '–' : `${mine.row.showRate}%`],
             ['Rank in your group', mine.row.peerRank ? `${mine.row.peerRank} of ${mine.row.peerSize}` : 'Not evaluated yet']].map(([k, v]) => (
             <div key={k} className="rounded-xl border border-slate-200 bg-white p-3"><div className="text-[11px] text-slate-500">{k}</div><div className="text-lg font-extrabold text-slate-900">{v}</div></div>
           ))}
         </div>
+        </PhoneFold>
       )}
       <Card>
         <div className="p-4 flex flex-wrap items-center gap-3 border-b border-slate-100">
+          <label htmlFor="md-search" className="sr-only">Search</label>
+          <input id="md-search" type="search" className={tcInput} placeholder="Search name, business, phone or lead ID" maxLength={100} value={search} onChange={e => setSearch(e.target.value)} />
+          <PhoneFold label="filters" testId="my-demos-filters">
+          <div className="flex flex-wrap items-center gap-3">
           <label htmlFor="md-status" className="sr-only">Demo status</label>
           <select id="md-status" className={tcSelect} value={status} onChange={e => setStatus(e.target.value)}>
             <option value="">All demo statuses</option>
@@ -129,11 +141,11 @@ export const MyDemosPage: React.FC<{ highlightLeadId?: string }> = ({ highlightL
               </select>
               <label className="flex items-center gap-1 text-xs text-slate-600">From <input type="date" aria-label="From date" className={tcInput} value={from} max={to || undefined} onChange={e => setFrom(e.target.value)} /></label>
               <label className="flex items-center gap-1 text-xs text-slate-600">To <input type="date" aria-label="To date" className={tcInput} value={to} min={from || undefined} onChange={e => setTo(e.target.value)} /></label>
-              <label htmlFor="md-search" className="sr-only">Search</label>
-              <input id="md-search" type="search" className={tcInput} placeholder="Search name, business, phone or lead ID" maxLength={100} value={search} onChange={e => setSearch(e.target.value)} />
-              {filtered && <button type="button" className={tcBtn.secondary} onClick={clear}>Clear filters</button>}
             </>
           )}
+          </div>
+          </PhoneFold>
+          {filtered && <button type="button" className={tcBtn.secondary} onClick={clear}>Clear filters</button>}
         </div>
         {data === null ? <Spinner label="Loading demos…" /> : data.items.length === 0 ? (
           filtered ? <EmptyState title="Nothing matches these filters">Change or clear the filters.</EmptyState>
@@ -143,7 +155,7 @@ export const MyDemosPage: React.FC<{ highlightLeadId?: string }> = ({ highlightL
           <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-[13px] min-w-[1520px]" data-testid="my-demos-table">
               <thead><tr className="text-[11px] text-slate-500 bg-slate-50/60">
-                {['Lead ID', 'Customer', 'Business', 'Contact', 'Department', 'Call status', 'Demo Ready date', 'Call remarks', 'Business Associate', 'Demo date', 'Demo time', 'Meeting link', 'Assignment status', 'Demo status', 'Action'].map(h => <th key={h} scope="col" className="px-3 py-2.5 font-medium whitespace-nowrap">{h}</th>)}
+                {['Lead ID', 'Customer', 'Business', 'Contact', 'Department', 'Call status', 'Demo Ready date', 'Call remarks', 'Business Associate', 'Demo date', 'Demo time', 'Meeting link', 'Assignment status', 'Demo status', 'Action'].map(h => <th key={h} scope="col" className={`px-3 py-2.5 font-medium whitespace-nowrap${h === 'Action' ? ` ${stickyAction} bg-slate-50` : ''}`}>{h}</th>)}
               </tr></thead>
               <tbody className="divide-y divide-slate-100">
                 {data.items.map(d => (
@@ -162,8 +174,8 @@ export const MyDemosPage: React.FC<{ highlightLeadId?: string }> = ({ highlightL
                     <td className="px-3 py-3 whitespace-nowrap">{d.demo ? `${clockText(d.demo.startsAt)} – ${clockText(d.demo.endsAt)}` : '-'}</td>
                     <td className="px-3 py-3"><DemoMeetLink demo={d.demo} live={liveDemo(d)} viewer="telecaller" compact /></td>
                     <td className="px-3 py-3"><AssignmentBadge value={d.assignmentStatus} /></td>
-                    <td className="px-3 py-3"><DemoWorkflowBadge status={d.demoStatus} /></td>
-                    <td className="px-3 py-3 whitespace-nowrap">
+                    <td className="px-3 py-3"><DemoWorkflowBadge status={d.demoStatus} endsAt={d.demo?.endsAt} /></td>
+                    <td className={`px-3 py-3 whitespace-nowrap ${stickyAction} bg-white`}>
                       <div className="flex gap-2">
                         {canAssign(d) && <button type="button" className={`${tcBtn.row} !border-blue-600 !text-blue-700`} onClick={() => setAssigning(d)} aria-label={`Assign a Business Associate for ${d.businessName || d.clientName}`}>Assign Business Associate</button>}
                         <button type="button" className={tcBtn.row} aria-expanded={open === d.id} onClick={() => setOpen(o => o === d.id ? null : d.id)} aria-label={`View details of ${d.businessName || d.clientName}`}>{open === d.id ? 'Hide details' : 'View details'}</button>
@@ -179,10 +191,10 @@ export const MyDemosPage: React.FC<{ highlightLeadId?: string }> = ({ highlightL
           <ul className="md:hidden divide-y divide-slate-100" data-testid="my-demos-list">
             {data.items.map(d => (
               <li key={d.id} data-lead-id={d.leadId} className="px-4 py-3 space-y-1">
-                <div className="flex items-start justify-between gap-3"><div className="min-w-0"><div className="font-semibold text-slate-900 text-sm truncate">{d.businessName || d.clientName}{d.demo?.service ? ` · ${d.demo.service}` : ''}</div><div className="text-xs text-slate-500">{d.clientName}</div></div><DemoWorkflowBadge status={d.demoStatus} /></div>
+                <div className="flex items-start justify-between gap-3"><div className="min-w-0"><div className="font-semibold text-slate-900 text-sm truncate">{d.businessName || d.clientName}{d.demo?.service ? ` · ${d.demo.service}` : ''}</div><div className="text-xs text-slate-500">{d.clientName}</div></div><DemoWorkflowBadge status={d.demoStatus} endsAt={d.demo?.endsAt} /></div>
                 <div className="text-xs text-slate-500">
                   {d.demo ? `${d.demo.clientLocalStart ? `${d.demo.clientLocalStart} (client time)` : `${dayText(d.demo.startsAt)}, ${clockText(d.demo.startsAt)}`}` : 'Not scheduled yet'}
-                  {d.demo?.language ? ` · ${languageName(d.demo.language)}` : ''} · with {whoText(d) || 'a Business Associate'}{d.demo?.youInterpret ? ' · you interpret' : ''}
+                  {d.demo?.language ? ` · ${languageName(d.demo.language)}` : ''} · {d.demo ? `with ${whoText(d) || 'a Business Associate'}` : `client's BA: ${d.businessAssociate?.name ?? 'not set'}`}{d.demo?.youInterpret ? ' · you interpret' : ''}
                 </div>
                 {(d.assignmentStatus || d.crocodial?.status) && <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500"><AssignmentBadge value={d.assignmentStatus} />{d.crocodial?.status && <span>Call: {d.crocodial.status}</span>}</div>}
                 {canAssign(d) && <button type="button" className={tcBtn.primary} onClick={() => setAssigning(d)} aria-label={`Assign a Business Associate for ${d.businessName || d.clientName}`}>Assign Business Associate</button>}

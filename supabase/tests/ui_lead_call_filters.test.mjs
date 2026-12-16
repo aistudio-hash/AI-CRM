@@ -118,7 +118,7 @@ try {
     await page.getByTestId('leads-match-count').waitFor();
     check(/^25 leads$/.test(await count(page)), 'without filters the line says how many leads there are', await count(page));
     await page.getByRole('button', { name: 'Next page' }).click();
-    await page.getByText('Lead 11', { exact: true }).waitFor();
+    await page.getByRole('table').getByText('Lead 11', { exact: true }).waitFor();
     check(lastList(calls).page === '2', 'the list pages on the server');
     await page.getByRole('button', { name: 'Tags' }).click();
     const list = page.getByRole('listbox', { name: 'Tags' });

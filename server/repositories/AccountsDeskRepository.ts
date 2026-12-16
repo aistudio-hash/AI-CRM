@@ -247,7 +247,11 @@ export class AccountsDeskRepository {
   }
 
   async customerHistory(customerId: string): Promise<DeskCustomerHistory> {
-    return unwrap(await this.db.rpc('accounts_desk_customer_history', { p_customer: customerId })) as DeskCustomerHistory;
+    const h = unwrap(await this.db.rpc('accounts_desk_customer_history', { p_customer: customerId })) as DeskCustomerHistory;
+    // (20270504000100) the address, where recorded; before that migration the history simply has none
+    const a = await this.db.rpc('accounts_customer_address', { p_customer: customerId });
+    if (!a.error && a.data) h.customer = { ...h.customer, address: (a.data as { address: string | null }).address, city: (a.data as { city: string | null }).city };
+    return h;
   }
 
   // ---- (20270422000100) Other transactions, supporting documents, the GST register and the Customers ledger. Before that migration runs the

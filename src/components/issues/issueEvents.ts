@@ -90,6 +90,8 @@ export function openFromNotification(n: { type: string; entityType: string | nul
   }
   // (20270502000100) a Crocodial activity report an Operations / Department Head sent: HR's Crocodial Activity
   if (n.entityType === 'croc_activity_report') { openHrTab('hr_crocodial_activity'); return true; }
+  // (20270504000100) a bug report the Developers team sent: HR's Bugs
+  if (n.entityType === 'dev_bug_report') { openHrTab('hr_bug_reports'); return true; }
   // AI Studio: a task or a daily report opens its page of the AI Studio dashboard, on that item
   // an attendance reminder (Punch In, lunch, Punch Out) opens the person's own attendance
   if (n.entityType === 'attendance') { openAttendance(); return true; }
@@ -100,6 +102,8 @@ export function openFromNotification(n: { type: string; entityType: string | nul
   if (n.entityType === 'wallet_credit') { openWalletAdmin(); return true; }
   // the Super Admin's 11:00 alert (20270131000100): straight to Today's Attendance Overview
   if (n.entityType === 'attendance_overview') { openAttendance('today'); return true; }
+  // a Late Arrival alert to the Operations Head, Department Head and HR (20270506000300): the team's attendance
+  if (n.entityType === 'attendance_late') { openAttendance('team'); return true; }
   // any task notification (assigned, an update requested / submitted, blocked, completed) opens the Task page that shows it, on that task
   if (n.entityType === 'work_task') { openWorkUpdate({ taskId: n.entityId ?? undefined }); return true; }
   // a meeting (a request, an approval, a move, a cancellation, a reminder) opens Meetings on it

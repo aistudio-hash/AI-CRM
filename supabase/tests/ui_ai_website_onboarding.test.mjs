@@ -59,6 +59,8 @@ try {
     await page.getByText('AI Website', { exact: true }).first().click();
     await page.waitForSelector(section);
     check(true, 'choosing AI Website shows the section at once');
+    // the section is drawn first and the empty fields are filled from the customer details in the effect that follows: wait for that fill, so a slow machine does not read the fields between the two
+    await page.waitForFunction(() => document.querySelector('#aiw-clientName')?.value === 'Kavya Nair');
     check(await page.inputValue('#aiw-clientName') === 'Kavya Nair' && await page.inputValue('#aiw-businessName') === 'Nair Bakes'
       && await page.inputValue('#aiw-mobile') === '9847012345' && await page.inputValue('#aiw-city') === 'Kochi' && await page.inputValue('#aiw-email') === '',
       'it starts from the customer details already typed (nothing invented: the empty e-mail stays empty)');

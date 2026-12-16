@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
+  RecruiterTalentPool,
   InterviewProposal, RecruiterInterviewProposals, RecruiterInterviewRequests,
   RecruiterApplicationDetail, RecruiterApplicationPage, RecruiterCall, RecruiterCallLists, RecruiterContext, RecruiterDecisionListItem, RecruiterDecisionResult,
   RecruiterFilterOptions, RecruiterInterview, RecruiterInterviewListItem, RecruiterOverview, RecruiterPerson, RecruiterAssessmentReview, RecruiterPipeline, RecruiterQuestionSet, RecruiterReports,
@@ -49,6 +50,7 @@ export class RecruiterRepository {
   saveCall(id: string, data: unknown) { return this.rpc<RecruiterCall>('recruiter_call_save', { p_application: id, p_data: data }); }
   interviews() { return this.rpc<{ items: RecruiterInterviewListItem[] }>('recruiter_interviews'); }
   interviewRequests() { return this.rpc<RecruiterInterviewRequests>('recruiter_interview_requests'); }
+  talentPool(search: string | null, page: number) { return this.rpc<RecruiterTalentPool>('recruiter_talent_pool', { p_search: search, p_page: page }); }
   interviewProposals(id: string) { return this.rpc<RecruiterInterviewProposals>('recruiter_interview_proposals', { p_application: id }); }
   proposeInterview(id: string, data: unknown) { return this.rpc<InterviewProposal>('recruiter_interview_propose', { p_application: id, p_data: data }); }
   replyInterview(id: string, action: string, data: unknown) { return this.rpc<InterviewProposal>('recruiter_interview_reply', { p_proposal: id, p_action: action, p_data: data }); }

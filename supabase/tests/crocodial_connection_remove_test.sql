@@ -1,5 +1,5 @@
 -- =============================================================================
--- Removing a Crocodial connection (migration 20270428000300): only the Super Admin; the connection's name must be typed; refused while
+-- Removing a Crocodial connection (migration 20270503000200): only the Super Admin; the connection's name must be typed; refused while
 -- it is switched on, once anybody was approved on it, or while a Crocodial lead is linked to a CRM lead through it. A removal deletes the
 -- connection's own data only (CRM customers, people, departments, the rollout and other connections are untouched) and is audited first.
 -- Uses its own connections (removed at the end). Synthetic data only.
@@ -8,8 +8,8 @@
 \set QUIET 1
 \echo '--- Crocodial: removing a connection'
 reset role;
-\i supabase/migrations/20270428000300_crocodial_connection_remove.sql
-\i supabase/migrations/20270428000300_crocodial_connection_remove.sql
+\i supabase/migrations/20270503000200_crocodial_connection_remove.sql
+\i supabase/migrations/20270503000200_crocodial_connection_remove.sql
 
 delete from crocodial_connections where credential_ref like 'CROCODIAL_TOKEN_RMTEST%';
 insert into crocodial_connections (name, credential_ref, enabled) values ('RM Ashwini', 'CROCODIAL_TOKEN_RMTEST_A', true) returning id as c \gset

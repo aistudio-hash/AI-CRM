@@ -145,6 +145,7 @@ const ModeBanner: React.FC<{ s: DemoWhatsAppSettings }> = ({ s }) => {
         </span>
       </div>
       {s.delivery && !s.delivery.ready && <p role="status" className="text-[11px] text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">{s.delivery.note}</p>}
+      {s.delivery?.ready && <p className="text-[11px] text-slate-600" data-testid="demo-wa-route">{s.delivery.note}</p>}
       <p className="text-[11px] text-slate-500">
         Only online demos, only once the Meet link exists, and never twice for the same time and link. A demo moved before the first message went sends one
         booking message with the latest time. A failed message tells the Business Associate and the Telecaller, who can share the link by hand.

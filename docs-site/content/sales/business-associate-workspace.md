@@ -6,9 +6,9 @@ group: Role Workspaces
 roles: [Business Associate, Sales Team Member, Sales Team Lead]
 audience: internal
 status: verified
-sources: [src/components/business-associate/BusinessAssociateDashboard.tsx, src/components/business-associate/HomePage.tsx, src/components/business-associate/TasksPage.tsx, src/components/business-associate/QuotationPage.tsx, src/components/business-associate/DemoSchedulePage.tsx, src/components/business-associate/ScopePage.tsx]
+sources: [src/components/business-associate/BusinessAssociateDashboard.tsx, src/components/business-associate/baNav.ts, src/components/business-associate/HomePage.tsx, src/components/business-associate/TasksPage.tsx, src/components/business-associate/nextStep.ts, src/components/business-associate/AssignedLeadsPage.tsx, src/components/business-associate/DemoSchedulePage.tsx, src/components/business-associate/DemoBoardPage.tsx, src/components/business-associate/QuotationPage.tsx]
 related: [sales/telecaller-workspace-guide, sales/my-leads-overview, sales/moving-to-potential, sales/customer-onboarding-sales]
-updated: 2026-10-27
+updated: 2026-12-15
 ---
 
 The **Business Associate (BA) Workspace** (`salesSubRole = 'BUSINESS_ASSOCIATE'`, accessed at `/business-associate/dashboard/:userId`) is designed for closing specialists who receive warm prospects handed over by Telecallers, conduct product demonstrations, prepare commercial quotations and project scopes, and guide paying customers through the 4-stage pipeline.
@@ -17,50 +17,37 @@ The **Business Associate (BA) Workspace** (`salesSubRole = 'BUSINESS_ASSOCIATE'`
 
 :::prereq
 - Sign in with a Sales profile configured with `salesSubRole = 'BUSINESS_ASSOCIATE'`.
-- Warm leads handed over by Telecallers appear automatically in your **Tasks** and **Leads** views with a `Sent to BA` attribution badge.
+- Leads a Telecaller hands over to you appear automatically in **Sales pipeline › My clients**.
 :::
 
-## Business Associate sidebar and workspace structure
+## Where things are
 
-The Business Associate dashboard (`BusinessAssociateDashboard.tsx`) unifies Telecaller handovers, the 4-stage sales pipeline, and commercial closing tools around the same customer record:
-
-1. **Home (`Overview`)**:
-   - Displays your personal KPI summary cards: **Active Pipeline**, **Potential Deals**, **Onboarding**, **Closed Won**, and **Collected Revenue**.
-   - Surfaces today's scheduled product demos, pending Telecaller handovers, and follow-up alerts.
-2. **Tasks (`My Tasks / Assigned Tasks`)**:
-   - Lists warm contacts handed over by Telecallers (tagged with the originating Telecaller's name and `Sent to BA` badge) alongside tasks assigned by your Sales Team Lead or Department Head.
-   - Provides one-click actions to schedule a demo, generate a quotation, or open the customer in the pipeline.
-3. **Leads (4-Stage Pipeline)**:
-   - **`1 Leads`**: Qualify Telecaller handovers and self-sourced leads, log conversations, and select services.
-   - **`2 Potential`**: Record agreed deal amounts, select GST basis, and submit **Confirm Payment** (`Send to Accounts`).
-   - **`3 Customer onboarding`**: Complete the 6-item onboarding checklist (`1. Basic Information` through `6. Quotation Shared`) and hand over to the Technical Consultant or Department Head.
-   - **`4 Client` / `Part payments`**: Track converted active clients and monitor outstanding installment balances.
-4. **Commercial Closing Tools (`Quotation`, `Demo Schedule`, `Scope of Project`)**:
-   - **Quotation**: Build and download itemized commercial quotations linked to the customer record.
-   - **Demo Schedule**: Schedule, track, and log outcomes of live product demonstrations.
-   - **Scope of Project**: Author structured project scope documents that feed directly into `3. Requirement Document` during onboarding.
-5. **Header & Team Utilities (`Leave Request`, `Notification Bell`, `Chat`)**:
-   - Submit leave applications via **Leave Center** (`Leave Request`), monitor real-time payment and handover notifications, and collaborate with Telecallers and Team Leads in **Chat**.
+1. **Home**: your numbers once each (assigned leads, Hot / Mediocre / Cold, pending, upcoming, today's, completed and cancelled demos, pending follow-ups), **Needs attention** (the clients with the most urgent next step) and today's demos. Click **Pending Follow-ups** to open the clients whose follow-up is due.
+2. **Sales pipeline**: opens on **My clients**, the clients handed over to you. Each row has one **Next step** button:
+   - **Call the client** (not contacted yet), **Do research**, **Schedule demo**;
+   - **Join demo today**, **Research before the demo** or **Demo booked** while a demo is coming;
+   - **Mark demo done** when a demo's time is over and nobody recorded how it went;
+   - **Follow up (due date)** when a follow-up date (yours, or the Telecaller's) has come;
+   - **Send quotation** after a demo, **Follow up the quotation** once one exists.
+   The other tabs are **Leads** (your own and your department's leads), **Potential customers**, **Onboarding** and **Payment status**.
+3. **Appointo**: only demos. **To schedule**, **Upcoming** (today's demos with **Start Demo & Join**, Join Google Meet and Copy Link), **History**, **Dashboard** (every demo, where it came from and why it was given to you) and **My availability**. A booked demo whose time is over shows **Outcome pending** until you mark it Done or No-show.
+4. **Business research**: pick a client to see, run or download their research.
+5. **Crocodial**, **My tasks**, **Quotations**, **Customers**, **Customer follow-ups** (follow-ups on leads you added yourself), **Field visits** and **Calendar**.
 
 ```flow
-Telecaller Clicks Send to BA | Telecaller | Warm lead routed to Business Associate with notes
-BA Reviews Handover | Business Associate | Opens Tasks or 1 Leads (sees Sent to BA attribution badge)
-Runs Demo & Shares Quotation | Business Associate | Uses Demo Schedule, Quotation & Scope of Project
-Moves to 2 Potential & Confirms Payment | Business Associate | Enters Deal Amount > submits to Accounts
-Completes 3 Customer Onboarding | Business Associate | Uploads 2. All Important Documents & 3. Requirement Document
-Handover to Delivery | Technical Consultant / Dept Head | Deal closes into 4 Client & credits Collected Revenue
+Telecaller marks Demo required | Telecaller | The lead is handed over to you and appears in My clients
+Prepare | Business Associate | Next step: Call the client, then Do research
+Run the demo | Business Associate | Join demo today from Appointo › Upcoming, then Mark Demo Done
+Quote and follow up | Business Associate | Send quotation, then Follow up the quotation
+Close | Business Associate | Potential customers > Confirm Payment > Onboarding
 ```
 
-## Working warm leads handed over by Telecallers
+## Steps: working a client handed over to you
 
-1. Open **Tasks** or **Leads > 1 Leads** from the sidebar.
-2. Locate contacts displaying the **Sent to BA** attribution badge and review the Telecaller's initial call notes.
-3. Contact the prospect to conduct discovery or click **Demo Schedule** to book a product walkthrough.
-4. Prepare a formal proposal in **Quotation** and define deliverables in **Scope of Project**.
-5. Once the customer agrees on commercial terms:
-   - Move the record to **2 Potential** (`READY_TO_BUY`) with the agreed **Deal Amount (₹)**.
-   - Click **Confirm Payment** (`Send to Accounts`) once payment is made.
-   - After Accounts verifies the funds, complete the 6-item checklist in **3 Customer onboarding**.
+1. Open **Sales pipeline**. It opens on **My clients**.
+2. Find the client and press its **Next step** button. It opens the right place: the call log, Business research, Appointo or Quotations.
+3. Repeat after each step: the button changes as the client moves on.
+4. Once the customer agrees on commercial terms, move them to **Potential customers** with the agreed **Deal Amount (₹)** and press **Confirm Payment** (`Send to Accounts`). After Accounts verifies the payment, complete **Onboarding**.
 
 ## What you should see
 
@@ -71,7 +58,7 @@ As you progress a Telecaller handover through **1 Leads → 2 Potential → 3 Cu
 ## Good to know
 
 :::note Single Client Dossier Across All Tabs
-Creating a **Quotation**, booking a **Demo Schedule**, or drafting a **Scope of Project** attaches directly to the customer's pipeline record—you never have to re-enter contact details or upload duplicate files.
+Creating a **Quotation**, booking a demo in **Appointo**, or drafting a **Scope of Project** attaches directly to the customer's pipeline record—you never have to re-enter contact details or upload duplicate files.
 :::
 
 ## If something goes wrong
@@ -81,4 +68,4 @@ Creating a **Quotation**, booking a **Demo Schedule**, or drafting a **Scope of 
 
 ## One dashboard for Sales
 
-The Business Associate dashboard is also the dashboard of every **Sales Team Member who has no other Sales role**: the separate Sales Team Member dashboard no longer exists, and its old address redirects here. The menu is grouped: **Overview** (Dashboard), **Sales & Leads** (Leads, My Customers, Tasks & Follow-ups, My Tasks, Field Visit, Calendar), **Business Associate** (BA Tasks, Quotation, Demo Schedule, Scope of Project), **Subscriptions & Services** (Subscriptions, Invoices, Delivery Queue), **Communication** (Chat, Notification Center, Raise an Issue) and **Account** (Settings). Every page appears once, and what you can see and change is unchanged: your own leads, customers and contacts. See `docs/SALES_DASHBOARD_MERGE.md`.
+The Business Associate dashboard is also the dashboard of every **Sales Team Member who has no other Sales role**; its old address redirects here. A Sales Executive sees **Leads** first in Sales pipeline (they have no My clients) and keeps **All handovers** and **Board** in Appointo. What each person can see and change is decided by the database: your own leads, customers and clients. See `docs/SALES_DASHBOARD_MERGE.md`.

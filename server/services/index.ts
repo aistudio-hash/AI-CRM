@@ -22,6 +22,7 @@ import { MeetingService } from './MeetingService.js';
 import { LeadWhatsAppService } from './LeadWhatsAppService.js';
 import { DemoWhatsAppService } from './DemoWhatsAppService.js';
 import { SupportAllocationService } from './SupportAllocationService.js';
+import { EmployeeTransferService } from './EmployeeTransferService.js';
 import { CrocodialService } from './CrocodialService.js';
 import { SearchService } from './SearchService.js';
 import { SearchRepository } from '../repositories/SearchRepository.js';
@@ -29,6 +30,7 @@ import { CrocodialRepository } from '../repositories/CrocodialRepository.js';
 import { LeadWhatsAppRepository } from '../repositories/LeadWhatsAppRepository.js';
 import { DemoWhatsAppRepository } from '../repositories/DemoWhatsAppRepository.js';
 import { SupportAllocationRepository } from '../repositories/SupportAllocationRepository.js';
+import { EmployeeTransferRepository } from '../repositories/EmployeeTransferRepository.js';
 import { MeetingRepository } from '../repositories/MeetingRepository.js';
 import { BusinessReportService } from './BusinessReportService.js';
 import { DepartmentIncomeService } from './DepartmentIncomeService.js';
@@ -91,6 +93,7 @@ import { DesignStudioWeeklyRepository } from '../repositories/DesignStudioWeekly
 import { DesignStudioWeeklyService } from './DesignStudioWeeklyService.js';
 import { CrocodialReportRepository } from '../repositories/CrocodialReportRepository.js';
 import { CrocodialReportService } from './CrocodialReportService.js';
+import { BugReportService } from './BugReportService.js';
 import { AiDesignStudioRepository } from '../repositories/AiDesignStudioRepository.js';
 import { AiDesignStudioService } from './AiDesignStudioService.js';
 import { HrReviewRepository } from '../repositories/HrReviewRepository.js';
@@ -198,6 +201,7 @@ export function createServices(db: SupabaseClient) {
     crocodial: new CrocodialService(new CrocodialRepository(db)),
     // Support allocation (20270501000500): the Super Admin's Sales-to-Support mapping
     supportAllocation: new SupportAllocationService(new SupportAllocationRepository(db)),
+    employeeTransfer: new EmployeeTransferService(new EmployeeTransferRepository(db)),
     workReports: new WorkReportService(new WorkReportRepository(db)),
     // Previous Reports of the Daily Report page (20270326000100): the author's own reports, both report systems
     previousReports: new PreviousReportService(new PreviousReportRepository(db)),
@@ -205,6 +209,8 @@ export function createServices(db: SupabaseClient) {
     designStudioWeekly: new DesignStudioWeeklyService(new DesignStudioWeeklyRepository(db)),
     // Crocodial activity reports: Export PDF / Send to HR, and HR's Crocodial Activity (20270502000100)
     crocodialReports: new CrocodialReportService(new CrocodialReportRepository(db), new StorageRepository()),
+    // Developers > Bugs: Export PDF / Send to HR, and HR > Bugs (20270504000100)
+    bugReports: new BugReportService(new BugRepository(db), new StorageRepository()),
     taskReports: new TaskReportService(new TaskReportRepository(db)),
     workTasks: new WorkTaskService(new WorkTaskRepository(db)),
     aiDesignStudio: new AiDesignStudioService(new AiDesignStudioRepository(db)),

@@ -381,6 +381,14 @@ app.on(['GET', 'POST'], '/internal/automations/dispatch', async c => {
     if (error) log('error', 'ticket escalation failed', c, { message: error.message });
     else ticketsEscalated = Number(data) || 0;
   }
+  // Employee transfers dated for a later day (20270503000250): apply the ones that are due, each in its own sub-transaction; a failed one is marked
+  // Rejected with its reason. Quiet when the migration has not been run yet.
+  let employeeTransfers: unknown = null;
+  if (hasServiceClient()) {
+    const { data, error } = await getServiceClient().rpc('employee_transfer_apply_due');
+    if (error && !/Could not find the function|does not exist|schema cache/i.test(error.message)) log('error', 'employee transfers failed', c, { message: error.message });
+    else if (!error) employeeTransfers = data;
+  }
   // The Technical Consultant's consultation follow-ups: revalidate every open one against the persisted customer, cancel what no longer applies,
   // notify the responsible user ONCE when one has become due. Persistent (no browser timers); idempotent.
   let tcFollowups: unknown = null;
@@ -439,7 +447,7 @@ app.on(['GET', 'POST'], '/internal/automations/dispatch', async c => {
     const { error } = await getServiceClient().rpc('email_purge_old');
     if (error && !/email_purge_old/.test(error.message)) log('error', 'email log purge failed', c, { message: error.message });
   }
-  return c.json(ok({ ...(await runDispatch({ limit: 50, budgetMs: 25_000 })), attendancePlaces, meetings, mdSummaries, quotationsExpired, ticketsEscalated, tcFollowups, hr, welcomeEmails, recruitmentEmails, financeMail, subscriptionReminders, subscriptionMessages, invoiceWhatsApp, leadWhatsApp, demoWhatsApp, crocodial, razorpayPayouts, performance, topPerformers, reportAnalysis, training, careers }));
+  return c.json(ok({ ...(await runDispatch({ limit: 50, budgetMs: 25_000 })), attendancePlaces, meetings, mdSummaries, quotationsExpired, ticketsEscalated, employeeTransfers, tcFollowups, hr, welcomeEmails, recruitmentEmails, financeMail, subscriptionReminders, subscriptionMessages, invoiceWhatsApp, leadWhatsApp, demoWhatsApp, crocodial, razorpayPayouts, performance, topPerformers, reportAnalysis, training, careers }));
 });
 
 // Supabase "Send Email" auth hook: Supabase hands every sign-up / reset / invite e-mail to the CRM, which sends it through its own mail setup

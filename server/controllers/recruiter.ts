@@ -45,6 +45,7 @@ export const recruiterController = {
   interviews: handle(s => s.interviews()),
   saveInterview: handle((s, c) => s.saveInterview(c.params.id, c.req.body)),
   interviewRequests: handle(s => s.interviewRequests()),
+  talentPool: handle((s, c) => s.talentPool(c.req.query)),
   interviewProposals: handle((s, c) => s.interviewProposals(c.params.id)),
   proposeInterview: handle((s, c) => s.proposeInterview(c.params.id, c.req.body)),
   replyInterview: handle((s, c) => s.replyInterview(c.params.id, c.req.body)),

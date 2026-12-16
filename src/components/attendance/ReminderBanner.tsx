@@ -7,7 +7,7 @@ const HIDDEN_KEY = 'att-reminder-banner-hidden';
 const officeDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
 const hiddenToday = () => { try { return localStorage.getItem(HIDDEN_KEY) === officeDate(); } catch { return false; } };
 
-const btn = 'inline-flex items-center justify-center h-9 px-3 rounded-lg text-sm font-semibold disabled:opacity-50';
+const btn = 'inline-flex items-center justify-center h-8 sm:h-9 px-3 rounded-lg text-xs sm:text-sm font-semibold disabled:opacity-50';
 
 /**
  * Attendance reminders on this device: shown at the top of every staff dashboard until the device gets reminders. It cannot be turned off
@@ -64,9 +64,9 @@ export const ReminderBanner: React.FC<{ purpose?: 'attendance' | 'meetings' }> =
         ? 'Enable notifications on this device to receive meeting updates and reminders, even when the CRM is closed.'
         : 'Enable notifications to receive Punch In, Lunch, Resume Work and Punch Out reminders.';
   return (
-    <section data-testid="reminder-banner" aria-label="Notifications on this device" className="mb-4 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-slate-800">
-      <div className="flex flex-wrap items-center gap-3">
-        <BellRing className="w-5 h-5 shrink-0 text-blue-700" aria-hidden="true" />
+    <section data-testid="reminder-banner" aria-label="Notifications on this device" className="mb-3 sm:mb-4 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 sm:px-4 sm:py-3 text-xs sm:text-sm text-slate-800">
+      <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+        <BellRing className="hidden sm:block w-5 h-5 shrink-0 text-blue-700" aria-hidden="true" />
         <p className="flex-1 min-w-[12rem]">{text}</p>
         <div className="flex flex-wrap gap-2">
           {state === 'off' && (

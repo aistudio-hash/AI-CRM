@@ -177,7 +177,7 @@ try {
     check(await page.getByText('Owner asked for a demo').isVisible(), 'the field-visit notes are shown');
     check(await noSideways(page), 'the demo dashboard does not scroll sideways at 390 px');
     const firstBoard = calls.find(c => c.p === '/demo-pipeline/board');
-    check(firstBoard.q.filter === 'UPCOMING', 'the dashboard opens on upcoming demos', firstBoard.q);
+    check(firstBoard.q.filter === 'ALL', 'the dashboard opens on all demos (never an empty list beside full cards)', firstBoard.q);
     await page.getByRole('button', { name: /From field visits/ }).click();
     await page.waitForFunction(() => !document.body.innerText.includes('Telecaller – Crocodial · Tara'));
     check(calls.filter(c => c.p === '/demo-pipeline/board').pop().q.filter === 'FIELD_VISIT', 'a card filters the list (the filter only reads)');

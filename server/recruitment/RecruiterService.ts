@@ -1,4 +1,5 @@
 import type {
+  RecruiterTalentPool,
   InterviewProposal, RecruiterInterviewProposals, RecruiterInterviewRequests,
   RecruiterApplicationDetail, RecruiterApplicationPage, RecruiterCall, RecruiterCallLists, RecruiterContext, RecruiterDecisionListItem, RecruiterDecisionResult,
   RecruiterFilterOptions, RecruiterInterview, RecruiterInterviewListItem, RecruiterOverview, RecruiterPerson, RecruiterPipeline, RecruiterReports,
@@ -7,7 +8,7 @@ import type {
 import {
   recruiterCallSchema, recruiterDecisionCorrectionSchema, recruiterDecisionSchema, recruiterDecisionsQuerySchema, recruiterFiltersSchema,
   recruiterInterviewProposeSchema, recruiterInterviewReplySchema, recruiterInterviewSchema, recruiterInviteSchema, recruiterNoteSchema, recruiterPipelineQuerySchema, recruiterQuestionSetArchiveSchema, recruiterQuestionSetSchema, recruiterStageSchema, recruiterVacanciesQuerySchema,
-  recruiterVacancyAssignSchema, recruiterVacancySaveSchema, recruiterVacancyStatusSchema, recruitmentEmailAdminQuerySchema, uuidSchema
+  recruiterVacancyAssignSchema, recruiterVacancySaveSchema, recruiterVacancyStatusSchema, recruitmentEmailAdminQuerySchema, recruiterTalentPoolQuerySchema, uuidSchema
 } from '../../shared/validation.js';
 import { AppError } from '../http/errors.js';
 import { parse } from '../http/validate.js';
@@ -64,6 +65,10 @@ export class RecruiterService {
   saveCall(id: string, body: unknown): Promise<RecruiterCall> { return this.repo.saveCall(parse(uuidSchema, id), parse(recruiterCallSchema, body)); }
   interviews(): Promise<{ items: RecruiterInterviewListItem[] }> { return this.repo.interviews(); }
   interviewRequests(): Promise<RecruiterInterviewRequests> { return this.repo.interviewRequests(); }
+  talentPool(query: unknown): Promise<RecruiterTalentPool> {
+    const q = parse(recruiterTalentPoolQuerySchema, query ?? {});
+    return this.repo.talentPool(q.q || null, q.page);
+  }
   interviewProposals(id: string): Promise<RecruiterInterviewProposals> { return this.repo.interviewProposals(parse(uuidSchema, id)); }
   proposeInterview(id: string, body: unknown): Promise<InterviewProposal> { return this.repo.proposeInterview(parse(uuidSchema, id), parse(recruiterInterviewProposeSchema, body)); }
   replyInterview(id: string, body: unknown): Promise<InterviewProposal> {
