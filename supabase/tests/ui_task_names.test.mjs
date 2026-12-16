@@ -1,4 +1,4 @@
-// Browser test of "Unknown" on the task screens (migration 20270509000100): an Operations Head reads the task they gave a Department Head of ANOTHER department,
+// Browser test of "Unknown" on the task screens (migration 20270509000200): an Operations Head reads the task they gave a Department Head of ANOTHER department,
 // but that head's profile is outside what `profiles` lists for them, so the Team Tasks / Reports rows read "Unknown". The real useWorkTasks hook and the real Task
 // Reports page run over a fake database client (supabase/tests/ui/task_management_stubs.ts). Proves: the people on the tasks are named from work_task_people();
 // `people` (what pickers offer) does NOT gain them; a person is never listed twice; and before the migration is run the page still works and names

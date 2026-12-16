@@ -7,7 +7,7 @@ import './withAppFeedback';
 /**
  * The real useWorkTasks hook and the real Task Reports page (HeadReports), over the stand-in Supabase client of task_management_stubs.ts: the tables
  * (window.__tables) hold what the signed-in person's row-level security lets `profiles` list, and window.__named is what work_task_people() adds
- * (20270509000100). The lists the hook returns are shown as text so the test can read them.
+ * (20270509000200). The lists the hook returns are shown as text so the test can read them.
  */
 const w = window as any;
 let root: ReturnType<typeof createRoot> | null = null;

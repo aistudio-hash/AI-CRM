@@ -50,7 +50,7 @@ const answers: Record<string, (a: any) => any> = {
   work_update_my_requests: () => ({ pending: 0, responded: 0, items: [] }),
   my_team_members: () => [],
   // which cards get a Delete option (20270225000100): the ids put in __state.deletable; none unless a test sets them
-  // the people on the tasks the caller may read (20270509000100): put them in window.__named; state.namedMissing = true acts as a database where the migration is not run yet
+  // the people on the tasks the caller may read (20270509000200): put them in window.__named; state.namedMissing = true acts as a database where the migration is not run yet
   work_task_people: () => { if (state.namedMissing) throw new Error('Could not find the function public.work_task_people'); return (window as any).__named ?? []; },
   work_tasks_deletable: a => (a.p_ids ?? []).filter((id: string) => state.deletable?.has(id)),
   take_task_myself: () => null,

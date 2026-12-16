@@ -1,4 +1,4 @@
--- Task screens showing "Unknown" (migration 20270509000100). READ ONLY: run it in the Supabase SQL editor of the environment; it changes nothing.
+-- Task screens showing "Unknown" (migration 20270509000200). READ ONLY: run it in the Supabase SQL editor of the environment; it changes nothing.
 
 -- 1. is the migration run? (both must be true; before it the screens name only the people `profiles` lists for the signed-in person)
 select to_regprocedure('public.work_task_people()') is not null as public_function_exists,

@@ -276,7 +276,7 @@ export interface WorkTaskData {
   updates: WorkTaskUpdate[];
   people: Person[];
   /**
-   * Everybody who can be NAMED on these screens: `people` plus the people on the tasks and task updates the signed-in person may read (20270509000100),
+   * Everybody who can be NAMED on these screens: `people` plus the people on the tasks and task updates the signed-in person may read (20270509000200),
    * who are not always in `people` (an Operations Head's task to the head of another department; the Operations Head who gave a head their task).
    * Use it to look a name up (nameOf, isDirectMemberTask); keep using `people` to offer somebody as a choice.
    */
@@ -309,7 +309,7 @@ async function fetchWorkTasks() {
     supabase.from('work_task_updates').select('*').order('created_at', { ascending: false }).limit(2000),
     supabase.from('profiles').select('id, full_name, role, team_id, department_id, status, position').order('full_name'),
     supabase.from('teams').select('id, name, division'),
-    // the people on the tasks the caller may read, whose profiles the caller's own scope may not list (20270509000100); before that migration is run the
+    // the people on the tasks the caller may read, whose profiles the caller's own scope may not list (20270509000200); before that migration is run the
     // call fails and the screens name the people `profiles` lists, as before
     supabase.rpc('work_task_people')
   ]);

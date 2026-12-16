@@ -156,7 +156,7 @@ the department of the position. A banner names the candidate and the position an
 
 Checked in the database (`public.employee_daily_reports`: the person must be in the caller's `private.daily_report_people()`, every report passes `private.can_view_report()`); the screen decides nothing.
 
-## Task screens: the names of the people on a task (migration 20270509000100)
+## Task screens: the names of the people on a task (migration 20270509000200)
 
 Decision, 16 Dec 2026 (a bug: "Unknown" instead of a name in Team Tasks). The task screens look a name up in the list of `profiles` the signed-in person
 may read, but a task is readable under a wider rule than a profile is: an Operations Head reads the task they gave the Department Head of **another

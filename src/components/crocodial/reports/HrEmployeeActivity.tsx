@@ -8,6 +8,7 @@ import { useLatestRequest } from '../../../lib/latestRequest';
 import { toast } from '../../feedback/AppFeedback';
 import { DIVISION_LABEL, dayText, periodText, roleLabel } from './format';
 import { HrEmployeeActivityPanel } from './HrEmployeeActivityPanel';
+import { HrSyncAll } from './HrSyncAll';
 import { rangeOf, stepAnchor, todayIst, type PeriodMode } from './period';
 import { ui } from '../ui';
 
@@ -138,6 +139,7 @@ export const HrEmployeeActivity: React.FC = () => {
         )}
       </div>
       {!rangeOk ? <p className="text-xs text-rose-700" role="alert">Choose a start date on or before the end date, at most 93 days apart.</p> : null}
+      <div className="flex sm:justify-end"><HrSyncAll lastSyncAt={sections.map(s => s.lastSyncAt).filter(Boolean).sort()[0] ?? null} onCompleted={load} /></div>
 
       <div className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-white p-3 sm:grid-cols-3" role="search" aria-label="Filter employees">
         <label className="text-[11px] font-semibold text-slate-500">Department

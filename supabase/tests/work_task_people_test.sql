@@ -1,5 +1,5 @@
 -- =============================================================================
--- Task screens show real names, not "Unknown" (migration 20270509000100): public.work_task_people().
+-- Task screens show real names, not "Unknown" (migration 20270509000200): public.work_task_people().
 -- Reuses weekly_report_routing_test.sql (wkr-a: Sales head wkr_dhs, Support head wkr_dhp; wkr-b: one head of both functions wkr_dhb; Operations Heads
 -- wkr_ohs (Sales) and wkr_ohp (Support)) and task_hierarchy_test.sql (Team Leads tsk_tl1, tsk_tl2, Team Members tsk_m1, tsk_m3 in wkr-a).
 -- The problem it fixes: an Operations Head reads the task they gave a Department Head of ANOTHER department but not that head's profile (and the head
@@ -9,8 +9,8 @@
 \set QUIET 1
 \echo '--- 135. Task screens: the people on the tasks a person may read'
 reset role;
-\i supabase/migrations/20270509000100_work_task_people.sql
-\i supabase/migrations/20270509000100_work_task_people.sql
+\i supabase/migrations/20270509000200_work_task_people.sql
+\i supabase/migrations/20270509000200_work_task_people.sql
 select set_config('request.jwt.claims', '', false);
 delete from work_tasks where department_id in (select id from departments where slug like 'wkr-%');
 create temp table wp (k text primary key, v uuid);
