@@ -36,6 +36,7 @@ const handlers: Record<string, (a: any) => any> = {
   attendance_corrections: a => (a.p_scope === 'DECIDE' ? { items: [corr('c2', false, state.decided ? 'APPROVED' : 'PENDING')], pending: state.decided ? 0 : 1 } : { items: [corr('c1', true)], pending: 1 }),
   attendance_correction_decide: a => { state.decided = true; return { ...corr(a.p_id, false, a.p_approve ? 'APPROVED' : 'REJECTED') }; },
   attendance_correction_request: a => corr('c9', true),
+  attendance_correction_context: () => ({ punchInAt: '2026-11-09T04:20:00Z', punchOutAt: '2026-11-09T10:00:00Z', lunchMinutes: 150, lunchStartAt: '2026-11-09T07:00:00Z', lunchEndAt: '2026-11-09T09:30:00Z' }),
   attendance_correction_proof: () => ({ name: 'lunch.png', mime: 'image/png', data: 'iVBORw0KGgo=' }),
   attendance_correction_cancel: a => corr(a.p_id, true, 'CANCELLED')
 };
