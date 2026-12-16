@@ -19581,6 +19581,30 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 200 && r.json.data.total === 0, 'talent pool API: after leaving they are no longer in the pool', r.json);
 }
 
+// Talent pool kinds of work (20270509000100): up to 3 kinds from a list; HR filters by kind
+{
+  let r = await api('rrcand', 'POST', '/candidate/talent-pool', { join: true, kinds: ['PILOT'] });
+  check(r.status === 422, 'talent kinds API: a kind outside the list is refused (422)', r);
+  r = await api('rrcand', 'POST', '/candidate/talent-pool', { join: true, kinds: ['SALES', 'TECH', 'DESIGN', 'HR'] });
+  check(r.status === 422, 'talent kinds API: more than 3 kinds are refused (422)', r);
+  r = await api('rrcand', 'POST', '/candidate/talent-pool', { join: true, kinds: 'SALES' });
+  check(r.status === 422, 'talent kinds API: the kinds are a list (422)', r);
+  r = await api('rrcand', 'POST', '/candidate/talent-pool', { join: true, interests: 'graphic design', hobbies: 'cricket', jobType: 'FULL_TIME', kinds: ['TECH', 'SALES'] });
+  check(r.status < 300 && r.json.data.member === true && JSON.stringify(r.json.data.kinds) === JSON.stringify(['SALES', 'TECH']), 'talent kinds API: the candidate joins with kinds', r);
+  r = await api('rrcand', 'GET', '/candidate/talent-pool');
+  check(r.status === 200 && JSON.stringify(r.json.data.kinds) === JSON.stringify(['SALES', 'TECH']), 'talent kinds API: the candidate reads their kinds back', r);
+  r = await api('a', 'GET', '/recruiter/talent-pool?kind=SALES');
+  check(r.status === 403, 'talent kinds API: another department cannot filter the pool (403)', r);
+  r = await api('rrec1', 'GET', '/recruiter/talent-pool?kind=PILOT');
+  check(r.status === 422, 'talent kinds API: an unknown kind filter is refused (422)', r);
+  r = await api('rrec1', 'GET', '/recruiter/talent-pool?kind=SALES');
+  check(r.status === 200 && r.json.data.total >= 1 && r.json.data.items.every((x: any) => x.kinds.includes('SALES')) && r.json.data.kindCounts.SALES >= 1, 'talent kinds API: HR filters the pool by kind', r.json);
+  r = await api('rrec1', 'GET', '/recruiter/talent-pool?kind=NONE');
+  check(r.status === 200 && r.json.data.items.every((x: any) => x.kinds.length === 0), 'talent kinds API: Not chosen lists members with no kind', r.json);
+  r = await api('rrcand', 'POST', '/candidate/talent-pool', { join: false });
+  check(r.status < 300 && r.json.data.member === false, 'talent kinds API: the candidate leaves again', r);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

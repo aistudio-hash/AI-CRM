@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import type { RecruiterTalentPool, TalentPoolMember } from '../../../shared/contracts';
+import type { RecruiterTalentPool, TalentKind, TalentPoolMember } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
 import { recruiterApi } from '../../lib/api/recruiter';
 import { PageTitle } from '../layout/shell';
@@ -7,6 +7,12 @@ import { btn, Card, ErrorBanner, Spinner, inputCls } from '../team-member/pipeli
 import { Empty, fmtDate, useLoad } from './ui';
 
 const JOB_TYPE: Record<TalentPoolMember['jobType'], string> = { FULL_TIME: 'Full time', INTERNSHIP: 'Internship', ANY: 'Full time or internship' };
+/** the kinds of work a candidate can choose, in the order of the filter buttons */
+const KINDS: { key: TalentKind; label: string }[] = [
+  { key: 'SALES', label: 'Sales' }, { key: 'MARKETING', label: 'Marketing' }, { key: 'TECH', label: 'Tech' }, { key: 'SUPPORT', label: 'Support' },
+  { key: 'DESIGN', label: 'Design' }, { key: 'ACCOUNTS', label: 'Accounts and admin' }, { key: 'HR', label: 'HR and recruitment' }, { key: 'OTHER', label: 'Other' }
+];
+const KIND_LABEL = Object.fromEntries(KINDS.map(k => [k.key, k.label])) as Record<TalentKind, string>;
 
 /**
  * Talent pool: candidates who found no suitable role and asked to be e-mailed when one opens. Every HR staff member sees it (the database checks).
@@ -16,8 +22,9 @@ export const TalentPool: React.FC = () => {
   const [q, setQ] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [kind, setKind] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
-  const { data, error, loading, reload } = useLoad<RecruiterTalentPool>(() => recruiterApi.talentPool(search, page), [search, page]);
+  const { data, error, loading, reload } = useLoad<RecruiterTalentPool>(() => recruiterApi.talentPool(search, page, kind), [search, page, kind]);
   const pages = Math.max(1, Math.ceil((data?.total ?? 0) / 20));
   const openResume = async (fileId: string) => {
     setActionError(null);
@@ -32,9 +39,20 @@ export const TalentPool: React.FC = () => {
         <button type="submit" className={btn.primary}>Search</button>
         {search && <button type="button" className={btn.secondary} onClick={() => { setQ(''); setSearch(''); setPage(1); }}>Clear</button>}
       </form>
+      {data?.kindCounts && (
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter by kind of work" data-testid="talent-kinds">
+          {[{ key: '', label: 'All' }, ...KINDS, { key: 'NONE', label: 'Not chosen' }].map(k => (
+            <button key={k.key || 'ALL'} type="button" aria-pressed={kind === k.key} data-kind={k.key || 'ALL'}
+              className={`${kind === k.key ? btn.primary : btn.secondary} !px-3 !py-1 text-xs`}
+              onClick={() => { setKind(k.key); setPage(1); }}>
+              {k.label}{k.key ? ` (${data.kindCounts?.[k.key as TalentKind | 'NONE'] ?? 0})` : ''}
+            </button>
+          ))}
+        </div>
+      )}
       {(error || actionError) && <ErrorBanner message={(error ?? actionError)!} onRetry={error ? reload : undefined} />}
       {loading && !data ? <Spinner /> : !data || data.items.length === 0 ? (
-        <Empty title={search ? 'Nobody in the pool matches that search' : 'The talent pool is empty'} hint="Candidates join from the careers site when no current role suits them." />
+        <Empty title={search ? 'Nobody in the pool matches that search' : kind ? 'Nobody in the pool chose that kind of work' : 'The talent pool is empty'} hint={kind ? 'Try another kind of work, or choose All.' : 'Candidates join from the careers site when no current role suits them.'} />
       ) : (
         <>
           <p className="text-xs text-slate-600" data-testid="talent-total">{data.total} {data.total === 1 ? 'candidate' : 'candidates'} in the pool{search ? ` matching “${search}”` : ''}</p>
@@ -45,6 +63,7 @@ export const TalentPool: React.FC = () => {
                 <span className="text-[11px] text-slate-500">Joined {fmtDate(m.joinedAt)}</span>
               </div>
               <dl className="grid grid-cols-[110px_1fr] gap-x-2 gap-y-1 text-xs text-slate-700">
+                {m.kinds !== undefined && <><dt className="font-semibold text-slate-500">Kind of work</dt><dd data-testid="talent-member-kinds">{m.kinds.length ? m.kinds.map(k => KIND_LABEL[k] ?? k).join(', ') : 'Not chosen'}</dd></>}
                 {m.education && <><dt className="font-semibold text-slate-500">Education</dt><dd>{m.education}</dd></>}
                 {m.experience && <><dt className="font-semibold text-slate-500">Experience</dt><dd>{m.experience}</dd></>}
                 {m.skills && <><dt className="font-semibold text-slate-500">Skills</dt><dd>{m.skills}</dd></>}

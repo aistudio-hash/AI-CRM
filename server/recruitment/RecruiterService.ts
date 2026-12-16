@@ -67,7 +67,7 @@ export class RecruiterService {
   interviewRequests(): Promise<RecruiterInterviewRequests> { return this.repo.interviewRequests(); }
   talentPool(query: unknown): Promise<RecruiterTalentPool> {
     const q = parse(recruiterTalentPoolQuerySchema, query ?? {});
-    return this.repo.talentPool(q.q || null, q.page);
+    return this.repo.talentPool(q.q || null, q.page, q.kind);
   }
   interviewProposals(id: string): Promise<RecruiterInterviewProposals> { return this.repo.interviewProposals(parse(uuidSchema, id)); }
   proposeInterview(id: string, body: unknown): Promise<InterviewProposal> { return this.repo.proposeInterview(parse(uuidSchema, id), parse(recruiterInterviewProposeSchema, body)); }
