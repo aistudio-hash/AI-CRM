@@ -214,8 +214,11 @@ export const attendanceApi = {
       p_status: q.status || null, p_search: q.search || null }),
   /** The Punch Out dialog's figures, from the server's clock. */
   punchOutPreview: () => rpc<PunchOutPreview>('attendance_punch_out_preview'),
-  requestCorrection: (b: { date: string; kind: CorrectionKind; time: string | null; reason: string; details: string | null }, request: string) =>
-    rpc<AttendanceCorrection>('attendance_correction_request', { p_date: b.date, p_kind: b.kind, p_time: b.time, p_reason: b.reason, p_details: b.details, p_request: request }),
+  /** Only LUNCH_EXCEEDED can be requested; the screenshot (JPG or PNG, base64) is mandatory and checked again by the database. */
+  requestCorrection: (b: { date: string; reason: string; proofName: string; proofBase64: string }, request: string) =>
+    rpc<AttendanceCorrection>('attendance_correction_request', { p_date: b.date, p_kind: 'LUNCH_EXCEEDED', p_time: null, p_reason: b.reason, p_details: null,
+      p_request: request, p_proof_name: b.proofName, p_proof: b.proofBase64 }),
+  correctionProof: (id: string) => rpc<{ name: string; mime: string; data: string }>('attendance_correction_proof', { p_id: id }),
   cancelCorrection: (id: string) => rpc<AttendanceCorrection>('attendance_correction_cancel', { p_id: id }),
   corrections: (scope: 'MINE' | 'DECIDE', status?: string | null) =>
     rpc<{ items: AttendanceCorrection[]; pending: number }>('attendance_corrections', { p_scope: scope, p_status: status || null, p_limit: 100, p_offset: 0 }),
@@ -259,9 +262,11 @@ export interface PunchOutPreview {
   serverTime: string; punchInAt: string | null; punchedOut: boolean; workedMinutes: number | null; breakMinutes: number; netMinutes: number;
   shiftEnd: string | null; early: boolean; reasonRequired: boolean;
 }
-export type CorrectionKind = 'RESUME_DAY' | 'SET_PUNCH_OUT' | 'SET_PUNCH_IN';
+// the first three are history only: new requests are LUNCH_EXCEEDED
+export type CorrectionKind = 'RESUME_DAY' | 'SET_PUNCH_OUT' | 'SET_PUNCH_IN' | 'LUNCH_EXCEEDED';
 export const CORRECTION_KIND_LABEL: Record<CorrectionKind, string> = {
-  RESUME_DAY: 'I punched out by mistake: resume my day', SET_PUNCH_OUT: 'Correct my Punch Out time', SET_PUNCH_IN: 'I missed my Punch In'
+  RESUME_DAY: 'I punched out by mistake: resume my day', SET_PUNCH_OUT: 'Correct my Punch Out time', SET_PUNCH_IN: 'I missed my Punch In',
+  LUNCH_EXCEEDED: 'Lunch Break Exceeded (2–3 Hours or More)'
 };
 export interface AttendanceCorrection {
   id: string; profileId: string; employee: string; department: string | null; date: string; kind: CorrectionKind; requestedTime: string | null;
@@ -269,6 +274,7 @@ export interface AttendanceCorrection {
   original: { punchInAt: string | null; punchOutAt: string | null; punchOuts: number };
   applied: { punchInAt: string | null; punchOutAt: string | null; punchOuts: number } | null;
   decidedBy: string | null; decidedAt: string | null; decisionNote: string | null; createdAt: string; canDecide: boolean; canCancel: boolean;
+  lunchMinutes: number | null; proofName: string | null;
 }
 
 export interface PushDevice {
