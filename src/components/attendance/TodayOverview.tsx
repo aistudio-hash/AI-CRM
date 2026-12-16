@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
+import { formatHm } from '../../lib/officeTime';
 import { attendanceApi, type AttendanceOverview, type OverviewCategory } from '../../lib/attendance';
 
 /**
@@ -101,7 +102,7 @@ export const TodayOverview: React.FC = () => {
                           <span className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-bold ${CATEGORY_TONE[r.category]}`}>{CATEGORY_LABEL[r.category]}{r.leave && r.category === 'ON_LEAVE' && r.leave !== 'FULL_DAY' ? ' (half day)' : ''}</span>
                           {r.late ? <span className="ml-1 inline-flex rounded-full border border-orange-200 bg-orange-50 px-2 py-0.5 text-[11px] font-bold text-orange-800">Late {r.lateMinutes} min</span> : null}
                         </td>
-                        <td className="px-2 py-1.5 tabular-nums text-slate-600">{r.dayStart}</td>
+                        <td className="px-2 py-1.5 tabular-nums text-slate-600">{formatHm(r.dayStart)}</td>
                         <td className="px-2 py-1.5 tabular-nums text-slate-700">{clock(r.punchInAt)}</td>
                       </tr>
                     ))}
