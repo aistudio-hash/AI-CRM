@@ -248,6 +248,7 @@ export const crocodialController = {
     return { ...ok(r.data), after: r.after };
   }) as Handler,
   refreshStatus: (async ctx => ok(await svc(ctx).crocodial.refreshStatus(ctx.params.id))) as Handler,
+  hrSyncStatus: (async ctx => ok(await svc(ctx).crocodial.hrSyncStatus(ctx.params.id))) as Handler,
   connectionHealth: (async ctx => ok(await svc(ctx).crocodial.connectionHealth(ctx.req.headers.host))) as Handler
 };
 
@@ -1344,6 +1345,11 @@ export const previousReportsController = {
 }
 
 // Amuwa Design Studio weekly reports (20270328000100): the Department Head's weekly view, PDFs, forwarding, and the recipients' review
+// HR > Daily Reports (20270508000100)
+export const hrDailyReportController = {
+  list: (async ctx => ok(await svc(ctx).hrDailyReports.list(ctx.req.query))) as Handler
+};
+
 // Employee Performance reports (20270507000100): HR's Employee Performance, and each person's own / team / department report by the hierarchy
 export const performanceReportController = {
   access: (async ctx => ok(await svc(ctx).performanceReports.access())) as Handler,

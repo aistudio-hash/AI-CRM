@@ -19666,6 +19666,86 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 200 && r.json.data.total === 0, 'talent pool API: after leaving they are no longer in the pool', r.json);
 }
 
+// --- HR: Sync All Employee Data and Daily Reports (20270508000100): HR asks for the read of every connected employee through the existing refresh (scope HR) and
+// reads the submitted Sales / Support daily reports; an employee and a head cannot; another department's HR sees nothing of M Pillar ---
+{
+  const one = async (sql: string, args: unknown[] = []) => (await db.query(sql, args)).rows[0];
+  const mp = (await one(`select id from public.departments where slug = 'mpillar'`)).id as string;
+  const hrD = (await one(`select id from public.departments where slug = 'hr'`)).id as string;
+  const dg = (await one(`select id from public.departments where slug = 'digitree'`)).id as string;
+  const mkUser = async (key: string, email: string, name: string, meta: Record<string, unknown>) => {
+    const u = await one(`insert into auth.users (email, raw_user_meta_data, raw_app_meta_data) values ($1, $2::jsonb, $3::jsonb) returning id`,
+      [email, JSON.stringify({ full_name: name }), JSON.stringify({ provider: 'email', providers: ['email'], provisioned_by: sa.id, ...meta })]);
+    await db.query(`update public.profiles set status = 'ACTIVE' where id = $1`, [u.id]);
+    tokens.set(key, tokenFor(u.id));
+    return u.id as string;
+  };
+  const teamOf = async (d: string, division: string) => (await one(`select id from public.teams where department_id = $1 and division = $2 order by created_at limit 1`, [d, division])).id as string;
+  const s1 = await mkUser('hsS1', 'hs.s1@example.com', 'HS Asha', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: await teamOf(mp, 'SALES') });
+  const p1 = await mkUser('hsP1', 'hs.p1@example.com', 'HS Deepa', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: await teamOf(mp, 'SUPPORT') });
+  await mkUser('hsHr', 'hs.hr@example.com', 'HS HR', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: (await one(`select id from public.teams where department_id = $1 order by created_at limit 1`, [hrD])).id });
+  await mkUser('hsOther', 'hs.other@example.com', 'HS Other HR', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: await teamOf(dg, 'GENERAL') });
+  await db.query(`update public.profiles set hr_sub_role = 'HR_DEPARTMENT' where email = 'hs.other@example.com'`);
+  await db.query(`delete from public.crocodial_connections where credential_ref = 'CROCODIAL_TOKEN_HSAPI'`);
+  const conn = (await one(`insert into public.crocodial_connections (name, credential_ref, enabled, timezone) values ('HSAPI', 'CROCODIAL_TOKEN_HSAPI', true, 'Asia/Kolkata') returning id`)).id as string;
+  const offConns = (await db.query(`update public.crocodial_connections set enabled = false where enabled and id <> $1 returning id`, [conn])).rows.map(x => x.id as string);
+  await db.query(`insert into public.crocodial_rollout (department_id, division, allowed) values ($1, 'SALES', true), ($1, 'SUPPORT', true) on conflict (department_id, division) do update set allowed = true`, [mp]);
+  await db.query(`insert into public.crocodial_department_links (connection_id, department_id, division, enabled) values ($1, $2, 'SALES', true), ($1, $2, 'SUPPORT', true)`, [conn, mp]);
+  await db.query(`insert into public.crocodial_employee_mappings (connection_id, external_employee_id, external_name, profile_id, department_id, division, status, approved_at, effective_from) values
+    ($1, 9401, 'hs asha', $2, $4, 'SALES', 'APPROVED', now() - interval '60 days', now() - interval '60 days'),
+    ($1, 9402, 'hs deepa', $3, $4, 'SUPPORT', 'APPROVED', now() - interval '60 days', now() - interval '60 days')`, [conn, s1, p1, mp]);
+  await db.query(`insert into public.crocodial_sync_state (connection_id, resource, checkpoint, last_full_at, last_ok_at) select $1, r, now(), now(), now() - interval '3 hours' from unnest(array['leads', 'call-logs', 'followups', 'remarks']) r`, [conn]);
+  const today = (await one(`select (now() at time zone 'Asia/Kolkata')::date::text d`)).d as string;
+  const from = (await one(`select ((now() at time zone 'Asia/Kolkata')::date - 6)::text d`)).d as string;
+  const q = `from=${from}&to=${today}`;
+  await db.query(`insert into public.work_reports (kind, author_id, author_name, department_id, team_id, title, report_date, period_start, period_end, content, status, submitted_at) values
+    ('MEMBER', $1, 'HS Asha', $3, (select team_id from public.profiles where id = $1), 'HS API Asha', $4::date, $4::date, $4::date, '{"workCompleted":"Called leads","pendingWork":"Send quotes","remarks":"On time"}', 'SUBMITTED', now()),
+    ('MEMBER', $2, 'HS Deepa', $3, (select team_id from public.profiles where id = $2), 'HS API Deepa', $4::date, $4::date, $4::date, '{"workCompleted":"Closed tickets"}', 'SUBMITTED', now()),
+    ('MEMBER', $1, 'HS Asha', $3, (select team_id from public.profiles where id = $1), 'HS API Draft', $4::date - 1, $4::date - 1, $4::date - 1, '{"workCompleted":"Draft only"}', 'DRAFT', null)`, [s1, p1, mp, today]);
+  try {
+    // Sync All Employee Data
+    let r = await api('hsHr', 'POST', '/crocodial/refresh', { scope: 'HR' });
+    const req = r.json.data;
+    check(r.status === 200 && req?.scope === 'HR' && req.people === 2 && req.connections === 1, 'HR sync API: HR asks for every connected employee (Sales and Support) through the existing refresh', r.json);
+    r = await api('hsHr', 'GET', `/crocodial/hr/sync/${req.id}`);
+    check(r.status === 200 && r.json.data.employees.length === 2 && r.json.data.employees.some((e: any) => e.name === 'HS Asha') && r.json.data.employees.some((e: any) => e.name === 'HS Deepa') && r.json.data.employees.every((e: any) => typeof e.state === 'string'),
+      'HR sync API: the result lists each connected employee with their state', r.json);
+    r = await api('hsS1', 'GET', `/crocodial/hr/sync/${req.id}`);
+    check(r.status === 404, 'HR sync API: another person cannot open HR\'s request (404)', r);
+    r = await api('hsS1', 'POST', '/crocodial/refresh', { scope: 'HR' });
+    check(r.status === 403, 'HR sync API: an employee cannot use the HR scope (403)', r);
+    r = await api('hsHr', 'POST', '/crocodial/refresh', { scope: 'EVERYONE' });
+    check(r.status === 422, 'HR sync API: an unknown scope is refused (422)', r);
+    r = await api(null, 'POST', '/crocodial/refresh', { scope: 'HR' });
+    check(r.status === 401, 'HR sync API: signed out is refused (401)', r);
+
+    // Daily Reports
+    r = await api('hsHr', 'GET', `/hr/daily-reports?division=SALES&${q}`);
+    check(r.status === 200 && r.json.data.reports.some((x: any) => x.employeeName === 'HS Asha' && x.workCompleted === 'Called leads' && x.workPending === 'Send quotes' && x.additionalNote === 'On time' && x.status === 'SUBMITTED')
+      && !r.json.data.reports.some((x: any) => x.employeeName === 'HS Deepa') && !r.json.data.reports.some((x: any) => x.title === 'HS API Draft'), 'HR daily reports API: HR reads the Sales reports (submitted, with the three parts); not Support\'s, no drafts', r.json);
+    r = await api('hsHr', 'GET', `/hr/daily-reports?division=SUPPORT&${q}`);
+    check(r.status === 200 && r.json.data.reports.some((x: any) => x.employeeName === 'HS Deepa') && !r.json.data.reports.some((x: any) => x.employeeName === 'HS Asha'), 'HR daily reports API: and the Support reports', r.json);
+    r = await api('hsHr', 'GET', `/hr/daily-reports?division=SALES&${q}&employeeId=${s1}&designation=MEMBER`);
+    check(r.status === 200 && r.json.data.reports.length === 1 && r.json.data.people.some((x: any) => x.id === s1), 'HR daily reports API: the employee and designation filters', r.json);
+    for (const who of ['hsS1', 'hsOther']) {
+      r = await api(who, 'GET', `/hr/daily-reports?division=SALES&${q}`);
+      check(who === 'hsS1' ? r.status === 403 : (r.status === 200 && r.json.data.reports.length === 0), `HR daily reports API: ${who === 'hsS1' ? 'an employee is refused (403)' : 'another department\'s HR sees none of M Pillar\'s'}`, r);
+    }
+    r = await api('hsHr', 'GET', `/hr/daily-reports?division=GENERAL&${q}`);
+    check(r.status === 422, 'HR daily reports API: only Sales or Support (422)', r);
+    r = await api('hsHr', 'GET', `/hr/daily-reports?division=SALES&designation=CEO`);
+    check(r.status === 422, 'HR daily reports API: an unknown designation is refused (422)', r);
+    r = await api('hsHr', 'GET', `/hr/daily-reports?division=SALES&pageSize=500`);
+    check(r.status === 422, 'HR daily reports API: the page size is limited (422)', r);
+    r = await api(null, 'GET', `/hr/daily-reports?division=SALES&${q}`);
+    check(r.status === 401, 'HR daily reports API: signed out is refused (401)', r);
+  } finally {
+    await db.query(`update public.crocodial_connections set enabled = true where id = any($1::uuid[])`, [offConns]);
+    await db.query(`delete from public.crocodial_connections where id = $1`, [conn]);
+    await db.query(`delete from public.work_reports where title like 'HS API %'`);
+  }
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

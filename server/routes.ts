@@ -48,6 +48,7 @@ import {
   designStudioWeeklyController as dsWeekly,
   crocodialReportController as crocReports,
   performanceReportController as perfReports,
+  hrDailyReportController as hrDailyReports,
   bugReportController as bugReports,
   aiDesignStudioController as ads,
   hrReviewsController as hrReviews,
@@ -713,6 +714,9 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/crocodial/refresh-capabilities', handler: crocodial.refreshCapabilities },
   { method: 'POST', path: '/crocodial/refresh', handler: crocodial.refresh, options: S },
   { method: 'GET', path: '/crocodial/refresh/:id', handler: crocodial.refreshStatus },
+  // HR's "Sync All Employee Data" (20270508000100): the request is POST /crocodial/refresh with scope HR; this is the per-employee result
+  { method: 'GET', path: '/crocodial/hr/sync/:id', handler: crocodial.hrSyncStatus },
+  { method: 'GET', path: '/hr/daily-reports', handler: hrDailyReports.list },
   { method: 'GET', path: '/crocodial/connection-health', handler: crocodial.connectionHealth },
   // Crocodial activity reports (20270502000100): Export PDF / Send to HR (Operations Head, Department Head) and HR's Crocodial Activity
   { method: 'GET', path: '/crocodial/report/access', handler: crocReports.access },

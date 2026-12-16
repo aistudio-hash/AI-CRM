@@ -1,7 +1,7 @@
 import type { CrocodialCallsPage, CrocodialFilterOption, CrocodialLeadDemoRequired } from '../../shared/contracts.js';
 import { AppError } from '../http/errors.js';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { CrocodialAccount, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialConnectionHealth, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncStatus, CrocodialActivity, CrocodialLeads, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialLeadActivity, CrocodialTeamLeads, CrocodialStatusMappingResult, CrocodialDivision, CrocodialDemoReady, CrocodialLeadEventsLink } from '../../shared/contracts.js';
+import type { HrSyncStatus, CrocodialAccount, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialConnectionHealth, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncStatus, CrocodialActivity, CrocodialLeads, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialLeadActivity, CrocodialTeamLeads, CrocodialStatusMappingResult, CrocodialDivision, CrocodialDemoReady, CrocodialLeadEventsLink } from '../../shared/contracts.js';
 import { unwrap } from './base.js';
 
 /** The Crocodial integration's database functions, called with the signed-in user's own login (the database decides who may do what). */
@@ -65,6 +65,8 @@ export class CrocodialRepository {
     return this.rpc<CrocodialRefreshRequest & { kick: string[] }>('croc_refresh_request', { p_scope: scope, p_department: departmentId });
   }
   refreshStatus(id: string) { return this.rpc<CrocodialRefreshRequest>('croc_refresh_status', { p_id: id }); }
+  /** (20270508000100) the per-employee result of HR's "Sync All Employee Data" */
+  hrSyncStatus(id: string) { return this.rpc<HrSyncStatus>('croc_hr_sync_status', { p_id: id }); }
   connectionHealth() { return this.rpc<Omit<CrocodialConnectionHealth, 'current'>[]>('croc_connection_health'); }
   activity(profileId: string | null, from: string | null, to: string | null) {
     return this.rpc<CrocodialActivity>('croc_activity', { p_profile: profileId, p_from: from, p_to: to });

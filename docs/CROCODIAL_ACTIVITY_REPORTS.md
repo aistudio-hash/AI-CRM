@@ -93,3 +93,17 @@ is reached only through the functions.
 * A person with two approved Crocodial mappings is reported in the department and side of the latest one (their calls are counted across all their mappings, as on the dashboard).
 
 * Observed (not changed here): `croc_team_activity`, the existing dashboard function, takes about 40 s for 90 days on the 2,000,000-call scale seed (per-day chart per person); the report does not have that cost.
+
+## HR: Sync All Employee Data and Daily Reports (migration `20270508000100_hr_crocodial_sync_and_daily_reports.sql`)
+
+Run after `20270507000100`; read-only apart from the refresh request rows the existing refresh writes; safe to run twice.
+
+* **Sync All Employee Data** (HR > Crocodial Activity > Employee activity) is the existing refresh with a new scope `HR` (`croc_refresh_request('HR')`): it covers every
+  connected employee HR may read (central HR: all departments, Sales and Support; a Department HR: their own department) and reuses the employees' own sync
+  (`runCrocodialSync`, one account-level read per connection, a running read is joined, one under 2 minutes old is not repeated), so no record is duplicated and only
+  APPROVED employee mappings are read. The button shows progress and "Last synced", reloads the figures when the read is over, and lists each employee whose data
+  could not be synchronised (`croc_hr_sync_status`, `GET /crocodial/hr/sync/:id`). HR no longer depends on employees pressing Sync My Data.
+* **HR > Daily Reports > Sales / Support** (`hr_daily_reports`, `GET /hr/daily-reports`) lists the submitted daily reports (`work_reports`, drafts never) of the Department
+  Heads, Team Leads and Team Members of that side, with Employee Name, Designation and date filters, and View Report (Work Completed, Work Pending, Additional Notes).
+  A report is visible as soon as it is submitted. A Department Head belongs to the side(s) in `department_access` (else `head_division`, else both). Central HR reads every
+  department, a Department HR their own. AI Studio keeps its own report tables and screens (unchanged).

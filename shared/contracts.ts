@@ -7142,7 +7142,7 @@ export interface CrocodialConnection {
   updatedAt: string;
 }
 /** "Refresh" on a Sales dashboard (croc_refresh_*): the browser names a scope; the database works out the people and connections. */
-export type CrocodialRefreshScope = 'SELF' | 'TEAM' | 'DEPARTMENT' | 'ALL';
+export type CrocodialRefreshScope = 'SELF' | 'TEAM' | 'DEPARTMENT' | 'ALL' | 'HR';
 export type CrocodialRefreshState = 'UP_TO_DATE' | 'REFRESH_QUEUED' | 'SYNCING' | 'PARTIALLY_SYNCED' | 'SYNC_FAILED' | 'RATE_LIMITED'
   | 'TOKEN_MISSING' | 'TOKEN_INVALID' | 'DATA_UNAVAILABLE';
 export interface CrocodialRefreshRequest {
@@ -10989,4 +10989,22 @@ export interface PerfReport {
 export interface PerfOptions {
   departments: { id: string; name: string }[];
   employees: { id: string; name: string; departmentId: string; designation: PerfDesignation }[];
+}
+
+// ---- HR: Sync All Employee Data and Daily Reports (migration 20270508000100) ----
+export type HrSyncEmployeeState = CrocodialRefreshState | 'NOT_SYNCED';
+/** The result of HR's "Sync All Employee Data": the request (scope HR) and, per connected employee, how their read went. */
+export interface HrSyncStatus extends CrocodialRefreshRequest {
+  employees: { profileId: string; name: string; departmentName: string | null; state: HrSyncEmployeeState; lastSyncAt: string | null }[];
+}
+export type HrDailyReportLevel = 'DEPARTMENT_HEAD' | 'TEAM_LEAD' | 'MEMBER';
+export interface HrDailyReportRow {
+  id: string; employeeId: string | null; employeeName: string; designation: string; level: HrDailyReportLevel; departmentName: string | null; teamName: string | null;
+  reportDate: string; status: string; submittedAt: string | null;
+  workCompleted: string | null; workPending: string | null; additionalNote: string | null;
+}
+export interface HrDailyReportsPage {
+  division: 'SALES' | 'SUPPORT'; from: string; to: string; offset: number; limit: number; hasMore: boolean;
+  people: { id: string; name: string; designation: HrDailyReportLevel; departmentName: string | null }[];
+  reports: HrDailyReportRow[];
 }
