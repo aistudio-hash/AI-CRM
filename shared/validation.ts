@@ -3767,7 +3767,7 @@ export const crocodialActivityQuerySchema = z
   .strict();
 /** A person's Crocodial leads: search, filter and a page (the database decides whose leads the caller may see). */
 export const crocodialRefreshSchema = z
-  .object({ scope: z.enum(['SELF', 'TEAM', 'DEPARTMENT', 'ALL']), departmentId: uuidSchema.optional() })
+  .object({ scope: z.enum(['SELF', 'TEAM', 'DEPARTMENT', 'ALL', 'HR']), departmentId: uuidSchema.optional() })
   .strict();
 // ---- Crocodial -> CRM lead pipeline (20270304000100)
 export const CROCODIAL_DISPOSITIONS = ['NEW', 'CONTACTED', 'FOLLOW_UP', 'INTERESTED', 'DEMO_SCHEDULED', 'NOT_INTERESTED', 'LOST', 'CONVERTED', 'IGNORE'] as const;
@@ -6209,6 +6209,17 @@ export const perfPdfQuerySchema = z.object({ ...perfFields, scope: z.enum(['INDI
   .refine(v => v.scope === 'INDIVIDUAL' || !!v.departmentId, { message: 'Choose the department.', path: ['departmentId'] })
   .refine(v => v.scope !== 'DESIGNATION' || !!v.designation, { message: 'Choose the designation.', path: ['designation'] });
 export type PerfPdfQuery = z.infer<typeof perfPdfQuerySchema>;
+
+// ---- HR > Daily Reports (migration 20270509000100) ----
+export const hrDailyReportsQuerySchema = z.object({
+  division: z.enum(['SALES', 'SUPPORT'], { message: 'Choose Sales or Support.' }),
+  from: isoDate.optional(), to: isoDate.optional(),
+  designation: z.enum(['DEPARTMENT_HEAD', 'TEAM_LEAD', 'MEMBER'], { message: 'Choose Department Head, Team Lead or Team Member.' }).optional(),
+  employeeId: uuidSchema.optional(),
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25)
+}).strict().refine(v => !v.from || !v.to || v.from <= v.to, { message: 'The start date is after the end date.', path: ['from'] });
+export type HrDailyReportsQuery = z.infer<typeof hrDailyReportsQuerySchema>;
 
 // ---- AI Studio leave management (the Super Admin's page, 20270508000200) ----
 export const aiStudioLeaveQuerySchema = z

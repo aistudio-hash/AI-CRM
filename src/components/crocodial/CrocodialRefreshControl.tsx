@@ -19,7 +19,8 @@ const SUBJECT: Record<CrocodialRefreshScope, string> = {
   SELF: 'Your Crocodial data',
   TEAM: 'Your team’s Crocodial data',
   DEPARTMENT: 'This department’s Crocodial data',
-  ALL: 'Crocodial data for your departments'
+  ALL: 'Crocodial data for your departments',
+  HR: 'The Crocodial data of every employee'
 };
 
 export function refreshMessage(scope: CrocodialRefreshScope, state: CrocodialRefreshState, outcome?: CrocodialRefreshRequest['outcome']): string {
@@ -64,7 +65,9 @@ export const CrocodialRefreshControl: React.FC<{
   /** a request of this scope made in the last few minutes (after a reload), to keep showing its progress */
   resume?: CrocodialRefreshRequest | null;
   variant?: 'primary' | 'secondary';
-}> = ({ scope, departmentId, label, lastSyncAt, onCompleted, resume, variant = 'secondary' }) => {
+  /** called with every state of the request (HR's "Sync All Employee Data" lists each employee's result from it) */
+  onRequest?: (r: CrocodialRefreshRequest) => void;
+}> = ({ scope, departmentId, label, lastSyncAt, onCompleted, resume, variant = 'secondary', onRequest }) => {
   const [req, setReq] = useState<CrocodialRefreshRequest | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -73,6 +76,9 @@ export const CrocodialRefreshControl: React.FC<{
   const done = useRef<string | null>(null);
   const completed = useRef(onCompleted);
   completed.current = onCompleted;
+  const reported = useRef(onRequest);
+  reported.current = onRequest;
+  useEffect(() => { if (req) reported.current?.(req); }, [req]);
 
   // a request made before a reload keeps being followed
   useEffect(() => {
