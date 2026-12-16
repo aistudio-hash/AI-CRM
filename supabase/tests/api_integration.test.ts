@@ -11411,7 +11411,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   q = await api('aim1', 'GET', `/ai-studio/reports/${report1}`);
   // the Team Lead's approval sent it to HR: one "Sent to HR" entry besides the five steps (created, submitted, returned, resubmitted, approved)
   check(q.status === 200 && q.json.data.status === 'APPROVED' && q.json.data.history.filter((h: any) => h.action !== 'SENT_TO_HR').length === 5
-    && q.json.data.history.filter((h: any) => h.action === 'SENT_TO_HR').length === 1 && q.json.data.history[0].action === 'CREATED' && q.json.data.history[1].action === 'SUBMITTED'
+    && q.json.data.history.filter((h: any) => h.action === 'SENT_TO_HR').length === 2 /* one per submitted revision: the report was returned and resubmitted (20270506000100) */ && q.json.data.history[0].action === 'CREATED' && q.json.data.history[1].action === 'SUBMITTED'
     && q.json.data.history.filter((h: any) => h.action !== 'SENT_TO_HR').slice(-1)[0].actorName === 'AI Lead One'
     && q.json.data.history.some((h: any) => h.action === 'RETURNED' && h.comment === 'Add the test results'),
     'AI Studio: the final status (the Team Lead\'s approval) and the whole history are visible to the member', q);
@@ -11422,9 +11422,9 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   q = await api('a', 'GET', `/ai-studio/reports/${report1}`);
   check(q.status === 403, 'AI Studio: a Sales member cannot open it', q);
 
-  // a Team Lead's own report goes to the Super Admin
+  // a Team Lead's own report needs no Department Head approval (20270506000100): final on submission, and HR has it at once
   q = await api('ail1', 'POST', '/ai-studio/reports', { projectId: crm.id, reportDate: new Date().toISOString().slice(0, 10), workCompleted: 'Planned the next sprint with the team and split the stories into tasks', submit: true });
-  check(q.status === 201 && q.json.data.status === 'PENDING_DH_APPROVAL', 'AI Studio: a Team Lead\'s own report goes straight to the Super Admin (the Department Head of AI Studio)', q);
+  check(q.status === 201 && q.json.data.status === 'APPROVED' && !!q.json.data.sentToHrAt, 'AI Studio: a Team Lead\'s own report is final on submission and goes straight to HR (20270506000100)', q);
   q = await api('ail2', 'GET', `/ai-studio/reports/${q.json.data.id}`);
   check(q.status === 404, 'AI Studio: another Team Lead cannot read it', q);
 

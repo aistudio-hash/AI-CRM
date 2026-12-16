@@ -29,8 +29,8 @@ export const HeadReports: React.FC<{ data: WorkTaskData }> = ({ data }) => {
     return d.toISOString();
   }, [range]);
   const inRange = data.tasks.filter(t => !since || t.createdAt >= since);
-  const leadTasks = inRange.filter(t => t.parentId === null && !isDirectMemberTask(t, data.people));
-  const memberTasks = inRange.filter(t => t.parentId !== null || isDirectMemberTask(t, data.people));
+  const leadTasks = inRange.filter(t => t.parentId === null && !isDirectMemberTask(t, data.directory));
+  const memberTasks = inRange.filter(t => t.parentId !== null || isDirectMemberTask(t, data.directory));
   const s = summarize(leadTasks);
   const m = summarize(memberTasks);
   const leadRows = byPerson(leadTasks);
@@ -39,7 +39,7 @@ export const HeadReports: React.FC<{ data: WorkTaskData }> = ({ data }) => {
 
   const exportCsv = () => {
     const lines = [['Group', 'Name', 'Assigned', 'Completed', 'In progress', 'Not completed', 'Overdue', 'Completion %']];
-    const add = (group: string, rows: Row[]) => rows.forEach(r => lines.push([group, nameOf(data.people, r.id), r.total, r.completed, r.open, r.notCompleted, r.overdue, r.pct] as unknown as string[]));
+    const add = (group: string, rows: Row[]) => rows.forEach(r => lines.push([group, nameOf(data.directory, r.id), r.total, r.completed, r.open, r.notCompleted, r.overdue, r.pct] as unknown as string[]));
     add('Team lead', leadRows);
     add('Team member', memberRows);
     const blob = new Blob([lines.map(l => l.map(csvCell).join(',')).join('\n')], { type: 'text/csv;charset=utf-8' });
@@ -104,8 +104,8 @@ export const HeadReports: React.FC<{ data: WorkTaskData }> = ({ data }) => {
               <StatCard label="Team member tasks" value={m.total} foot={`${m.completed} completed`} />
             </div>
           </div>
-          <ReportTable title="By team lead" sub={`${s.completed}/${s.total} completed`} rows={leadRows} people={data.people} onView={onView} />
-          <ReportTable title="By team member" sub={`${m.completed}/${m.total} completed`} rows={memberRows} people={data.people} onView={onView} />
+          <ReportTable title="By team lead" sub={`${s.completed}/${s.total} completed`} rows={leadRows} people={data.directory} onView={onView} />
+          <ReportTable title="By team member" sub={`${m.completed}/${m.total} completed`} rows={memberRows} people={data.directory} onView={onView} />
         </>
       )}
       {viewing ? <EmployeeReportsDrawer employeeId={viewing.id} employeeName={viewing.name} initialPeriod={range === 'month' ? 'month' : range === 'week' ? 'week' : 'all'} onClose={() => setViewing(null)} /> : null}
