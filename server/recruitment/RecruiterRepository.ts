@@ -50,7 +50,8 @@ export class RecruiterRepository {
   saveCall(id: string, data: unknown) { return this.rpc<RecruiterCall>('recruiter_call_save', { p_application: id, p_data: data }); }
   interviews() { return this.rpc<{ items: RecruiterInterviewListItem[] }>('recruiter_interviews'); }
   interviewRequests() { return this.rpc<RecruiterInterviewRequests>('recruiter_interview_requests'); }
-  talentPool(search: string | null, page: number) { return this.rpc<RecruiterTalentPool>('recruiter_talent_pool', { p_search: search, p_page: page }); }
+  // p_kind is sent only when a kind is chosen, so this works before migration 20270509000200 is run
+  talentPool(search: string | null, page: number, kind?: string) { return this.rpc<RecruiterTalentPool>('recruiter_talent_pool', { p_search: search, p_page: page, ...(kind ? { p_kind: kind } : {}) }); }
   interviewProposals(id: string) { return this.rpc<RecruiterInterviewProposals>('recruiter_interview_proposals', { p_application: id }); }
   proposeInterview(id: string, data: unknown) { return this.rpc<InterviewProposal>('recruiter_interview_propose', { p_application: id, p_data: data }); }
   replyInterview(id: string, action: string, data: unknown) { return this.rpc<InterviewProposal>('recruiter_interview_reply', { p_proposal: id, p_action: action, p_data: data }); }

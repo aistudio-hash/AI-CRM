@@ -378,3 +378,13 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
   remembered only in the browser cannot be linked to or opened by a reviewer.
 * **Pattern.** A screen test that mounts the real dashboard (`ui_accounts_navigation.test.mjs`) found a real overlap (the Other card's + button
   over its rename controls) that the component-only tests could not see.
+
+### Adding an argument to a database function, and tests that re-run an old migration (verified, 2026-12-16)
+
+* **Trap.** `create or replace` with a new argument list creates a second function (an overload) next to the old one, and a call with only the
+  old arguments is then "not unique". A test that re-runs the older migration (to prove it is safe twice) brings the old overload back.
+* **Pattern.** `drop function if exists <old signature>` first, then create the new one with the new argument last and `default null`, so old
+  callers keep working. In the test that re-runs the old migration, run the newer migration again right after it
+  (`career_talent_pool_test.sql` does this for `20270509000200`). The server sends the new argument only when it has a value, so the code
+  also works before the migration is run.
+

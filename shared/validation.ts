@@ -6150,17 +6150,26 @@ export type EmployeeTransferHistoryQuery = z.infer<typeof employeeTransferHistor
 // Talent pool (migration 20270504000100)
 // ---------------------------------------------------------------------------
 const talentText = z.string().trim().max(500, 'Keep this under 500 characters.');
-/** The candidate joins (with interests, hobbies and job type) or leaves the talent pool */
+// Kinds of work a candidate picks (migration 20270509000200): up to 3 from this list. The same list is in the database.
+export const TALENT_KINDS = ['SALES', 'MARKETING', 'TECH', 'SUPPORT', 'DESIGN', 'ACCOUNTS', 'HR', 'OTHER'] as const;
+const TALENT_KIND_FILTERS = [...TALENT_KINDS, 'NONE'] as const;
+/** The candidate joins (with interests, kinds of work, hobbies and job type) or leaves the talent pool */
 export const candidateTalentPoolSchema = z
   .object({
     join: z.boolean({ message: 'Say whether to join or leave the talent pool.' }),
     interests: talentText.optional(),
     hobbies: talentText.optional(),
-    jobType: z.enum(['FULL_TIME', 'INTERNSHIP', 'ANY']).optional()
+    jobType: z.enum(['FULL_TIME', 'INTERNSHIP', 'ANY']).optional(),
+    kinds: z.array(z.enum(TALENT_KINDS, { message: 'Choose the kinds of work from the list.' })).max(3, 'Choose up to 3 kinds of work.').optional()
   })
   .strict();
 export const recruiterTalentPoolQuerySchema = z
-  .object({ q: z.string().trim().max(100, 'Keep the search under 100 characters.').optional(), page: z.coerce.number().int().min(1).max(1000).default(1) })
+  .object({
+    q: z.string().trim().max(100, 'Keep the search under 100 characters.').optional(),
+    page: z.coerce.number().int().min(1).max(1000).default(1),
+    /** one kind of work, or NONE for members who have not chosen */
+    kind: z.enum(TALENT_KIND_FILTERS, { message: 'Choose a kind of work from the list.' }).optional()
+  })
   .strict();
 
 // Developers > Bugs: Send to HR and HR > Bugs (20270504000100)

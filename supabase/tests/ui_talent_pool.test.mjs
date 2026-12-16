@@ -37,7 +37,7 @@ try { browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PAT
 
 
 const member = (i, over = {}) => ({ id: `m${i}`, name: `Candidate ${i}`, city: 'Navi Mumbai', education: 'Graduate, B.Com', experience: 'Fresher', skills: 'Canva, Excel',
-  interests: 'graphic design', hobbies: 'cricket', jobType: 'FULL_TIME', joinedAt: '2026-12-10T10:00:00Z', resumeId: i === 1 ? 'f1' : null, alerts: i === 1 ? 2 : 0, ...over });
+  interests: 'graphic design', hobbies: 'cricket', jobType: 'FULL_TIME', kinds: [], joinedAt: '2026-12-10T10:00:00Z', resumeId: i === 1 ? 'f1' : null, alerts: i === 1 ? 2 : 0, ...over });
 const apiScript = ({ mode }) => {
   window.__gets = []; window.__opened = [];
   window.__profile = { id: 'hr1', fullName: 'Hema HR', email: 'hr@x.example', role: 'TEAM_MEMBER', status: 'ACTIVE', departmentId: null, teamId: null, department: null, team: null };
@@ -54,8 +54,14 @@ const apiScript = ({ mode }) => {
       const pageNo = Number(u.searchParams.get('page') || '1');
       if (mode === 'empty' || q === 'nobody') return json({ items: [], total: 0, page: pageNo });
       const all = window.__members;
-      const hit = q ? all.filter((m) => JSON.stringify(m).toLowerCase().includes(q.toLowerCase())) : all;
-      return json({ items: hit.slice((pageNo - 1) * 20, pageNo * 20), total: hit.length, page: pageNo });
+      const base = q ? all.filter((m) => JSON.stringify(m).toLowerCase().includes(q.toLowerCase())) : all;
+      const kind = u.searchParams.get('kind') || '';
+      const hit = !kind ? base : kind === 'NONE' ? base.filter((m) => (m.kinds || []).length === 0) : base.filter((m) => (m.kinds || []).includes(kind));
+      const kindCounts = { NONE: base.filter((m) => (m.kinds || []).length === 0).length };
+      for (const k of ['SALES', 'MARKETING', 'TECH', 'SUPPORT', 'DESIGN', 'ACCOUNTS', 'HR', 'OTHER']) kindCounts[k] = base.filter((m) => (m.kinds || []).includes(k)).length;
+      // mode 'old': a database that has not run the kinds migration answers with neither kinds nor counts
+      if (mode === 'old') return json({ items: hit.slice((pageNo - 1) * 20, pageNo * 20).map(({ kinds, ...rest }) => rest), total: hit.length, page: pageNo });
+      return json({ items: hit.slice((pageNo - 1) * 20, pageNo * 20), total: hit.length, page: pageNo, kindCounts });
     }
     if (p === '/recruiter/talent-pool/resumes/f1/url') return json({ url: 'https://storage.example/signed/f1.pdf' });
     return json([]);
@@ -72,7 +78,7 @@ const open = async (mode, members) => {
   return page;
 };
 const wait = (page, fn, arg) => page.waitForFunction(fn, arg, { timeout: 5000 });
-const MEMBERS = [member(1), member(2, { name: 'Ravi Kumar', skills: 'Tally', interests: 'accounts', hobbies: 'chess', jobType: 'ANY' })];
+const MEMBERS = [member(1, { kinds: ['SALES', 'TECH'] }), member(2, { name: 'Ravi Kumar', skills: 'Tally', interests: 'accounts', hobbies: 'chess', jobType: 'ANY' })];
 
 {
   const page = await open('list', MEMBERS);
@@ -96,6 +102,37 @@ const MEMBERS = [member(1), member(2, { name: 'Ravi Kumar', skills: 'Tally', int
   await page.click('button[type=submit]');
   await wait(page, () => /Nobody in the pool matches that search/.test(document.body.innerText));
   check(true, 'a search with no result says so');
+  await page.close();
+}
+{
+  // kinds of work: filter buttons with counts, each member's kinds, the filter goes to the server
+  const page = await open('list', MEMBERS);
+  await page.waitForSelector('[data-testid="talent-kinds"]');
+  const bar = await page.innerText('[data-testid="talent-kinds"]');
+  check(/Sales \(1\)/.test(bar) && /Tech \(1\)/.test(bar) && /Design \(0\)/.test(bar) && /Not chosen \(1\)/.test(bar) && /^All/.test(bar), 'the filter buttons show how many members each kind has');
+  const kinds = await page.locator('[data-testid="talent-member-kinds"]').allInnerTexts();
+  check(kinds.length === 2 && kinds[0] === 'Sales, Tech' && kinds[1] === 'Not chosen', 'each member shows the kinds chosen, or Not chosen');
+  await page.click('[data-kind="SALES"]');
+  await wait(page, () => /1 candidate in the pool/.test(document.body.innerText));
+  check((await page.evaluate(() => window.__gets.at(-1))).includes('kind=SALES') && /Candidate 1/.test(await page.innerText('body')) && !/Ravi Kumar/.test(await page.innerText('body')), 'choosing Sales asks the server for Sales and narrows the list');
+  check((await page.getAttribute('[data-kind="SALES"]', 'aria-pressed')) === 'true' && (await page.getAttribute('[data-kind="ALL"]', 'aria-pressed')) === 'false', 'the chosen button is marked pressed');
+  await page.click('[data-kind="NONE"]');
+  await wait(page, () => /Ravi Kumar/.test(document.body.innerText) && !/Candidate 1/.test(document.body.innerText));
+  check((await page.evaluate(() => window.__gets.at(-1))).includes('kind=NONE'), 'Not chosen shows the members who chose nothing');
+  await page.click('[data-kind="DESIGN"]');
+  await wait(page, () => /Nobody in the pool chose that kind of work/.test(document.body.innerText));
+  check(/Try another kind of work/.test(await page.innerText('body')), 'a kind nobody chose says so and offers a way out');
+  await page.click('[data-kind="ALL"]');
+  await wait(page, () => /2 candidates in the pool/.test(document.body.innerText));
+  check(!(await page.evaluate(() => window.__gets.at(-1))).includes('kind='), 'All asks for everyone again');
+  await page.close();
+}
+{
+  // a database without the kinds migration: no filter buttons and no Kind of work line, the list works as before
+  const page = await open('old', MEMBERS);
+  await page.waitForSelector('[data-testid="talent-total"]');
+  const text = await page.innerText('body');
+  check((await page.locator('[data-testid="talent-kinds"]').count()) === 0 && !/Kind of work/.test(text) && /2 candidates in the pool/.test(text), 'before the migration there are no kind buttons and the list still works');
   await page.close();
 }
 {
