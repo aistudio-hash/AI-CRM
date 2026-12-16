@@ -3,7 +3,7 @@ import { Check, Plus, X } from 'lucide-react';
 import { BottomSheet } from '../common/BottomSheet';
 import {
   attendanceApi, CORRECTION_KIND_LABEL, istClock, istLongDate, istToday, newPunchRequestId, shiftDate,
-  type AttendanceCorrection, type CorrectionKind
+  type AttendanceCorrection
 } from '../../lib/attendance';
 
 /**
@@ -18,29 +18,42 @@ const btn = 'inline-flex h-10 items-center justify-center gap-1.5 rounded-lg px-
 const field = 'h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm';
 
 const describe = (c: AttendanceCorrection) =>
-  c.kind === 'RESUME_DAY' ? 'Set aside the Punch Out and resume the day'
+  c.kind === 'LUNCH_EXCEEDED' ? `Lunch break exceeded: ${lunchText(c.lunchMinutes)}`
+    : c.kind === 'RESUME_DAY' ? 'Set aside the Punch Out and resume the day'
     : c.kind === 'SET_PUNCH_OUT' ? `Punch Out at ${c.requestedTime}` : `Punch In at ${c.requestedTime}`;
 
-export const CorrectionRequestForm: React.FC<{ date?: string; kind?: CorrectionKind; onClose: () => void; onSent: (c: AttendanceCorrection) => void }> = ({
-  date: initialDate, kind: initialKind, onClose, onSent
-}) => {
+const MAX_PROOF = 4 * 1024 * 1024;
+const readBase64 = (f: File) => new Promise<string>((ok, no) => {
+  const r = new FileReader();
+  r.onload = () => ok(String(r.result).split(',')[1] ?? '');
+  r.onerror = () => no(new Error('The screenshot could not be read.'));
+  r.readAsDataURL(f);
+});
+const lunchText = (m: number | null) => (m == null ? '-' : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`);
+
+/** The only request left: "Lunch Break Exceeded", with a mandatory screenshot (the database checks the file type and the lunch time again). */
+export const CorrectionRequestForm: React.FC<{ date?: string; onClose: () => void; onSent: (c: AttendanceCorrection) => void }> = ({ date: initialDate, onClose, onSent }) => {
   const today = istToday();
   const [date, setDate] = useState(initialDate ?? today);
-  const [kind, setKind] = useState<CorrectionKind>(initialKind ?? 'SET_PUNCH_OUT');
-  const [time, setTime] = useState('');
   const [reason, setReason] = useState('');
-  const [details, setDetails] = useState('');
+  const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // one request id per form: a second press or a retry is the same request
   const [request] = useState(newPunchRequestId);
-  const needsTime = kind !== 'RESUME_DAY';
-  const valid = reason.trim().length >= 5 && (!needsTime || !!time) && !!date;
+  const valid = reason.trim().length >= 5 && !!date && !!file;
+  const pick = (f: File | null) => {
+    setError(null);
+    if (f && !/^image\/(jpeg|png)$/.test(f.type)) { setFile(null); setError('The screenshot must be a JPG, JPEG or PNG image.'); return; }
+    if (f && f.size > MAX_PROOF) { setFile(null); setError('The screenshot is too large (4 MB at most).'); return; }
+    setFile(f);
+  };
   const send = async () => {
+    if (!file) return;
     setBusy(true);
     setError(null);
     try {
-      onSent(await attendanceApi.requestCorrection({ date, kind, time: needsTime ? time : null, reason: reason.trim(), details: details.trim() || null }, request));
+      onSent(await attendanceApi.requestCorrection({ date, reason: reason.trim(), proofName: file.name, proofBase64: await readBase64(file) }, request));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not send the request.');
     } finally {
@@ -48,7 +61,7 @@ export const CorrectionRequestForm: React.FC<{ date?: string; kind?: CorrectionK
     }
   };
   return (
-    <BottomSheet title="Request an attendance correction" subtitle="Your manager or HR decides. Your attendance is not changed until it is approved."
+    <BottomSheet title="Request a correction" subtitle="Your Team Lead and HR both receive it. Nothing is changed until it is approved."
       onClose={onClose} dismissible={!busy} size="sm" testId="correction-form"
       footer={<>
         <button type="button" className={`${btn} border border-slate-200 bg-white text-slate-700`} onClick={onClose} disabled={busy}>Cancel</button>
@@ -58,22 +71,36 @@ export const CorrectionRequestForm: React.FC<{ date?: string; kind?: CorrectionK
       <div className="space-y-3">
         <label className="block text-xs font-semibold text-slate-600">Day
           <input type="date" className={`${field} mt-1`} value={date} max={today} min={shiftDate(today, -30)} onChange={e => setDate(e.target.value)} /></label>
-        <label className="block text-xs font-semibold text-slate-600">What should be corrected
-          <select className={`${field} mt-1`} value={kind} onChange={e => setKind(e.target.value as CorrectionKind)}>
-            {(Object.keys(CORRECTION_KIND_LABEL) as CorrectionKind[]).map(k => <option key={k} value={k}>{CORRECTION_KIND_LABEL[k]}</option>)}
+        <label className="block text-xs font-semibold text-slate-600">Type of correction
+          <select className={`${field} mt-1`} value="LUNCH_EXCEEDED" onChange={() => undefined} data-testid="correction-kind">
+            <option value="LUNCH_EXCEEDED">{CORRECTION_KIND_LABEL.LUNCH_EXCEEDED}</option>
           </select></label>
-        {needsTime ? <label className="block text-xs font-semibold text-slate-600">Correct time (IST)
-          <input type="time" className={`${field} mt-1`} value={time} onChange={e => setTime(e.target.value)} required /></label> : null}
         <label className="block text-xs font-semibold text-slate-600">Reason (required)
           <textarea rows={3} maxLength={1000} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" value={reason} onChange={e => setReason(e.target.value)}
-            placeholder="What happened" /></label>
-        <label className="block text-xs font-semibold text-slate-600">Supporting information (optional)
-          <textarea rows={2} maxLength={2000} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" value={details} onChange={e => setDetails(e.target.value)}
-            placeholder="e.g. who saw you at the office" /></label>
+            placeholder="Explain what happened" /></label>
+        <label className="block text-xs font-semibold text-slate-600">Screenshot proof (required, JPG or PNG)
+          <input type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" className="mt-1 block w-full text-sm" data-testid="correction-proof"
+            onChange={e => pick(e.target.files?.[0] ?? null)} /></label>
         {error ? <p role="alert" className="rounded-lg bg-rose-50 p-2.5 text-sm text-rose-700">{error}</p> : null}
       </div>
     </BottomSheet>
   );
+};
+
+/** Opens the screenshot in a new tab, through the database check of who may see it. */
+const ProofButton: React.FC<{ id: string; name: string }> = ({ id, name }) => {
+  const [err, setErr] = useState<string | null>(null);
+  const open = async () => {
+    setErr(null);
+    try {
+      const p = await attendanceApi.correctionProof(id);
+      const bin = atob(p.data);
+      const bytes = Uint8Array.from(bin, ch => ch.charCodeAt(0));
+      window.open(URL.createObjectURL(new Blob([bytes], { type: p.mime })), '_blank', 'noopener');
+    } catch (e) { setErr(e instanceof Error ? e.message : 'Could not open the screenshot.'); }
+  };
+  return <span><button type="button" className="text-xs font-semibold text-blue-700 hover:underline" onClick={() => void open()} data-testid="view-proof">View screenshot ({name})</button>
+    {err ? <span role="alert" className="ml-2 text-xs text-rose-700">{err}</span> : null}</span>;
 };
 
 const CorrectionItem: React.FC<{ c: AttendanceCorrection; mine: boolean; onChanged: () => void }> = ({ c, mine, onChanged }) => {
@@ -93,7 +120,9 @@ const CorrectionItem: React.FC<{ c: AttendanceCorrection; mine: boolean; onChang
           <p className="font-medium text-slate-900">{mine ? istLongDate(c.date) : `${c.employee} · ${istLongDate(c.date)}`}</p>
           <p className="text-slate-600">{describe(c)}</p>
           <p className="text-xs text-slate-500">Reason: {c.reason}{c.details ? ` · ${c.details}` : ''}</p>
-          <p className="text-xs text-slate-500">Recorded: Punch In {istClock(c.original.punchInAt)} · Punch Out {istClock(c.original.punchOutAt)}</p>
+          {c.kind === 'LUNCH_EXCEEDED' ? (
+            <p className="text-xs text-slate-500">{c.employee}{c.department ? ` · ${c.department}` : ''}{c.proofName ? <> · <ProofButton id={c.id} name={c.proofName} /></> : null}</p>
+          ) : <p className="text-xs text-slate-500">Recorded: Punch In {istClock(c.original.punchInAt)} · Punch Out {istClock(c.original.punchOutAt)}</p>}
           {c.decidedAt ? <p className="text-xs text-slate-500">{c.status === 'APPROVED' ? 'Approved' : 'Rejected'} by {c.decidedBy ?? '-'}{c.decisionNote ? `: ${c.decisionNote}` : ''}</p> : null}
         </div>
         <span className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${STATUS_TONE[c.status]}`}>{c.status.charAt(0) + c.status.slice(1).toLowerCase()}</span>
@@ -138,7 +167,7 @@ export const AttendanceCorrections: React.FC<{ canDecide: boolean }> = ({ canDec
   return (
     <div className="space-y-4" data-testid="attendance-corrections">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-slate-600">Punched out by mistake, or missed a punch? Ask for a correction; nobody can change attendance directly.</p>
+        <p className="text-sm text-slate-600">Lunch break ran 2–3 hours or more? Send a correction request with a screenshot; your Team Lead and HR both see it.</p>
         <button type="button" className={`${btn} bg-blue-600 text-white hover:bg-blue-700`} onClick={() => { setSent(null); setForm(true); }} data-testid="new-correction">
           <Plus className="h-4 w-4" aria-hidden="true" /> Request a correction</button>
       </div>

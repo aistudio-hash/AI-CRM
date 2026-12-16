@@ -27,7 +27,7 @@ const overview = (a: any) => {
   };
 };
 const corr = (id: string, mine: boolean, status = 'PENDING') => ({
-  id, profileId: mine ? 'me' : 'p6', employee: mine ? 'Me Myself' : 'Esha Early', department: 'Sales', date: '2026-11-09', kind: 'RESUME_DAY', requestedTime: null,
+  id, profileId: mine ? 'me' : 'p6', employee: mine ? 'Me Myself' : 'Esha Early', department: 'Sales', date: '2026-11-09', kind: 'LUNCH_EXCEEDED', requestedTime: null, lunchMinutes: 150, proofName: 'lunch.png',
   reason: 'Clicked Punch Out by mistake', details: null, status, original: { punchInAt: '2026-11-09T04:20:00Z', punchOutAt: '2026-11-09T10:00:00Z', punchOuts: 1 },
   applied: null, decidedBy: null, decidedAt: null, decisionNote: null, createdAt: '2026-11-09T10:01:00Z', canDecide: !mine && status === 'PENDING', canCancel: mine && status === 'PENDING' });
 const state = { decided: false };
@@ -36,6 +36,7 @@ const handlers: Record<string, (a: any) => any> = {
   attendance_corrections: a => (a.p_scope === 'DECIDE' ? { items: [corr('c2', false, state.decided ? 'APPROVED' : 'PENDING')], pending: state.decided ? 0 : 1 } : { items: [corr('c1', true)], pending: 1 }),
   attendance_correction_decide: a => { state.decided = true; return { ...corr(a.p_id, false, a.p_approve ? 'APPROVED' : 'REJECTED') }; },
   attendance_correction_request: a => corr('c9', true),
+  attendance_correction_proof: () => ({ name: 'lunch.png', mime: 'image/png', data: 'iVBORw0KGgo=' }),
   attendance_correction_cancel: a => corr(a.p_id, true, 'CANCELLED')
 };
 const chain: any = { on: () => chain, subscribe: () => chain };
