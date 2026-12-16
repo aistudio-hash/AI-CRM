@@ -14245,7 +14245,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await api('hpxm', 'POST', '/ai-studio/daily-reports', { reportDate: today, taskIds: [], workCompleted: Array.from({ length: 151 }, (_, i) => `w${i}`).join(' '), submit: true });
   check(r.status === 422, 'AI Studio HR API: Work Completed over 150 words is refused (20270308000100)', r);
   r = await api('hpxm', 'POST', '/ai-studio/daily-reports', { reportDate: today, taskIds: [], workCompleted: 'Built the onboarding screens and connected them to the sign-up API today', remarks: 'Good day', workDescription: desc, submit: true });
-  check(r.status === 201 && r.json.data.status === 'PENDING_TL_APPROVAL' && r.json.data.workDescription === desc && !r.json.data.sentToHrAt, 'AI Studio HR API: a valid report waits for the Team Lead', r);
+  check(r.status === 201 && r.json.data.status === 'PENDING_TL_APPROVAL' && r.json.data.workDescription === desc && !!r.json.data.sentToHrAt, 'AI Studio HR API: a valid report waits for the Team Lead and has already reached HR (20270506000100: a member\'s report goes to HR at submission)', r);
   const reportId = r.json.data.id as string;
   r = await api('hpxl2', 'POST', `/ai-studio/reports/${reportId}/review`, { decision: 'APPROVE' });
   check(r.status === 404, 'AI Studio HR API: another team\'s Team Lead cannot approve it', r);
