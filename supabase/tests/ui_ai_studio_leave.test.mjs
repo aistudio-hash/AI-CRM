@@ -61,34 +61,67 @@ try {
     base('l1', 'Asha Dev'),
     base('l2', 'Ravi Lead', { status: 'APPROVED', canDecide: false, designation: 'Team Lead', stages: ['DEPARTMENT_HEAD', 'HR'], stageStatus: { TEAM_LEAD: 'NOT_REQUIRED', DEPARTMENT_HEAD: 'APPROVED', HR: 'APPROVED' } })
   ];
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 } });
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));
   await page.goto(urlBase);
   await page.evaluate(() => window.mountLeave());
   await page.getByTestId('leave-row').first().waitFor();
+  // 1366x768: every column and button is on screen and only the table could scroll sideways, never the page
+  const fit = await page.evaluate(() => {
+    const t = document.querySelector('[data-testid="leave-table"]').parentElement;
+    const r = (el) => el.getBoundingClientRect();
+    const btns = [...document.querySelectorAll('[data-testid="leave-row"]:first-child button')].map(b => ({ w: r(b).width, h: r(b).height, right: r(b).right, left: r(b).left }));
+    return { page: document.documentElement.scrollWidth - document.documentElement.clientWidth, table: t.scrollWidth - t.clientWidth, tableRight: r(t).right, rowH: r(document.querySelector('[data-testid="leave-row"]')).height, btns };
+  });
+  check(fit.page <= 0, 'no sideways scroll on the page at 1366x768', fit);
+  check(fit.table <= 0 && fit.btns.length === 3 && fit.btns.every(b => b.right <= fit.tableRight), 'View Details, Approve and Reject are fully inside the table', fit);
+  check(new Set(fit.btns.map(b => `${b.w}x${b.h}`)).size === 1, 'the three buttons are the same size', fit.btns);
+  check(fit.rowH <= 56, 'compact rows', fit.rowH);
   const head = await page.locator('thead').innerText();
-  check(['Employee', 'Designation', 'Leave type', 'Dates', 'Days', 'Team Lead', 'HR', 'Department Head', 'Final status', 'Actions'].every(h => head.includes(h)), 'the columns', head);
+  check(['Employee', 'Leave', 'Dates', 'Team Lead', 'HR', 'Dept Head', 'Final', 'Actions'].every(h => head.includes(h)), 'the columns', head);
   const row1 = await page.getByTestId('leave-row').nth(0).innerText();
-  check(/Asha Dev/.test(row1) && /Developer/.test(row1) && /Full day/.test(row1) && /3/.test(row1) && /Pending Super Admin and HR Approval/.test(row1), 'a request waiting for both: employee, designation, type, days, final status', row1);
+  check(/Asha Dev/.test(row1) && /Developer/.test(row1) && /Full day/.test(row1) && /3 days/.test(row1) && /10 Mar – 12 Mar 2027/.test(row1) && !/Super Admin and HR/.test(row1), 'employee, designation, type, days, short dates, a short final status', row1);
   const pills = await page.getByTestId('leave-row').nth(0).locator('td span').allInnerTexts();
-  check(pills.includes('Approved') && pills.includes('Pending'), 'Team Lead and HR approved, the Department Head step pending (separate statuses)', pills);
+  check(pills.filter(p => p === 'Approved').length === 2 && pills.includes('Pending'), 'Team Lead and HR approved, the Department Head step pending (separate statuses)', pills);
+  check(await page.getByTestId('leave-row').nth(0).locator('td span[title*="Super Admin and HR"]').count() === 1, 'the long final status is the tooltip');
+  const sum = await page.getByTestId('leave-summary').innerText();
+  check(/Total Requests\s*2/.test(sum) && /Pending Approval\s*1/.test(sum) && /Approved\s*1/.test(sum) && /Rejected\s*0/.test(sum), 'the summary cards count the requests', sum);
   check(await page.getByTestId('leave-approve').count() === 1, 'Approve / Reject only where the Super Admin can decide');
   await page.getByRole('button', { name: /View Details/ }).first().click();
   const details = await page.getByTestId('leave-details').innerText();
-  check(/Family function/.test(details) && /Payal HR/.test(details) && /Shreya Lead/.test(details), 'View Details: reason and who decided what', details);
-  // filters go to the API
+  check(/Family function/.test(details) && /Payal HR/.test(details) && /Shreya Lead/.test(details) && /Pending Super Admin and HR Approval/.test(details), 'View Details drawer: reason, long status and who decided what', details);
+  await page.keyboard.press('Escape');
+  check(await page.getByTestId('leave-details').count() === 0, 'the drawer closes');
+  // filters: name and dates go to the API, the status filters the list here, Clear Filters resets
   await page.getByLabel('Employee').fill('Asha');
-  await page.getByLabel('Status').selectOption('PENDING');
   await page.waitForTimeout(300);
   const last = calls.filter(c => c.path === '/ai-studio/leave').pop();
-  check(last.query.search === 'Asha' && last.query.status === 'PENDING', 'the name and status filters are sent', last);
+  check(last.query.search === 'Asha', 'the name filter is sent', last);
   await page.getByLabel('From').fill('2027-03-01');
   await page.getByLabel('To').fill('2027-03-31');
   await page.waitForTimeout(300);
   const last2 = calls.filter(c => c.path === '/ai-studio/leave').pop();
   check(last2.query.from === '2027-03-01' && last2.query.to === '2027-03-31', 'the date range is sent', last2);
+  await page.getByLabel('Status').selectOption('APPROVED');
+  check(await page.getByTestId('leave-row').count() === 1 && /Ravi Lead/.test(await page.getByTestId('leave-row').first().innerText()), 'the status filter narrows the list');
+  check(/Total Requests\s*2/.test(await page.getByTestId('leave-summary').innerText()), 'the cards still count every request');
+  await page.getByRole('button', { name: 'Clear Filters' }).click();
+  check(await page.getByLabel('Employee').inputValue() === '' && await page.getByLabel('Status').inputValue() === '', 'Clear Filters resets the filters');
+  await page.getByTestId('leave-row').first().waitFor();
+  await page.getByRole('button', { name: /Pending Approval/ }).click();
+  check(await page.getByLabel('Status').inputValue() === 'PENDING' && await page.getByTestId('leave-row').count() === 1, 'a summary card filters by its status');
+  await page.getByRole('button', { name: 'Clear Filters' }).click();
+  // tablet and phone: cards, nothing cut off
+  for (const [w, h] of [[820, 1100], [390, 800]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.getByTestId('leave-cards').waitFor();
+    const m = await page.evaluate(() => ({ page: document.documentElement.scrollWidth - document.documentElement.clientWidth, over: [...document.querySelectorAll('[data-testid="leave-cards"] button')].filter(b => b.getBoundingClientRect().right > innerWidth).length }));
+    check(m.page <= 0 && m.over === 0, `cards at ${w}px: no sideways scroll, buttons visible`, m);
+  }
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.getByTestId('leave-table').waitFor();
   // approve, reject
   calls = [];
   await page.getByTestId('leave-approve').click();
@@ -96,7 +129,7 @@ try {
   const dec = calls.find(c => c.method === 'POST');
   check(dec && /l1/.test(dec.path) && dec.body.decision === 'APPROVE', 'Approve decides the request', dec);
   await page.getByTestId('leave-reject').click();
-  check(await page.getByRole('button', { name: 'Reject', exact: true }).last().isDisabled(), 'a rejection needs a reason');
+  check(await page.getByRole('button', { name: 'Reject', exact: true }).last().isDisabled(), 'a rejection needs a reason (in the Reject drawer)');
   await page.getByLabel(/Reason for rejecting/).fill('Release week');
   calls = [];
   await page.getByRole('button', { name: 'Reject', exact: true }).last().click();
