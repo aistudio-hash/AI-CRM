@@ -5,5 +5,6 @@
 export const OFFER_FILE_PREFIX = 'Offer-Letter';
 export const NDA_FILE_PREFIX = 'NDA';
 export const EXPERIENCE_FILE_PREFIX = 'Experience-Letter';
+export const INCREMENT_FILE_PREFIX = 'Increment-Letter';
 /** The signatory printed on the supplied Experience Letter. HR can change it per letter. */
 export const DEFAULT_SIGNATORY = { name: 'Aarti Kalange', title: 'Ceo' };
