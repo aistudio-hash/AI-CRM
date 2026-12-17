@@ -9,6 +9,7 @@ import { Card, CardHead } from '../tasks/head/headParts';
 import { ErrorBanner, Spinner } from '../team-member/pipeline/shared';
 import { dateText, tcBtn, tcInput, tcSelect } from '../telecaller/ui';
 import { ProposalView } from './PublicProposalPage';
+import { confirmAction } from '../feedback/AppFeedback';
 
 const PRESETS = ['jewellery', 'restaurant', 'healthcare', 'salon', 'retail', 'education', 'realestate', 'fitness', 'general'];
 const KEYS = [
@@ -88,7 +89,8 @@ export const ProposalPanel: React.FC<{ quotation: QuotationDetail }> = ({ quotat
   });
   const onPublish = () => act('publish', async () => {
     if (!p) return;
-    if (!window.confirm(p.version > 0 ? 'Publish this revision on the same link? The client will see the new version.' : 'Approve and publish this proposal? The client can open it with the link.')) return;
+    const again = p.version > 0;
+    if (!(await confirmAction({ title: again ? 'Publish this revision?' : 'Approve and publish this proposal?', description: again ? 'The client sees the new version on the same link.' : 'The client can open it with the link. Nothing is sent until you copy the link or send it on WhatsApp.', confirmLabel: 'Publish', cancelLabel: 'Cancel' }))) return;
     take(await proposalsApi.publish(p.id));
     setNotice('Published. Copy the link or send it on WhatsApp.');
   });
