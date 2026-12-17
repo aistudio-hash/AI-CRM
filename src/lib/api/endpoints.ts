@@ -6,6 +6,7 @@ import { registerUnifiedDepartments } from '../auth/departmentRoles';
 import type { AttendanceExportPage, AttendanceStatement, AttendanceStatementOptions, OfficeHoliday, ReviewDetail, ReviewList, ReviewQueue } from '../../../shared/hrUpgrade';
 import type { TcPerformanceList, TcPolicy, TcProfile, TcReviewDetail, TcReviewList, TcTarget, TcWeekRow } from '../../../shared/hrUpgrade';
 import type { TelecallerHandoverDetailsResult } from '../../../shared/contracts';
+import type { SalesAutomationAuditEntry, SalesAutomationIntegration, SalesAutomationKeyResult } from '../../../shared/contracts';
 import type { NotificationHealthDetail, NotificationHealthReport, NotificationTestResult } from '../../../shared/contracts';
 import type { EmailHistoryDetail, EmailHistoryPage, EmailOverview, EmailProviderCheck, EmailRule, EmailRulePreview, EmailSettings, EmailSuppression } from '../../../shared/contracts';
 import type { CrocodialLeadEventsCreated, CrocodialLeadEventsLink } from '../../../shared/contracts';
@@ -1543,3 +1544,15 @@ export const employeeTransferApi = {
   reassignImpact: (profileId: string) => api.get<EmployeeReassignWorkImpact>(`/employee-transfers/work/${profileId}`),
   reassignWork: (profileId: string, body: EmployeeReassignWorkInput) => api.post<EmployeeReassignWorkResult>(`/employee-transfers/work/${profileId}/reassign`, body)
 };
+
+// Sales Automation API: the Managing Director's integrations (migration 20270518000100; docs/SALES_AUTOMATION_API.md)
+export const salesAutomationApi = {
+  list: () => api.get<SalesAutomationIntegration[]>('/sales-automation/integrations'),
+  create: (body: { name: string; departmentIds: string[]; rateLimitPerMinute: number; shareEmployeeEmail: boolean; expiresAt?: string }) =>
+    api.post<SalesAutomationKeyResult>('/sales-automation/integrations', body),
+  update: (id: string, body: { name?: string; status?: 'ACTIVE' | 'DISABLED'; departmentIds?: string[]; rateLimitPerMinute?: number; shareEmployeeEmail?: boolean; expiresAt?: string | null }) =>
+    api.patch<SalesAutomationIntegration>(`/sales-automation/integrations/${id}`, body),
+  rotateKey: (id: string) => api.post<SalesAutomationKeyResult>(`/sales-automation/integrations/${id}/rotate-key`, {}),
+  audit: (id: string, limit = 50) => api.get<SalesAutomationAuditEntry[]>(`/sales-automation/integrations/${id}/audit`, { limit }),
+};
+
