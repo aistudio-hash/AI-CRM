@@ -922,9 +922,16 @@ end $$;
 revoke all on function public.demo_business_pincode(uuid, text) from public, anon;
 grant execute on function public.demo_business_pincode(uuid, text) to authenticated;
 
--- the Business Associate's lead (latest body: 20270502000200) with the pincode, also in the location line
+-- the Business Associate's lead (latest body: 20270502000200) with the pincode, also in the location line. Only where 20270502000200 has
+-- been run (it creates private.profile_instagram); otherwise skipped, and running this file again after it adds the pincode.
+do $do$ begin
+  if to_regprocedure('private.profile_instagram(jsonb)') is null then
+    raise notice 'Skipped the pincode in the Business Associate''s lead: run 20270502000200_demo_business_details.sql first, then this file again.';
+    return;
+  end if;
+  execute $sql$
 create or replace function private.ba_lead_row(c public.ba_contacts)
-returns jsonb language sql stable security definer set search_path = '' as $$
+returns jsonb language sql stable security definer set search_path = '' as $f$
   select jsonb_build_object(
     'id', c.id, 'leadId', l.id, 'clientName', l.name, 'businessName', l.company, 'phone', l.phone, 'email', l.email,
     'location', nullif(concat_ws(', ', nullif(btrim(l.address), ''), nullif(btrim(l.city), ''), l.pincode), ''), 'businessCategory', l.business_category,
@@ -941,7 +948,9 @@ returns jsonb language sql stable security definer set search_path = '' as $$
     'assignedAt', c.assigned_at,
     'lastUpdated', greatest(l.updated_at, c.updated_at, (select max(d.updated_at) from public.ba_demos d where d.contact_id = c.id)))
   from public.customers l where l.id = c.lead_id
-$$;
-revoke all on function private.ba_lead_row(public.ba_contacts) from public, anon, authenticated;
+$f$;
+  $sql$;
+  execute 'revoke all on function private.ba_lead_row(public.ba_contacts) from public, anon, authenticated';
+end $do$;
 
 notify pgrst, 'reload schema';
