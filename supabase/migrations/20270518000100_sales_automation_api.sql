@@ -599,7 +599,7 @@ begin
       'u', case when v_more then v_last_u else v_high end,
       'i', case when v_more then v_last_i else c_max end,
       'du', case when v_del_more then v_del_last_t else v_high end,
-      'di', case when v_del_more then v_del_last_i else 9223372036854775807 end),
+      'di', case when v_del_more then v_del_last_i::text else '9223372036854775807' end), -- text: a JSON number above 2^53 loses digits in JavaScript
     'server_time', now(),
     'settled_until', v_high);
 end $$;

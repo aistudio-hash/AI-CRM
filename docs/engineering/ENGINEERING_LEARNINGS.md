@@ -396,3 +396,20 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
 - **Fix:** migration `20270516000100`: a SECURITY DEFINER door in `public` (`work_task_people_for(uuid[])`) that reaches `private.*` as its owner; `work_task_people()` calls the door. Nothing is granted on `private`.
 - **Prevention:** a function that is called by `authenticated` and names `private.*` must be SECURITY DEFINER (or the schema grant must be part of the test). Test it with `revoke usage on schema private from authenticated` (section 5c of `work_task_people_test.sql`), and check the live grants with section 5 of the diagnostic. A 403 from PostgREST is a permission error: get the response body (`code`, `message`) before guessing.
 - **Proof:** reproduced on the scratch database (403, `42501 permission denied for schema private`); after the migration 200 for Super Admin, Department Head, Team Lead and Team Member with the grant revoked, and `anon` refused.
+
+### Sales Automation API: sync cursors, JSON numbers and the customer code (verified, 2026-12-17)
+
+* **Trap: a bigint in JSON.** A cursor position emitted as a JSON number (an audit-log id, `9223372036854775807`) is read by JavaScript as a double and
+  comes back as `9223372036854776000`, which the database then refuses. Cursor positions are **text** (`jsonb_typeof = 'string'` is tested).
+* **Pattern: a sync feed that never misses.** Page by a keyset `(updated_at, id)` taken from the server's own `now()` (the customers trigger stamps it), serve
+  only rows older than a settling window (10 s) because a transaction that began earlier can commit with an older time, and move an exhausted cursor to
+  the settled horizon, never to "now". Delivery is at-least-once; the receiver upserts by id. Deletions have no row left: read them from the
+  append-only audit log with their own position in the same cursor.
+* **Pattern: a service that is not a person.** Keys with a fixed prefix, only the SHA-256 hash stored, shown once; the server calls
+  `service_role`-only `security definer` functions that re-check the key and the key's department list themselves, so a mistake in the route cannot widen access.
+  Tables get RLS and no policy; the management functions are `authenticated` and check `private.is_super_admin()`.
+* **Test-fixture trap.** `customers.created_at` and `updated_at` are forced to `now()` by `tg_customers_before_write`: a fixture that needs distinct
+  creation times sets `session_replication_role = replica` for one statement (scratch database only).
+* **Observation (not changed here).** `customer_code` is `'CUS-' || lpad(nextval(...)::text, 5, '0')`: `lpad` TRUNCATES, so from the 100,000th customer
+  the code is cut to five digits (`CUS-10000`) and collides with an earlier customer. Found while loading 200,000 test customers. Open question for the owner: widen the code before the customer count nears 100,000.
+

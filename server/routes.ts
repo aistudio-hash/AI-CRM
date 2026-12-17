@@ -73,6 +73,7 @@ import {
   pipelineController as pipeline,
   usersController as users
 } from './controllers/index.js';
+import { salesAutomationController as salesAutomation } from './controllers/salesAutomation.js';
 import type { RouteDef } from './http/types.js';
 
 const S = { rate: 'sensitive' } as const;
@@ -1462,5 +1463,11 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/dashboard/company-overview', handler: dashboards.company },
   { method: 'GET', path: '/dashboard/company-departments', handler: dashboards.departments },
   { method: 'GET', path: '/dashboard/company-workflow', handler: dashboards.workflow },
-  { method: 'GET', path: '/dashboard/scope-overview', handler: dashboards.scope }
+  { method: 'GET', path: '/dashboard/scope-overview', handler: dashboards.scope },
+  // Sales Automation API: the Managing Director's integrations (keys, departments). The external feed is /sales-automation/leads... (server/salesAutomation)
+  { method: 'GET', path: '/sales-automation/integrations', handler: salesAutomation.list },
+  { method: 'POST', path: '/sales-automation/integrations', handler: salesAutomation.create, options: S },
+  { method: 'PATCH', path: '/sales-automation/integrations/:id', handler: salesAutomation.update, options: S },
+  { method: 'POST', path: '/sales-automation/integrations/:id/rotate-key', handler: salesAutomation.rotateKey, options: S },
+  { method: 'GET', path: '/sales-automation/integrations/:id/audit', handler: salesAutomation.audit }
 ];

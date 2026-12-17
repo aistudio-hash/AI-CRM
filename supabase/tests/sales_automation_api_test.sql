@@ -283,6 +283,7 @@ select test.check((select count(*) filter (where names <> '') = 3 from sy), 'six
 select test.check((select string_agg(names, ',' order by n) from sy) like '%Lead%' and (select count(distinct x) = 6 and count(x) = 6 from (select unnest(string_to_array(string_agg(names, ',' order by n) filter (where names <> ''), ',')) x from sy) q), 'every lead once, none twice, none missing');
 select test.check((test.sa_sync('test-integration-key-a', '{"limit":2}') ->> 'has_more')::boolean and not (test.sa_sync('test-integration-key-a', '{"limit":2}', (select cur from sy where n = 3)) ->> 'has_more')::boolean, 'has_more says so');
 select test.check(test.sa_sync('test-integration-key-a', '{"limit":2}', (select cur from sy where n = 4)) -> 'items' = '[]'::jsonb, 'after the last page, an empty feed');
+select test.check((select jsonb_typeof(cur -> 'di') = 'string' and jsonb_typeof(cur -> 'u') = 'string' from sy where n = 1), 'the cursor positions are text (a JSON number above 2^53 loses digits in JavaScript)');
 reset role;
 update customers set city = 'Pune', company = 'Gamma Tech Ltd' where id = (select v from sl where k = 'L3');
 set role service_role;

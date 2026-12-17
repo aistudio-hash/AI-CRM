@@ -69,6 +69,7 @@ import { crocodialSyncQuietly } from './crocodial/sync.js';
 import { runtimeInfo } from './crocodial/runtime.js';
 import { LEAD_EVENTS_PATH, eventSummary, receiveLeadEvent, runLeadEventReads, webhookKeyFrom } from './crocodial/webhook.js';
 import { stagingMisconfiguration } from './security/stagingGuard.js';
+import { registerSalesAutomationRoutes } from './salesAutomation/routes.js';
 
 export const API_PREFIX = '/api/v1';
 const MAX_BODY_BYTES = 1_000_000;
@@ -734,6 +735,9 @@ for (const route of clientRoutes) {
     return c.json(ok(result.data), (result.status ?? 200) as 200);
   });
 }
+
+// Sales Automation API (docs/SALES_AUTOMATION_API.md): the external, key-authenticated, read-only feed under /sales-automation/leads, /departments, /employees
+registerSalesAutomationRoutes(app, { clientIp });
 
 for (const route of routes) {
   app.on(route.method, route.path, authenticated(route), adapt(route));

@@ -6267,3 +6267,82 @@ export const aiStudioLeaveQuerySchema = z
     status: z.enum(['PENDING', 'APPROVED', 'REJECTED', 'REVISION_REQUIRED']).optional()
   })
   .strict();
+
+// ---- Sales Automation API (migration 20270518000100; docs/SALES_AUTOMATION_API.md) ----
+// The query strings of the external, read-only /sales-automation feed. Unknown parameters are refused (strict), so a typo never silently
+// widens a result. A date alone (YYYY-MM-DD) means that day in UTC; "to" values with a date alone run to the end of that day.
+const saTimestamp = (endOfDay: boolean) =>
+  z.string().trim().refine(v => /^\d{4}-\d{2}-\d{2}$/.test(v) || /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:?\d{2})$/.test(v), 'Use YYYY-MM-DD or an ISO 8601 date-time with a time zone, for example 2026-05-01T09:30:00Z.')
+    .refine(v => !Number.isNaN(Date.parse(v.length === 10 ? `${v}T00:00:00Z` : v)), 'This is not a real date.')
+    .transform(v => (v.length === 10 ? `${v}T${endOfDay ? '23:59:59.999999' : '00:00:00'}Z` : v));
+const saUuid = z.string().trim().uuid('Must be a valid identifier.');
+const saText = (max: number) => z.string().trim().min(1).max(max);
+export const SALES_AUTOMATION_LEAD_STATUSES = ['NEW', 'CONTACTED', 'INTERESTED', 'READY_TO_BUY'] as const;
+export const SALES_AUTOMATION_LIFECYCLE_STAGES = ['LEAD', 'POTENTIAL', 'ONBOARDING', 'CUSTOMER', 'LOST'] as const;
+const saLeadFilters = {
+  department_id: saUuid.optional(),
+  department_name: saText(100).optional(),
+  ceo_id: saUuid.optional(),
+  employee_id: saUuid.optional(),
+  team_id: saUuid.optional(),
+  team_lead_id: saUuid.optional(),
+  lead_status: z.enum(SALES_AUTOMATION_LEAD_STATUSES).optional(),
+  lifecycle_stage: z.enum(SALES_AUTOMATION_LIFECYCLE_STAGES).optional(),
+  lead_source: saText(60).optional(),
+  created_from: saTimestamp(false).optional(),
+  created_to: saTimestamp(true).optional(),
+  follow_up_from: saTimestamp(false).optional(),
+  follow_up_to: saTimestamp(true).optional(),
+  search: saText(100).optional()
+};
+const saRangeOk = (v: { created_from?: string; created_to?: string; follow_up_from?: string; follow_up_to?: string }) =>
+  (!v.created_from || !v.created_to || Date.parse(v.created_from) <= Date.parse(v.created_to)) &&
+  (!v.follow_up_from || !v.follow_up_to || Date.parse(v.follow_up_from) <= Date.parse(v.follow_up_to));
+const SA_RANGE_MESSAGE = 'The start of a range is after its end.';
+export const salesAutomationLeadsQuerySchema = z.object({
+  ...saLeadFilters,
+  updated_since: saTimestamp(false).optional(),
+  page: z.coerce.number().int().min(1).max(100000).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(50)
+}).strict().refine(saRangeOk, { message: SA_RANGE_MESSAGE });
+export type SalesAutomationLeadsQuery = z.infer<typeof salesAutomationLeadsQuerySchema>;
+export const salesAutomationSyncQuerySchema = z.object({
+  ...saLeadFilters,
+  updated_since: saTimestamp(false).optional(),
+  cursor: z.string().trim().min(1).max(600).optional(),
+  limit: z.coerce.number().int().min(1).max(500).default(100)
+}).strict().refine(saRangeOk, { message: SA_RANGE_MESSAGE });
+export type SalesAutomationSyncQuery = z.infer<typeof salesAutomationSyncQuerySchema>;
+export const salesAutomationActivitiesQuerySchema = z.object({
+  type: z.enum(['NOTE', 'CRM_EVENT', 'CALL', 'MEETING', 'DEMONSTRATION', 'EMAIL', 'WHATSAPP', 'FOLLOW_UP']).optional(),
+  page: z.coerce.number().int().min(1).max(100000).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(50)
+}).strict();
+export const salesAutomationEmployeesQuerySchema = z.object({
+  department_id: saUuid.optional(),
+  team_id: saUuid.optional(),
+  search: saText(100).optional(),
+  include_inactive: z.enum(['true', 'false']).transform(v => v === 'true').optional(),
+  page: z.coerce.number().int().min(1).max(100000).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(50)
+}).strict();
+export const salesAutomationNoQuerySchema = z.object({}).strict();
+export const salesAutomationLeadIdSchema = z.object({ leadId: saUuid }).strict();
+// management (the Managing Director, signed in): the key itself is made by the server and returned once
+export const salesAutomationIntegrationCreateSchema = z.object({
+  name: z.string().trim().min(2).max(80),
+  departmentIds: z.array(uuidSchema).min(1).max(50),
+  rateLimitPerMinute: z.number().int().min(10).max(1200).default(120),
+  shareEmployeeEmail: z.boolean().default(false),
+  expiresAt: z.string().datetime({ offset: true }).optional()
+}).strict();
+export const salesAutomationIntegrationUpdateSchema = z.object({
+  name: z.string().trim().min(2).max(80).optional(),
+  status: z.enum(['ACTIVE', 'DISABLED']).optional(),
+  departmentIds: z.array(uuidSchema).min(1).max(50).optional(),
+  rateLimitPerMinute: z.number().int().min(10).max(1200).optional(),
+  shareEmployeeEmail: z.boolean().optional(),
+  expiresAt: z.string().datetime({ offset: true }).nullable().optional()
+}).strict();
+export const salesAutomationAuditQuerySchema = z.object({ limit: z.coerce.number().int().min(1).max(200).default(50) }).strict();
+export const salesAutomationIntegrationIdSchema = z.object({ id: uuidSchema }).strict();

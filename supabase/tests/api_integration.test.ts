@@ -19750,6 +19750,167 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   }
 }
 
+// Sales Automation API (20270518000100; docs/SALES_AUTOMATION_API.md): the external, key-authenticated, read-only feed
+{
+  const sak = async (key: string | null, path: string, extra: Record<string, string> = {}) => {
+    const res = await fetch(base + '/sales-automation' + path, { headers: { ...(key ? { authorization: `Bearer ${key}` } : {}), ...extra } });
+    return { status: res.status, json: (await res.json()) as any, headers: res.headers };
+  };
+  // management: only the Managing Director
+  let r = await api('dh', 'POST', '/sales-automation/integrations', { name: 'Not allowed', departmentIds: [wab.id] });
+  check(r.status === 403, 'sales automation API: a Department Head cannot create an integration (403)', r);
+  r = await api('sa', 'POST', '/sales-automation/integrations', { name: 'Nobody', departmentIds: [] });
+  check(r.status === 422, 'sales automation API: an integration needs at least one department (422)', r);
+  r = await api('sa', 'POST', '/sales-automation/integrations', { name: 'Sales Automation', departmentIds: [wab.id], extra: 1 });
+  check(r.status === 422, 'sales automation API: an unknown field is refused (422)', r);
+  r = await api('sa', 'POST', '/sales-automation/integrations', { name: 'Sales Automation', departmentIds: [wab.id] });
+  const integration = r.json.data?.integration;
+  const KEY: string = r.json.data?.key;
+  check(r.status === 201 && /^sak_[A-Za-z0-9_-]{43}$/.test(KEY) && integration.departments.length === 1 && integration.share_employee_email === false && !JSON.stringify(integration).includes(KEY), 'sales automation API: the Managing Director creates an integration; the key is shown once', r);
+  r = await api('sa', 'GET', '/sales-automation/integrations');
+  check(r.status === 200 && r.json.data.some((i: any) => i.id === integration.id) && !JSON.stringify(r.json).includes(KEY) && !/key_hash/.test(JSON.stringify(r.json)), 'sales automation API: the list holds neither the key nor its hash', r.json);
+  r = await api('dh', 'GET', '/sales-automation/integrations');
+  check(r.status === 403, 'sales automation API: nobody else lists integrations (403)', r);
+
+  // the fixture: leads owned by Member A (Sales team of wabastore) and by the Team Lead; the other department's lead is out of scope
+  const dbIds: string[] = [];
+  for (const [i, [owner, name, status]] of ([[memberA, 'SAAPI Lead 1', 'NEW'], [memberA, 'SAAPI Lead 2', 'CONTACTED'], [memberA, 'SAAPI Lead 3', 'NEW'], [salesTeamLeadId, 'SAAPI Lead 4', 'NEW'], [memberA, 'SAAPI Lead 5', 'NEW']] as const).entries()) {
+    const { rows: [c] } = await db.query(
+      `insert into public.customers (owner_id, name, company, email, phone, city, lead_source, lifecycle_stage, lead_status)
+       values ($1, $2, $3, $4, $5, 'Pune', 'Website', 'LEAD', $6) returning id`, [owner, name, `SAAPI Co ${i + 1}`, `saapi${i + 1}@example.com`, `+9198000010${i}0`, status]);
+    dbIds.push(c.id);
+  }
+  const { rows: [other] } = await db.query(`select id from public.profiles where role = 'TEAM_MEMBER' and department_id is distinct from $1 limit 1`, [wab.id]);
+  const leadsOf = (q: string) => sak(KEY, `/leads?search=SAAPI${q}`);
+
+  // authentication
+  let a = await sak(null, '/leads');
+  check(a.status === 401 && a.json.success === false && a.json.error.code === 'UNAUTHENTICATED', 'sales automation API: no key → 401', a.json);
+  a = await sak('sak_' + 'x'.repeat(43), '/leads');
+  check(a.status === 401, 'sales automation API: a key that is not known → 401', a.json);
+  a = await sak('not-a-key', '/leads');
+  check(a.status === 401, 'sales automation API: a malformed key → 401', a.json);
+  a = await sak(tokens.get('sa')!, '/leads');
+  check(a.status === 401, 'sales automation API: a signed-in person\'s token is not an integration key (401)', a.json);
+  a = await sak(KEY, '/leads', { origin: 'https://evil.example' });
+  check(a.status === 200 && !a.headers.get('access-control-allow-origin'), 'sales automation API: no CORS headers for a browser origin', a.headers);
+
+  // A. all leads, with the envelope, the pagination and the ownership
+  a = await leadsOf('');
+  const items = a.json.data as any[];
+  check(a.status === 200 && a.json.success === true && typeof a.json.message === 'string' && a.json.pagination.total === 5 && a.json.pagination.page === 1 && a.json.pagination.limit === 50 && a.json.pagination.has_more === false && items.length === 5,
+    'sales automation API: GET /leads returns the envelope, the pagination and only this integration\'s leads', a.json.pagination);
+  const l1 = items.find(x => x.lead_name === 'SAAPI Lead 1');
+  check(l1 && l1.lead_id === dbIds[0] && l1.ownership.employee_id === memberA && l1.ownership.employee_email === null && l1.ownership.department_id === wab.id && l1.ownership.team_id === sales.id
+    && l1.ownership.team_lead_id === salesTeamLeadId && typeof l1.ownership.department_head_name === 'string' && l1.acquisition.acquired_by_id === memberA && l1.follow_up.count === 0 && l1.activity_summary.calls_made === 0,
+    'sales automation API: ownership names the employee, team, Team Lead and Department Head; no e-mail unless shared; nothing invented', l1);
+  check(!/password|\bpin\b|token|secret|key_hash/i.test(JSON.stringify(a.json)), 'sales automation API: no password, PIN, token or secret in a lead');
+  check(items.every(x => x.deleted === false) && items.map(x => x.lead_name).join() === [...items].sort((p, q) => p.created_at < q.created_at ? -1 : 1).map(x => x.lead_name).join(), 'sales automation API: leads come oldest first');
+  // filters, pagination
+  a = await leadsOf(`&employee_id=${salesTeamLeadId}`);
+  check(a.status === 200 && a.json.data.length === 1 && a.json.data[0].lead_name === 'SAAPI Lead 4', 'sales automation API: filter by employee', a.json);
+  a = await leadsOf('&lead_status=CONTACTED');
+  check(a.status === 200 && a.json.data.length === 1 && a.json.data[0].lead_name === 'SAAPI Lead 2', 'sales automation API: filter by lead status', a.json);
+  a = await leadsOf(`&team_id=${sales.id}&created_from=2020-01-01&created_to=2999-12-31&updated_since=2020-01-01`);
+  check(a.status === 200 && a.json.pagination.total === 5, 'sales automation API: filters combine (team, creation dates, updated since)', a.json.pagination);
+  a = await leadsOf(`&department_id=${wab.id}&lead_status=NEW&employee_id=${memberA}`);
+  check(a.status === 200 && a.json.pagination.total === 3, 'sales automation API: department + status + employee combine', a.json.pagination);
+  const seen: string[] = [];
+  for (let page = 1; page <= 3; page++) {
+    a = await leadsOf(`&limit=2&page=${page}`);
+    seen.push(...a.json.data.map((x: any) => x.lead_id));
+    check(a.status === 200 && a.json.pagination.total === 5 && a.json.pagination.has_more === (page < 3), `sales automation API: page ${page} of 3`, a.json.pagination);
+  }
+  check(new Set(seen).size === 5 && seen.length === 5, 'sales automation API: the pages hold every lead once');
+  // refusals
+  for (const [q, why] of [['&limit=101', 'a limit above the maximum'], ['&limit=0', 'a limit of zero'], ['&page=0', 'page zero'], ['&lead_status=BOGUS', 'an unknown status'], ['&employee_id=nope', 'a bad id'], ['&created_from=yesterday', 'a bad date'],
+    ['&created_from=2026-02-01&created_to=2026-01-01', 'a reversed range'], ['&colour=red', 'an unknown parameter'], ['&limit=5&limit=6', 'a repeated parameter'], ['&search=again', 'a repeated search']] as const) {
+    a = await leadsOf(q);
+    check(a.status === 422 && a.json.error.code === 'VALIDATION_ERROR', `sales automation API: ${why} is refused (422)`, a.json);
+  }
+  a = await leadsOf(`&department_id=${wbx.id}`);
+  check(a.status === 403, 'sales automation API: a department outside the integration is refused (403)', a.json);
+  a = await sak(KEY, '/leads?search=' + 'x'.repeat(101));
+  check(a.status === 422, 'sales automation API: an over-long search is refused (422)', a.json);
+  a = await sak(KEY, `/leads?search=%27%3B%20drop%20table%20customers%3B--`);
+  check(a.status === 200 && a.json.pagination.total === 0, 'sales automation API: a search is text, never SQL');
+  if (other) {
+    a = await leadsOf(`&employee_id=${other.id}`);
+    check(a.status === 200 && a.json.pagination.total === 0, 'sales automation API: another department\'s employee yields nothing');
+  }
+
+  // B. one lead, F. its activities
+  a = await sak(KEY, `/leads/${dbIds[0]}`);
+  check(a.status === 200 && a.json.data.lead_id === dbIds[0] && a.json.data.ownership_history[0].event === 'CREATED' && Array.isArray(a.json.data.activities), 'sales automation API: GET /leads/:id with its ownership history', a.json);
+  a = await sak(KEY, `/leads/${crypto.randomUUID()}`);
+  check(a.status === 404, 'sales automation API: an unknown lead is 404', a.json);
+  a = await sak(KEY, '/leads/not-a-uuid');
+  check(a.status === 422, 'sales automation API: a lead id that is not an id is 422', a.json);
+  await db.query(`insert into public.lead_conversations (customer_id, note, created_by) values ($1, 'SAAPI note', $2)`, [dbIds[0], memberA]);
+  a = await sak(KEY, `/leads/${dbIds[0]}/activities?limit=10`);
+  check(a.status === 200 && Array.isArray(a.json.data) && a.json.pagination.limit === 10 && a.json.data.every((x: any) => typeof x.type === 'string'), 'sales automation API: GET /leads/:id/activities', a.json);
+  a = await sak(KEY, `/leads/${dbIds[0]}/activities?type=SMOKE`);
+  check(a.status === 422, 'sales automation API: an unknown activity type is 422', a.json);
+
+  // D. departments, E. employees
+  a = await sak(KEY, '/departments');
+  check(a.status === 200 && a.json.data.length === 1 && a.json.data[0].department_id === wab.id && Array.isArray(a.json.data[0].teams) && a.json.data[0].teams.some((t: any) => t.team_id === sales.id && t.team_leads.some((l: any) => l.employee_id === salesTeamLeadId)),
+    'sales automation API: GET /departments lists only the integration\'s departments, with teams and Team Leads', a.json);
+  a = await sak(KEY, '/employees?limit=100');
+  check(a.status === 200 && a.json.data.some((e: any) => e.employee_id === memberA && e.team_lead_id === salesTeamLeadId) && a.json.data.every((e: any) => e.employee_email === null) && !/password|\bpin\b|token|secret/i.test(JSON.stringify(a.json)) && a.json.data.length === new Set(a.json.data.map((e: any) => e.employee_id)).size,
+    'sales automation API: GET /employees lists the department\'s people, no e-mail, no sensitive data', a.json);
+  a = await sak(KEY, `/employees?department_id=${wbx.id}`);
+  check(a.status === 403, 'sales automation API: employees of another department are refused (403)', a.json);
+
+  // C. incremental sync: the 10-second settling window keeps a row that is still being written out of a page, so wait for it once
+  a = await sak(KEY, '/leads/sync?limit=2&search=SAAPI');
+  check(a.status === 200 && typeof a.json.sync.next_cursor === 'string' && Date.parse(a.json.sync.server_time) - Date.parse(a.json.sync.settled_until) >= 9_000, 'sales automation API: sync serves only what is older than the settling time', a.json.sync);
+  await new Promise(res => setTimeout(res, 11_000));
+  const got: string[] = [];
+  let cursor = '';
+  for (let i = 0; i < 10; i++) {
+    a = await sak(KEY, `/leads/sync?limit=2&search=SAAPI${cursor ? `&cursor=${cursor}` : ''}`);
+    check(a.status === 200 && a.json.data.items.length <= 2, `sales automation API: sync page ${i + 1}`, a.json.sync);
+    got.push(...a.json.data.items.map((x: any) => x.lead_id));
+    cursor = a.json.sync.next_cursor;
+    if (!a.json.sync.has_more) break;
+  }
+  check(new Set(got).size === 5 && got.length === 5, 'sales automation API: sync returns every lead once, none missing');
+  await db.query(`update public.customers set city = 'Nagpur' where id = $1`, [dbIds[2]]);
+  await new Promise(res => setTimeout(res, 11_000));
+  a = await sak(KEY, `/leads/sync?search=SAAPI&cursor=${cursor}`);
+  check(a.status === 200 && a.json.data.items.length === 1 && a.json.data.items[0].lead_id === dbIds[2] && a.json.data.items[0].city === 'Nagpur', 'sales automation API: sync returns only the lead that changed since the cursor', a.json);
+  a = await sak(KEY, `/leads/sync?cursor=${Buffer.from('{"u":"x"}').toString('base64url')}`);
+  check(a.status === 422, 'sales automation API: a damaged cursor is refused, never restarts the feed (422)', a.json);
+  a = await sak(KEY, '/leads/sync?cursor=%%%');
+  check(a.status === 422, 'sales automation API: a cursor that is not a cursor is 422', a.json);
+  a = await sak(KEY, '/leads/sync?limit=501');
+  check(a.status === 422, 'sales automation API: the sync limit has a maximum (422)', a.json);
+
+  // audit, rate limit, disable, rotate
+  r = await api('sa', 'GET', `/sales-automation/integrations/${integration.id}/audit?limit=200`);
+  check(r.status === 200 && r.json.data.some((x: any) => x.endpoint === 'leads') && r.json.data.some((x: any) => x.endpoint === 'leads_sync') && !JSON.stringify(r.json.data).includes('SAAPI') && !JSON.stringify(r.json.data).includes(KEY), 'sales automation API: requests are audited (filter names only, no values, no key)', r.json);
+  r = await api('dh', 'GET', `/sales-automation/integrations/${integration.id}/audit`);
+  check(r.status === 403, 'sales automation API: nobody else reads the audit (403)', r);
+  r = await api('sa', 'POST', '/sales-automation/integrations', { name: 'Slow lane', departmentIds: [wab.id], rateLimitPerMinute: 10 });
+  const slow: string = r.json.data.key;
+  const codes: number[] = [];
+  for (let i = 0; i < 13; i++) codes.push((await sak(slow, '/departments')).status);
+  const limited = await sak(slow, '/departments');
+  check(codes.slice(0, 10).every(c => c === 200) && limited.status === 429 && !!limited.headers.get('retry-after') && limited.json.error.code === 'RATE_LIMITED', 'sales automation API: an integration\'s own request limit holds (429 with Retry-After)', { codes, limited: limited.status });
+  a = await sak(KEY, '/departments');
+  check(a.status === 200, 'sales automation API: one integration\'s limit does not slow another');
+  r = await api('sa', 'PATCH', `/sales-automation/integrations/${integration.id}`, { status: 'DISABLED' });
+  check(r.status === 200 && r.json.data.status === 'DISABLED', 'sales automation API: the Managing Director disables an integration', r);
+  a = await sak(KEY, '/leads');
+  check(a.status === 401, 'sales automation API: a disabled integration is refused at once (401)', a.json);
+  r = await api('sa', 'PATCH', `/sales-automation/integrations/${integration.id}`, { status: 'ACTIVE' });
+  r = await api('sa', 'POST', `/sales-automation/integrations/${integration.id}/rotate-key`);
+  const KEY2: string = r.json.data?.key;
+  check(r.status === 200 && /^sak_/.test(KEY2) && KEY2 !== KEY, 'sales automation API: a new key is made', r);
+  check((await sak(KEY, '/leads')).status === 401 && (await sak(KEY2, '/leads')).status === 200, 'sales automation API: the old key stops at once, the new one works');
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

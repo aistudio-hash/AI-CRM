@@ -174,3 +174,13 @@ person who changed team stays on the tasks they already had. The task was visibl
 * **No data repair is needed.** `work_tasks.assignee_id` and `assigned_by` are `NOT NULL` foreign keys to `profiles`: a task cannot point at a missing profile.
   Every "Unknown" was a profile the caller's scope hides, not a broken record. `supabase/diagnostics/work_task_names_check.sql` (read only) shows it on a live database.
 * **Tests:** `supabase/tests/work_task_people_test.sql` (each role, the refusals, and that `profiles` is still hidden) and `supabase/tests/ui_task_names.test.mjs`.
+
+## Sales Automation API (docs/SALES_AUTOMATION_API.md, migration 20270518000100)
+
+| Capability | Managing Director | CEO | Department Head | Team Lead / Member | External Sales Automation system (integration key) |
+| --- | --- | --- | --- | --- | --- |
+| Create, change, disable, rotate, read the audit of an integration | yes | no | no | no | no |
+| Read leads, activities, departments, employees through `/api/v1/sales-automation` | no (uses the CRM) | no | no | no | only the Sales departments ticked for its key; read only |
+| See an employee's e-mail in the feed | sets "share employee e-mail" per integration | — | — | — | only when the Managing Director allowed it |
+| Support-owned customers, other departments, other CEOs' departments | — | — | — | — | never |
+
