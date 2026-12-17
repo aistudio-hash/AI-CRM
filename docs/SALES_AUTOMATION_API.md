@@ -37,7 +37,14 @@ A read-only, server-to-server feed of Sales leads for the external Sales Automat
 
 ## 3. Credentials (set up by the Managing Director)
 
-Only the **Managing Director** manages integrations (database-enforced; CEOs and Department Heads are refused). Signed in as the Managing Director:
+Only the **Managing Director** manages integrations (database-enforced; CEOs and Department Heads are refused).
+
+**On the screen:** sign in as the Managing Director, then *Management > Automations > Sales API*. *New integration* takes a name, the Sales departments
+to share (only departments with a Sales team are offered; at least one), the requests a minute, whether employees' e-mail addresses are shared, and an optional
+expiry day. The key appears **once**, with a Copy button; the card afterwards shows only its last four characters. Each card also has *Edit*, *New key* (the old
+key stops at once), *Requests* (the recent requests) and *Disable / Enable*. Browser test: `supabase/tests/ui_sales_automation.test.mjs`.
+
+**Without the screen**, the same through the API, signed in as the Managing Director:
 
 ```bash
 # create: the key is in the answer ONCE; only its SHA-256 hash is stored

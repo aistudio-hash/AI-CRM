@@ -11050,3 +11050,31 @@ export interface HrDailyReportsPage {
   people: { id: string; name: string; designation: HrDailyReportLevel; departmentName: string | null }[];
   reports: HrDailyReportRow[];
 }
+
+// ---- Sales Automation API: the Managing Director's integrations (migration 20270518000100; docs/SALES_AUTOMATION_API.md) ----
+export interface SalesAutomationIntegration {
+  id: string;
+  name: string;
+  status: 'ACTIVE' | 'DISABLED';
+  /** the last four characters of the key: all that can be shown again */
+  key_hint: string;
+  rate_limit_per_minute: number;
+  share_employee_email: boolean;
+  expires_at: string | null;
+  created_at: string;
+  updated_at: string;
+  key_rotated_at: string | null;
+  last_used_at: string | null;
+  departments: { department_id: string; department_name: string }[];
+}
+/** The key is in the answer ONCE, when an integration is created or its key is rotated; the server keeps only its hash. */
+export interface SalesAutomationKeyResult { integration: SalesAutomationIntegration; key: string }
+export interface SalesAutomationAuditEntry {
+  at: string;
+  action: string;
+  endpoint: string | null;
+  rows: number | null;
+  detail: Record<string, unknown> | null;
+  request_id: string | null;
+  ip: string | null;
+}
