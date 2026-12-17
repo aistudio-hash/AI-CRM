@@ -564,7 +564,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
   meetingsLabel = 'Meetings',
   attendanceView,
   wide = false,
-  flush = false,
+  flush: flushRequested = false,
   reminders = true,
   ceoAvailability = false,
   wallet = true,
@@ -586,7 +586,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
   const shownOverlay = (overlay === CEO_AVAILABILITY_NAV_ID && !ceoAvailability) || (overlay === WALLET_NAV_ID && !wallet) ? null : overlay;
   const shownActive = shownOverlay ?? active;
   // an overlay (Meetings, Attendance, Bugs, ...) is not the Chat page: it gets the normal page padding even when Chat was the page underneath
-  const fillsArea = flush && !shownOverlay;
+  const flush = flushRequested && !shownOverlay;
   // opening another section starts it at the top (the page used to stay scrolled where the previous section was)
   useEffect(() => { window.scrollTo({ top: 0, left: 0 }); }, [shownActive]);
   // the dashboard opened a page by itself (a notification, a link): it takes the content area back
@@ -686,9 +686,9 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
       <div className="flex-1 min-w-0 flex flex-col">
         <TopBar left={topLeft} actions={topActions} user={user} onSignOut={onSignOut} />
         <ScopeBar />
-        <main className={`flex-1 min-w-0 w-full ${fillsArea ? '' : `px-4 sm:px-6 lg:px-8 py-5 sm:py-7 ${wide ? '' : 'max-w-[1304px]'}`}`}><StaffReminderBanner hidden={!reminders || fillsArea} purpose={reminders === 'meetings' ? 'meetings' : 'attendance'} />{/* the overlays (Attendance, Meetings, ...) are not workspaces: no tab is marked while one is open */}{shownOverlay ? <React.Suspense fallback={<div role="status" className="p-8 text-sm text-slate-500">Loading</div>}>{shownOverlay === MEETINGS_NAV_ID ? <MeetingsPage /> : shownOverlay === BUGS_NAV_ID ? <BugsPage /> : shownOverlay === NOTICES_NAV_ID ? <NoticeBoard /> : shownOverlay === WALLET_NAV_ID ? <WalletPage /> : shownOverlay === CEO_AVAILABILITY_NAV_ID ? <CeoAvailabilityPage /> : attendanceView ?? <AttendancePage />}</React.Suspense> : children}
+        <main className={`flex-1 min-w-0 w-full ${flush ? '' : `px-4 sm:px-6 lg:px-8 py-5 sm:py-7 ${wide ? '' : 'max-w-[1304px]'}`}`}><StaffReminderBanner hidden={!reminders || flush} purpose={reminders === 'meetings' ? 'meetings' : 'attendance'} />{/* the overlays (Attendance, Meetings, ...) are not workspaces: no tab is marked while one is open */}{shownOverlay ? <React.Suspense fallback={<div role="status" className="p-8 text-sm text-slate-500">Loading</div>}>{shownOverlay === MEETINGS_NAV_ID ? <MeetingsPage /> : shownOverlay === BUGS_NAV_ID ? <BugsPage /> : shownOverlay === NOTICES_NAV_ID ? <NoticeBoard /> : shownOverlay === WALLET_NAV_ID ? <WalletPage /> : shownOverlay === CEO_AVAILABILITY_NAV_ID ? <CeoAvailabilityPage /> : attendanceView ?? <AttendancePage />}</React.Suspense> : children}
           {/* room for the phone tab bar under the last row (a full-height page such as the chat measures the bar itself) */}
-          {mobileTabs && !fillsArea && <div aria-hidden="true" className="lg:hidden" style={{ height: `calc(${MOBILE_TAB_BAR_PX}px + env(safe-area-inset-bottom))` }} />}
+          {mobileTabs && !flush && <div aria-hidden="true" className="lg:hidden" style={{ height: `calc(${MOBILE_TAB_BAR_PX}px + env(safe-area-inset-bottom))` }} />}
         </main>
         {mobileTabs && <MobileTabBar tabs={shownOverlay ? mobileTabs.map(t => ({ ...t, active: false })) : mobileTabs} onSelect={id => select(id)} />}
       </div>
