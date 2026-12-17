@@ -110,6 +110,7 @@ changed, and nothing existing was removed. It is therefore a **minor** release.
 - **The Managing Director's dashboard** shows the "Turn on notifications" banner, worded for meeting updates (#292).
 
 ### Fixed
+* **Meetings (and Attendance, Bugs, Notice Board, Wallet) opened with no page padding when the Chat page was the page underneath.** The dashboard shell dropped its padding for the Chat page (`flush`) and kept dropping it while an overlay was open, so the title, buttons, tabs and cards touched the left edge. An overlay now always gets the normal page padding. Test `ui_shell_overlay_padding`.
 * **Add a lead failed for everyone with "You do not have permission to perform this action."** The live database had lost USAGE on schema `private` for the signed-in role, so `create_lead` (a SECURITY INVOKER function that names `private.set_customer_services`) was refused with 42501 "permission denied for schema private". Migration `20270519000100_grant_usage_private_schema.sql` restores the grant that `20261006000200` makes (one statement, safe to run twice, nothing else exposed); test `supabase/tests/grant_usage_private_test.sql`. Nothing in the code changes.
 * **Team Tasks: the task details scroll, and the page is unlocked when they close.** The details panel locked the page by writing `body.style.overflow` itself while the app's own
   pop-up watcher (`overlayScrollLock.ts`) locked it too; each remembered the other's `hidden` and put it back, so the page stayed frozen after closing until a refresh. The panel now uses the shared
