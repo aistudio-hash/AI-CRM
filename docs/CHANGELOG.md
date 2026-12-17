@@ -110,6 +110,7 @@ changed, and nothing existing was removed. It is therefore a **minor** release.
 - **The Managing Director's dashboard** shows the "Turn on notifications" banner, worded for meeting updates (#292).
 
 ### Fixed
+* **Add a lead failed for everyone with "You do not have permission to perform this action."** The live database had lost USAGE on schema `private` for the signed-in role, so `create_lead` (a SECURITY INVOKER function that names `private.set_customer_services`) was refused with 42501 "permission denied for schema private". Migration `20270519000100_grant_usage_private_schema.sql` restores the grant that `20261006000200` makes (one statement, safe to run twice, nothing else exposed); test `supabase/tests/grant_usage_private_test.sql`. Nothing in the code changes.
 * **Team Tasks: the task details scroll, and the page is unlocked when they close.** The details panel locked the page by writing `body.style.overflow` itself while the app's own
   pop-up watcher (`overlayScrollLock.ts`) locked it too; each remembered the other's `hidden` and put it back, so the page stayed frozen after closing until a refresh. The panel now uses the shared
   counted lock (`scrollLock.ts`). The panel is also sized with `dvh`, scrolls only in its body (`min-h-0`, `overflow-y-auto`, never sideways, `touch-pan-y`) and no longer re-locks when its parent re-renders.
