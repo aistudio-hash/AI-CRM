@@ -19605,6 +19605,20 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status < 300 && r.json.data.member === false, 'talent kinds API: the candidate leaves again', r);
 }
 
+// Web proposals (20270520000100): the public link takes no login and gives nothing away for a wrong token; the catalogue needs a session
+{
+  let r = await api(null, 'GET', '/public/proposals/short');
+  check(r.status >= 400 && r.status < 500, 'proposal API: a malformed link is refused, not an error', r);
+  r = await api(null, 'GET', `/public/proposals/${'Z'.repeat(32)}`);
+  check(r.status === 404, 'proposal API: an unknown link is not found (404)', r);
+  r = await api(null, 'POST', `/public/proposals/${'Z'.repeat(32)}/respond`, { version: 1, kind: 'ACCEPTED' });
+  check(r.status === 404, 'proposal API: no answer to an unknown link (404)', r);
+  r = await api(null, 'GET', '/catalog/packages');
+  check(r.status === 401, 'proposal API: the catalogue needs a session (401)', r);
+  r = await api(null, 'GET', '/proposals');
+  check(r.status === 401, 'proposal API: the tracking list needs a session (401)', r);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

@@ -6,6 +6,7 @@ import { PageTitle } from '../layout/shell';
 import { Card } from '../tasks/head/headParts';
 import { ErrorBanner, Spinner } from '../team-member/pipeline/shared';
 import { EmptyState, tcBtn, tcInput } from '../telecaller/ui';
+import { CatalogManager } from '../quotations/CatalogManager';
 
 interface Row { unitLabel: string; unitPrice: string; gstRate: string; maxDiscountPct: string; isActive: boolean }
 const toRow = (p: ServicePrice): Row => ({ unitLabel: p.unitLabel || 'one time', unitPrice: p.priced ? String(p.unitPrice) : '', gstRate: p.priced ? String(p.gstRate) : '18', maxDiscountPct: p.priced ? String(p.maxDiscountPct) : '0', isActive: p.priced ? p.isActive : true });
@@ -68,6 +69,7 @@ export const ServicePrices: React.FC = () => {
           </div>
         )}
       </Card>
+      <CatalogManager />
     </div>
   );
 };

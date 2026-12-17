@@ -58,3 +58,8 @@ DRAFT → FINAL (PDF generated) → SENT → ACCEPTED / REJECTED, or EXPIRED.
 | GET | `/quotations/:id/file` | |
 
 The `/ba/quotations…` routes keep working.
+
+## Package cart and web proposals
+
+Quotations can be built from the package catalogue (priced by the database) and published as a personalised web page sent by WhatsApp
+instead of the PDF. See `docs/QUOTATION_CART_AND_PROPOSALS.md` (migration 20270520000100).

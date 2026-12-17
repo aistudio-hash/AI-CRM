@@ -4236,8 +4236,19 @@ export interface BaQuotationLine {
   taxable: number;
   gst: number;
   total: number;
+  // ---- a catalogue (cart) line, migration 20270520000100: absent on service lines ----
+  packageId?: string;
+  category?: CatalogCategory;
+  plan?: CatalogPlan;
+  planLabel?: string | null;
+  /** The package has no confirmed price yet: the quotation cannot be finalised until it has. */
+  pricePending?: boolean;
+  rechargeTier?: string | null;
+  messageType?: string | null;
+  ratePerMessage?: number | null;
+  messages?: number | null;
 }
-export interface BaPriceFlag { line: number; serviceCode: string; kind: 'NOT_IN_PRICE_LIST' | 'PRICE_DIFFERS' | 'GST_DIFFERS'; message: string }
+export interface BaPriceFlag { line: number; serviceCode: string; kind: 'NOT_IN_PRICE_LIST' | 'PRICE_DIFFERS' | 'GST_DIFFERS' | 'PRICE_PENDING'; message: string; packageId?: string }
 export interface BaQuotation extends Omit<BaQuotationRow, 'client' | 'company'> {
   items: BaQuotationLine[];
   gstApplicable: boolean;
@@ -8626,6 +8637,8 @@ export interface DemoBusinessInfo {
   website: string | null;
   instagram: string | null;
   hasContact: boolean;
+  /** absent before migration 20270520000100 */
+  pincode?: string | null;
 }
 export interface DemoBusinessDetailsResult { saved: string[]; kept: string[]; contact: boolean }
 export interface DemoBookingContext {
@@ -10974,3 +10987,124 @@ export interface CrocHrEmployeeActivity {
   followups: { total: number; items: CrocHrFollowup[] };
 }
 export interface CrocHrOptions { departments: { id: string; name: string; divisions: CrocReportDivision[] }[] }
+
+// ---------------------------------------------------------------------------
+// Inventory quotation cart and web proposals (migration 20270520000100, docs/QUOTATION_CART_AND_PROPOSALS.md)
+// ---------------------------------------------------------------------------
+export type CatalogCategory = 'AUTOMATION' | 'CHANNEL' | 'RECHARGE' | 'ADDON';
+export type CatalogPlan = 'MONTHLY' | 'SEMI_ANNUAL' | 'ANNUAL' | 'ONE_TIME' | 'PER_TEMPLATE' | 'QUANTITY' | 'RECHARGE';
+export interface CatalogPackage {
+  packageId: string;
+  category: CatalogCategory;
+  serviceName: string;
+  serviceCode: string | null;
+  plan: CatalogPlan;
+  planLabel: string | null;
+  unitLabel: string | null;
+  description: string | null;
+  /** null: no confirmed price (needs authorised pricing confirmation). */
+  price: number | null;
+  gstRate: number;
+  maxDiscountPct: number | null;
+  rechargeTier: string | null;
+  messageType: string | null;
+  ratePerMessage: number | null;
+  /** false: a pricing policy row (the recharge floor), shown but never sold. */
+  purchasable: boolean;
+  policyNote: string | null;
+  isActive: boolean;
+  priceConfirmed: boolean;
+  priceConfirmedAt: string | null;
+}
+export interface CatalogList { canManage: boolean; items: CatalogPackage[] }
+export interface CatalogImportResult { added: number; updated: number; total: number }
+
+export interface ProposalInsights { overview?: string; strengths?: string[]; opportunities?: string[]; competitors?: string[] }
+export interface ProposalTheme {
+  preset: string;
+  primary: string;
+  accent: string;
+  background: string;
+  surface: string;
+  text: string;
+  muted: string;
+  font: 'sans' | 'serif';
+  mood?: string | null;
+}
+/** Draft, Published, Sent, Viewed, Accepted, Changes requested, Expired: the one word the list shows. */
+export type ProposalState = 'DRAFT' | 'PUBLISHED' | 'SENT' | 'VIEWED' | 'ACCEPTED' | 'CHANGES_REQUESTED' | 'EXPIRED';
+export type ProposalResponse = 'NONE' | 'ACCEPTED' | 'CHANGES_REQUESTED';
+export interface ProposalWhatsApp { status: string; detail: string | null; attempts: number; recipient: string | null; version: number; updatedAt: string }
+export interface ProposalSummary {
+  id: string;
+  quotationNo: string;
+  quotationId: string;
+  publishedQuotationId: string | null;
+  customerId: string | null;
+  contactId: string | null;
+  token: string;
+  version: number;
+  insights: ProposalInsights;
+  insightsApproved: boolean;
+  insightsApprovedAt: string | null;
+  theme: ProposalTheme | null;
+  themeSource: 'AI' | 'PRESET' | null;
+  lifecycle: 'DRAFT' | 'PUBLISHED';
+  publishedAt: string | null;
+  firstPublishedAt: string | null;
+  expiresAt: string | null;
+  expired: boolean;
+  sentAt: string | null;
+  viewCount: number;
+  lastViewedAt: string | null;
+  response: ProposalResponse;
+  responseVersion: number | null;
+  responseNote: string | null;
+  responseAt: string | null;
+  state: ProposalState;
+  client: { name: string; company: string | null; city: string | null; businessCategory: string | null } | null;
+  total: number | null;
+  whatsapp: ProposalWhatsApp | null;
+  isMine: boolean;
+  updatedAt: string;
+}
+export interface ProposalDetail extends ProposalSummary {
+  versions: { version: number; quotationId: string; revision: number; total: number; publishedAt: string; expiresAt: string }[];
+  responses: { kind: 'ACCEPTED' | 'CHANGES_REQUESTED'; version: number; name: string | null; note: string | null; at: string }[];
+  snapshot: PublicProposal | null;
+  /** What publishing now would show (the current revision, insights and theme). */
+  preview: PublicProposal | null;
+}
+export interface ProposalList { total: number; items: ProposalSummary[] }
+export interface ProposalWhatsAppRequest { id: string; status: string; detail: string | null; recipient: string | null; version: number; attempts: number; delivery: { mode: string; ready: boolean; note: string } }
+/** What the client's page shows (no CRM login): approved facts only. */
+export interface PublicProposal {
+  version: number;
+  quotationNo: string;
+  revision: number;
+  business: { name: string; contactName: string | null; category: string | null; city: string | null };
+  theme: ProposalTheme | null;
+  insights: ProposalInsights;
+  solutions: { name: string; plan: string | null; category: CatalogCategory | null; benefit: string | null }[];
+  investment: {
+    lines: { name: string; packageId: string | null; plan: string | null; quantity: number; unitPrice: number; discountPct: number; discount: number; gst: number; total: number;
+      messageType: string | null; ratePerMessage: number | null; messages: number | null }[];
+    subtotal: number; discountTotal: number; taxTotal: number; total: number; gstApplicable: boolean;
+  };
+  validUntil: string | null;
+  expiresAt: string;
+  paymentTerms: string | null;
+  timeline: string | null;
+  associate: { name: string | null; phone: string | null; email: string | null } | null;
+  expired: false;
+  response: ProposalResponse;
+  respondedAt: string | null;
+}
+export interface PublicProposalExpired {
+  expired: true;
+  expiresAt: string;
+  business: PublicProposal['business'] | null;
+  theme: ProposalTheme | null;
+  associate: PublicProposal['associate'];
+}
+export interface PublicProposalAnswer { response: ProposalResponse; version: number; respondedAt: string }
