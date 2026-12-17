@@ -1273,6 +1273,22 @@ export const quotationController = {
   file: (async ctx => ok(await svc(ctx).quotations.fileUrl(ctx.params.id, ctx.req.query))) as Handler
 };
 
+/** The package catalogue and web proposals (migration 20270520000100). */
+export const proposalController = {
+  catalog: (async ctx => ok(await svc(ctx).proposals.catalog())) as Handler,
+  importCatalog: (async ctx => ok(await svc(ctx).proposals.importCatalog(ctx.req.body))) as Handler,
+  setPrice: (async ctx => ok(await svc(ctx).proposals.setPrice(ctx.params.packageId, ctx.req.body))) as Handler,
+  list: (async ctx => ok(await svc(ctx).proposals.list(ctx.req.query))) as Handler,
+  get: (async ctx => ok(await svc(ctx).proposals.get(ctx.params.id))) as Handler,
+  forQuotation: (async ctx => ok(await svc(ctx).proposals.forQuotation(ctx.params.id))) as Handler,
+  prepare: (async ctx => ok(await svc(ctx).proposals.prepare(ctx.params.id, ctx.req.body))) as Handler,
+  theme: (async ctx => ok(await svc(ctx).proposals.theme(ctx.params.id, ctx.req.body))) as Handler,
+  approveInsights: (async ctx => ok(await svc(ctx).proposals.approveInsights(ctx.params.id))) as Handler,
+  publish: (async ctx => ok(await svc(ctx).proposals.publish(ctx.params.id))) as Handler,
+  shared: (async ctx => ok(await svc(ctx).proposals.markShared(ctx.params.id))) as Handler,
+  whatsapp: (async ctx => ok(await svc(ctx).proposals.whatsapp(ctx.params.id, ctx.req.body))) as Handler
+};
+
 export const workflowController = {
   customerWorkflow: (async ctx => ok(await svc(ctx).workflow.customerWorkflow(ctx.params.id))) as Handler,
   reviewScope: (async ctx => ok(await svc(ctx).workflow.reviewScope(ctx.params.id))) as Handler,

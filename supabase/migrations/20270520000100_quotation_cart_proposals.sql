@@ -614,7 +614,10 @@ begin
                     from public.quotation_proposal_versions v where v.proposal_id = p.id), '[]'::jsonb),
     'responses', coalesce((select jsonb_agg(jsonb_build_object('kind', r.kind, 'version', r.version, 'name', r.name, 'note', r.note, 'at', r.created_at) order by r.created_at desc)
                     from public.quotation_proposal_responses r where r.proposal_id = p.id), '[]'::jsonb),
-    'snapshot', (select v.snapshot from public.quotation_proposal_versions v where v.proposal_id = p.id and v.version = p.version));
+    'snapshot', (select v.snapshot from public.quotation_proposal_versions v where v.proposal_id = p.id and v.version = p.version),
+    -- what publishing now would show the client (the Business Associate's "Preview" before "Approve and publish")
+    'preview', (select private.proposal_snapshot(p, q, p.version + 1, coalesce(((q.valid_until + 1)::timestamp at time zone 'Asia/Kolkata'), now()))
+                  from public.ba_quotations q where q.id = p.quotation_id));
 end $$;
 revoke all on function public.proposal_get(uuid) from public, anon;
 grant execute on function public.proposal_get(uuid) to authenticated;
@@ -888,5 +891,57 @@ begin
 end $$;
 revoke all on function public.proposal_whatsapp_status_update(text, text, text) from public, anon, authenticated;
 grant execute on function public.proposal_whatsapp_status_update(text, text, text) to service_role;
+
+-- ---------------------------------------------------------------------------
+-- 10. The lead's pincode (Appointo business details): its own column, filled by the booking form only when empty (as city and address),
+--     and shown to the Business Associate with the address. Kept apart from demo_business_details_save so that large function is unchanged.
+-- ---------------------------------------------------------------------------
+alter table public.customers add column if not exists pincode text;
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'customers_pincode_format') then
+    alter table public.customers add constraint customers_pincode_format check (pincode is null or pincode ~ '^[1-9][0-9]{5}$') not valid;
+  end if;
+end $$;
+
+-- Read (p_pincode null) or fill the lead's pincode; the caller must be allowed to book a demo for the lead. Returns the stored pincode.
+create or replace function public.demo_business_pincode(p_lead uuid, p_pincode text default null)
+returns text language plpgsql security definer set search_path = '' as $$
+declare
+  v text := nullif(regexp_replace(coalesce(p_pincode, ''), '\s', '', 'g'), '');
+  cur text;
+begin
+  perform private.demo_require_booker(p_lead);
+  if v is not null and v !~ '^[1-9][0-9]{5}$' then raise exception 'VALIDATION_ERROR: Enter the 6-digit pincode.' using errcode = 'P0001'; end if;
+  select pincode into cur from public.customers where id = p_lead for update;
+  if v is not null and cur is null then
+    update public.customers set pincode = v, updated_at = now() where id = p_lead;
+    cur := v;
+  end if;
+  return cur;
+end $$;
+revoke all on function public.demo_business_pincode(uuid, text) from public, anon;
+grant execute on function public.demo_business_pincode(uuid, text) to authenticated;
+
+-- the Business Associate's lead (latest body: 20270502000200) with the pincode, also in the location line
+create or replace function private.ba_lead_row(c public.ba_contacts)
+returns jsonb language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object(
+    'id', c.id, 'leadId', l.id, 'clientName', l.name, 'businessName', l.company, 'phone', l.phone, 'email', l.email,
+    'location', nullif(concat_ws(', ', nullif(btrim(l.address), ''), nullif(btrim(l.city), ''), l.pincode), ''), 'businessCategory', l.business_category,
+    'city', nullif(btrim(l.city), ''), 'address', nullif(btrim(l.address), ''), 'pincode', l.pincode,
+    'website', nullif(btrim(c.profile ->> 'website'), ''), 'instagram', private.profile_instagram(c.profile),
+    'requirements', c.requirements, 'callRemarks', l.notes, 'handoverNote', c.handover_note,
+    'interestedServices', coalesce((select jsonb_agg(cs.name order by cs.name) from public.customer_services s join public.crm_services cs on cs.code = s.service_code where s.customer_id = l.id), '[]'::jsonb),
+    'leadTemperature', l.lead_temperature, 'callStatus', l.call_status, 'stage', c.stage,
+    'demoRequired', c.demo_status is not null, 'demoStatus', c.demo_status, 'demoStatusChangedAt', c.demo_status_changed_at,
+    'demo', private.ba_rep_demo_json(c.id),
+    'followUpDate', coalesce(c.next_follow_up, (l.next_follow_up_at at time zone 'Asia/Kolkata')::date),
+    'sourceTelecaller', (select jsonb_build_object('id', p.id, 'name', p.full_name) from public.profiles p where p.id = c.telecaller_id),
+    'assignedBa', (select jsonb_build_object('id', p.id, 'name', p.full_name) from public.profiles p where p.id = c.assigned_to),
+    'assignedAt', c.assigned_at,
+    'lastUpdated', greatest(l.updated_at, c.updated_at, (select max(d.updated_at) from public.ba_demos d where d.contact_id = c.id)))
+  from public.customers l where l.id = c.lead_id
+$$;
+revoke all on function private.ba_lead_row(public.ba_contacts) from public, anon, authenticated;
 
 notify pgrst, 'reload schema';

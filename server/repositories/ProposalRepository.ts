@@ -1,0 +1,31 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { CatalogImportResult, CatalogList, CatalogPackage, ProposalDetail, ProposalList, ProposalSummary } from '../../shared/contracts.js';
+import { unwrap } from './base.js';
+
+/** The package catalogue and the web proposals. Who may read, change, publish or send is decided inside the database functions (20270520000100). */
+export class ProposalRepository {
+  constructor(private readonly db: SupabaseClient) {}
+
+  private async rpc<T>(name: string, args?: Record<string, unknown>): Promise<T> {
+    return unwrap(await this.db.rpc(name, args)) as T;
+  }
+
+  catalog() { return this.rpc<CatalogList>('catalog_packages_list'); }
+  importCatalog(rows: unknown[]) { return this.rpc<CatalogImportResult>('catalog_import', { p_rows: rows }); }
+  setPrice(packageId: string, price: number | null, gstRate: number, maxDiscountPct: number | null, isActive: boolean) {
+    return this.rpc<CatalogPackage>('catalog_package_set_price', { p_package: packageId, p_price: price, p_gst: gstRate, p_max_discount: maxDiscountPct, p_active: isActive });
+  }
+
+  list(mine: boolean, offset: number, limit: number) { return this.rpc<ProposalList>('proposal_list', { p_filter: { mine }, p_offset: offset, p_limit: limit }); }
+  get(id: string) { return this.rpc<ProposalDetail>('proposal_get', { p_id: id }); }
+  forQuotation(quotationId: string) { return this.rpc<ProposalDetail | null>('proposal_for_quotation', { p_quotation: quotationId }); }
+  prepare(quotationId: string, insights: unknown, theme: unknown, themeSource: string | null) {
+    return this.rpc<ProposalSummary>('proposal_prepare', { p_quotation: quotationId, p_insights: insights ?? null, p_theme: theme ?? null, p_theme_source: themeSource });
+  }
+  approveInsights(id: string) { return this.rpc<ProposalSummary>('proposal_approve_insights', { p_id: id }); }
+  publish(id: string) { return this.rpc<ProposalSummary>('proposal_publish', { p_id: id }); }
+  markShared(id: string) { return this.rpc<ProposalSummary>('proposal_mark_shared', { p_id: id }); }
+  requestWhatsApp(id: string, resend: boolean) {
+    return this.rpc<{ id: string; status: string; detail: string | null; recipient: string | null; version: number; attempts: number }>('proposal_whatsapp_request', { p_id: id, p_resend: resend });
+  }
+}

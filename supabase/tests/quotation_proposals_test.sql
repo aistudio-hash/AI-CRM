@@ -158,5 +158,11 @@ reset role;
 set role authenticated;
 select test.login('sq_ba');
 select test.must_fail($$select proposal_whatsapp_request(test.qp('p1'), true)$$, 'nor a new WhatsApp message', 'expired');
+select test.check((select (proposal_get(test.qp('p1')) -> 'preview' ->> 'version')::int = 3 and proposal_get(test.qp('p1')) -> 'preview' -> 'investment' is not null), 'the owner previews what publishing would show');
 reset role;
+
+\echo '   pincode: its own column, six digits only'
+select test.check(exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'customers' and column_name = 'pincode'), 'customers have a pincode');
+select test.must_fail($$update customers set pincode = '012345' where id = (select id from customers limit 1)$$, 'a pincode starting with 0 is refused', 'customers_pincode_format');
+select test.check((select private.ba_lead_row(c) ? 'pincode' from ba_contacts c limit 1) is not false, 'the Business Associate sees the pincode');
 \echo '=== QUOTATION CART AND PROPOSAL TESTS PASSED ==='

@@ -20,7 +20,9 @@ export type BaSection =
   // demo allocation and availability (migration 20270419000100)
   | 'demo-board' | 'availability' | 'crocodial-assigned'
   // Appointo V1: a Sales Executive's appointments for the leads they added
-  | 'appointments';
+  | 'appointments'
+  // web proposals of their quotations (migration 20270520000100)
+  | 'proposals';
 
 type W = NavWorkspace<BaSection>;
 const one = (id: W['id'], page: BaSection): W => ({ id, tabs: [{ page, label: '', segment: '' }] });
@@ -52,7 +54,7 @@ const appointments: W = { id: 'demos', tabs: [{ page: 'appointments', label: 'My
 const crocodial = (ba: boolean): W => ({ id: 'crocodial', tabs: [{ page: 'crocodial-calls', label: 'My calls', segment: '' }, { page: 'crocodial-leads', label: 'Crocodial leads', segment: 'leads' },
   ...(ba ? [{ page: 'crocodial-assigned' as const, label: 'Assigned clients', segment: 'assigned-clients' }] : [])] });
 const quotations = (mine: boolean): W => mine
-  ? { id: 'quotations', tabs: [{ page: 'quotation', label: 'Mine', segment: '' }, { page: 'quotations', label: 'All I can see', segment: 'all' }] }
+  ? { id: 'quotations', tabs: [{ page: 'quotation', label: 'Mine', segment: '' }, { page: 'proposals', label: 'Web proposals', segment: 'proposals' }, { page: 'quotations', label: 'All I can see', segment: 'all' }] }
   : one('quotations', 'quotations');
 const billing: NavGroup<BaSection> = { label: 'Billing and delivery', workspaces: [one('subscriptions', 'subscriptions'), one('invoices', 'invoices'), one('service-delivery', 'delivery')] };
 const help: NavGroup<BaSection> = { label: 'Help', workspaces: [one('chat', 'chat'), one('notifications', 'notifications'), one('raise-issue', 'raise-issue'), one('settings', 'settings')] };

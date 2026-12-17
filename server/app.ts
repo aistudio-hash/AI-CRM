@@ -51,6 +51,8 @@ import { runSubscriptionReminders } from './automations/subscriptionReminders.js
 import { bolifyCallResult, bolifySender } from './automations/bolify.js';
 import { runAllSubscriptionMessages } from './automations/subscriptionMessages.js';
 import { applyDeliveryReport, normalizeProviderStatus, runInvoiceWhatsApp } from './invoices/whatsapp.js';
+import { answerProposal, viewProposal } from './proposals/public.js';
+import { applyProposalDeliveryReport, runProposalWhatsApp } from './proposals/whatsapp.js';
 import { applyLeadDeliveryReport, assignsLeads, leadWhatsAppQuietly, runLeadWhatsApp } from './leads/whatsapp.js';
 import { StorageRepository } from './repositories/StorageRepository.js';
 import { timingSafeEqual } from 'node:crypto';
@@ -227,6 +229,7 @@ app.post('/internal/whatsapp/status', async c => {
   const detail = typeof body.detail === 'string' ? body.detail.slice(0, 300) : null;
   // the same endpoint serves the paid-invoice, the lead welcome and the demo messages: the reference belongs to one of them
   if (ref.startsWith('demo-whatsapp:')) return c.json(ok(await applyDemoDeliveryReport(ref, status, detail)));
+  if (ref.startsWith('proposal-whatsapp:')) return c.json(ok(await applyProposalDeliveryReport(ref, status, detail)));
   const invoice = await applyDeliveryReport(ref, status, detail);
   if (invoice.matched) return c.json(ok(invoice));
   const lead = await applyLeadDeliveryReport(ref, status, detail);
@@ -415,6 +418,8 @@ app.on(['GET', 'POST'], '/internal/automations/dispatch', async c => {
   // Lead welcome WhatsApp ("our services", once when a lead is first given to a sales person): the retries and anything left waiting.
   const leadWhatsApp = await runLeadWhatsApp().catch(err => ({ error: err instanceof Error ? err.message : 'failed' }));
   const demoWhatsApp = await runDemoWhatsApp().catch(err => ({ error: err instanceof Error ? err.message : 'failed' }));
+  // proposal links by WhatsApp: retries of a busy provider (20270520000100); never throws
+  const proposalWhatsApp = await runProposalWhatsApp();
   // Crocodial (read-only): leads, call logs, follow-ups and remarks of the connections that are switched on, at most every
   // CROCODIAL_SYNC_EVERY_MINUTES (default 60) each; a long first pull continues on the next runs. Never throws.
   const crocodial = await crocodialSyncQuietly(15_000);
@@ -447,7 +452,7 @@ app.on(['GET', 'POST'], '/internal/automations/dispatch', async c => {
     const { error } = await getServiceClient().rpc('email_purge_old');
     if (error && !/email_purge_old/.test(error.message)) log('error', 'email log purge failed', c, { message: error.message });
   }
-  return c.json(ok({ ...(await runDispatch({ limit: 50, budgetMs: 25_000 })), attendancePlaces, meetings, mdSummaries, quotationsExpired, ticketsEscalated, employeeTransfers, tcFollowups, hr, welcomeEmails, recruitmentEmails, financeMail, subscriptionReminders, subscriptionMessages, invoiceWhatsApp, leadWhatsApp, demoWhatsApp, crocodial, razorpayPayouts, performance, topPerformers, reportAnalysis, training, careers }));
+  return c.json(ok({ ...(await runDispatch({ limit: 50, budgetMs: 25_000 })), attendancePlaces, meetings, mdSummaries, quotationsExpired, ticketsEscalated, employeeTransfers, tcFollowups, hr, welcomeEmails, recruitmentEmails, financeMail, subscriptionReminders, subscriptionMessages, invoiceWhatsApp, leadWhatsApp, demoWhatsApp, proposalWhatsApp, crocodial, razorpayPayouts, performance, topPerformers, reportAnalysis, training, careers }));
 });
 
 // Supabase "Send Email" auth hook: Supabase hands every sign-up / reset / invite e-mail to the CRM, which sends it through its own mail setup
@@ -568,6 +573,26 @@ app.post('/public/booking/manage/:token/cancel', async c => {
 app.post('/public/booking/manage/:token/proposal', async c => {
   await enforce([{ key: `booking-manage-w:ip:${clientIp(c)}`, limit: limitOf('BOOKING_MANAGE_PER_IP_15MIN'), window: 900 }], 'shared');
   return c.json(ok(await answerBookingProposal(c.req.param('token'), await readJson(c))));
+});
+
+// Web proposals ("/proposal/<token>"): the client's quotation page, no login (docs/QUOTATION_CART_AND_PROPOSALS.md). Views are limited in memory,
+// answers in the database (one count across every server instance). `preview=1` (the Business Associate's own preview) is not counted as a view.
+app.get('/public/proposals/:token', async c => {
+  await enforce([{ key: `proposal-view:${clientIp(c)}`, limit: limitOf('BOOKING_VIEW_PER_IP_5MIN'), window: 300 }], 'memory');
+  c.header('cache-control', 'no-store');
+  c.header('x-robots-tag', 'noindex, nofollow');
+  return c.json(ok(await viewProposal(c.req.param('token'), c.req.query('preview') !== '1')));
+});
+app.post('/public/proposals/:token/respond', async c => {
+  const ip = clientIp(c);
+  await enforce(
+    [
+      { key: `proposal-answer:ip:${ip}`, limit: limitOf('BOOKING_MANAGE_PER_IP_15MIN'), window: 900 },
+      { key: `proposal-answer:token:${c.req.param('token').slice(0, 64)}`, limit: 10, window: 3600 }
+    ],
+    'shared'
+  );
+  return c.json(ok(await answerProposal(c.req.param('token'), await readJson(c))));
 });
 
 // Candidate-portal registration (no login yet, so public): creates an already confirmed candidate account; the portal then signs the candidate in
