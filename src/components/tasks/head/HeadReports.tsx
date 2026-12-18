@@ -5,6 +5,8 @@ import { nameOf, ProgressBar } from '../TaskParts';
 import { Avatar, Card, CardHead, ghostBtn, LoadingLine, StatCard, Tabs } from './headParts';
 import { dashboardApi } from '../../../lib/api/endpoints';
 import { EmployeeReportsDrawer } from './EmployeeReportsDrawer';
+import { downloadTeamReportPdf } from './teamReportPdf';
+import { periodRange } from './viewReportPeriod';
 
 type Range = 'all' | 'month' | 'week';
 type Row = ReturnType<typeof summarize> & { id: string };
@@ -52,6 +54,21 @@ export const HeadReports: React.FC<{ data: WorkTaskData }> = ({ data }) => {
     void dashboardApi.recordExport('task_report', lines.length - 1).catch(() => undefined);
   };
 
+  // Download PDF: the statistics plus every submitted daily report (Work Completed / Work Pending, in full), team by team, for the period on screen
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [pdfError, setPdfError] = useState('');
+  const downloadPdf = async () => {
+    if (pdfBusy) return;
+    setPdfBusy(true); setPdfError('');
+    try {
+      const r = range === 'all' ? {} : periodRange(range);
+      await downloadTeamReportPdf({ data, tasks: inRange, from: r.from, to: r.to, periodLabel: rangeLabel, overall: summarize(inRange) });
+      void dashboardApi.recordExport('task_report', leadRows.length + memberRows.length).catch(() => undefined);
+    } catch (e) {
+      setPdfError(e instanceof Error ? e.message : 'The PDF could not be made. Please try again.');
+    } finally { setPdfBusy(false); }
+  };
+
   const circ = 2 * Math.PI * 42;
   return (
     <div className="space-y-6">
@@ -74,9 +91,13 @@ export const HeadReports: React.FC<{ data: WorkTaskData }> = ({ data }) => {
           <button type="button" className={ghostBtn} onClick={exportCsv} disabled={leadRows.length + memberRows.length === 0}>
             <Download className="w-4 h-4" aria-hidden="true" /> Export
           </button>
+          <button type="button" className={ghostBtn} onClick={() => void downloadPdf()} disabled={pdfBusy || data.loading} data-testid="task-report-pdf">
+            <Download className="w-4 h-4" aria-hidden="true" /> {pdfBusy ? 'Preparing PDF…' : 'Download PDF'}
+          </button>
         </div>
       </div>
 
+      {pdfError ? <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm text-rose-700">{pdfError}</div> : null}
       {data.loading ? (
         <LoadingLine />
       ) : (
