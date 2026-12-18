@@ -41,8 +41,10 @@ check((gst({ gstNumber: '27aapfu0939f1zv' }) as any).data.gstNumber === GSTIN &&
 check(/valid 15-character/.test(msg(gst({ gstNumber: '27AAPFU0939F1Z' }))) && !gst({ gstNumber: 'abc' }).success, 'a GST number must look like one');
 check((create({ paymentReference: '  UPI-7001 ' }) as any).data.paymentReference === 'UPI-7001' && (create({ paymentReference: '' }) as any).data.paymentReference === null, 'the payment reference is trimmed; empty is nothing');
 check(!create({ paymentReference: 'x'.repeat(101) }).success && !create({ remarks: 'x'.repeat(1001) }).success, 'reference 100 and remarks 1000 characters at most');
-check(!create({ rmId: ID }).success && !create({ rm: ID }).success && !create({ createdBy: ID }).success && !create({ departmentId: ID }).success && !create({ paymentStatus: 'PAYMENT_RECEIVED' }).success && !create({ status: 'COMPLETED' }).success,
+check(!create({ rm: ID }).success && !create({ createdBy: ID }).success && !create({ departmentId: ID }).success && !create({ paymentStatus: 'PAYMENT_RECEIVED' }).success && !create({ status: 'COMPLETED' }).success,
   'a Relationship Manager, an owner, a department or a status cannot be sent');
+check(create({ rmId: ID }).success && create({}).success && !create({ rmId: 'x' }).success && !create({ rmId: '' }).success && !create({ rmId: ID, rm: ID }).success,
+  'creating: the Relationship Manager may be chosen (an id, or left out for the customer\'s own); anything else is refused');
 check(!body({ customerId: ID }).success && !body({ kind: 'PANEL' }).success && !body({ rmId: ID }).success, 'editing cannot change the customer, the kind or the Relationship Manager');
 
 check(rechargeVerifySchema.safeParse({ decision: 'RECEIVED' }).success && rechargeVerifySchema.safeParse({ decision: 'RECEIVED', receivedAmount: 590, note: 'seen in the statement' }).success, 'Accounts can confirm a payment');
