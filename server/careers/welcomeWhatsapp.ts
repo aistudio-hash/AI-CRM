@@ -39,7 +39,8 @@ export interface CareerWelcomeJob { id: string; attempts: number; firstName: str
 
 // The template's {{2}} and {{3}} for the first version (owner, 18 Dec 2026): the HR team, and no vacancy yet (a variable can never be empty).
 export const CAREER_WELCOME_HR_NAME = 'The Amuwa HR team';
-export const CAREER_WELCOME_TAIL = ' as you get started';
+// no leading space: the template has the space before {{3}} (WhatsApp may trim a space at the start of a variable)
+export const CAREER_WELCOME_TAIL = 'as you get started';
 
 /** The builder event: the onboarding keys (so the router reads it the same way) plus the template and its variables. Route on stage_code = CANDIDATE_WELCOME. */
 export function careerWelcomePayload(job: CareerWelcomeJob, env: NodeJS.ProcessEnv = process.env, now = new Date()): Record<string, unknown> {

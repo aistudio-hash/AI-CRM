@@ -44,6 +44,7 @@ check(careerWelcomeWebhookUrl({ WHATSAPP_WEBHOOK_URL: 'https://hooks.example.tes
   check(p.template_name === 'careers_welcome_v1' && p.template_language === 'en'
     && JSON.stringify(p.template_parameters) === JSON.stringify(['Priya', CAREER_WELCOME_HR_NAME, CAREER_WELCOME_TAIL]), "the template's three variables are in order: first name, HR team, vacancy phrase");
   check(p.template_parameters.every((v: string) => v.trim().length > 0), 'no variable is ever empty (WhatsApp refuses an empty one)');
+  check(p.template_parameters.every((v: string) => v === v.trim() && !/\s{2,}|[\n\t]/.test(v)), 'no variable starts or ends with a space, or holds a line break or a run of spaces (WhatsApp trims or refuses them)');
   check(careerWelcomePayload(job(), { CAREERS_WELCOME_TEMPLATE: 'careers_welcome_test' } as any).template_name === 'careers_welcome_test', 'the template name can be set per site (the buttons carry fixed addresses)');
   check(p.email === '' && p.customer.email === null && !JSON.stringify(p).includes('password'), 'the payload carries no e-mail, no password');
 }

@@ -27,9 +27,9 @@ then `stage_code` `CANDIDATE_WELCOME`, `automation` `Careers Welcome`, `template
 | --- | --- |
 | `{{1}}` | the candidate's first name (a name typed in lower case gets a capital letter) |
 | `{{2}}` | `The Amuwa HR team` |
-| `{{3}}` | ` as you get started` (a later version can say ` for your application to <vacancy>`) |
+| `{{3}}` | `as you get started` (a later version can say `for your application to <vacancy>`) |
 
-So the template sentence must read well with those values, for example *"Your profile is ready. {{2}} will be your point of contact{{3}}."*
+So the template sentence must read well with those values, for example *"Your profile is ready. {{2}} will be your point of contact {{3}}."* (the space before {{3}} is in the template: WhatsApp may trim a space at the start of a variable value)
 (not "{{2}} from our HR team"). The two buttons (Open my dashboard, Know Amuwa) carry fixed addresses, so the test site and the live site each need
 their own template (set `CAREERS_WELCOME_TEMPLATE` on each) or a button address with a variable ending.
 
