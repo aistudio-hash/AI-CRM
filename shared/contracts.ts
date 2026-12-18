@@ -11019,7 +11019,12 @@ export interface CatalogPackage {
 export interface CatalogList { canManage: boolean; items: CatalogPackage[] }
 export interface CatalogImportResult { added: number; updated: number; total: number }
 
-export interface ProposalInsights { overview?: string; strengths?: string[]; opportunities?: string[]; competitors?: string[] }
+export type ProposalInsightSection = 'strengths' | 'weaknesses' | 'opportunities' | 'competitors' | 'recommendations' | 'requirements';
+export interface ProposalInsights {
+  overview?: string; strengths?: string[]; opportunities?: string[]; competitors?: string[];
+  // (20270521000100) verified weaknesses, recommended services, the client's extra requirements, and the sections kept out of the proposal
+  weaknesses?: string[]; recommendations?: string[]; requirements?: string[]; hidden?: ProposalInsightSection[];
+}
 export interface ProposalTheme {
   preset: string;
   primary: string;
@@ -11032,7 +11037,7 @@ export interface ProposalTheme {
   mood?: string | null;
 }
 /** Draft, Published, Sent, Viewed, Accepted, Changes requested, Expired: the one word the list shows. */
-export type ProposalState = 'DRAFT' | 'PUBLISHED' | 'SENT' | 'VIEWED' | 'ACCEPTED' | 'CHANGES_REQUESTED' | 'EXPIRED';
+export type ProposalState = 'DRAFT' | 'PUBLISHED' | 'SENT' | 'VIEWED' | 'ACCEPTED' | 'CHANGES_REQUESTED' | 'EXPIRED' | 'DELIVERY_FAILED';
 export type ProposalResponse = 'NONE' | 'ACCEPTED' | 'CHANGES_REQUESTED';
 export interface ProposalWhatsApp { status: string; detail: string | null; attempts: number; recipient: string | null; version: number; updatedAt: string }
 export interface ProposalSummary {
@@ -11087,8 +11092,9 @@ export interface PublicProposal {
   insights: ProposalInsights;
   solutions: { name: string; plan: string | null; category: CatalogCategory | null; benefit: string | null }[];
   investment: {
-    lines: { name: string; packageId: string | null; plan: string | null; quantity: number; unitPrice: number; discountPct: number; discount: number; gst: number; total: number;
-      messageType: string | null; ratePerMessage: number | null; messages: number | null }[];
+    // packageId / ratePerMessage / messages: only in versions published before 20270521000100 (never shown to the client)
+    lines: { name: string; packageId?: string | null; plan: string | null; quantity: number; unitPrice: number; discountPct: number; discount: number; gst: number; total: number;
+      messageType: string | null; ratePerMessage?: number | null; messages?: number | null }[];
     subtotal: number; discountTotal: number; taxTotal: number; total: number; gstApplicable: boolean;
   };
   validUntil: string | null;

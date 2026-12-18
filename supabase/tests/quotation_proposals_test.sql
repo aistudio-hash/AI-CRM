@@ -1,5 +1,5 @@
 -- =============================================================================
--- Inventory cart and web proposals (migration 20270520000100). Runs after standard_quotations_test.sql (its departments, people and leads).
+-- Inventory cart and web proposals (migrations 20270520000100 and 20270521000100). Runs after standard_quotations_test.sql (its departments, people and leads).
 -- Catalogue: who may import / confirm prices, the recharge floor, prices from the catalogue never from the browser, pending prices block
 -- finalising. Proposals: only the quotation's owner prepares / publishes / sends, publishing needs a final quotation + approved insights + a
 -- theme, the public view shows the snapshot only, an answer binds to the exact version, expiry stops answers, a revision keeps the link,
@@ -11,6 +11,8 @@
 reset role;
 \i supabase/migrations/20270520000100_quotation_cart_proposals.sql
 \i supabase/migrations/20270520000100_quotation_cart_proposals.sql
+\i supabase/migrations/20270521000100_quotation_cart_catalogue.sql
+\i supabase/migrations/20270521000100_quotation_cart_catalogue.sql
 grant execute on all functions in schema test to anon, authenticated, service_role;
 set session_replication_role = replica;
 delete from quotation_proposals where customer_id in (select id from customers where name like 'QP %');
@@ -63,6 +65,22 @@ insert into qp select 'q2', quotation_save(null, test.sq_lead('QP Food Lead'), j
 select test.check((quotation_get(test.qp('q2')) -> 'priceFlags') @> '[{"kind":"PRICE_PENDING"}]', 'a package without a confirmed price saves as a draft, flagged PRICE_PENDING');
 select test.must_fail($$select quotation_finalize_begin(test.qp('q2'))$$, 'and cannot be finalised', 'confirmed price');
 
+\echo '   the price sheet (20270521000100): every package ID, only the prices the sheet fills, insight sections'
+reset role;
+select test.check((select count(*) = 108 and count(*) filter (where price is not null) = 3 and count(*) filter (where not purchasable) = 3
+                     and count(*) filter (where category = 'RECHARGE') = 42
+                   from catalog_packages where package_id ~ '^(WP|AI|AU|RCS|IG|SMS|BT|TP|IN|RP)-'), 'the sheet''s 108 package IDs are in the catalogue, 3 priced, 3 floor rows');
+select test.check((select price = 2000 from catalog_packages where package_id = 'WP-API-A01') and (select price is null from catalog_packages where package_id = 'WP-CB-A01'), 'a filled price is kept; a blank one stays unpriced');
+set role authenticated;
+select test.login('sq_ba');
+insert into qp select 'q3', quotation_save(null, test.sq_lead('QP Food Lead'), jsonb_build_object('validityDays', 10, 'paymentTerms', 'Advance',
+  'items', jsonb_build_array(jsonb_build_object('packageId', 'RP-03-C01', 'quantity', 1)))) ->> 'id';
+select test.check((quotation_get(test.qp('q3')) -> 'priceFlags') @> '[{"kind":"PRICE_PENDING"}]', 'a recharge tier with no rate on the sheet (RP-03) is price-pending, not an error');
+select test.must_fail($$select proposal_prepare(test.qp('q2'), '{"hidden":["notes"]}'::jsonb)$$, 'an unknown section cannot be hidden', 'Unknown insight section');
+select proposal_prepare(test.qp('q2'), '{"overview":"Restaurant in Nagpur","weaknesses":["No menu on the website (checked)"],"competitors":["Nearby cafe"],"requirements":["Table booking on WhatsApp"],"hidden":["competitors"]}'::jsonb);
+select test.check((select x -> 'preview' -> 'insights' ? 'weaknesses' and x -> 'preview' -> 'insights' ? 'requirements' and not (x -> 'preview' -> 'insights' ? 'competitors') and not (x -> 'preview' -> 'insights' ? 'hidden')
+                   from proposal_get((proposal_for_quotation(test.qp('q2')) ->> 'id')::uuid) x), 'the client sees only the sections shown in the proposal');
+
 \echo '   proposals: prepare, approve, publish (owner only)'
 select test.check((select (x ->> 'lifecycle') = 'DRAFT' and (x ->> 'token') ~ '^[A-Za-z0-9_-]{32,}$' from proposal_prepare(test.qp('q1'),
   '{"overview":"Family jeweller in Pune","strengths":["4.6 stars on Google (cited)"],"opportunities":["No online booking seen on the website"],"competitors":[]}'::jsonb,
@@ -99,7 +117,7 @@ select set_config('request.jwt.claims', '{"role":"service_role"}', false);
 set role service_role;
 select test.check((select v ->> 'expired' = 'false' and v -> 'business' ->> 'name' = 'Ruby Jewellers' and (v -> 'investment' ->> 'total')::numeric = round(9000 * 1.18, 2)
                      and v -> 'theme' ->> 'preset' = 'jewellery' and v -> 'associate' ->> 'name' is not null from proposal_public_view(test.qptok()) v), 'the client sees business, theme, investment and the associate');
-select test.check((select not (v::text ~* 'priceFlags|approval|maxDiscount|requirements|"notes"|serviceCode|email@|ruby@example') from proposal_public_view(test.qptok(), false) v), 'no internal fields or the client''s own contact details are exposed');
+select test.check((select not (v::text ~* 'priceFlags|approval|maxDiscount|requirements|"notes"|serviceCode|packageId|ratePerMessage|email@|ruby@example') from proposal_public_view(test.qptok(), false) v), 'no internal fields or the client''s own contact details are exposed');
 select test.check((select view_count = 1 from quotation_proposals where id = test.qp('p1')), 'a view is counted (a preview is not)');
 select test.must_fail($$select proposal_public_view('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')$$, 'a guessed token finds nothing', 'NOT_FOUND');
 select test.must_fail($$select proposal_public_respond(test.qptok(), 2, 'ACCEPTED')$$, 'an answer to another version is refused', 'updated');
@@ -144,6 +162,14 @@ select set_config('request.jwt.claims', '{"role":"service_role"}', false);
 set role service_role;
 select test.check((select jsonb_array_length(proposal_whatsapp_claim(5, 'dry_run')) >= 1), 'the server claims it');
 select test.check((select (proposal_whatsapp_finish(id, 'RETRY', 'busy') ->> 'status') = 'RETRY' from proposal_whatsapp_dispatches where proposal_id = test.qp('p1')), 'a busy provider is retried later');
+
+\echo '   delivery failed: the latest WhatsApp message failed and the link was not opened'
+reset role;
+set session_replication_role = replica;
+update quotation_proposals set response = 'NONE', view_count = 0 where id = test.qp('p1');
+update proposal_whatsapp_dispatches set status = 'FAILED' where proposal_id = test.qp('p1');
+set session_replication_role = origin;
+select test.check((select private.proposal_json(p) ->> 'state' = 'DELIVERY_FAILED' from quotation_proposals p where id = test.qp('p1')), 'the tracking shows Delivery failed');
 
 \echo '   expiry: no answers after the quotation''s validity'
 reset role;

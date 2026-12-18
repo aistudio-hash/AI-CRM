@@ -6248,7 +6248,11 @@ export const catalogPriceSchema = z
 export const catalogPackageIdSchema = z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9._/ -]{0,59}$/, 'Unknown package.');
 const insightList = z.array(z.string().trim().min(1).max(300)).max(6, 'At most 6 points.');
 export const proposalInsightsSchema = z
-  .object({ overview: z.string().trim().max(600).optional(), strengths: insightList.optional(), opportunities: insightList.optional(), competitors: insightList.optional() })
+  .object({
+    overview: z.string().trim().max(600).optional(), strengths: insightList.optional(), opportunities: insightList.optional(), competitors: insightList.optional(),
+    weaknesses: insightList.optional(), recommendations: insightList.optional(), requirements: insightList.optional(),
+    hidden: z.array(z.enum(['strengths', 'weaknesses', 'opportunities', 'competitors', 'recommendations', 'requirements'])).max(6).optional()
+  })
   .strict();
 const hexColour = z.string().regex(/^#[0-9A-Fa-f]{6}$/, 'Colours are #rrggbb.');
 export const proposalThemeSchema = z

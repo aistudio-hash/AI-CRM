@@ -16,16 +16,16 @@ export interface CatalogParse { rows: CatalogRowIn[]; problems: string[]; byCate
 const HEADS: Record<string, RegExp> = {
   packageId: /^(package|pkg|plan|sku)[\s_-]*(id|code|no)$|^id$/,
   category: /^(category|type|segment)$/,
-  serviceName: /^(service|service name|product|package name|name|item)$/,
+  serviceName: /^(services?|service name|product|package name|name|item)$/,
   plan: /^(plan|duration|billing|billing cycle|validity|tenure|term)$/,
   unitLabel: /^(unit|per|charged per)$/,
   description: /^(description|details|features|includes)$/,
-  price: /^(price|amount|rate|mrp|price \(inr\)|price \(rs\)|cost|selling price)$/,
+  price: /^(price|pricing|amount|rate|mrp|cost|selling price)( \((inr|rs|₹)\))?$/,
   gstRate: /^(gst|gst %|gst rate|tax|tax %)$/,
   maxDiscountPct: /^(max discount|max discount %|discount limit|maximum discount)$/,
   rechargeTier: /^(tier|recharge tier|slab)$/,
   messageType: /^(message type|msg type|conversation type|category of message)$/,
-  ratePerMessage: /^(rate per message|per message|per msg|rate\/msg|message rate|price per message)$/,
+  ratePerMessage: /^(rate per message|per message|per msg|rate\/msg|message rate|price per message|per paise cost)$/,
   policyNote: /^(note|notes|policy|remarks)$/
 };
 const norm = (c: Cell) => String(c ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
@@ -66,27 +66,39 @@ export function parseCatalogWorkbook(wb: Workbook): CatalogParse {
     const col: Record<string, number> = {};
     sheet.rows[at].forEach((c, i) => { const h = norm(c); for (const [k, re] of Object.entries(HEADS)) if (col[k] === undefined && re.test(h)) { col[k] = i; break; } });
     const get = (r: Cell[], k: string): Cell => (col[k] === undefined ? null : r[col[k]] ?? null);
+    // "Pricing Plan Amuwa.xlsx": a highlighted title row (no package ID) heads each service; its price is a reference range for the whole
+    // service, never a package price, and its per-message rate applies to the recharge rows under it
+    let group: { title: string; price: Cell; rate: number | undefined } | null = null;
     sheet.rows.slice(at + 1).forEach((r, i) => {
       const line = `${sheet.name} row ${at + i + 2}`;
       const packageId = txt(get(r, 'packageId'), 60);
-      if (!packageId) return;
+      if (!packageId) {
+        const title = txt(r[0], 200);
+        if (title) group = { title: title.replace(/\s+/g, ' '), price: get(r, 'price'), rate: num(get(r, 'ratePerMessage')) };
+        return;
+      }
       if (seen.has(packageId)) { problems.push(`${line}: package ID ${packageId} appears twice.`); return; }
       const category = categoryOf(String(get(r, 'category') ?? '')) ?? categoryOf(sheet.name);
       if (!category) { problems.push(`${line}: no category (Automation, Channel, Recharges Plan or Add-ons) for ${packageId}.`); return; }
-      const planText = String(get(r, 'plan') ?? '');
-      const plan = planOf(planText, category);
+      const g = group as { title: string; price: Cell; rate: number | undefined } | null;
+      const planText = String(get(r, 'plan') ?? '').replace(/^\s*-\s*$/, '');
+      const plan = planOf(planText, category) ?? (planText ? null : planOf(g?.title ?? '', category));
       if (!plan) { problems.push(`${line}: the plan "${planText}" of ${packageId} is not Monthly, Semi-Annual, Annual, One-time, Per template or Quantity.`); return; }
       const serviceName = txt(get(r, 'serviceName'), 200) ?? packageId;
-      const rate = num(get(r, 'ratePerMessage'));
+      const rate = num(get(r, 'ratePerMessage')) ?? (category === 'RECHARGE' ? g?.rate : undefined);
       const note = txt(get(r, 'policyNote'), 500);
+      const ref = g && g.price !== null && g.price !== '' ? (typeof g.price === 'number' ? `₹${g.price.toLocaleString('en-IN')}` : String(g.price).trim()) : '';
+      const tierCode = g?.title.match(/\((RP-\d+)\)/)?.[1];
       // the recharge floor (minimum rate a message) is a policy, never a purchasable package
       const policy = /floor|minimum|not purchasable|policy/i.test(`${serviceName} ${note ?? ''}`) && category === 'RECHARGE';
       seen.add(packageId);
       rows.push({
-        packageId, category, serviceName, plan, planLabel: txt(planText, 120), unitLabel: txt(get(r, 'unitLabel'), 60), description: txt(get(r, 'description'), 1000),
+        packageId, category, serviceName, plan, planLabel: txt(planText, 120) ?? (plan === 'ONE_TIME' ? 'One-time' : undefined),
+        unitLabel: txt(get(r, 'unitLabel'), 60) ?? (/per template/i.test(`${serviceName} ${g?.title ?? ''}`) ? 'per template' : undefined),
+        description: txt(get(r, 'description'), 1000) ?? (ref ? `Reference on the price sheet: ${ref} for the service (not a quoted price).` : undefined),
         price: policy ? undefined : num(get(r, 'price')), gstRate: num(get(r, 'gstRate')), maxDiscountPct: num(get(r, 'maxDiscountPct')),
-        rechargeTier: txt(get(r, 'rechargeTier'), 80), messageType: txt(get(r, 'messageType'), 80), ratePerMessage: rate,
-        purchasable: !policy, policyNote: note, sortOrder: rows.length
+        rechargeTier: txt(get(r, 'rechargeTier'), 80) ?? (tierCode ? `${tierCode} · ${serviceName}`.slice(0, 80) : undefined), messageType: txt(get(r, 'messageType'), 80), ratePerMessage: rate,
+        purchasable: !policy, policyNote: note ?? (policy && rate !== undefined ? `Lowest price allowed: ₹${rate} a message. A pricing policy, not sold as a package.` : undefined), sortOrder: rows.length
       });
     });
   }
