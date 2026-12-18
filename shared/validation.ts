@@ -4542,8 +4542,10 @@ const rechargeRules = (v: { billingType: string; rechargeAmount: number; gstAmou
 };
 /** Editing: the customer, the kind and the RM are fixed, so none of them can be sent. */
 export const rechargeBodySchema = rechargeFields.strict().superRefine(rechargeRules);
-/** Creating: the customer is chosen; the Relationship Manager, the department and the status are never accepted from the browser. */
-export const rechargeCreateSchema = rechargeFields.extend({ kind: rechargeKindSchema, customerId: uuidSchema, requestId: uuidSchema.optional() }).strict().superRefine(rechargeRules)
+/** Creating: the customer is chosen; the Relationship Manager may be chosen from the Support members the database offers (and is checked there); the department and the status are never accepted from the browser. */
+export const rechargeCreateSchema = rechargeFields.extend({ kind: rechargeKindSchema, customerId: uuidSchema, requestId: uuidSchema.optional(),
+  /** the Relationship Manager credited with this recharge, when the recorder chose someone other than the customer's own; the database checks the person */
+  rmId: uuidSchema.optional() }).strict().superRefine(rechargeRules)
   .refine(v => !!v.screenshotId, { message: 'Upload the screenshot of the payment.', path: ['screenshotId'] });
 /** Accounts: the money arrived, did not arrive, or the recharge is rejected. */
 export const rechargeVerifySchema = z

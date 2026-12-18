@@ -18,7 +18,12 @@ Payment received / Payment not received / Rejected → the Accountant generates 
   on the recharge (`rm_id`, `rm_team_id`). Nothing in a request names an RM, a department or an owner; the person recording is not the RM unless it is their own customer.
 * A trigger refuses any later change of the customer, the RM, the recorder, the kind or the department. A later change of the customer's RM does not move recharges already made; new
   recharges go to the new RM.
-* A customer with no Relationship Manager cannot take a recharge (`CONFLICT`, "ask your Team Lead to assign one").
+* A customer with no Relationship Manager cannot take a recharge unless the recorder chooses one (below) (`CONFLICT` otherwise).
+* **The recorder may choose who is credited** (migration `20270524000100_recharge_choose_rm.sql`). The form's "Credit this recharge to (Relationship Manager)" list starts on the customer's own RM; the recorder may pick another
+  active Support member of their own department (a Team Member, a Team Lead or the Department Head). `recharge_rm_choices()` lists them (Support roles only) and `recharge_create` accepts an optional `rmId`, checked by
+  `private.recharge_rm_ok` (active, same department, Support team or Department Head). Anyone else, or an unknown id, is refused (`VALIDATION_ERROR`). The choice is for **this recharge only**: the customer's own
+  assignment, tickets and onboarding do not change. It is frozen with the recharge by the same trigger, written to the audit log (`rm_chosen_by_recorder`, `customer_rm_id`) and the timeline, and the amount is credited to the
+  chosen person in the RM-wise report. Editing a recharge cannot change its RM. Before the migration is run the form shows no list and the customer's own RM is used, as before.
 * The customer's name, e-mail, phone, billing address and last known GST number are filled in from the record (Support does not type them); Accounts can correct them.
 
 ## Performance (RM tracking)

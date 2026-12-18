@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { RechargeCustomer, RechargeDelivery, RechargeInvoice, RechargeInvoicePlan, RechargeReportFilters, RechargeRmPerformance, RechargeRmReportRow, SupportRecharge, SupportRechargeList } from '../../shared/contracts.js';
+import type { RechargeCustomer, RechargeDelivery, RechargeInvoice, RechargeInvoicePlan, RechargeReportFilters, RechargeRmChoice, RechargeRmPerformance, RechargeRmReportRow, SupportRecharge, SupportRechargeList } from '../../shared/contracts.js';
 import { unwrap } from './base.js';
 
 /** A row of support_recharge_files as the upload / download functions return it. */
@@ -43,6 +43,7 @@ export class SupportRechargeRepository {
   report(q: { from?: string; to?: string; rm?: string; kind?: string; customer?: string; department?: string; status?: string }) {
     return this.rpc<RechargeRmReportRow[]>('recharge_rm_report', { p_from: q.from || null, p_to: q.to || null, p_rm: q.rm || null, p_kind: q.kind || null, p_customer: q.customer || null, p_department: q.department || null, p_status: q.status || null });
   }
+  rmChoices() { return this.rpc<RechargeRmChoice[]>('recharge_rm_choices', {}); }
   reportFilters() { return this.rpc<RechargeReportFilters>('recharge_report_filters', {}); }
   // ---- Accounts: the payment is verified (or not) there, the billing details corrected there
   verify(id: string, decision: string, note: string | null, receivedAmount?: number) {

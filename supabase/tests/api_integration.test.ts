@@ -13895,6 +13895,19 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 200 && r.json.data.rmId === rcmId, 'recharges API: the customer context', r);
   r = await api('rcm', 'GET', `/support/recharge-customers/${crypto.randomUUID()}`);
   check(r.status === 404, 'recharges API: an unknown customer is not found', r);
+  // the Relationship Manager may be chosen (20270524000100): only from the Support members of the department, checked by the database
+  r = await api('rcm', 'GET', '/support/recharge-rm-choices');
+  check(r.status === 200 && Array.isArray(r.json.data) && r.json.data.some((x: any) => x.id === rcmId && x.name) && r.json.data.some((x: any) => x.id === rcm2Id), 'recharges API: the Support members who may be credited are listed', r);
+  r = await api('a', 'GET', '/support/recharge-rm-choices');
+  check(r.status === 403, 'recharges API: a Sales member cannot read the list of Relationship Managers', r);
+  const salesId = (await db.query(`select id from public.profiles where email = 'a@amuwa.com'`)).rows[0].id as string;
+  r = await api('rcm', 'GET', '/support/recharge-rm-choices');
+  check(r.status === 200 && !r.json.data.some((x: any) => x.id === salesId), 'recharges API: a Sales member is not offered', r);
+  const fchoice = await shot('rcm', 'choice.png');
+  r = await api('rcm', 'POST', '/support/recharges', { ...form(c1), screenshotId: fchoice, rmId: salesId });
+  check(r.status === 422, 'recharges API: a Sales member cannot be chosen as the Relationship Manager', r);
+  r = await api('rcm', 'POST', '/support/recharges', { ...form(c1), screenshotId: fchoice, rmId: 'not-an-id' });
+  check(r.status === 422, 'recharges API: a choice that is not an id is refused', r);
 
   const f1 = await shot('rcm');
   r = await api('rcm', 'POST', '/support/recharges', { ...form(c1), screenshotId: null });
@@ -13911,7 +13924,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 422, 'recharges API: a negative amount is refused', r);
   r = await api('rcm', 'POST', '/support/recharges', { ...form(c1, { rechargeDate: '2999-01-01' }), screenshotId: f1 });
   check(r.status === 422, 'recharges API: a date in the future is refused', r);
-  for (const k of ['rmId', 'departmentId', 'paymentStatus', 'createdBy']) {
+  for (const k of ['departmentId', 'paymentStatus', 'createdBy']) {
     r = await api('rcm', 'POST', '/support/recharges', { ...form(c1, { [k]: rcm2Id }), screenshotId: f1 });
     check(r.status === 422, `recharges API: "${k}" in the request is not accepted`, r);
   }

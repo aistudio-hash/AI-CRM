@@ -35,6 +35,11 @@ const CUSTOMERS = [
   { id: 'cu-2', name: 'Rch Two', company: 'Beta Stores', email: null, phone: '9000000712', address: null, gstin: null, rmId: 'rm-other', rmName: 'Rohit Support' },
   { id: 'cu-3', name: 'Rch Three', company: 'Gamma Foods', email: 'gamma@example.com', phone: '9000000713', address: null, gstin: null, rmId: null, rmName: null }
 ];
+const CHOICES = [
+  { id: 'rm-me', name: 'Meena Support', role: 'TEAM_MEMBER', teamName: 'Support A' },
+  { id: 'rm-other', name: 'Rohit Support', role: 'TEAM_MEMBER', teamName: 'Support A' },
+  { id: 'rm-lead', name: 'Lata Lead', role: 'TEAM_HEAD', teamName: 'Support A' }
+];
 const DEPT = { 'cu-1': { id: 'dep-support', name: 'Support' }, 'cu-2': { id: 'dep-sales', name: 'Sales' }, 'cu-3': { id: 'dep-support', name: 'Support' } };
 const mk = (i, kind, cust, amount, gst, pay, ago, by = 'Meena Support', byId = 'me') => ({
   id: `r-${kind}-${i}`, reference: `${kind === 'PANEL' ? 'PRC' : 'MRC'}-${String(i).padStart(5, '0')}`, kind, customerId: cust.id, customerName: cust.company, customerEmail: cust.email, customerPhone: cust.phone,
@@ -52,7 +57,7 @@ const seed = () => {
   rows[1].invoiceStatus = 'GENERATED';
   return rows;
 };
-const S = { role: 'MEMBER', rows: seed(), fail: false, noReport: false, calls: [], uploads: {}, names: {}, nextRef: 900, invoices: {}, pdfFails: 0, nextInvoice: 14 };
+const S = { role: 'MEMBER', rows: seed(), fail: false, noReport: false, noChoices: false, calls: [], uploads: {}, names: {}, nextRef: 900, invoices: {}, pdfFails: 0, nextInvoice: 14 };
 const events = r => [{ at: r.submittedAt, action: 'CREATED', from: null, to: 'PENDING_VERIFICATION', note: null, actorName: r.createdByName },
   ...(r.paymentStatus !== 'PENDING_VERIFICATION' ? [{ at: new Date().toISOString(), action: r.paymentStatus, from: 'PENDING_VERIFICATION', to: r.paymentStatus, note: r.paymentNote, actorName: 'Anil Accounts' }] : [])];
 const accountsRole = () => S.role === 'ACCOUNTS' || S.role === 'SUPER_ADMIN';
@@ -112,6 +117,10 @@ const srv = createServer(async (req, res) => {
     const q = (url.searchParams.get('search') ?? '').toLowerCase();
     return ok(res, CUSTOMERS.filter(c => !q || `${c.name} ${c.company} ${c.email} ${c.phone}`.toLowerCase().includes(q)));
   }
+  if (route === '/support/recharge-rm-choices') {
+    if (S.noChoices) return bad(res, 'This feature needs a database update that has not been applied yet.', 503, 'SERVICE_UNAVAILABLE');
+    return ok(res, CHOICES);
+  }
   if (route === '/support/recharge-report-filters') {
     if (S.noReport) return bad(res, 'Not found.', 404, 'NOT_FOUND');
     const seen = S.rows.filter(visible).filter(r => r.rmId);
@@ -161,9 +170,11 @@ const srv = createServer(async (req, res) => {
   if (route === '/support/recharges' && req.method === 'POST') {
     const c = CUSTOMERS.find(x => x.id === b.customerId);
     if (!c) return bad(res, 'Customer not found.', 404, 'NOT_FOUND');
-    if (!c.rmId) return bad(res, 'This customer has no Relationship Manager yet. Ask your Team Lead to assign one before recording a recharge.', 409, 'CONFLICT');
+    const pick = b.rmId ? CHOICES.find(x => x.id === b.rmId) : null;
+    if (b.rmId && (S.noChoices || !pick)) return bad(res, 'Choose an active Support team member of your department as the Relationship Manager.', 422, 'VALIDATION_ERROR');
+    if (!c.rmId && !pick) return bad(res, 'This customer has no Relationship Manager yet. Ask your Team Lead to assign one before recording a recharge.', 409, 'CONFLICT');
     if (!b.screenshotId) return bad(res, 'Upload the screenshot of the payment.');
-    const r = mk(S.nextRef++, b.kind, c, b.rechargeAmount, b.gstAmount, 'PENDING_VERIFICATION', 0);
+    const r = mk(S.nextRef++, b.kind, pick ? { ...c, rmId: pick.id, rmName: pick.name } : c, b.rechargeAmount, b.gstAmount, 'PENDING_VERIFICATION', 0);
     Object.assign(r, { billingType: b.billingType, customerGstin: b.billingType === 'GST' ? b.gstNumber : null, paymentReference: b.paymentReference, remarks: b.remarks, rechargeDate: b.rechargeDate, screenshot: { id: b.screenshotId, name: 'x.png', mime: 'image/png', size: 2048 } });
     S.rows.push(r);
     return ok(res, view(r), 201);
@@ -258,7 +269,7 @@ const lastList = () => lists().at(-1);
 const settle = page => page.waitForTimeout(450);
 const dialogSays = async (page, re) => { await page.waitForFunction(src => new RegExp(src).test(document.querySelector('[role="dialog"]')?.textContent ?? ''), re.source, { timeout: 5000 }).catch(() => undefined); return re.test(await text(page, '[role="dialog"]')); };
 const noSideways = async (page, what) => check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${what}: no sideways scrolling`, await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]));
-const reset = (role = 'MEMBER') => { S.invoices = {}; S.pdfFails = 0; S.waMode = undefined; S.nextInvoice = 14; S.nextRef = 900; S.role = role; S.rows = seed(); S.fail = false; S.noReport = false; S.calls.length = 0; };
+const reset = (role = 'MEMBER') => { S.invoices = {}; S.pdfFails = 0; S.waMode = undefined; S.nextInvoice = 14; S.nextRef = 900; S.role = role; S.rows = seed(); S.fail = false; S.noReport = false; S.noChoices = false; S.calls.length = 0; };
 const open = async (page, role, mount = 'mountRecharges') => { reset(role); await page.goto(base); await page.evaluate(m => window[m](), mount); await page.getByTestId('recharge-summary').waitFor(); await page.waitForFunction(() => !document.querySelector('[data-testid^="stat-"]')?.textContent?.includes('–')); };
 const setFile = (page, name, mimeType, buffer) => page.getByTestId('recharge-file').setInputFiles({ name, mimeType, buffer });
 
@@ -571,6 +582,76 @@ try {
     await lead.getByTestId('recharge-detail').waitFor();
     check(await lead.getByTestId('recharge-verify').count() === 0, `${label}: a Team Lead cannot verify a payment`);
     await ctxL.close();
+    // ---- the recorder chooses who is credited (the customer's own RM stays the default)
+    const ctxR = await browser.newContext({ viewport, timezoneId: 'Asia/Kolkata', hasTouch: label === 'phone', isMobile: label === 'phone' });
+    const rmp = await ctxR.newPage();
+    const rmErrors = []; rmp.on('pageerror', e => rmErrors.push(String(e)));
+    await answerAppDialogs(rmp);
+    await open(rmp, 'MEMBER');
+    const startForm = async () => { await rmp.getByRole('button', { name: /Create Panel Recharge/ }).click(); await rmp.getByTestId('recharge-form').waitFor(); };
+    const pickCustomer = async (q, re) => { await rmp.locator('#rc-cust').fill(q); await settle(rmp); await rmp.getByRole('button', { name: re }).click(); };
+    const fillAndSubmit = async () => {
+      await rmp.locator('#rc-amount').fill('777');
+      await setFile(rmp, 'proof.png', 'image/png', PNG);
+      await rmp.getByRole('button', { name: /Replace screenshot/ }).waitFor();
+      await rmp.getByRole('button', { name: 'Submit to Accounts' }).click();
+    };
+    const posted = () => S.calls.filter(c => c.method === 'POST' && c.route === '/support/recharges');
+    await startForm();
+    check(!(await rmp.locator('#rc-rm').count()), `${label}: the Relationship Manager can be chosen only after a customer is`);
+    await pickCustomer('alpha', /Alpha Traders/);
+    const sel = rmp.locator('#rc-rm');
+    await sel.waitFor();
+    check(/Credit this recharge to/.test(await text(rmp, '[role="dialog"]')) && await sel.inputValue() === '', `${label}: a Relationship Manager selector appears, on the customer's own RM`);
+    const opts = await sel.locator('option').allInnerTexts();
+    check(/Meena Support.*customer's own/.test(opts[0]) && opts.some(o => /Rohit Support/.test(o)) && opts.some(o => /Lata Lead/.test(o)) && opts.filter(o => /Meena Support/.test(o)).length === 1, `${label}: it lists the Support members, the customer's own RM once and first`, opts);
+    check(/added to this Relationship Manager in the RM-wise report/.test(await text(rmp, '[data-testid="recharge-rm-hint"]')), `${label}: it says the amount is added to the Relationship Manager`);
+    check(/Customer's Relationship Manager/.test(await text(rmp, '[data-testid="recharge-customer"]')), `${label}: the customer's own RM is labelled as such`);
+    await sel.selectOption('rm-other');
+    check(/added to this person in the RM-wise report/.test(await text(rmp, '[data-testid="recharge-rm-hint"]')) && /not changed/.test(await text(rmp, '[data-testid="recharge-rm-hint"]')), `${label}: a choice says the customer's own RM is not changed`);
+    await fillAndSubmit();
+    await rmp.getByTestId('recharge-notice').waitFor();
+    check(posted().length === 1 && posted()[0].body.rmId === 'rm-other' && posted()[0].body.customerId === 'cu-1', `${label}: the chosen Relationship Manager is sent`, posted()[0]?.body);
+    check(S.rows.at(-1).rmId === 'rm-other' && S.rows.at(-1).rmName === 'Rohit Support', `${label}: the recharge is credited to the chosen RM`);
+    await settle(rmp);
+    // the customer's own RM chosen again sends nothing (the default is used)
+    await startForm(); await pickCustomer('alpha', /Alpha Traders/);
+    await rmp.locator('#rc-rm').selectOption('rm-other'); await rmp.locator('#rc-rm').selectOption('');
+    await fillAndSubmit(); await rmp.getByTestId('recharge-notice').waitFor();
+    check(posted().length === 2 && !('rmId' in posted()[1].body), `${label}: leaving the customer's own RM sends no choice`, posted()[1]?.body);
+    await settle(rmp);
+    // changing the customer starts again from that customer's own RM
+    await startForm(); await pickCustomer('alpha', /Alpha Traders/);
+    await rmp.locator('#rc-rm').selectOption('rm-lead');
+    await rmp.getByRole('button', { name: 'Change' }).click();
+    await pickCustomer('beta', /Beta Stores/);
+    check(await rmp.locator('#rc-rm').inputValue() === '' && /Rohit Support.*customer's own/.test((await rmp.locator('#rc-rm option').first().innerText())), `${label}: another customer goes back to its own RM`);
+    // a customer with no Relationship Manager: one must be chosen
+    await rmp.getByRole('button', { name: 'Change' }).click();
+    await pickCustomer('gamma', /Gamma Foods/);
+    check(/Choose who is credited/.test(await text(rmp, '[data-testid="recharge-customer"]')) && /Choose the Relationship Manager/.test((await rmp.locator('#rc-rm option').first().innerText())), `${label}: a customer with no RM asks for one to be chosen`);
+    const before = posted().length;
+    await rmp.locator('#rc-amount').fill('50');
+    await setFile(rmp, 'proof.png', 'image/png', PNG);
+    await rmp.getByRole('button', { name: /Replace screenshot/ }).waitFor();
+    await rmp.getByRole('button', { name: 'Submit to Accounts' }).click();
+    check(/Choose the Relationship Manager for this recharge/.test(await text(rmp, '[role="dialog"]')) && posted().length === before, `${label}: and cannot be submitted without one`);
+    await rmp.locator('#rc-rm').selectOption('rm-lead');
+    await rmp.getByRole('button', { name: 'Submit to Accounts' }).click();
+    await rmp.getByTestId('recharge-notice').waitFor();
+    check(posted().length === before + 1 && posted().at(-1).body.rmId === 'rm-lead' && S.rows.at(-1).rmName === 'Lata Lead', `${label}: with one chosen it is recorded and credited to that person`);
+    await settle(rmp);
+    // before the database update the choice is not offered: the customer's own RM is used, as before
+    S.noChoices = true;
+    await rmp.reload(); await rmp.evaluate(() => window.mountRecharges()); await rmp.getByTestId('recharge-summary').waitFor();
+    await startForm(); await pickCustomer('alpha', /Alpha Traders/); await settle(rmp);
+    check(await rmp.locator('#rc-rm').count() === 0 && !/Customer's Relationship Manager/.test(await text(rmp, '[data-testid="recharge-customer"]')), `${label}: without the database update no choice is offered and nothing changes`);
+    await rmp.getByRole('button', { name: 'Change' }).click();
+    await pickCustomer('gamma', /Gamma Foods/);
+    check(/Ask your Team Lead to assign one/.test(await text(rmp, '[data-testid="recharge-customer"]')), `${label}: and a customer with no RM still needs the Team Lead`);
+    await noSideways(rmp, `${label}: the form with the choice`);
+    check(rmErrors.length === 0, `${label}: no script errors (choosing the RM)`, rmErrors);
+    await ctxR.close();
   }
   console.log(`\nRECHARGES BROWSER CHECKS PASSED (${passed})`);
 } finally {

@@ -8583,6 +8583,8 @@ export interface RechargeRmReportRow extends RechargeRmPerformance {
   verifiedAmount: number; verifiedCount: number; completedAmount: number; completedCount: number;
   rejectedAmount: number; rejectedCount: number; notReceivedAmount: number; notReceivedCount: number;
 }
+/** A Support member who may be chosen as the Relationship Manager of a recharge (20270524000100). */
+export interface RechargeRmChoice { id: string; name: string; role: string; teamName: string | null }
 export interface RechargeReportFilters { rms: { id: string; name: string }[]; customers: { id: string; name: string }[]; departments: { id: string; name: string }[] }
 export interface RechargeUploadTicket {
   attachment: { id: string; name: string; mime: string; size: number };

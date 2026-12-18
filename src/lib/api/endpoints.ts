@@ -224,7 +224,7 @@ import type { BusinessOrdersQuery, BusinessReportQuery, BusinessTransactionsQuer
 import type { HrAwardDetail, HrAwardOptions, HrAwardsOverview } from '../../../shared/contracts';
 import type { AwardNominateInput } from '../../../shared/validation';
 import type { OfferLetterhead, OfferLetterheadOption, OfferTemplate, OfferTemplateContent, OfferTemplateFile, OfferTemplateHistory, OfferTemplateList, OfferTemplateVersion } from '../../../shared/contracts';
-import type { PaymentProof, PaymentProofUploadTicket, RechargeCustomer, RechargeInvoice, RechargeInvoicePlan, RechargeReportFilters, RechargeRmPerformance, RechargeRmReportRow, RechargeSendResult, RechargeUploadTicket, SupportRecharge, SupportRechargeList } from '../../../shared/contracts';
+import type { PaymentProof, PaymentProofUploadTicket, RechargeCustomer, RechargeInvoice, RechargeInvoicePlan, RechargeReportFilters, RechargeRmChoice, RechargeRmPerformance, RechargeRmReportRow, RechargeSendResult, RechargeUploadTicket, SupportRecharge, SupportRechargeList } from '../../../shared/contracts';
 import { requireSupabase } from '../../services/supabaseClient';
 import { api } from './client';
 
@@ -1206,7 +1206,8 @@ export const rechargesApi = {
   list: (q: RechargeListQuery) => api.get<SupportRechargeList>('/support/recharges', { ...q }),
   get: (id: string) => api.get<SupportRecharge>(`/support/recharges/${id}`),
   /** the customer's Relationship Manager is not sent: the database reads it from the customer */
-  create: (kind: 'PANEL' | 'MESSAGE', customerId: string, body: RechargeFormInput, requestId: string) => api.post<SupportRecharge>('/support/recharges', { kind, customerId, requestId, ...body }),
+  create: (kind: 'PANEL' | 'MESSAGE', customerId: string, body: RechargeFormInput, requestId: string, rmId?: string) => api.post<SupportRecharge>('/support/recharges', { kind, customerId, requestId, ...(rmId ? { rmId } : {}), ...body }),
+  rmChoices: () => api.get<RechargeRmChoice[]>('/support/recharge-rm-choices'),
   update: (id: string, body: RechargeFormInput) => api.post<SupportRecharge>(`/support/recharges/${id}/update`, body),
   customers: (search = '') => api.get<RechargeCustomer[]>('/support/recharge-customers', { search }),
   customerContext: (id: string) => api.get<RechargeCustomer>(`/support/recharge-customers/${id}`),

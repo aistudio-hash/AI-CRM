@@ -1,12 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { FileText, Loader2, Search, Upload, X } from 'lucide-react';
-import type { RechargeBillingType, RechargeCustomer, RechargeKind, SupportRecharge } from '../../../shared/contracts';
+import type { RechargeBillingType, RechargeCustomer, RechargeKind, RechargeRmChoice, SupportRecharge } from '../../../shared/contracts';
 import { RECHARGE_MAX_FILE_BYTES, rechargeBodySchema } from '../../../shared/validation';
 import { errorMessage } from '../../lib/api/client';
 import { rechargesApi } from '../../lib/api/endpoints';
 import { looksLike } from '../../lib/checklistUpload';
 import { uploadToTicket } from '../../lib/uploadToTicket';
-import { Dialog, ErrorBanner, Field, btn, inputCls, useDebounced } from '../team-member/pipeline/shared';
+import { Dialog, ErrorBanner, Field, btn, inputCls, selectCls, useDebounced } from '../team-member/pipeline/shared';
 import { BILLING_LABEL, KIND_LABEL, amountNumber, cleanAmount, rechargeMoney, sumAmounts, todayIndia } from './rechargeParts';
 
 const PROOF_TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', pdf: 'application/pdf' };
@@ -15,8 +15,8 @@ const newRequestId = () => (globalThis.crypto?.randomUUID ? globalThis.crypto.ra
 
 interface Shot { id: string; name: string; size: number }
 
-/** Choose the customer: typed search over the customers this person may see. The Relationship Manager is shown, never chosen. */
-const CustomerPicker: React.FC<{ value: RechargeCustomer | null; onPick: (c: RechargeCustomer | null) => void; error?: string }> = ({ value, onPick, error }) => {
+/** Choose the customer: typed search over the customers this person may see. The customer's own Relationship Manager is shown here; who is credited is chosen below. */
+const CustomerPicker: React.FC<{ value: RechargeCustomer | null; onPick: (c: RechargeCustomer | null) => void; error?: string; canChoose?: boolean }> = ({ value, onPick, error, canChoose }) => {
   const [text, setText] = useState('');
   const q = useDebounced(text, 250);
   const [items, setItems] = useState<RechargeCustomer[] | null>(null);
@@ -38,9 +38,9 @@ const CustomerPicker: React.FC<{ value: RechargeCustomer | null; onPick: (c: Rec
         <dl className="grid grid-cols-1 sm:grid-cols-3 gap-x-4 gap-y-1 text-xs">
           <div className="min-w-0"><dt className="text-slate-500">Email</dt><dd className="text-slate-800 break-words">{value.email || <span className="text-amber-700">Not on record (Accounts will complete it)</span>}</dd></div>
           <div className="min-w-0"><dt className="text-slate-500">Phone</dt><dd className="text-slate-800 break-words">{value.phone || '-'}</dd></div>
-          <div className="min-w-0"><dt className="text-slate-500">Relationship Manager</dt><dd className="text-slate-800 font-semibold break-words" data-testid="recharge-rm">{value.rmName || 'None assigned'}</dd></div>
+          <div className="min-w-0"><dt className="text-slate-500">{canChoose ? 'Customer\'s Relationship Manager' : 'Relationship Manager'}</dt><dd className="text-slate-800 font-semibold break-words" data-testid="recharge-rm">{value.rmName || 'None assigned'}</dd></div>
         </dl>
-        {!value.rmId && <p className="text-xs text-rose-700">This customer has no Relationship Manager yet. Ask your Team Lead to assign one before recording a recharge.</p>}
+        {!value.rmId && <p className="text-xs text-rose-700">{canChoose ? 'This customer has no Relationship Manager yet. Choose who is credited with this recharge below.' : 'This customer has no Relationship Manager yet. Ask your Team Lead to assign one before recording a recharge.'}</p>}
       </div>
     );
   }
@@ -68,9 +68,12 @@ const CustomerPicker: React.FC<{ value: RechargeCustomer | null; onPick: (c: Rec
   );
 };
 
-/** Create (existing absent) or edit (existing present) one recharge. The server checks everything again and reads the Relationship Manager from the customer. */
+/** Create (existing absent) or edit (existing present) one recharge. The server checks everything again: the Relationship Manager is the customer's own unless another Support member is chosen (and the database checks the choice). */
 export const RechargeForm: React.FC<{ kind: RechargeKind; existing?: SupportRecharge; onClose: () => void; onSaved: (r: SupportRecharge) => void }> = ({ kind, existing, onClose, onSaved }) => {
   const [customer, setCustomer] = useState<RechargeCustomer | null>(null);
+  /** who may be credited: null while loading, 'off' when the database cannot offer the choice yet (the customer's own RM is then used, as before) */
+  const [choices, setChoices] = useState<RechargeRmChoice[] | 'off' | null>(null);
+  const [rmPick, setRmPick] = useState('');
   const [billing, setBilling] = useState<RechargeBillingType>(existing?.billingType ?? 'NON_GST');
   const [rechargeDate, setRechargeDate] = useState(existing?.rechargeDate?.slice(0, 10) ?? todayIndia());
   const [amount, setAmount] = useState(existing ? String(existing.rechargeAmount) : '');
@@ -89,7 +92,15 @@ export const RechargeForm: React.FC<{ kind: RechargeKind; existing?: SupportRech
   const gstAmount = billing === 'GST' ? gst : '';
   const total = sumAmounts(amount, gstAmount);
 
-  const choose = (c: RechargeCustomer | null) => { setCustomer(c); if (c?.gstin && !gstin) setGstin(c.gstin); setErrors(e => ({ ...e, customerId: '' })); };
+  useEffect(() => {
+    if (existing) return;
+    let live = true;
+    rechargesApi.rmChoices().then(r => { if (live) setChoices(r); }).catch(() => { if (live) setChoices('off'); });
+    return () => { live = false; };
+  }, [existing]);
+  const canChoose = !existing && Array.isArray(choices);
+
+  const choose = (c: RechargeCustomer | null) => { setCustomer(c); setRmPick(''); if (c?.gstin && !gstin) setGstin(c.gstin); setErrors(e => ({ ...e, customerId: '', rmId: '' })); };
 
   const upload = async (file: File | undefined) => {
     if (!file) return;
@@ -131,7 +142,7 @@ export const RechargeForm: React.FC<{ kind: RechargeKind; existing?: SupportRech
     const next: Record<string, string> = {};
     if (!parsed.success) for (const i of parsed.error.issues) { const k = i.path[0] === 'screenshotId' ? 'screenshot' : String(i.path[0] ?? 'form'); next[k] = next[k] ?? i.message; }
     if (!existing && !customer) next.customerId = 'Choose the customer.';
-    if (!existing && customer && !customer.rmId) next.customerId = 'This customer has no Relationship Manager yet.';
+    if (!existing && customer && !customer.rmId && !(canChoose && rmPick)) next[canChoose ? 'rmId' : 'customerId'] = canChoose ? 'Choose the Relationship Manager for this recharge.' : 'This customer has no Relationship Manager yet.';
     if (billing === 'GST' && !/^[0-9]{2}[A-Z0-9]{10}[0-9A-Z]{3}$/.test(gstin.replace(/\s+/g, '').toUpperCase())) next.gstNumber = "Enter the customer's valid 15-character GST number.";
     if (!shot) next.screenshot = 'Upload the screenshot of the payment.';
     if (rechargeDate > todayIndia()) next.rechargeDate = 'The recharge date cannot be in the future.';
@@ -141,7 +152,7 @@ export const RechargeForm: React.FC<{ kind: RechargeKind; existing?: SupportRech
     try {
       const saved = existing
         ? await rechargesApi.update(existing.id, { ...parsed.data, screenshotId: newShot ? shot?.id : undefined })
-        : await rechargesApi.create(kind, customer!.id, parsed.data, requestId.current);
+        : await rechargesApi.create(kind, customer!.id, parsed.data, requestId.current, canChoose && rmPick ? rmPick : undefined);
       onSaved(saved);
     } catch (err) {
       setProblem(errorMessage(err));
@@ -162,8 +173,20 @@ export const RechargeForm: React.FC<{ kind: RechargeKind; existing?: SupportRech
               <div className="text-slate-600 break-words">{[existing.customerPhone, existing.customerEmail].filter(Boolean).join(' · ') || '-'}</div>
               <div className="text-slate-600">Relationship Manager: <b data-testid="recharge-rm">{existing.rmName ?? 'Not recorded'}</b></div>
             </div>
-          ) : <CustomerPicker value={customer} onPick={choose} error={err('customerId')} />}
+          ) : <CustomerPicker value={customer} onPick={choose} error={err('customerId')} canChoose={canChoose} />}
         </div>
+
+        {canChoose && customer && (
+          <Field label="Credit this recharge to (Relationship Manager)" htmlFor="rc-rm" required error={err('rmId')}>
+            <select id="rc-rm" className={`${selectCls} w-full`} value={rmPick} onChange={e => { setRmPick(e.target.value); setErrors(x => ({ ...x, rmId: '' })); }} aria-invalid={!!err('rmId')} data-testid="recharge-rm-select">
+              <option value="">{customer.rmId ? `${customer.rmName ?? 'Customer\'s Relationship Manager'} (customer\'s own)` : 'Choose the Relationship Manager'}</option>
+              {(choices as RechargeRmChoice[]).filter(c => c.id !== customer.rmId).map(c => <option key={c.id} value={c.id}>{c.name}{c.teamName ? ` · ${c.teamName}` : ''}</option>)}
+            </select>
+            <p className="mt-1 text-[11px] text-slate-500" data-testid="recharge-rm-hint">
+              {rmPick ? 'The recharge amount is added to this person in the RM-wise report. The customer\'s own Relationship Manager is not changed.' : 'The recharge amount is added to this Relationship Manager in the RM-wise report. Pick another Support member to credit them instead.'}
+            </p>
+          </Field>
+        )}
 
         <fieldset className="space-y-2">
           <legend className="block text-xs font-medium text-slate-600 mb-1">Billing<span aria-hidden="true"> *</span></legend>
