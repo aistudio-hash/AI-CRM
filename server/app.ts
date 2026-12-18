@@ -53,6 +53,7 @@ import { runAllSubscriptionMessages } from './automations/subscriptionMessages.j
 import { applyDeliveryReport, normalizeProviderStatus, runInvoiceWhatsApp } from './invoices/whatsapp.js';
 import { answerProposal, viewProposal } from './proposals/public.js';
 import { applyProposalDeliveryReport, runProposalWhatsApp } from './proposals/whatsapp.js';
+import { careerWelcomeQuietly, runCareerWelcomeWhatsApp } from './careers/welcomeWhatsapp.js';
 import { applyLeadDeliveryReport, assignsLeads, leadWhatsAppQuietly, runLeadWhatsApp } from './leads/whatsapp.js';
 import { StorageRepository } from './repositories/StorageRepository.js';
 import { timingSafeEqual } from 'node:crypto';
@@ -421,6 +422,8 @@ app.on(['GET', 'POST'], '/internal/automations/dispatch', async c => {
   const demoWhatsApp = await runDemoWhatsApp().catch(err => ({ error: err instanceof Error ? err.message : 'failed' }));
   // proposal links by WhatsApp: retries of a busy provider (20270520000100); never throws
   const proposalWhatsApp = await runProposalWhatsApp();
+  // the careers welcome WhatsApp: the retries and anything left waiting (20270523000100); never throws
+  const careerWelcomeWhatsApp = await runCareerWelcomeWhatsApp();
   // Crocodial (read-only): leads, call logs, follow-ups and remarks of the connections that are switched on, at most every
   // CROCODIAL_SYNC_EVERY_MINUTES (default 60) each; a long first pull continues on the next runs. Never throws.
   const crocodial = await crocodialSyncQuietly(15_000);
@@ -453,7 +456,7 @@ app.on(['GET', 'POST'], '/internal/automations/dispatch', async c => {
     const { error } = await getServiceClient().rpc('email_purge_old');
     if (error && !/email_purge_old/.test(error.message)) log('error', 'email log purge failed', c, { message: error.message });
   }
-  return c.json(ok({ ...(await runDispatch({ limit: 50, budgetMs: 25_000 })), attendancePlaces, meetings, mdSummaries, quotationsExpired, ticketsEscalated, employeeTransfers, tcFollowups, hr, welcomeEmails, recruitmentEmails, financeMail, subscriptionReminders, subscriptionMessages, invoiceWhatsApp, leadWhatsApp, demoWhatsApp, proposalWhatsApp, crocodial, razorpayPayouts, performance, topPerformers, reportAnalysis, training, careers }));
+  return c.json(ok({ ...(await runDispatch({ limit: 50, budgetMs: 25_000 })), attendancePlaces, meetings, mdSummaries, quotationsExpired, ticketsEscalated, employeeTransfers, tcFollowups, hr, welcomeEmails, recruitmentEmails, financeMail, subscriptionReminders, subscriptionMessages, invoiceWhatsApp, leadWhatsApp, demoWhatsApp, proposalWhatsApp, careerWelcomeWhatsApp, crocodial, razorpayPayouts, performance, topPerformers, reportAnalysis, training, careers }));
 });
 
 // Supabase "Send Email" auth hook: Supabase hands every sign-up / reset / invite e-mail to the CRM, which sends it through its own mail setup
@@ -614,7 +617,10 @@ app.post('/candidate-auth/register', async c => {
   if (email !== 'none' && isDisposableEmail(email)) {
     throw new AppError('VALIDATION_ERROR', 'Use a permanent e-mail address: temporary or throwaway addresses cannot be used.', { fields: { email: 'Use a permanent e-mail address.' } });
   }
-  return c.json(ok(await registerCandidate(body)), 201);
+  const registered = await registerCandidate(body);
+  // the welcome WhatsApp goes out right after the response (best effort; the scheduled run sends the rest)
+  if ((body as { whatsappConsent?: unknown } | undefined)?.whatsappConsent === true) await afterResponse(c, careerWelcomeQuietly());
+  return c.json(ok(registered), 201);
 });
 
 // The Candidate Portal asks here before it signs a candidate in, sends a reset link (both go to Supabase directly) or submits an

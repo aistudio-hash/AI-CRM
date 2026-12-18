@@ -2996,7 +2996,9 @@ export const candidateRegisterSchema = z
     name: z.string().trim().min(2, 'Enter your full name.').max(160, 'Use at most 160 characters.'),
     email: emailSchema,
     phone: mobileSchema,
-    password: z.string().min(10, 'Use at least 10 characters.').max(72, 'Use at most 72 characters.')
+    password: z.string().min(10, 'Use at least 10 characters.').max(72, 'Use at most 72 characters.'),
+    // "Send me updates on WhatsApp" (the careers welcome message, docs/CAREERS_WELCOME_WHATSAPP.md): sent only when ticked
+    whatsappConsent: z.boolean().optional()
   })
   .strict();
 export type CandidateRegisterInput = z.infer<typeof candidateRegisterSchema>;
