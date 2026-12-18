@@ -1,5 +1,5 @@
-import type { TaskDeletePreview, TaskDeleteResult, TaskDueDateResult, TaskManagement, TaskNoteResult, TaskReopenResult } from '../../shared/contracts.js';
-import { taskDueDateSchema, taskNoteSchema, taskReopenSchema, uuidSchema } from '../../shared/validation.js';
+import type { CompletedTasksPage, TaskDeletePreview, TaskDeleteResult, TaskDueDateResult, TaskManagement, TaskNoteResult, TaskReopenResult } from '../../shared/contracts.js';
+import { completedTasksQuerySchema, taskDueDateSchema, taskNoteSchema, taskReopenSchema, uuidSchema } from '../../shared/validation.js';
 import { parse } from '../http/validate.js';
 import type { WorkTaskRepository } from '../repositories/WorkTaskRepository.js';
 
@@ -14,5 +14,7 @@ export class WorkTaskService {
   management(id: string): Promise<TaskManagement> { return this.repo.management(parse(uuidSchema, id)); }
   addNote(id: string, body: unknown): Promise<TaskNoteResult> { return this.repo.addNote(parse(uuidSchema, id), parse(taskNoteSchema, body)); }
   reopen(id: string, body: unknown): Promise<TaskReopenResult> { return this.repo.reopen(parse(uuidSchema, id), parse(taskReopenSchema, body)); }
+  // Team Tasks: the Completed list; the filters are validated here, what the caller may read is decided by the database function
+  completed(query: unknown): Promise<CompletedTasksPage> { return this.repo.completed(parse(completedTasksQuerySchema, query)); }
   setDueDate(id: string, body: unknown): Promise<TaskDueDateResult> { return this.repo.setDueDate(parse(uuidSchema, id), parse(taskDueDateSchema, body)); }
 }

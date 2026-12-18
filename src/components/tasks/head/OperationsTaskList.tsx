@@ -14,11 +14,11 @@ import { TaskTreeNode } from './TaskTreeNode';
 const FN: Record<string, string> = { SALES: 'Sales', SUPPORT: 'Support', ALL: 'Whole department' };
 const DEADLINES: [OpsDeadlineFilter, string][] = [['ALL', 'Any deadline'], ['OVERDUE', 'Overdue'], ['TODAY', 'Due today'], ['WEEK', 'Due in 7 days'], ['NONE', 'No due date']];
 const STATUSES: [OpsStatusFilter, string][] = [['ALL', 'All statuses'], ['ASSIGNED', STATUS_UI.ASSIGNED.label], ['IN_PROGRESS', STATUS_UI.IN_PROGRESS.label], ['BLOCKED', STATUS_UI.BLOCKED.label],
-  ['COMPLETED', STATUS_UI.COMPLETED.label], ['NOT_COMPLETED', STATUS_UI.NOT_COMPLETED.label], ['OVERDUE', 'Overdue']];
+  ['NOT_COMPLETED', STATUS_UI.NOT_COMPLETED.label], ['OVERDUE', 'Overdue']];
 
 /**
- * "Tasks you assigned": the tasks the signed-in CEO gave out, each with its chain (the list comes from operations_tasks, which returns only what this person
- * gave). Search, filters and sorting work on what was loaded (at most 200 tasks). Clicking a card opens the task's full details and update history.
+ * "Tasks you assigned": the tasks the signed-in CEO gave out that are not completed, each with its chain (the list comes from operations_tasks_active, which returns
+ * only what this person gave; a completed task is in the Completed tab). Search, filters and sorting work on what was loaded (at most 200 tasks). Clicking a card opens the task's full details and update history.
  */
 export const OperationsTaskList: React.FC<{ tasks: TaskNode[] | null; onChanged: () => void }> = ({ tasks, onChanged }) => {
   const ws = useTaskWorkspace(onChanged);
@@ -66,7 +66,7 @@ export const OperationsTaskList: React.FC<{ tasks: TaskNode[] | null; onChanged:
           </p>
         </div>
       )}
-      {tasks === null ? <LoadingLine /> : tasks.length === 0 ? <EmptyState title="No tasks assigned yet" hint="Tasks you give to Department Heads appear here with everyone they reached." />
+      {tasks === null ? <LoadingLine /> : tasks.length === 0 ? <EmptyState title="No active tasks" hint="Tasks you give to Department Heads appear here with everyone they reached, until they are completed. Finished tasks are in the Completed tab." />
         : shown.length === 0 ? <EmptyState title="No task matches" hint="Change or clear the search and filters." /> : (
           shown.map(t => {
             const late = nodeOverdue(t, today);

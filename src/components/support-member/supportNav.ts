@@ -90,7 +90,7 @@ export function supportHeadMenu(o: { crocodialTeam: boolean; handoversWaiting?: 
         ...(o.crocodialTeam ? [{ id: 'crocodial' as const, tabs: [tab<P>('crocodial', 'Team calls')] }] : [])
       ] },
       { label: 'Team', workspaces: [
-        { id: 'team-tasks', badge: o.pendingUpdates || undefined, tabs: [tab<P>('assign', 'Assign'), tab<P>('work-updates', 'Work updates'), tab<P>('reports', 'Task reports'),
+        { id: 'team-tasks', badge: o.pendingUpdates || undefined, tabs: [tab<P>('assign', 'Assign'), tab<P>('completed-tasks', 'Completed'), tab<P>('work-updates', 'Work updates'), tab<P>('reports', 'Task reports'),
           tab<P>('daily', 'Daily tasks'), tab<P>('activity', 'Team activity')] },
         { id: 'team', tabs: [tab<P>('team', 'Members and access'), tab<P>('performance', 'Team performance'), tab<P>('top-performers', 'Rankings'),
           tab<P>('team-attendance', 'Team attendance'), tab<P>('employee-reviews', 'Internship reviews')] }

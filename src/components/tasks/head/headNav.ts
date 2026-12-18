@@ -25,7 +25,7 @@ const tab = (page: P, label: string) => ({ page, label, segment: '' });
 const one = (id: W['id'], page: P): W => ({ id, tabs: [tab(page, '')] });
 
 export function departmentHeadMenu(o: HeadMenuOptions): RoleMenu<P> {
-  const teamTasks: W = { id: 'team-tasks', badge: o.pendingUpdates || undefined, tabs: [tab('assign', 'Assign'), tab('work-updates', 'Work updates'),
+  const teamTasks: W = { id: 'team-tasks', badge: o.pendingUpdates || undefined, tabs: [tab('assign', 'Assign'), tab('completed-tasks', 'Completed'), tab('work-updates', 'Work updates'),
     tab('reports', 'Task reports'), tab('daily', 'Daily tasks'), tab('activity', 'Team activity')] };
   const team: W = { id: 'team', tabs: [tab('team', 'Members and access'), tab('performance', 'Team performance'), tab('top-performers', 'Rankings'),
     tab('team-attendance', 'Team attendance'), tab('employee-reviews', 'Internship reviews')] };

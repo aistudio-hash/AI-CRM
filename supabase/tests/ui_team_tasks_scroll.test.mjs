@@ -7,6 +7,7 @@ import { createServer } from 'node:http';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { build } from 'esbuild';
+import { routeCompleted } from './ui/completedRoute.mjs';
 
 const require = createRequire(import.meta.url);
 let chromium;
@@ -49,7 +50,8 @@ const LONG = () => {
   window.mount();
 };
 const open = async page => {
-  await page.locator('article[data-task-card="t-rutuja"]').getByText('Delegated by Ashwini rajput').click();
+  // her task is completed, so it is in the Completed section
+  await page.getByTestId('completed-section').locator('article[data-task-card="t-rutuja"]').getByRole('heading').first().click();
   await page.getByTestId('task-workspace').waitFor();
   await page.getByTestId('update-record').first().waitFor();
 };
@@ -81,6 +83,7 @@ try {
     const page = await ctx.newPage();
     page.on('pageerror', e => errors.push(String(e)));
     await page.route('**/api/v1/work-tasks/**', notFound);
+    await routeCompleted(page);
     await page.goto(base);
     await page.evaluate(LONG);
     await page.getByRole('heading', { name: /Tasks you assigned/ }).waitFor();
