@@ -126,7 +126,7 @@ When the catalogue is empty, the New quotation screen no longer tells the Busine
 
 The New quotation catalogue is deliberately minimal:
 
-* **Cards:** a small icon, the service name, small Monthly / Semi-Annual / Annual boxes (only where the sheet has that choice), the price and Add to cart. A one-time or per-template service shows its single price.
+* **Cards:** monochrome (white, black, grey), text only. Each card shows the category, the service name, one full-width row per package with its price (the selected row has a dark border), and Add to Cart. A one-time or per-template service shows a single row with its price.
 * **Price Pending:** a small label appears only where the sheet has no confirmed price.
 * **Not shown on cards:** package IDs, banners and long descriptions, and the floor-price rule rows. The database still enforces the floor.
 * **Cart:** name, plan, − / + quantity, an optional discount %, the price, remove and the total. Save Draft and Review Quotation are its only buttons.
