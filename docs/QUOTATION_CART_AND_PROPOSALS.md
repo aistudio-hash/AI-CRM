@@ -112,3 +112,12 @@ There is a single company price catalogue (`public.catalog_packages`, with no de
 * Packages with a confirmed price can be quoted without approval. A missing price (PRICE_PENDING) or a discount still follows the existing rules.
 
 When the catalogue is empty, the New quotation screen no longer tells the Business Associate to ask their Department Head.
+
+## Catalogue layout and billing types (December 2026)
+
+* **Cards:** three per row only on a wide desktop (`2xl`); two on a laptop, one on a phone. Each card has the same height, with its Add to cart button aligned at the bottom.
+  * Each card opens with a coloured illustration panel for its category.
+  * A price panel shows the selected package's price, or "Price Confirmation Required", with the package ID in small print.
+  * The repeated plan summary is gone.
+* **Billing type:** a service the sheet bills once or per template shows that single billing, not Monthly / Semi-Annual / Annual. This covers "Blue Tick – one-time", "Template Approval – per template" and the one-time registration. Its first package ID is used, and the card says that Finance confirms which ID applies. These are unpriced, so a quotation that contains one cannot be finalised until a price is confirmed.
+* **Cart:** the cart stays in view on a laptop and scrolls on its own. It holds the only Save draft and Review Quotation buttons, and the final value is highlighted. On the BA draft, the page's bottom action bar no longer floats over the cards.

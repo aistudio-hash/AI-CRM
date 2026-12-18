@@ -442,12 +442,13 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
 
       {preview && <QuotationPreview form={form} q={q} est={est} names={{ ...Object.fromEntries(prices.map(p => [p.serviceCode, p.name])), ...Object.fromEntries(catalog.map(p => [p.packageId, `${p.serviceName} (${p.planLabel || p.plan})`])) }} client={client ? { name: client.name, company: client.company ?? null } : null} />}
 
-      <div className="sticky bottom-0 z-10 -mx-4 sm:mx-0 border-t sm:border sm:rounded-2xl border-slate-200 bg-white/95 backdrop-blur p-3 flex flex-wrap items-center gap-2 shadow-sm">
+      <div className={`${source.proposalFirst && !final ? '' : 'sticky bottom-0 z-10'} -mx-4 sm:mx-0 border-t sm:border sm:rounded-2xl border-slate-200 bg-white/95 backdrop-blur p-3 flex flex-wrap items-center gap-2 shadow-sm`}>
         {notMine && !final ? (
           <button type="button" className={tcBtn.secondary} onClick={() => setPreview(p => !p)}><Eye className="w-4 h-4" aria-hidden="true" /> {preview ? 'Hide preview' : 'Preview'}</button>
         ) : !final ? (
           <>
-            <button type="button" className={tcBtn.secondary} onClick={() => void onSave()} disabled={busy !== null}><Save className="w-4 h-4" aria-hidden="true" /> {busy === 'save' ? 'Saving…' : 'Save Draft'}</button>
+            {/* the BA page's Save draft is in the cart (one button, always in view) */}
+            {!source.proposalFirst && <button type="button" className={tcBtn.secondary} onClick={() => void onSave()} disabled={busy !== null}><Save className="w-4 h-4" aria-hidden="true" /> {busy === 'save' ? 'Saving…' : 'Save Draft'}</button>}
             <button type="button" className={tcBtn.secondary} onClick={() => setPreview(p => !p)}><Eye className="w-4 h-4" aria-hidden="true" /> {preview ? 'Hide preview' : 'Preview'}</button>
             {q && <button type="button" className={tcBtn.secondary} onClick={() => void onReview()} disabled={busy !== null || reviewed}>{reviewed ? 'Reviewed ✓' : 'I have reviewed this draft'}</button>}
             <span className="flex-1" />
