@@ -905,6 +905,8 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/support/recharge-customers', handler: recharges.customers },
   { method: 'GET', path: '/support/recharge-customers/:id', handler: recharges.customerContext },
   { method: 'GET', path: '/support/recharge-performance', handler: recharges.performance },
+  { method: 'GET', path: '/support/recharge-report', handler: recharges.report },
+  { method: 'GET', path: '/support/recharge-report-filters', handler: recharges.reportFilters },
   { method: 'GET', path: '/support/recharges/:id', handler: recharges.get },
   { method: 'POST', path: '/support/recharges/:id/update', handler: recharges.update, options: S },
   { method: 'POST', path: '/support/recharges/:id/verify', handler: recharges.verify, options: S },
