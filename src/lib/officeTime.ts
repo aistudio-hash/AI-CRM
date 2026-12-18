@@ -11,6 +11,13 @@ export const officeMonth = (): string => officeToday().slice(0, 7);
 export const formatClock = (iso: string | null | undefined): string =>
   iso ? new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: OFFICE_TZ }).toUpperCase() : '';
 
+/** "10:00 AM" for an office-time "HH:MM" (the Day starts the database returns). */
+export const formatHm = (hm: string | null | undefined): string => {
+  if (!hm) return '';
+  const [h, m] = hm.split(':').map(Number);
+  return `${String(h % 12 || 12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+};
+
 /** An office-time date and HH:MM as an ISO instant. */
 export const officeInstant = (date: string, time: string): string => new Date(`${date}T${time}:00+05:30`).toISOString();
 

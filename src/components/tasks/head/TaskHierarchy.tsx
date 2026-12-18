@@ -207,7 +207,7 @@ const ReceivedTask: React.FC<{ task: WorkTask; data: WorkTaskData; leads: { id: 
     setNotice(null);
     try {
       await workTasksApi.delegateToTeamLead(task.id, lead, note, due || null);
-      setNotice({ ok: true, text: `Passed to ${nameOf(data.people, lead)}.` });
+      setNotice({ ok: true, text: `Passed to ${nameOf(data.directory, lead)}.` });
       setLead('');
       setNote('');
       await data.reload();
@@ -224,7 +224,7 @@ const ReceivedTask: React.FC<{ task: WorkTask; data: WorkTaskData; leads: { id: 
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2"><h3 className="text-[15px] font-extrabold text-slate-900">{task.title}</h3><PriorityPill priority={task.priority} /></div>
-          <p className="text-[13px] text-slate-500 mt-1">From <strong className="text-slate-700">{nameOf(data.people, task.assignedBy)}</strong>{task.dueDate ? ` · due ${fmtDate(task.dueDate)}` : ''}</p>
+          <p className="text-[13px] text-slate-500 mt-1">From <strong className="text-slate-700">{nameOf(data.directory, task.assignedBy)}</strong>{task.dueDate ? ` · due ${fmtDate(task.dueDate)}` : ''}</p>
           {task.description ? <p className="text-[13px] text-slate-600 mt-1 whitespace-pre-line">{task.description}</p> : null}
         </div>
         <StatusPill status={task.status} />
@@ -246,7 +246,7 @@ const ReceivedTask: React.FC<{ task: WorkTask; data: WorkTaskData; leads: { id: 
           )}
         </div>
         <div className="p-3 rounded-xl border border-slate-200">
-          <UpdateForm task={task} sendTo={nameOf(data.people, task.assignedBy)} onSubmit={async input => { await workTasksApi.submitUpdate(task.id, input); await data.reload(); }} />
+          <UpdateForm task={task} sendTo={nameOf(data.directory, task.assignedBy)} onSubmit={async input => { await workTasksApi.submitUpdate(task.id, input); await data.reload(); }} />
         </div>
       </div>
       {tree && tree.children.length ? <ul aria-label="Who has it">{tree.children.map(c => <TaskTreeNode key={c.id} node={c} depth={1} />)}</ul> : null}

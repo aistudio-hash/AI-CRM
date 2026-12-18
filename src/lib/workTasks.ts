@@ -207,7 +207,7 @@ export const workTasksApi = {
   takeMyself: (taskId: string, note?: string) => rpc<void>('take_task_myself', { p_task: taskId, p_note: note?.trim() || null }),
   hierarchy: (taskId: string) => rpc<TaskNode>('task_hierarchy', { p_task: taskId }),
   operationsTasks: () => rpc<TaskNode[]>('operations_tasks', {}),
-  /** The CEO's task chains without the completed ones, decided by the database (20270521000100). Before that migration is run the list is the same
+  /** The CEO's task chains without the completed ones, decided by the database (20270523000100). Before that migration is run the list is the same
    *  chains with the completed ones left out here. */
   operationsTasksActive: async (): Promise<TaskNode[]> => {
     const { data, error } = await db().rpc('operations_tasks_active', {});
@@ -240,7 +240,7 @@ export const workTasksApi = {
   addNote: (taskId: string, input: { kind: TaskNoteKind; body: string }) => api.post<TaskNoteResult>(`/work-tasks/${taskId}/notes`, input),
   reopen: (taskId: string, input: { reason: string; progress?: number | null }) => api.post<TaskReopenResult>(`/work-tasks/${taskId}/reopen`, input),
   setDueDate: (taskId: string, input: { dueDate: string; reason?: string }) => api.post<TaskDueDateResult>(`/work-tasks/${taskId}/due-date`, input),
-  // ---- The Completed list (20270521000100): through the API; the database reads what the caller may see and searches, filters, sorts and pages ----
+  // ---- The Completed list (20270523000100): through the API; the database reads what the caller may see and searches, filters, sorts and pages ----
   /** One page of the completed tasks the signed-in person may read; null when the database has not been given the migration yet (the tab says so). */
   completed: async (q: CompletedTasksQueryParams = {}): Promise<CompletedTasksPage | null> => {
     const qs = new URLSearchParams();
@@ -299,6 +299,12 @@ export interface WorkTaskData {
   tasks: WorkTask[];
   updates: WorkTaskUpdate[];
   people: Person[];
+  /**
+   * Everybody who can be NAMED on these screens: `people` plus the people on the tasks and task updates the signed-in person may read (20270509000200),
+   * who are not always in `people` (an Operations Head's task to the head of another department; the Operations Head who gave a head their task).
+   * Use it to look a name up (nameOf, isDirectMemberTask); keep using `people` to offer somebody as a choice.
+   */
+  directory: Person[];
   teams: TeamRef[];
   loading: boolean;
   error: string | null;
@@ -308,14 +314,28 @@ export interface WorkTaskData {
 }
 
 /** Loads every task / update / person the signed-in user may see and keeps it live. */
+/** One row of `profiles` or of work_task_people() (the same columns) as a Person. */
+const toPerson = (r: any): Person => ({
+  id: r.id,
+  fullName: r.full_name,
+  role: r.role,
+  teamId: r.team_id,
+  departmentId: r.department_id,
+  status: r.status,
+  position: r.position ?? null
+});
+
 /** One download of everything the task screens show: the tasks, their updates, the people and teams, and which tasks the caller may delete. */
 async function fetchWorkTasks() {
   const supabase = getSupabase()!;
-  const [t, u, p, tm] = await Promise.all([
+  const [t, u, p, tm, named] = await Promise.all([
     supabase.from('work_tasks').select('*').order('created_at', { ascending: false }).limit(1000),
     supabase.from('work_task_updates').select('*').order('created_at', { ascending: false }).limit(2000),
     supabase.from('profiles').select('id, full_name, role, team_id, department_id, status, position').order('full_name'),
-    supabase.from('teams').select('id, name, division')
+    supabase.from('teams').select('id, name, division'),
+    // the people on the tasks the caller may read, whose profiles the caller's own scope may not list (20270509000200); before that migration is run the
+    // call fails and the screens name the people `profiles` lists, as before
+    supabase.rpc('work_task_people')
   ]);
   // which cards get a Delete option: one call for the whole list; before the migration runs (or on any error) no card has one
   let deletable: string[] = [];
@@ -323,13 +343,14 @@ async function fetchWorkTasks() {
     const d = await supabase.rpc('work_tasks_deletable', { p_ids: (t.data || []).map((x: any) => x.id) });
     deletable = d.error ? [] : ((d.data as string[] | null) ?? []);
   }
-  return { t, u, p, tm, deletable };
+  return { t, u, p, tm, named, deletable };
 }
 
 export function useWorkTasks(): WorkTaskData {
   const [tasks, setTasks] = useState<WorkTask[]>([]);
   const [updates, setUpdates] = useState<WorkTaskUpdate[]>([]);
   const [people, setPeople] = useState<Person[]>([]);
+  const [directory, setDirectory] = useState<Person[]>([]);
   const [teams, setTeams] = useState<TeamRef[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -344,7 +365,7 @@ export function useWorkTasks(): WorkTaskData {
     // shared with every other task list of this tab that asks at the same moment (src/lib/sharedLoad.ts), unless this reload follows the
     // person's own change
     if (fresh) changeCount += 1;
-    const { t, u, p, tm, deletable: canDelete } = await sharedLoad(`work-tasks:${changeCount}`, fetchWorkTasks);
+    const { t, u, p, tm, named, deletable: canDelete } = await sharedLoad(`work-tasks:${changeCount}`, fetchWorkTasks);
     const firstError = t.error || u.error || p.error || tm.error;
     if (firstError) setError(cleanError(firstError.message));
     else setError(null);
@@ -353,18 +374,13 @@ export function useWorkTasks(): WorkTaskData {
       setDeletable(new Set(canDelete));
     }
     if (!u.error) setUpdates((u.data || []).map(toUpdate));
-    if (!p.error)
-      setPeople(
-        (p.data || []).map((r: any) => ({
-          id: r.id,
-          fullName: r.full_name,
-          role: r.role,
-          teamId: r.team_id,
-          departmentId: r.department_id,
-          status: r.status,
-          position: r.position ?? null
-        }))
-      );
+    if (!p.error) {
+      const listed = (p.data || []).map(toPerson);
+      setPeople(listed);
+      // the directory is `people` plus the people on the readable tasks that `profiles` did not list; a failing call (migration not run yet) adds nobody
+      const known = new Set(listed.map(x => x.id));
+      setDirectory([...listed, ...(named.error ? [] : (named.data || []).map(toPerson).filter((x: Person) => !known.has(x.id)))]);
+    }
     if (!tm.error) setTeams((tm.data || []).map((r: any) => ({ id: r.id, name: r.name, division: r.division ?? null })));
     setLoading(false);
   }, []);
@@ -390,7 +406,7 @@ export function useWorkTasks(): WorkTaskData {
     };
   }, [load]);
 
-  return { tasks, updates, people, teams, loading, error, reload, deletable };
+  return { tasks, updates, people, directory, teams, loading, error, reload, deletable };
 }
 
 // ---------------------------------------------------------------------------

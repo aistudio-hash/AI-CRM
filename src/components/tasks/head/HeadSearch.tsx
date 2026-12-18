@@ -35,7 +35,7 @@ export const HeadSearch: React.FC<{
       tasks: data.tasks
         .filter(t => t.parentId === null && t.title.toLowerCase().includes(term))
         .slice(0, 4)
-        .map(t => ({ id: t.id, title: t.title, who: nameOf(data.people, t.assigneeId) })),
+        .map(t => ({ id: t.id, title: t.title, who: nameOf(data.directory, t.assigneeId) })),
       people: data.people
         .filter(p => p.role !== 'SUPER_ADMIN' && p.fullName.toLowerCase().includes(term))
         .slice(0, 4)

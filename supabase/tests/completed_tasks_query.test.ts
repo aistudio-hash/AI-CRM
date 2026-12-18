@@ -1,5 +1,5 @@
 /**
- * Team Tasks, the Completed list (20270521000100): the query the API accepts (completedTasksQuerySchema) and what counts as an active task.
+ * Team Tasks, the Completed list (20270523000100): the query the API accepts (completedTasksQuerySchema) and what counts as an active task.
  * The database checks the same filters again; this is the first, cheap refusal.
  */
 import { completedTasksQuerySchema } from '../../shared/validation';

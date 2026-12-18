@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, CheckCircle2, Download, Eye, FilePlus2, FileText, Pencil, Plus, Save, Send, ShieldCheck, Sparkles, Trash2, XCircle } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Download, Eye, FilePlus2, FileText, Globe2, Pencil, Plus, Save, Send, ShieldCheck, Sparkles, Trash2, XCircle } from 'lucide-react';
 import type { BaQuotationRow, CatalogPackage, QuotationDetail, ServicePrice } from '../../../shared/contracts';
 import { catalogApi } from '../../lib/api/proposals';
-import { CatalogCart, type CartLine } from '../quotations/CatalogCart';
+import { CatalogCart, planText, type CartLine } from '../quotations/CatalogCart';
 import { ProposalPanel } from '../quotations/ProposalPanel';
 import { errorMessage } from '../../lib/api/client';
 import { businessAssociateApi, quotationsApi, type BaQuotationBody } from '../../lib/api/endpoints';
@@ -101,7 +101,7 @@ const QuotationList: React.FC<{ onNew: () => void; onOpen: (id: string) => void 
   const download = async (id: string) => { const m = await openFile(() => businessAssociateApi.quotationFile(id, 'download')); if (m) setError(m); };
   return (
     <div className="space-y-5">
-      <PageTitle title="Quotation" subtitle="Draft client quotations with AI, check them, and save them as PDFs against the client." actions={<button type="button" className={tcBtn.primary} onClick={onNew}><Plus className="w-4 h-4" aria-hidden="true" /> New quotation</button>} />
+      <PageTitle title="Quotation" subtitle="Build client quotations from the price list, then share them as a personalised web proposal." actions={<button type="button" className={tcBtn.primary} onClick={onNew}><Plus className="w-4 h-4" aria-hidden="true" /> New quotation</button>} />
       {error && <ErrorBanner message={error} onRetry={load} />}
       <Card>
         {rows === null ? <Spinner label="Loading quotations…" /> : rows.length === 0 ? (
@@ -240,8 +240,11 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
     const s = await save();
     if (!s) return;
     apply(await source.finalize(s.id));
-    say('The quotation is final and its PDF is saved against the client.');
+    say(source.proposalFirst ? 'The quotation is final. Now review the web proposal below, preview it and publish it.' : 'The quotation is final and its PDF is saved against the client.');
   });
+  // Business Associate: the client step is the web proposal (Review Proposal → Preview → Approve & Publish → Send on WhatsApp)
+  const toProposal = () => setTimeout(() => document.getElementById('web-proposal')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
+  const onReviewProposal = () => act('save', async () => { const s = q && final ? q : await save(); if (!s) return; if (!q) onOpen(s.id); toProposal(); });
   const onRevise = () => act('revise', async () => { if (q) { const d = await source.revise(q.id); apply(d); onOpen(d.id); say(`Revision ${d.revision} started.`); } });
   const onFile = (action: 'view' | 'download') => act(action, async () => { if (q) { const m = await openFile(() => source.file(q.id, action)); if (m) setError(m); } });
 
@@ -285,7 +288,7 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
       {q && q.status === 'DRAFT' && (q.approvalRequired ?? q.needsApproval) && (
         <div data-testid="quote-approval" className={`p-3 rounded-xl border text-sm ${q.approvalStatus === 'APPROVED' ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : q.approvalStatus === 'REJECTED' ? 'bg-rose-50 border-rose-200 text-rose-900' : 'bg-amber-50 border-amber-200 text-amber-900'}`}>
           <p className="font-semibold flex items-center gap-1.5"><ShieldCheck className="w-4 h-4" aria-hidden="true" />
-            {q.approvalStatus === 'APPROVED' ? `Discount approved${q.approvedBy ? ` by ${q.approvedBy}` : ''}. You can generate the PDF.`
+            {q.approvalStatus === 'APPROVED' ? `Discount approved${q.approvedBy ? ` by ${q.approvedBy}` : ''}. ${source.proposalFirst ? 'You can finalise it.' : 'You can generate the PDF.'}`
               : q.approvalStatus === 'PENDING' ? 'Waiting for the CEO\'s approval of the discount.'
               : q.approvalStatus === 'REJECTED' ? `The discount was refused${q.approvalNote ? `: ${q.approvalNote}` : '.'} Change the prices, then ask again.`
               : 'Needs the CEO\'s approval: this quotation has a discount or a price below the price list.'}
@@ -317,7 +320,10 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
             <dl className="grid grid-cols-2 gap-3 text-sm">
               <div><dt className="text-xs font-medium text-slate-500">Company</dt><dd>{contact.company || '-'}</dd></div>
               <div><dt className="text-xs font-medium text-slate-500">Contact</dt><dd>{contact.phone || '-'}{contact.email ? ` · ${contact.email}` : ''}</dd></div>
-              <div className="col-span-2"><dt className="text-xs font-medium text-slate-500">Business details</dt><dd className="whitespace-pre-wrap">{contact.details || '-'}</dd></div>
+              {contact.context ? contact.context.map(r => (
+                <div key={r.label} className="col-span-2 sm:col-span-1"><dt className="text-xs font-medium text-slate-500">{r.label}</dt>
+                  <dd className="break-words">{r.href ? <a href={r.href} target="_blank" rel="noopener noreferrer" className="text-blue-700 underline">{r.value}</a> : r.value}</dd></div>
+              )) : <div className="col-span-2"><dt className="text-xs font-medium text-slate-500">Business details</dt><dd className="whitespace-pre-wrap">{contact.details || '-'}</dd></div>}
               <div className="col-span-2"><dt className="text-xs font-medium text-slate-500">Requirements</dt><dd className="whitespace-pre-wrap">{client && 'requirements' in client && client.requirements ? client.requirements : source.searchable ? 'Write them in the notes below so the AI can use them.' : 'Not written yet. Add them in Tasks so the AI can use them.'}</dd></div>
             </dl>
           )}
@@ -334,7 +340,7 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
               totals={q && !busy ? { subtotal: q.subtotal, discount: q.discountTotal, tax: q.taxTotal, total: q.total } : est}
               perLine={i => est.per[i]} onAdd={addPackage} onChange={(i, patch) => setLine(i, patch.packageId ? { ...patch, unitPrice: catalogById.get(patch.packageId)?.price?.toString() ?? '' } : patch)}
               onRemove={i => set('lines', form.lines.filter((_, j) => j !== i))}
-              onSaveDraft={notMine ? undefined : () => void onSave()} onReview={() => setPreview(true)} busy={busy !== null} />
+              onSaveDraft={notMine ? undefined : () => void onSave()} onReview={source.proposalFirst && !notMine ? () => void onReviewProposal() : () => setPreview(true)} busy={busy !== null} />
             {form.lines.some(l => !l.packageId) && <p className="mt-3 text-xs font-semibold text-slate-500">Price-list services</p>}
           </div>
         )}
@@ -364,14 +370,15 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
           })}
           {!ro && (
             <div className="flex flex-wrap gap-2">
-              <button type="button" className={tcBtn.secondary} onClick={() => addLine()}><Plus className="w-4 h-4" aria-hidden="true" /> {catalog.length > 0 ? 'Add a price-list service' : 'Add service'}</button>
-              {contact && contact.services.length > 0 && <button type="button" className={tcBtn.secondary} onClick={addInterested}>Add the services the client asked for</button>}
+              {/* with the package catalogue the cart above is the only way to add services; the old rows stay only for older quotations */}
+              {catalog.length === 0 && <button type="button" className={tcBtn.secondary} onClick={() => addLine()}><Plus className="w-4 h-4" aria-hidden="true" /> Add service</button>}
+              {catalog.length === 0 && contact && contact.services.length > 0 && <button type="button" className={tcBtn.secondary} onClick={addInterested}>Add the services the client asked for</button>}
             </div>
           )}
           <label className="flex items-center gap-2 text-sm text-slate-700 pt-1"><input type="checkbox" className="rounded border-slate-300" disabled={ro} checked={form.gstApplicable} onChange={e => set('gstApplicable', e.target.checked)} /> GST applies to this quotation (no tax is added unless you tick this)</label>
         </div>
         {flags.length > 0 && <ul className="mt-3 space-y-1" aria-label="Price review">{flags.map((f, i) => <li key={i} className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-1.5">{f.message}</li>)}</ul>}
-        <dl className="mt-4 ml-auto max-w-xs space-y-1 text-sm" data-testid="quote-totals">
+        <dl className={`mt-4 ml-auto max-w-xs space-y-1 text-sm ${catalog.length > 0 && !form.lines.some(l => !l.packageId) ? 'sr-only' : ''}`} data-testid="quote-totals">
           <div className="flex justify-between"><dt className="text-slate-500">Subtotal</dt><dd>{inr(q && !busy ? q.subtotal : est.subtotal)}</dd></div>
           {(q ? q.discountTotal : est.discount) > 0 && <div className="flex justify-between"><dt className="text-slate-500">Discount</dt><dd>- {inr(q ? q.discountTotal : est.discount)}</dd></div>}
           {form.gstApplicable && <div className="flex justify-between"><dt className="text-slate-500">GST</dt><dd>{inr(q ? q.taxTotal : est.tax)}</dd></div>}
@@ -410,7 +417,7 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
             <div>
               <span className={`${'block text-xs font-medium text-slate-600 mb-1'}`}>Service descriptions</span>
               <div className="space-y-2">{form.lines.filter(l => l.serviceCode).map(l => (
-                <div key={l.serviceCode}><label className="text-xs font-medium text-slate-500" htmlFor={`qt-sd-${l.serviceCode}`}>{priceOf.get(l.serviceCode)?.name || l.serviceCode}</label>
+                <div key={l.serviceCode}><label className="text-xs font-medium text-slate-500" htmlFor={`qt-sd-${l.serviceCode}`}>{priceOf.get(l.serviceCode)?.name || (l.packageId && catalogById.get(l.packageId) ? `${catalogById.get(l.packageId)!.serviceName} (${planText(catalogById.get(l.packageId)!)})` : l.serviceCode)}</label>
                   <textarea id={`qt-sd-${l.serviceCode}`} className={`${tcInput} min-h-[60px]`} disabled={ro} maxLength={1500} value={form.serviceDescriptions[l.serviceCode] || ''} onChange={e => set('serviceDescriptions', { ...form.serviceDescriptions, [l.serviceCode]: e.target.value })} /></div>
               ))}</div>
             </div>
@@ -420,7 +427,7 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
         </div>
       </Section>
 
-      {q && q.isMine && <ProposalPanel quotation={q} />}
+      {q && q.isMine && <div id="web-proposal" className="scroll-mt-4"><ProposalPanel quotation={q} /></div>}
 
       {preview && <QuotationPreview form={form} q={q} est={est} names={{ ...Object.fromEntries(prices.map(p => [p.serviceCode, p.name])), ...Object.fromEntries(catalog.map(p => [p.packageId, `${p.serviceName} (${p.planLabel || p.plan})`])) }} client={client ? { name: client.name, company: client.company ?? null } : null} />}
 
@@ -433,17 +440,21 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
             <button type="button" className={tcBtn.secondary} onClick={() => setPreview(p => !p)}><Eye className="w-4 h-4" aria-hidden="true" /> {preview ? 'Hide preview' : 'Preview'}</button>
             {q && <button type="button" className={tcBtn.secondary} onClick={() => void onReview()} disabled={busy !== null || reviewed}>{reviewed ? 'Reviewed ✓' : 'I have reviewed this draft'}</button>}
             <span className="flex-1" />
-            {needsReview && <span className="text-xs text-amber-700">Review the AI draft before generating the PDF.</span>}
-            {!needsReview && blocked && <span className="text-xs text-amber-700">The CEO approves the discount before the PDF.</span>}
-            <button type="button" className={tcBtn.primary} onClick={() => void onFinalize()} disabled={busy !== null || needsReview || !q || blocked}><FileText className="w-4 h-4" aria-hidden="true" /> {busy === 'final' ? 'Generating…' : 'Generate PDF'}</button>
+            {needsReview && <span className="text-xs text-amber-700">Review the AI draft before {source.proposalFirst ? 'finalising' : 'generating the PDF'}.</span>}
+            {!needsReview && blocked && <span className="text-xs text-amber-700">The CEO approves the discount before {source.proposalFirst ? 'it is finalised' : 'the PDF'}.</span>}
+            {source.proposalFirst && flags.some(f => f.kind === 'PRICE_PENDING') && <span className="text-xs text-amber-700">Some packages need price confirmation before the quotation can be finalised and published.</span>}
+            {source.proposalFirst
+              ? <button type="button" className={tcBtn.primary} onClick={() => void onFinalize()} disabled={busy !== null || needsReview || !q || blocked || flags.some(f => f.kind === 'PRICE_PENDING')}><CheckCircle2 className="w-4 h-4" aria-hidden="true" /> {busy === 'final' ? 'Finalising…' : 'Finalise quotation'}</button>
+              : <button type="button" className={tcBtn.primary} onClick={() => void onFinalize()} disabled={busy !== null || needsReview || !q || blocked}><FileText className="w-4 h-4" aria-hidden="true" /> {busy === 'final' ? 'Generating…' : 'Generate PDF'}</button>}
           </>
         ) : (
           <>
-            <button type="button" className={tcBtn.primary} onClick={() => void onFile('download')} disabled={busy !== null}><Download className="w-4 h-4" aria-hidden="true" /> Download PDF</button>
-            <button type="button" className={tcBtn.secondary} onClick={() => void onFile('view')} disabled={busy !== null}><Eye className="w-4 h-4" aria-hidden="true" /> View PDF</button>
+            {source.proposalFirst && q?.isMine && <button type="button" className={tcBtn.primary} onClick={toProposal}><Globe2 className="w-4 h-4" aria-hidden="true" /> Review Proposal</button>}
+            <button type="button" className={source.proposalFirst ? tcBtn.secondary : tcBtn.primary} onClick={() => void onFile('download')} disabled={busy !== null}><Download className="w-4 h-4" aria-hidden="true" /> {source.proposalFirst ? 'PDF copy' : 'Download PDF'}</button>
+            {!source.proposalFirst && <button type="button" className={tcBtn.secondary} onClick={() => void onFile('view')} disabled={busy !== null}><Eye className="w-4 h-4" aria-hidden="true" /> View PDF</button>}
             {q?.isMine !== false && <button type="button" className={tcBtn.secondary} onClick={() => void onRevise()} disabled={busy !== null}><FilePlus2 className="w-4 h-4" aria-hidden="true" /> Create revision</button>}
             <span className="flex-1" />
-            {q?.isMine && (q.status === 'FINAL' || q.status === 'SENT') && <button type="button" className={tcBtn.primary} onClick={() => void onSend()} disabled={busy !== null}><Send className="w-4 h-4" aria-hidden="true" /> {busy === 'send' ? 'Sending…' : q.status === 'SENT' ? 'Send again' : 'Send to client'}</button>}
+            {!source.proposalFirst && q?.isMine && (q.status === 'FINAL' || q.status === 'SENT') && <button type="button" className={tcBtn.primary} onClick={() => void onSend()} disabled={busy !== null}><Send className="w-4 h-4" aria-hidden="true" /> {busy === 'send' ? 'Sending…' : q.status === 'SENT' ? 'Send again' : 'Send to client'}</button>}
             {q?.status === 'SENT' && <>
               <button type="button" className={tcBtn.secondary} onClick={() => void onOutcome('ACCEPTED')} disabled={busy !== null}><CheckCircle2 className="w-4 h-4" aria-hidden="true" /> Client accepted</button>
               <button type="button" className={tcBtn.secondary} onClick={() => void onOutcome('REJECTED')} disabled={busy !== null}><XCircle className="w-4 h-4" aria-hidden="true" /> Client rejected</button>

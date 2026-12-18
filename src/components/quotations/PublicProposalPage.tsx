@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, Clock3, Mail, MessageCircle, Phone, Sparkles, TrendingUp, Trophy, Users } from 'lucide-react';
+import { CheckCircle2, Clock3, ListChecks, Mail, MessageCircle, Phone, Sparkles, Target, TrendingUp, Trophy, Users } from 'lucide-react';
 import type { ProposalTheme, PublicProposal, PublicProposalExpired } from '../../../shared/contracts';
 import { publicProposalApi } from '../../lib/api/proposals';
 
@@ -34,6 +34,7 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: (kind: 'A
   const ins = data.insights ?? {};
   const cards = [
     { icon: Trophy, title: 'What is working', items: ins.strengths ?? [] },
+    { icon: Target, title: 'What to fix first', items: ins.weaknesses ?? [] },
     { icon: TrendingUp, title: 'Where you can grow', items: ins.opportunities ?? [] },
     { icon: Users, title: 'Your market', items: ins.competitors ?? [] }
   ].filter(c => c.items.length > 0);
@@ -67,7 +68,7 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: (kind: 'A
 
       {cards.length > 0 && (
         <Block theme={t} title="Business insights">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className={`grid grid-cols-1 gap-3 ${cards.length >= 4 ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`}>
             {cards.map(c => (
               <div key={c.title} className="rounded-xl p-4" style={{ background: t.background }}>
                 <p className="flex items-center gap-1.5 text-sm font-bold" style={{ color: t.primary }}><c.icon className="w-4 h-4" aria-hidden="true" style={{ color: t.accent }} /> {c.title}</p>
@@ -78,8 +79,15 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: (kind: 'A
         </Block>
       )}
 
-      {data.solutions.length > 0 && (
+      {(data.solutions.length > 0 || (ins.recommendations ?? []).length > 0 || (ins.requirements ?? []).length > 0) && (
         <Block theme={t} title="Recommended solutions">
+          {(ins.requirements ?? []).length > 0 && (
+            <div className="mb-3 rounded-xl p-4" style={{ background: t.background }}>
+              <p className="flex items-center gap-1.5 text-sm font-bold" style={{ color: t.primary }}><ListChecks className="w-4 h-4" aria-hidden="true" style={{ color: t.accent }} /> What you asked for</p>
+              <ul className="mt-2 space-y-1 text-sm list-disc pl-5" style={{ color: t.muted }}>{ins.requirements!.map((x, i) => <li key={i}>{x}</li>)}</ul>
+            </div>
+          )}
+          {(ins.recommendations ?? []).length > 0 && <ul className="mb-3 space-y-1.5 text-sm" style={{ color: t.muted }}>{ins.recommendations!.map((x, i) => <li key={i} className="flex gap-1.5"><CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" style={{ color: t.accent }} />{x}</li>)}</ul>}
           <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {data.solutions.map((s, i) => (
               <li key={i} className="rounded-xl p-4 border" style={{ borderColor: `${t.primary}22` }}>
@@ -99,7 +107,7 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: (kind: 'A
             <tbody>
               {inv.lines.map((l, i) => (
                 <tr key={i} className="border-t" style={{ borderColor: `${t.muted}33` }}>
-                  <td className="py-2 pr-2"><span className="font-semibold">{l.name}</span>{l.plan && <span className="block text-xs" style={{ color: t.muted }}>{l.plan}{l.ratePerMessage ? ` · ${l.messageType ?? 'messages'} at ₹${l.ratePerMessage}/message` : ''}{l.messages ? ` · about ${Math.round(l.messages).toLocaleString('en-IN')} messages` : ''}</span>}
+                  <td className="py-2 pr-2"><span className="font-semibold">{l.name}</span>{l.plan && <span className="block text-xs" style={{ color: t.muted }}>{l.plan}</span>}
                     {l.discount > 0 && <span className="block text-xs" style={{ color: t.accent }}>{l.discountPct}% off: you save {money(l.discount)}</span>}</td>
                   <td className="py-2 text-right">{l.quantity}</td>
                   <td className="py-2 text-right whitespace-nowrap">{money(l.unitPrice)}</td>

@@ -14,7 +14,7 @@ const inputCls = 'w-full px-3 py-2 rounded-xl border border-slate-200 focus:bord
 const dates = (r: LeaveRequest) => (r.endDate === r.startDate ? formatDay(r.startDate) : `${formatDay(r.startDate)} to ${formatDay(r.endDate)}`);
 const length = (r: LeaveRequest) => (r.leaveType === 'HALF_DAY' ? `Half day (${r.halfDayShift === 'AFTERNOON' ? 'afternoon' : 'morning'})` : `${r.days} day${r.days === 1 ? '' : 's'}`);
 
-const STAGE_LABEL: Record<string, string> = { TEAM_LEAD: 'Team Lead', DEPARTMENT_HEAD: 'Department Head', OPERATIONS_HEAD: 'CEO', HR: 'HR', SUPER_ADMIN: 'Managing Director', SUBMITTED: 'Requested', RESUBMITTED: 'Changed and sent again' };
+const STAGE_LABEL: Record<string, string> = { TEAM_LEAD: 'Team Lead', DEPARTMENT_HEAD: 'Department Head', OPERATIONS_HEAD: 'CEO', HR: 'HR', SUPER_ADMIN: 'Managing Director', DH_HR: 'Super Admin and HR', SUBMITTED: 'Requested', RESUBMITTED: 'Changed and sent again' };
 const DECISION_LABEL: Record<string, string> = { APPROVED: 'approved', REJECTED: 'rejected', REVISION_REQUESTED: 'asked for changes', SUBMITTED: '' };
 const when = (at: string) => new Date(at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 
@@ -266,7 +266,7 @@ const ReviewCard: React.FC<{ r: LeaveRequest; onChanged: () => void }> = ({ r, o
         ) : (
           <div className="mt-3 flex gap-2">
             <button type="button" disabled={busy} onClick={() => void decide(true)} className="flex-1 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-50 cursor-pointer">
-              {isFinal ? 'Give final approval' : chain ? `Approve (${STAGE_LABEL[r.currentStage ?? ''] ?? 'your step'})` : 'Approve and send to HR'}
+              {isFinal ? 'Give final approval' : chain ? (r.currentStage === 'DH_HR' ? 'Approve' : `Approve (${STAGE_LABEL[r.currentStage ?? ''] ?? 'your step'})`) : 'Approve and send to HR'}
             </button>
             <button type="button" disabled={busy} onClick={() => setRejecting(true)} className="flex-1 py-1.5 rounded-lg border border-rose-200 text-rose-700 text-xs font-semibold hover:bg-rose-50 cursor-pointer">Reject</button>
           </div>

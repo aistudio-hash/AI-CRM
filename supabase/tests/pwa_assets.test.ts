@@ -22,7 +22,7 @@ check(/^#[0-9a-f]{6}$/i.test(manifest.theme_color) && /^#[0-9a-f]{6}$/i.test(man
 // --- the page
 const html = readFileSync('index.html', 'utf8');
 check(/<link rel="manifest" href="\/manifest\.webmanifest"/.test(html), 'index.html links the manifest');
-check(/<meta name="theme-color" content="#[0-9a-fA-F]{6}"/.test(html) && /<meta name="apple-mobile-web-app-capable" content="yes"/.test(html)
+check(/<meta name="theme-color" content="#[0-9a-fA-F]{6}"/.test(html) && /<meta name="apple-mobile-web-app-capable" content="yes"/.test(html) && /<meta name="mobile-web-app-capable" content="yes"/.test(html)
   && /<meta name="apple-mobile-web-app-title" content="Amuwa CRM"/.test(html), 'iPhone opens the installed app full-screen, named Amuwa CRM');
 
 // --- the service worker: reminders only, never a cache of the CRM

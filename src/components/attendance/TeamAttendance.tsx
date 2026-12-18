@@ -4,6 +4,7 @@ import {
   attendanceApi, istClock, istLongDate, istToday, TEAM_STATUS_LABEL, TEAM_STATUS_TONE,
   type TeamAttendance as TeamAttendanceData, type TeamAttendanceRow, type TeamStatus
 } from '../../lib/attendance';
+import { formatHm } from '../../lib/officeTime';
 import { openAttendance } from './attendanceEvents';
 import { ROLE_LABELS } from '../../lib/auth/roleMapping';
 import type { Role } from '../../../shared/contracts';
@@ -42,7 +43,7 @@ function remarks(r: TeamAttendanceRow): string[] {
   if (r.onBreak) out.push('On lunch / break');
   if (r.earlyOutReason) out.push(`Left early: ${r.earlyOutReason}`);
   if (r.correctionPending) out.push('Correction requested');
-  if (r.status === 'NOT_PUNCHED_IN' && r.dayStart) out.push(`Day started ${r.dayStart}`);
+  if (r.status === 'NOT_PUNCHED_IN' && r.dayStart) out.push(`Day started ${formatHm(r.dayStart)}`);
   return out;
 }
 

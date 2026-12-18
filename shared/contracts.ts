@@ -2587,7 +2587,9 @@ export type LeaveStatus = 'PENDING_DEPARTMENT_HEAD' | 'PENDING_HR' | 'APPROVED' 
   // the multi-level chain (20261225000200)
   | 'PENDING_TEAM_LEAD' | 'PENDING_OPERATIONS_HEAD' | 'REJECTED_BY_TEAM_LEAD' | 'REJECTED_BY_OPERATIONS_HEAD' | 'REVISION_REQUIRED'
   // HR's own leave is approved by the Super Admin (20261228000200)
-  | 'PENDING_SUPER_ADMIN' | 'REJECTED_BY_SUPER_ADMIN';
+  | 'PENDING_SUPER_ADMIN' | 'REJECTED_BY_SUPER_ADMIN'
+  // AI Studio: the Super Admin (Department Head) and HR decide together after the Team Lead (20270508000200)
+  | 'PENDING_DH_HR';
 export interface LeaveDecision {
   name: string | null;
   at: string;
@@ -2624,8 +2626,18 @@ export interface LeaveRequest {
   /** The Super Admin's decision on HR's own leave (20261228000200). */
   superAdmin?: LeaveDecision | null;
   timeline?: LeaveTimelineEntry[];
+  /** The status of the Team Lead, Department Head and HR steps (20270508000200). */
+  stageStatus?: Partial<Record<'TEAM_LEAD' | 'DEPARTMENT_HEAD' | 'HR', LeaveStepStatus>>;
 }
-export type LeaveStage = 'TEAM_LEAD' | 'DEPARTMENT_HEAD' | 'OPERATIONS_HEAD' | 'HR' | 'SUPER_ADMIN';
+/** A row of the Super Admin's AI Studio Leave Management page. */
+export interface AiStudioLeaveRequest extends LeaveRequest {
+  designation: string | null;
+  /** The signed-in Super Admin can decide a waiting step now. */
+  canDecide: boolean;
+}
+export type LeaveStage = 'TEAM_LEAD' | 'DEPARTMENT_HEAD' | 'OPERATIONS_HEAD' | 'HR' | 'SUPER_ADMIN' | 'DH_HR';
+/** One step of a request: NOT_REQUIRED (not in its chain), WAITING (not reached), PENDING, APPROVED, REJECTED, NOT_DECIDED (the request ended first). */
+export type LeaveStepStatus = 'NOT_REQUIRED' | 'WAITING' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'NOT_DECIDED';
 export interface LeaveTimelineEntry {
   stage: LeaveStage | 'SUBMITTED' | 'RESUBMITTED';
   decision: 'SUBMITTED' | 'APPROVED' | 'REJECTED' | 'REVISION_REQUESTED';
@@ -6029,7 +6041,7 @@ export interface FieldVisitLeadQueue {
 export interface FieldVisitTelecaller { id: string; name: string; team: string; openLeads: number }
 
 // --- HR documents: NDA and Experience Letter (migration 20261229000200) ------------------------------------------------------------------
-export type HrDocType = 'NDA' | 'EXPERIENCE' | 'OFFER';
+export type HrDocType = 'NDA' | 'EXPERIENCE' | 'OFFER' | 'INCREMENT';
 export type HrDocTitle = 'Mr.' | 'Miss' | 'Mrs.' | 'Ms.';
 export interface HrDocNdaFields { letterDate: string; employeeName: string }
 export interface HrDocExperienceFields {
@@ -6047,7 +6059,8 @@ export interface HrDocExperienceFields {
 export type HrDocRequest =
   | { type: 'NDA'; employeeKey: string; fields: HrDocNdaFields }
   | { type: 'EXPERIENCE'; employeeKey: string; fields: HrDocExperienceFields }
-  | { type: 'OFFER'; employeeKey: string; fields: HrDocOfferFields | HrRoleOfferFields };
+  | { type: 'OFFER'; employeeKey: string; fields: HrDocOfferFields | HrRoleOfferFields }
+  | { type: 'INCREMENT'; employeeKey: string; fields: HrDocIncrementFields };
 /** What the HR record says about the employee (the database decides; the browser only shows it). */
 export interface HrDocPrefill {
   employee: {
@@ -6083,7 +6096,7 @@ export interface HrDocument {
   employeeName: string;
   fileName: string;
   sizeBytes: number;
-  fields: HrDocNdaFields | HrDocExperienceFields | HrDocOfferFields;
+  fields: HrDocNdaFields | HrDocExperienceFields | HrDocOfferFields | HrDocIncrementStored;
   generatedBy: string | null;
   createdAt: string;
 }
@@ -6106,6 +6119,33 @@ export interface HrDocOfferFields {
   /** The wording of this letter (the master template's, possibly edited for this letter) and the master version it started from. */
   content: HrOfferContent;
   templateVersion: number;
+}
+// --- HR letters: the Increment Letter (migration 20270517000100) ---------------------------------------------------------------------------
+import type { HrIncrementContent } from './hrIncrement.js';
+export type { HrIncrementContent } from './hrIncrement.js';
+/** What the browser sends. The employee's name, ID, designation and department come from the HR record, and the revised salary and the percentage are computed by the server. */
+export interface HrDocIncrementFields {
+  letterDate: string;
+  incrementEffectiveDate: string;
+  /** whole rupees per month */
+  previousMonthlySalary: number;
+  /** whole rupees per month, more than zero */
+  incrementAmount: number;
+  remarks?: string;
+  /** the wording of this letter; the default wording when absent */
+  content?: HrIncrementContent;
+}
+/** What is stored with an issued Increment Letter (the exact values that were printed). Stored for the letter's history only: payroll is not changed. */
+export interface HrDocIncrementStored extends Omit<HrDocIncrementFields, 'content'> {
+  employeeName: string;
+  employeeId: string;
+  designation: string;
+  department: string | null;
+  revisedMonthlySalary: number;
+  incrementPercent: number;
+  /** the monthly salary the HR record held when the letter was made (null when it held none) */
+  salaryOnRecord: number | null;
+  content: HrIncrementContent;
 }
 export interface HrLetterTemplateVersion {
   type: HrLetterType;
@@ -7153,7 +7193,7 @@ export interface CrocodialConnection {
   updatedAt: string;
 }
 /** "Refresh" on a Sales dashboard (croc_refresh_*): the browser names a scope; the database works out the people and connections. */
-export type CrocodialRefreshScope = 'SELF' | 'TEAM' | 'DEPARTMENT' | 'ALL';
+export type CrocodialRefreshScope = 'SELF' | 'TEAM' | 'DEPARTMENT' | 'ALL' | 'HR';
 export type CrocodialRefreshState = 'UP_TO_DATE' | 'REFRESH_QUEUED' | 'SYNCING' | 'PARTIALLY_SYNCED' | 'SYNC_FAILED' | 'RATE_LIMITED'
   | 'TOKEN_MISSING' | 'TOKEN_INVALID' | 'DATA_UNAVAILABLE';
 export interface CrocodialRefreshRequest {
@@ -10332,7 +10372,7 @@ export interface TaskNoteResult { id: number; kind: TaskNoteKind; duplicate: boo
 export interface TaskReopenResult { taskId: string; status: 'IN_PROGRESS'; progress: number }
 export interface TaskDueDateResult { taskId: string; dueDate: string }
 
-// ---- Team Tasks: the Completed list (20270521000100) ----
+// ---- Team Tasks: the Completed list (20270523000100) ----
 export interface CompletedTaskRow {
   id: string;
   parentId: string | null;
@@ -11054,7 +11094,12 @@ export interface CatalogPackage {
 export interface CatalogList { canManage: boolean; items: CatalogPackage[] }
 export interface CatalogImportResult { added: number; updated: number; total: number }
 
-export interface ProposalInsights { overview?: string; strengths?: string[]; opportunities?: string[]; competitors?: string[] }
+export type ProposalInsightSection = 'strengths' | 'weaknesses' | 'opportunities' | 'competitors' | 'recommendations' | 'requirements';
+export interface ProposalInsights {
+  overview?: string; strengths?: string[]; opportunities?: string[]; competitors?: string[];
+  // (20270521000100) verified weaknesses, recommended services, the client's extra requirements, and the sections kept out of the proposal
+  weaknesses?: string[]; recommendations?: string[]; requirements?: string[]; hidden?: ProposalInsightSection[];
+}
 export interface ProposalTheme {
   preset: string;
   primary: string;
@@ -11067,7 +11112,7 @@ export interface ProposalTheme {
   mood?: string | null;
 }
 /** Draft, Published, Sent, Viewed, Accepted, Changes requested, Expired: the one word the list shows. */
-export type ProposalState = 'DRAFT' | 'PUBLISHED' | 'SENT' | 'VIEWED' | 'ACCEPTED' | 'CHANGES_REQUESTED' | 'EXPIRED';
+export type ProposalState = 'DRAFT' | 'PUBLISHED' | 'SENT' | 'VIEWED' | 'ACCEPTED' | 'CHANGES_REQUESTED' | 'EXPIRED' | 'DELIVERY_FAILED';
 export type ProposalResponse = 'NONE' | 'ACCEPTED' | 'CHANGES_REQUESTED';
 export interface ProposalWhatsApp { status: string; detail: string | null; attempts: number; recipient: string | null; version: number; updatedAt: string }
 export interface ProposalSummary {
@@ -11122,8 +11167,9 @@ export interface PublicProposal {
   insights: ProposalInsights;
   solutions: { name: string; plan: string | null; category: CatalogCategory | null; benefit: string | null }[];
   investment: {
-    lines: { name: string; packageId: string | null; plan: string | null; quantity: number; unitPrice: number; discountPct: number; discount: number; gst: number; total: number;
-      messageType: string | null; ratePerMessage: number | null; messages: number | null }[];
+    // packageId / ratePerMessage / messages: only in versions published before 20270521000100 (never shown to the client)
+    lines: { name: string; packageId?: string | null; plan: string | null; quantity: number; unitPrice: number; discountPct: number; discount: number; gst: number; total: number;
+      messageType: string | null; ratePerMessage?: number | null; messages?: number | null }[];
     subtotal: number; discountTotal: number; taxTotal: number; total: number; gstApplicable: boolean;
   };
   validUntil: string | null;
@@ -11143,3 +11189,74 @@ export interface PublicProposalExpired {
   associate: PublicProposal['associate'];
 }
 export interface PublicProposalAnswer { response: ProposalResponse; version: number; respondedAt: string }
+import type { PerfDesignation } from './performanceMetrics.js';
+// ---- Employee Performance reports (migration 20270507000100) ----
+export interface PerfEmployee {
+  profileId: string; name: string; designation: PerfDesignation; departmentId: string; departmentName: string; teamName: string | null;
+  /** key > number; null = not available (never zero); the keys of shared/performanceMetrics.ts */
+  metrics: Record<string, number | null>;
+}
+export interface PerfSection {
+  departmentId: string; departmentName: string; designation: PerfDesignation; employeeCount: number; employees: PerfEmployee[];
+  /** the people added up; a key is null when nobody's figure was available; `unavailable` says how many people had none */
+  totals: Record<string, number | null>; unavailable: Record<string, number>;
+}
+export interface PerfReport {
+  from: string; to: string; timezone: string; generatedAt: string;
+  filters: { departmentId: string | null; designation: PerfDesignation | null; profileId: string | null };
+  caller: { id: string; name: string }; hasData: boolean; sections: PerfSection[];
+  /** per department: proposals and money counted ONCE even when credited to both a Business Associate and a Sales Executive */
+  departments: { departmentId: string; departmentName: string; once: { proposalsSent: number; amountProposed: number; amountReceived: number } }[];
+}
+export interface PerfOptions {
+  departments: { id: string; name: string }[];
+  employees: { id: string; name: string; departmentId: string; designation: PerfDesignation }[];
+}
+
+// ---- HR: Sync All Employee Data and Daily Reports (migration 20270509000100) ----
+export type HrSyncEmployeeState = CrocodialRefreshState | 'NOT_SYNCED';
+/** The result of HR's "Sync All Employee Data": the request (scope HR) and, per connected employee, how their read went. */
+export interface HrSyncStatus extends CrocodialRefreshRequest {
+  employees: { profileId: string; name: string; departmentName: string | null; state: HrSyncEmployeeState; lastSyncAt: string | null }[];
+}
+export type HrDailyReportLevel = 'DEPARTMENT_HEAD' | 'TEAM_LEAD' | 'MEMBER';
+export interface HrDailyReportRow {
+  id: string; employeeId: string | null; employeeName: string; designation: string; level: HrDailyReportLevel; departmentName: string | null; teamName: string | null;
+  reportDate: string; status: string; submittedAt: string | null;
+  workCompleted: string | null; workPending: string | null; additionalNote: string | null;
+}
+export interface HrDailyReportsPage {
+  division: 'SALES' | 'SUPPORT'; from: string; to: string; offset: number; limit: number; hasMore: boolean;
+  /** the departments of this side HR may pick (20270510000100; absent before that migration is run) */
+  departments?: { id: string; name: string }[];
+  people: { id: string; name: string; designation: HrDailyReportLevel; departmentName: string | null }[];
+  reports: HrDailyReportRow[];
+}
+
+// ---- Sales Automation API: the Managing Director's integrations (migration 20270518000100; docs/SALES_AUTOMATION_API.md) ----
+export interface SalesAutomationIntegration {
+  id: string;
+  name: string;
+  status: 'ACTIVE' | 'DISABLED';
+  /** the last four characters of the key: all that can be shown again */
+  key_hint: string;
+  rate_limit_per_minute: number;
+  share_employee_email: boolean;
+  expires_at: string | null;
+  created_at: string;
+  updated_at: string;
+  key_rotated_at: string | null;
+  last_used_at: string | null;
+  departments: { department_id: string; department_name: string }[];
+}
+/** The key is in the answer ONCE, when an integration is created or its key is rotated; the server keeps only its hash. */
+export interface SalesAutomationKeyResult { integration: SalesAutomationIntegration; key: string }
+export interface SalesAutomationAuditEntry {
+  at: string;
+  action: string;
+  endpoint: string | null;
+  rows: number | null;
+  detail: Record<string, unknown> | null;
+  request_id: string | null;
+  ip: string | null;
+}

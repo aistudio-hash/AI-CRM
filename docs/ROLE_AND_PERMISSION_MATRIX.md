@@ -155,3 +155,32 @@ the department of the position. A banner names the candidate and the position an
 | Team Member, HR as such, client, visitor | No |
 
 Checked in the database (`public.employee_daily_reports`: the person must be in the caller's `private.daily_report_people()`, every report passes `private.can_view_report()`); the screen decides nothing.
+
+## Task screens: the names of the people on a task (migration 20270509000200)
+
+Decision, 16 Dec 2026 (a bug: "Unknown" instead of a name in Team Tasks). The task screens look a name up in the list of `profiles` the signed-in person
+may read, but a task is readable under a wider rule than a profile is: an Operations Head reads the task they gave the Department Head of **another
+department** (and that head's department is outside the Operations Head's active one), a Department Head reads "Assigned by <Operations Head>", and a
+person who changed team stays on the tasks they already had. The task was visible, the profile was not, and the row read "Unknown".
+
+* **Row-level security on `profiles` is unchanged.** Nobody can list more people than before; the pickers (who may be given a task) still use the old list.
+* **New, read only:** `public.work_task_people()` returns the name, role, team, department, status and job title (nothing else: no e-mail, phone, address,
+  document) of the people on the tasks, and on the task updates, **that the caller may already read**. `private.work_task_people(uuid[])` does the work and
+  keeps working if it is called with made-up ids: it returns a person only if the caller may read that profile anyway, or may read a task the person is on.
+* **Migration 20270516000100** (a 403 `permission denied for schema private` on a database where `authenticated` has no USAGE on `private`): the function the screens call is now an invoker wrapper over `public.work_task_people_for(uuid[])`, a SECURITY DEFINER door to the same private helper, which makes the same checks. Nothing is granted on `private`; who is returned is unchanged.
+* **Screens:** `useWorkTasks()` returns `people` (offer as a choice) and `directory` (look a name up: `nameOf`, `isDirectMemberTask`). Before the migration is
+  run the call fails quietly and the screens behave as before.
+* **Not changed:** who may read, give or change a task; the Daily Reports panel (`public.employee_daily_reports` already read the profile on the server).
+* **No data repair is needed.** `work_tasks.assignee_id` and `assigned_by` are `NOT NULL` foreign keys to `profiles`: a task cannot point at a missing profile.
+  Every "Unknown" was a profile the caller's scope hides, not a broken record. `supabase/diagnostics/work_task_names_check.sql` (read only) shows it on a live database.
+* **Tests:** `supabase/tests/work_task_people_test.sql` (each role, the refusals, and that `profiles` is still hidden) and `supabase/tests/ui_task_names.test.mjs`.
+
+## Sales Automation API (docs/SALES_AUTOMATION_API.md, migration 20270518000100)
+
+| Capability | Managing Director | CEO | Department Head | Team Lead / Member | External Sales Automation system (integration key) |
+| --- | --- | --- | --- | --- | --- |
+| Create, change, disable, rotate, read the audit of an integration | yes | no | no | no | no |
+| Read leads, activities, departments, employees through `/api/v1/sales-automation` | no (uses the CRM) | no | no | no | only the Sales departments ticked for its key; read only |
+| See an employee's e-mail in the feed | sets "share employee e-mail" per integration | — | — | — | only when the Managing Director allowed it |
+| Support-owned customers, other departments, other CEOs' departments | — | — | — | — | never |
+

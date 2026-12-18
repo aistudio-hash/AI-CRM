@@ -3,7 +3,7 @@ import { Employee } from '../../../types/amuwaHq';
 import { HrLettersPage } from './HrLettersPage';
 
 interface AutomatedLetterGeneratorWorkspaceProps {
-  initialTab?: 'offer' | 'experience' | 'nda';
+  initialTab?: 'offer' | 'experience' | 'nda' | 'increment';
   employees?: Employee[];
   onClose?: () => void;
   onSuccessToast?: (msg: string) => void;
@@ -15,7 +15,7 @@ interface AutomatedLetterGeneratorWorkspaceProps {
  */
 export const AutomatedLetterGeneratorWorkspace: React.FC<AutomatedLetterGeneratorWorkspaceProps> = ({ initialTab = 'offer', employees = [], onSuccessToast }) => (
   <HrLettersPage
-    initialType={initialTab === 'experience' ? 'EXPERIENCE' : initialTab === 'nda' ? 'NDA' : 'OFFER'}
+    initialType={initialTab === 'experience' ? 'EXPERIENCE' : initialTab === 'nda' ? 'NDA' : initialTab === 'increment' ? 'INCREMENT' : 'OFFER'}
     employees={employees}
     onSuccessToast={onSuccessToast}
   />

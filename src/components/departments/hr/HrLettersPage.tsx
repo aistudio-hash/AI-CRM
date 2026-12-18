@@ -1,15 +1,16 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Award, FileText, Loader2, ShieldCheck } from 'lucide-react';
+import { Award, FileText, Loader2, ShieldCheck, TrendingUp } from 'lucide-react';
 import type { Employee } from '../../../types/amuwaHq';
 import type { HrDocType } from '../../../../shared/contracts';
 import { fetchHrDirectory } from '../../../lib/hrDirectory';
 import { HrDocumentStudio } from './HrDocumentStudio';
 import { LetterTemplateManager } from './LetterTemplateManager';
+import { IncrementLetterWorkspace } from './IncrementLetterWorkspace';
 import { OfferLetterWorkspace } from '../../hr/offers/OfferLetterWorkspace';
 import { HrPageHeader, hrCard } from '../../hr/hrUi';
 
 /**
- * Employee Letters: the NDA, the Offer Letter and the Experience Letter, generated from the HR record, previewed, stored against the employee and
+ * Employee Letters: the NDA, the Offer Letter, the Experience Letter and the Increment Letter, generated from the HR record, previewed, stored against the employee and
  * downloaded (HrDocumentStudio). The Offer and Experience Letters also have a versioned master template (LetterTemplateManager); the NDA is the
  * official agreement and only its date and the employee's name change.
  */
@@ -17,7 +18,8 @@ type View = 'generate' | 'template';
 const LETTERS: { type: HrDocType; label: string; icon: typeof FileText; active: string }[] = [
   { type: 'NDA', label: 'NDA Letter', icon: ShieldCheck, active: 'text-emerald-700' },
   { type: 'OFFER', label: 'Offer Letter', icon: FileText, active: 'text-blue-700' },
-  { type: 'EXPERIENCE', label: 'Experience Letter', icon: Award, active: 'text-purple-700' }
+  { type: 'EXPERIENCE', label: 'Experience Letter', icon: Award, active: 'text-purple-700' },
+  { type: 'INCREMENT', label: 'Increment Letter', icon: TrendingUp, active: 'text-amber-700' }
 ];
 
 interface Props {
@@ -58,7 +60,7 @@ export const HrLettersPage: React.FC<Props> = ({ initialType = 'OFFER', employee
     <div className="space-y-5 font-sans" data-testid="hr-letters-page">
       <div className={`${hrCard} p-4 sm:p-5`}>
         <HrPageHeader as="h2" icon={FileText} title="Employee Letters"
-          subtitle="Generate the NDA, Offer Letter and Experience Letter from the employee's HR record. Every letter is stored on the employee's record."
+          subtitle="Generate the NDA, Offer Letter, Experience Letter and Increment Letter from the employee's HR record. Every letter is stored on the employee's record."
           actions={
         <div role="group" aria-label="Letter" className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg text-xs font-semibold shrink-0">
           {LETTERS.map(l => (
@@ -86,7 +88,14 @@ export const HrLettersPage: React.FC<Props> = ({ initialType = 'OFFER', employee
 
       {toast && <div role="status" className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs">{toast}</div>}
 
-      {type === 'OFFER'
+      {type === 'INCREMENT'
+        // the Increment Letter (20270517000100): its own form, on the company letterhead; salary figures are visible to HR staff only (the server checks)
+        ? loadError
+          ? <div role="alert" className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs">The employee list could not be loaded: {loadError.replace(/^[A-Z_]+:\s*/, '')}</div>
+          : !employees
+          ? <div className="p-6 text-xs text-slate-500 flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Loading employees…</div>
+          : <IncrementLetterWorkspace employees={employees} onSuccessToast={notify} />
+        : type === 'OFFER'
         // the role-based Offer Letter (one template per designation, 20270206000100): its own Generate / Templates views
         ? <OfferLetterWorkspace employees={employees ?? undefined} onToast={notify} />
         : view === 'template' && type !== 'NDA'

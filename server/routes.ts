@@ -48,6 +48,8 @@ import {
   previousReportsController as previousReports,
   designStudioWeeklyController as dsWeekly,
   crocodialReportController as crocReports,
+  performanceReportController as perfReports,
+  hrDailyReportController as hrDailyReports,
   bugReportController as bugReports,
   aiDesignStudioController as ads,
   hrReviewsController as hrReviews,
@@ -72,6 +74,7 @@ import {
   pipelineController as pipeline,
   usersController as users
 } from './controllers/index.js';
+import { salesAutomationController as salesAutomation } from './controllers/salesAutomation.js';
 import type { RouteDef } from './http/types.js';
 
 const S = { rate: 'sensitive' } as const;
@@ -444,6 +447,7 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/ai-studio/people/assign-lead', handler: aiStudio.assignLead, options: S },
   { method: 'POST', path: '/ai-studio/people/:id/lead', handler: aiStudio.setLead, options: S },
   { method: 'GET', path: '/ai-studio/projects', handler: aiStudio.projects },
+  { method: 'GET', path: '/ai-studio/leave', handler: aiStudio.leaveList },
   { method: 'GET', path: '/ai-studio/deadlines', handler: aiStudio.deadlines },
   { method: 'POST', path: '/ai-studio/projects', handler: aiStudio.createProject, options: S },
   { method: 'PATCH', path: '/ai-studio/projects/:id', handler: aiStudio.updateProject, options: S },
@@ -713,6 +717,9 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/crocodial/refresh-capabilities', handler: crocodial.refreshCapabilities },
   { method: 'POST', path: '/crocodial/refresh', handler: crocodial.refresh, options: S },
   { method: 'GET', path: '/crocodial/refresh/:id', handler: crocodial.refreshStatus },
+  // HR's "Sync All Employee Data" (20270509000100): the request is POST /crocodial/refresh with scope HR; this is the per-employee result
+  { method: 'GET', path: '/crocodial/hr/sync/:id', handler: crocodial.hrSyncStatus },
+  { method: 'GET', path: '/hr/daily-reports', handler: hrDailyReports.list },
   { method: 'GET', path: '/crocodial/connection-health', handler: crocodial.connectionHealth },
   // Crocodial activity reports (20270502000100): Export PDF / Send to HR (Operations Head, Department Head) and HR's Crocodial Activity
   { method: 'GET', path: '/crocodial/report/access', handler: crocReports.access },
@@ -723,6 +730,11 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/crocodial/reports', handler: crocReports.list },
   { method: 'GET', path: '/crocodial/reports/filters', handler: crocReports.filters },
   { method: 'GET', path: '/crocodial/reports/:id/file', handler: crocReports.file, options: S },
+  // Employee Performance reports (20270507000100): the database applies the hierarchy; the PDF is drawn from the same answer
+  { method: 'GET', path: '/employee-performance/access', handler: perfReports.access },
+  { method: 'GET', path: '/employee-performance/options', handler: perfReports.options },
+  { method: 'GET', path: '/employee-performance/report', handler: perfReports.report },
+  { method: 'GET', path: '/employee-performance/pdf', handler: perfReports.pdf, options: S },
   // HR's direct access to the Crocodial activity (20270503000100)
   { method: 'GET', path: '/crocodial/hr/activity', handler: crocReports.hrActivity },
   { method: 'GET', path: '/crocodial/hr/options', handler: crocReports.hrOptions },
@@ -1466,5 +1478,11 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/dashboard/company-overview', handler: dashboards.company },
   { method: 'GET', path: '/dashboard/company-departments', handler: dashboards.departments },
   { method: 'GET', path: '/dashboard/company-workflow', handler: dashboards.workflow },
-  { method: 'GET', path: '/dashboard/scope-overview', handler: dashboards.scope }
+  { method: 'GET', path: '/dashboard/scope-overview', handler: dashboards.scope },
+  // Sales Automation API: the Managing Director's integrations (keys, departments). The external feed is /sales-automation/leads... (server/salesAutomation)
+  { method: 'GET', path: '/sales-automation/integrations', handler: salesAutomation.list },
+  { method: 'POST', path: '/sales-automation/integrations', handler: salesAutomation.create, options: S },
+  { method: 'PATCH', path: '/sales-automation/integrations/:id', handler: salesAutomation.update, options: S },
+  { method: 'POST', path: '/sales-automation/integrations/:id/rotate-key', handler: salesAutomation.rotateKey, options: S },
+  { method: 'GET', path: '/sales-automation/integrations/:id/audit', handler: salesAutomation.audit }
 ];

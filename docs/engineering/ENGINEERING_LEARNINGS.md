@@ -370,7 +370,7 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
 
 ### L-40 `'yesterday'::date` is a valid date, and a "completed" list cannot come from the task hook (verified, `task_completed_list_test.sql`)
 
-- **What:** the Team Tasks Completed list (`work_tasks_completed`, `20270521000100`) first read its `from` / `to` filters with `::date` inside a `begin ... exception` block. PostgreSQL
+- **What:** the Team Tasks Completed list (`work_tasks_completed`, `20270523000100`) first read its `from` / `to` filters with `::date` inside a `begin ... exception` block. PostgreSQL
   also accepts `yesterday`, `today`, `tomorrow`, `epoch` and `infinity` as dates, so `{"from":"yesterday"}` was not refused (the test "a date that is not a date" caught it).
 - **Rule:** a date filter that comes from a browser is matched against `^[0-9]{4}-[0-9]{2}-[0-9]{2}$` before the cast (the Zod schema also checks it is a real calendar day).
 - **Also:** `useWorkTasks` loads at most 1,000 `work_tasks` rows and feeds the "x of y members done" figures and the reports, so completed tasks cannot simply be dropped from it. The Active
@@ -395,4 +395,37 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
   callers keep working. In the test that re-runs the old migration, run the newer migration again right after it
   (`career_talent_pool_test.sql` does this for `20270509000200`). The server sends the new argument only when it has a value, so the code
   also works before the migration is run.
+### L-40 A screen that looks a name up in a list read under a narrower rule than the record it names prints "Unknown" (verified, scratch database)
+
+- **Problem:** Team Tasks rows and "Assigned by" lines read "Unknown" for some people, while the Daily Reports panel for the same person showed the right name, designation and department.
+- **Where:** `src/lib/workTasks.ts` (`useWorkTasks`), `nameOf()` in `src/components/tasks/TaskParts.tsx`, `private.can_view_profile` against `work_tasks_select` / `private.can_view_work_task`.
+- **Cause:** the screens read `profiles` under row-level security and looked each task's assignee and assigner up in it. A task is readable by its giver, its taker, everyone in its chain and the department's head; a profile only inside the caller's **active department** (heads) or own team. An Operations Head's task to the head of another department, a Department Head's task from the Operations Head, and a person who moved team all gave a readable task and an unreadable profile. The Daily Reports panel asks `employee_daily_reports`, which reads the profile on the server, so it was right.
+- **What did not work:** widening `profiles` read access (it would list people nobody may list; rule 4 of `AGENTS.md` §0.3); a frontend fallback that hides the word (the name is still missing); the first version of the fix, which re-checked all 1000 tasks one by one with `private.can_view_work_task` (3 to 6 s for an Operations Head).
+- **Fix:** `public.work_task_people()` (security invoker, so the table's own policy picks the tasks) plus `private.work_task_people(uuid[])` (security definer): the name, role, team, department, status and title of the people on the readable tasks and updates; a person the caller may already read costs one cheap check, any other stops at the first readable task. `useWorkTasks()` returns a `directory` for lookups next to `people` for pickers. Migration `20270509000200`; the code works before it is run.
+- **Prevention:** when a screen shows a name for a record, ask which rule reads the name and whether it is the rule that reads the record. Never list a name through a policy that is narrower than the record; add a function that follows the record's own rule. Do not put extra people in a list a picker also reads.
+- **Proof:** `supabase/tests/work_task_people_test.sql` (reproduced the missing name on the scratch database before the fix; each role afterwards; `profiles` still hides the head), `supabase/tests/ui_task_names.test.mjs`; 35 to 50 ms for 1000 tasks as Department Head, Operations Head and Super Admin.
+
+### L-41 A SECURITY INVOKER function in `public` that names a `private.` function needs the caller to have USAGE on schema `private` (verified: live database, then scratch database)
+
+- **Problem:** `POST /rest/v1/rpc/work_task_people` answered 403 on the live site although the grants on the two functions were right.
+- **Cause:** PostgREST answers 403 for SQLSTATE 42501. The SQL body of an invoker function is looked up when it runs, as the signed-in role, so `private.work_task_people` needed USAGE on schema `private`. The repository grants it (`20261006000200`), the live database did not have it (`supabase/diagnostics/work_task_names_check.sql` section 5: `authenticated_can_use_private_schema = false`). Policies and SECURITY DEFINER functions never notice: they run with the owner's rights or with names already resolved.
+- **Fix:** migration `20270516000100`: a SECURITY DEFINER door in `public` (`work_task_people_for(uuid[])`) that reaches `private.*` as its owner; `work_task_people()` calls the door. Nothing is granted on `private`.
+- **Prevention:** a function that is called by `authenticated` and names `private.*` must be SECURITY DEFINER (or the schema grant must be part of the test). Test it with `revoke usage on schema private from authenticated` (section 5c of `work_task_people_test.sql`), and check the live grants with section 5 of the diagnostic. A 403 from PostgREST is a permission error: get the response body (`code`, `message`) before guessing.
+- **Proof:** reproduced on the scratch database (403, `42501 permission denied for schema private`); after the migration 200 for Super Admin, Department Head, Team Lead and Team Member with the grant revoked, and `anon` refused.
+
+### Sales Automation API: sync cursors, JSON numbers and the customer code (verified, 2026-12-17)
+
+* **Trap: a bigint in JSON.** A cursor position emitted as a JSON number (an audit-log id, `9223372036854775807`) is read by JavaScript as a double and
+  comes back as `9223372036854776000`, which the database then refuses. Cursor positions are **text** (`jsonb_typeof = 'string'` is tested).
+* **Pattern: a sync feed that never misses.** Page by a keyset `(updated_at, id)` taken from the server's own `now()` (the customers trigger stamps it), serve
+  only rows older than a settling window (10 s) because a transaction that began earlier can commit with an older time, and move an exhausted cursor to
+  the settled horizon, never to "now". Delivery is at-least-once; the receiver upserts by id. Deletions have no row left: read them from the
+  append-only audit log with their own position in the same cursor.
+* **Pattern: a service that is not a person.** Keys with a fixed prefix, only the SHA-256 hash stored, shown once; the server calls
+  `service_role`-only `security definer` functions that re-check the key and the key's department list themselves, so a mistake in the route cannot widen access.
+  Tables get RLS and no policy; the management functions are `authenticated` and check `private.is_super_admin()`.
+* **Test-fixture trap.** `customers.created_at` and `updated_at` are forced to `now()` by `tg_customers_before_write`: a fixture that needs distinct
+  creation times sets `session_replication_role = replica` for one statement (scratch database only).
+* **Observation (not changed here).** `customer_code` is `'CUS-' || lpad(nextval(...)::text, 5, '0')`: `lpad` TRUNCATES, so from the 100,000th customer
+  the code is cut to five digits (`CUS-10000`) and collides with an earlier customer. Found while loading 200,000 test customers. Open question for the owner: widen the code before the customer count nears 100,000.
 

@@ -11411,7 +11411,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   q = await api('aim1', 'GET', `/ai-studio/reports/${report1}`);
   // a Team Member's report reaches HR at each submission (20270506000100): the five steps (created, submitted, returned, resubmitted, approved) and one "Sent to HR" entry per submission (two)
   check(q.status === 200 && q.json.data.status === 'APPROVED' && q.json.data.history.filter((h: any) => h.action !== 'SENT_TO_HR').length === 5
-    && q.json.data.history.filter((h: any) => h.action === 'SENT_TO_HR').length === 2 && q.json.data.history[0].action === 'CREATED' && q.json.data.history[1].action === 'SUBMITTED'
+    && q.json.data.history.filter((h: any) => h.action === 'SENT_TO_HR').length === 2 /* one per submitted revision: the report was returned and resubmitted (20270506000100) */ && q.json.data.history[0].action === 'CREATED' && q.json.data.history[1].action === 'SUBMITTED'
     && q.json.data.history.filter((h: any) => h.action !== 'SENT_TO_HR').slice(-1)[0].actorName === 'AI Lead One'
     && q.json.data.history.some((h: any) => h.action === 'RETURNED' && h.comment === 'Add the test results'),
     'AI Studio: the final status (the Team Lead\'s approval) and the whole history are visible to the member', q);
@@ -11422,9 +11422,9 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   q = await api('a', 'GET', `/ai-studio/reports/${report1}`);
   check(q.status === 403, 'AI Studio: a Sales member cannot open it', q);
 
-  // a Team Lead's own report is final at submission and reaches HR at once (20270506000100): it no longer waits for the Super Admin
+  // a Team Lead's own report needs no Department Head approval (20270506000100): final on submission, and HR has it at once
   q = await api('ail1', 'POST', '/ai-studio/reports', { projectId: crm.id, reportDate: new Date().toISOString().slice(0, 10), workCompleted: 'Planned the next sprint with the team and split the stories into tasks', submit: true });
-  check(q.status === 201 && q.json.data.status === 'APPROVED', 'AI Studio: a Team Lead\'s own report is final at submission and goes straight to HR (20270506000100)', q);
+  check(q.status === 201 && q.json.data.status === 'APPROVED' && !!q.json.data.sentToHrAt, 'AI Studio: a Team Lead\'s own report is final on submission and goes straight to HR (20270506000100)', q);
   q = await api('ail2', 'GET', `/ai-studio/reports/${q.json.data.id}`);
   check(q.status === 404, 'AI Studio: another Team Lead cannot read it', q);
 
@@ -14245,7 +14245,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await api('hpxm', 'POST', '/ai-studio/daily-reports', { reportDate: today, taskIds: [], workCompleted: Array.from({ length: 151 }, (_, i) => `w${i}`).join(' '), submit: true });
   check(r.status === 422, 'AI Studio HR API: Work Completed over 150 words is refused (20270308000100)', r);
   r = await api('hpxm', 'POST', '/ai-studio/daily-reports', { reportDate: today, taskIds: [], workCompleted: 'Built the onboarding screens and connected them to the sign-up API today', remarks: 'Good day', workDescription: desc, submit: true });
-  check(r.status === 201 && r.json.data.status === 'PENDING_TL_APPROVAL' && r.json.data.workDescription === desc && r.json.data.sentToHrAt && !r.json.data.tlReviewedAt, 'AI Studio HR API: a valid report reaches HR at submission and waits for the Team Lead\'s review (20270506000100)', r);
+  check(r.status === 201 && r.json.data.status === 'PENDING_TL_APPROVAL' && r.json.data.workDescription === desc && !!r.json.data.sentToHrAt, 'AI Studio HR API: a valid report waits for the Team Lead and has already reached HR (20270506000100: a member\'s report goes to HR at submission)', r);
   const reportId = r.json.data.id as string;
   r = await api('hpxl2', 'POST', `/ai-studio/reports/${reportId}/review`, { decision: 'APPROVE' });
   check(r.status === 404, 'AI Studio HR API: another team\'s Team Lead cannot approve it', r);
@@ -18666,7 +18666,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   }
 }
 
-// ---- Team Tasks: the Completed list (20270521000100): GET /work-tasks/completed is paged and filtered in the database, each person sees only
+// ---- Team Tasks: the Completed list (20270523000100): GET /work-tasks/completed is paged and filtered in the database, each person sees only
 // the completed tasks the row-level rules let them see, and reopening sends a task back to the active work with its history kept.
 {
   console.log('--- team tasks: completed list');
@@ -19433,6 +19433,91 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   }
 }
 
+// --- Employee Performance reports (20270507000100): HR reads the performance of Telecallers, Business Associates and Sales Executives, department by department, and downloads
+// the individual, designation-wise and complete-department PDFs; a Telecaller reads only their own; another department's people see nothing; the PDFs follow the same rules ---
+{
+  const { PDFDocument } = await import('pdf-lib');
+  const one = async (sql: string, args: unknown[] = []) => (await db.query(sql, args)).rows[0];
+  const mp = (await one(`select id from public.departments where slug = 'mpillar'`)).id as string;
+  const hrD = (await one(`select id from public.departments where slug = 'hr'`)).id as string;
+  const dg = (await one(`select id from public.departments where slug = 'digitree'`)).id as string;
+  const mkUser = async (key: string, email: string, name: string, meta: Record<string, unknown>) => {
+    const u = await one(`insert into auth.users (email, raw_user_meta_data, raw_app_meta_data) values ($1, $2::jsonb, $3::jsonb) returning id`,
+      [email, JSON.stringify({ full_name: name }), JSON.stringify({ provider: 'email', providers: ['email'], provisioned_by: sa.id, ...meta })]);
+    await db.query(`update public.profiles set status = 'ACTIVE' where id = $1`, [u.id]);
+    tokens.set(key, tokenFor(u.id));
+    return u.id as string;
+  };
+  const teamOf = async (d: string, division: string) => (await one(`select id from public.teams where department_id = $1 and division = $2 order by created_at limit 1`, [d, division])).id as string;
+  const tc = await mkUser('perfTc', 'perf.tc@example.com', 'PERF Telecaller', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: await teamOf(mp, 'SALES') });
+  const tc2 = await mkUser('perfTc2', 'perf.tc2@example.com', 'PERF Telecaller Two', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: await teamOf(mp, 'SALES') });
+  await db.query(`update public.profiles set sales_sub_role = 'TELECALLER' where id = any($1::uuid[])`, [[tc, tc2]]);
+  await mkUser('perfHr', 'perf.hr@example.com', 'PERF HR', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: (await one(`select id from public.teams where department_id = $1 order by created_at limit 1`, [hrD])).id });
+  await mkUser('perfOther', 'perf.other@example.com', 'PERF Other', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: await teamOf(dg, 'GENERAL') });
+  await db.query(`delete from public.crocodial_connections where credential_ref = 'CROCODIAL_TOKEN_PERFTEST'`);
+  const conn = (await one(`insert into public.crocodial_connections (name, credential_ref, enabled, timezone) values ('PERF', 'CROCODIAL_TOKEN_PERFTEST', true, 'Asia/Kolkata') returning id`)).id as string;
+  const offConns = (await db.query(`update public.crocodial_connections set enabled = false where enabled and id <> $1 returning id`, [conn])).rows.map(x => x.id as string);
+  await db.query(`insert into public.crocodial_rollout (department_id, division, allowed) values ($1, 'SALES', true) on conflict (department_id, division) do update set allowed = true`, [mp]);
+  await db.query(`insert into public.crocodial_department_links (connection_id, department_id, division, enabled) values ($1, $2, 'SALES', true)`, [conn, mp]);
+  await db.query(`insert into public.crocodial_employee_mappings (connection_id, external_employee_id, external_name, profile_id, department_id, division, status, approved_at, effective_from)
+    values ($1, 9301, 'perf tc', $2, $3, 'SALES', 'APPROVED', now() - interval '60 days', now() - interval '60 days')`, [conn, tc, mp]);
+  await db.query(`insert into public.crocodial_sync_state (connection_id, resource, checkpoint, last_full_at, last_ok_at) select $1, r, now(), now(), now() from unnest(array['leads', 'call-logs', 'followups', 'remarks']) r`, [conn]);
+  await db.query(`insert into public.crocodial_ext_calls (connection_id, external_id, called_by_ext, lead_ext, call_type, call_at, duration_seconds, connected, phone_number) values
+    ($1, 1, 9301, 1, 'outgoing', now() - interval '1 day', 60, true, '+919300000001'), ($1, 2, 9301, 2, 'outgoing', now() - interval '1 day', 0, false, '+919300000002'), ($1, 3, 9301, 3, 'outgoing', now() - interval '2 days', 40, true, '+919300000003')`, [conn]);
+  await db.query(`insert into public.crocodial_ext_leads (connection_id, external_id, name, phone_number, status, assigned_to_ext, external_updated_at) values
+    ($1, 1, 'PERF Hot', '+919300000001', 'Hot', 9301, now() - interval '1 day'), ($1, 2, 'PERF Interested', '+919300000002', 'Interested', 9301, now() - interval '1 day')`, [conn]);
+  const today = (await one(`select (now() at time zone 'Asia/Kolkata')::date::text d`)).d as string;
+  const from = (await one(`select ((now() at time zone 'Asia/Kolkata')::date - 6)::text d`)).d as string;
+  const q = `from=${from}&to=${today}`;
+  try {
+    let r = await api('perfHr', 'GET', '/employee-performance/access');
+    check(r.status === 200 && r.json.data.hr === true, 'performance API: HR is told it may open Employee Performance', r.json);
+    r = await api('perfOther', 'GET', '/employee-performance/access');
+    check(r.status === 200 && r.json.data.hr === false, 'performance API: another department\'s member is not', r.json);
+    r = await api('perfHr', 'GET', '/employee-performance/options');
+    check(r.status === 200 && r.json.data.departments.some((d: any) => d.id === mp) && r.json.data.employees.some((e: any) => e.id === tc && e.designation === 'TELECALLER' && e.departmentId === mp), 'performance API: the department and its Telecaller are offered', r.json);
+    r = await api('perfHr', 'GET', `/employee-performance/report?${q}&departmentId=${mp}&designation=TELECALLER`);
+    const sec = r.json.data?.sections?.find((s: any) => s.designation === 'TELECALLER');
+    const mine = sec?.employees.find((e: any) => e.profileId === tc), unmapped = sec?.employees.find((e: any) => e.profileId === tc2);
+    check(r.status === 200 && mine?.metrics.calls === 3 && mine.metrics.callSeconds === 100 && mine.metrics.hotLeads === 1, 'performance API: HR reads the Telecaller\'s calls, talk time and Hot leads (from Crocodial)', r.json);
+    check(unmapped && unmapped.metrics.calls === null && unmapped.metrics.hotLeads === null && sec.totals.calls === 3 && sec.unavailable.calls >= 1, 'performance API: a Telecaller with no Crocodial mapping is N/A (null), not zero, and the total leaves them out', unmapped);
+    r = await api('perfHr', 'GET', `/employee-performance/report?${q}&profileId=${tc}`);
+    check(r.status === 200 && r.json.data.sections.length === 1 && r.json.data.sections[0].employees.length === 1, 'performance API: one employee only', r.json);
+    for (const [scope, extra] of [['INDIVIDUAL', `&profileId=${tc}`], ['DESIGNATION', `&departmentId=${mp}&designation=TELECALLER`], ['DEPARTMENT', `&departmentId=${mp}`]] as const) {
+      r = await api('perfHr', 'GET', `/employee-performance/pdf?${q}&scope=${scope}${extra}`);
+      check(r.status === 200 && Buffer.from(r.json.data.contentBase64, 'base64').subarray(0, 5).toString('latin1') === '%PDF-' && /^Employee-Performance-/.test(r.json.data.fileName) && (await PDFDocument.load(Buffer.from(r.json.data.contentBase64, 'base64'))).getPageCount() >= 1,
+        `performance API: HR downloads the ${scope.toLowerCase()} PDF`, r.json.data?.fileName);
+    }
+    // the same rules for the Telecaller: their own report and PDF, nobody else's
+    r = await api('perfTc', 'GET', `/employee-performance/report?${q}&profileId=${tc}`);
+    check(r.status === 200 && r.json.data.sections[0]?.employees[0]?.metrics.calls === 3, 'performance API: a Telecaller reads their own report', r.json);
+    r = await api('perfTc', 'GET', `/employee-performance/report?${q}&profileId=${tc2}`);
+    check(r.status === 200 && r.json.data.hasData === false, 'performance API: but not a colleague\'s', r.json);
+    r = await api('perfTc', 'GET', `/employee-performance/pdf?${q}&scope=INDIVIDUAL&profileId=${tc2}`);
+    check(r.status === 404, 'performance API: nor a colleague\'s PDF (404, nothing to download)', r);
+    r = await api('perfTc', 'GET', `/employee-performance/pdf?${q}&scope=DEPARTMENT&departmentId=${mp}`);
+    check(r.status === 200, 'performance API: a department PDF holds only what the Telecaller may see', r.status);
+    check(JSON.stringify((await api('perfTc', 'GET', `/employee-performance/report?${q}&departmentId=${mp}`)).json.data.sections.flatMap((s: any) => s.employees.map((e: any) => e.profileId))) === JSON.stringify([tc]), 'performance API: and a department report lists only them');
+    for (const [scope, extra] of [['INDIVIDUAL', `&profileId=${tc}`], ['DEPARTMENT', `&departmentId=${mp}`]] as const) {
+      r = await api('perfOther', 'GET', `/employee-performance/pdf?${q}&scope=${scope}${extra}`);
+      check(r.status === 404, `performance API: another department's member gets no ${scope.toLowerCase()} PDF (404)`, r);
+    }
+    r = await api('perfOther', 'GET', `/employee-performance/report?${q}&departmentId=${mp}`);
+    check(r.status === 200 && r.json.data.hasData === false, 'performance API: nor the report', r.json);
+    r = await api('perfHr', 'GET', `/employee-performance/pdf?${q}&scope=DEPARTMENT`);
+    check(r.status === 422, 'performance API: a department PDF needs the department (422)', r);
+    r = await api('perfHr', 'GET', `/employee-performance/report?from=2026-01-01&to=${today}`);
+    check(r.status === 422, 'performance API: a period over 93 days is refused (422)', r);
+    r = await api('perfHr', 'GET', `/employee-performance/report?${q}&designation=POSITIVE`);
+    check(r.status === 422, 'performance API: an unknown designation is refused (422)', r);
+    r = await api(null, 'GET', `/employee-performance/report?${q}`);
+    check(r.status === 401, 'performance API: signed out is refused (401)', r);
+  } finally {
+    await db.query(`update public.crocodial_connections set enabled = true where id = any($1::uuid[])`, [offConns]);
+    await db.query(`delete from public.crocodial_connections where id = $1`, [conn]);
+  }
+}
+
 // --- Employee transfer between departments (migration 20270503000250): the Super Admin's screen, API and daily job ---
 {
   const mkd = async (slug: string, name: string) => {
@@ -19700,6 +19785,251 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 401, 'proposal API: the catalogue needs a session (401)', r);
   r = await api(null, 'GET', '/proposals');
   check(r.status === 401, 'proposal API: the tracking list needs a session (401)', r);
+}
+
+// --- HR: Sync All Employee Data and Daily Reports (20270509000100): HR asks for the read of every connected employee through the existing refresh (scope HR) and
+// reads the submitted Sales / Support daily reports; an employee and a head cannot; another department's HR sees nothing of M Pillar ---
+{
+  const one = async (sql: string, args: unknown[] = []) => (await db.query(sql, args)).rows[0];
+  const mp = (await one(`select id from public.departments where slug = 'mpillar'`)).id as string;
+  const hrD = (await one(`select id from public.departments where slug = 'hr'`)).id as string;
+  const dg = (await one(`select id from public.departments where slug = 'digitree'`)).id as string;
+  const mkUser = async (key: string, email: string, name: string, meta: Record<string, unknown>) => {
+    const u = await one(`insert into auth.users (email, raw_user_meta_data, raw_app_meta_data) values ($1, $2::jsonb, $3::jsonb) returning id`,
+      [email, JSON.stringify({ full_name: name }), JSON.stringify({ provider: 'email', providers: ['email'], provisioned_by: sa.id, ...meta })]);
+    await db.query(`update public.profiles set status = 'ACTIVE' where id = $1`, [u.id]);
+    tokens.set(key, tokenFor(u.id));
+    return u.id as string;
+  };
+  const teamOf = async (d: string, division: string) => (await one(`select id from public.teams where department_id = $1 and division = $2 order by created_at limit 1`, [d, division])).id as string;
+  const s1 = await mkUser('hsS1', 'hs.s1@example.com', 'HS Asha', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: await teamOf(mp, 'SALES') });
+  const p1 = await mkUser('hsP1', 'hs.p1@example.com', 'HS Deepa', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: await teamOf(mp, 'SUPPORT') });
+  await mkUser('hsHr', 'hs.hr@example.com', 'HS HR', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: (await one(`select id from public.teams where department_id = $1 order by created_at limit 1`, [hrD])).id });
+  await mkUser('hsOther', 'hs.other@example.com', 'HS Other HR', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: await teamOf(dg, 'GENERAL') });
+  await db.query(`update public.profiles set hr_sub_role = 'HR_DEPARTMENT' where email = 'hs.other@example.com'`);
+  await db.query(`delete from public.crocodial_connections where credential_ref = 'CROCODIAL_TOKEN_HSAPI'`);
+  const conn = (await one(`insert into public.crocodial_connections (name, credential_ref, enabled, timezone) values ('HSAPI', 'CROCODIAL_TOKEN_HSAPI', true, 'Asia/Kolkata') returning id`)).id as string;
+  const offConns = (await db.query(`update public.crocodial_connections set enabled = false where enabled and id <> $1 returning id`, [conn])).rows.map(x => x.id as string);
+  await db.query(`insert into public.crocodial_rollout (department_id, division, allowed) values ($1, 'SALES', true), ($1, 'SUPPORT', true) on conflict (department_id, division) do update set allowed = true`, [mp]);
+  await db.query(`insert into public.crocodial_department_links (connection_id, department_id, division, enabled) values ($1, $2, 'SALES', true), ($1, $2, 'SUPPORT', true)`, [conn, mp]);
+  await db.query(`insert into public.crocodial_employee_mappings (connection_id, external_employee_id, external_name, profile_id, department_id, division, status, approved_at, effective_from) values
+    ($1, 9401, 'hs asha', $2, $4, 'SALES', 'APPROVED', now() - interval '60 days', now() - interval '60 days'),
+    ($1, 9402, 'hs deepa', $3, $4, 'SUPPORT', 'APPROVED', now() - interval '60 days', now() - interval '60 days')`, [conn, s1, p1, mp]);
+  await db.query(`insert into public.crocodial_sync_state (connection_id, resource, checkpoint, last_full_at, last_ok_at) select $1, r, now(), now(), now() - interval '3 hours' from unnest(array['leads', 'call-logs', 'followups', 'remarks']) r`, [conn]);
+  const today = (await one(`select (now() at time zone 'Asia/Kolkata')::date::text d`)).d as string;
+  const from = (await one(`select ((now() at time zone 'Asia/Kolkata')::date - 6)::text d`)).d as string;
+  const q = `from=${from}&to=${today}`;
+  await db.query(`insert into public.work_reports (kind, author_id, author_name, department_id, team_id, title, report_date, period_start, period_end, content, status, submitted_at) values
+    ('MEMBER', $1, 'HS Asha', $3, (select team_id from public.profiles where id = $1), 'HS API Asha', $4::date, $4::date, $4::date, '{"workCompleted":"Called leads","pendingWork":"Send quotes","remarks":"On time"}', 'SUBMITTED', now()),
+    ('MEMBER', $2, 'HS Deepa', $3, (select team_id from public.profiles where id = $2), 'HS API Deepa', $4::date, $4::date, $4::date, '{"workCompleted":"Closed tickets"}', 'SUBMITTED', now()),
+    ('MEMBER', $1, 'HS Asha', $3, (select team_id from public.profiles where id = $1), 'HS API Draft', $4::date - 1, $4::date - 1, $4::date - 1, '{"workCompleted":"Draft only"}', 'DRAFT', null)`, [s1, p1, mp, today]);
+  try {
+    // Sync All Employee Data
+    let r = await api('hsHr', 'POST', '/crocodial/refresh', { scope: 'HR' });
+    const req = r.json.data;
+    check(r.status === 200 && req?.scope === 'HR' && req.people === 2 && req.connections === 1, 'HR sync API: HR asks for every connected employee (Sales and Support) through the existing refresh', r.json);
+    r = await api('hsHr', 'GET', `/crocodial/hr/sync/${req.id}`);
+    check(r.status === 200 && r.json.data.employees.length === 2 && r.json.data.employees.some((e: any) => e.name === 'HS Asha') && r.json.data.employees.some((e: any) => e.name === 'HS Deepa') && r.json.data.employees.every((e: any) => typeof e.state === 'string'),
+      'HR sync API: the result lists each connected employee with their state', r.json);
+    r = await api('hsS1', 'GET', `/crocodial/hr/sync/${req.id}`);
+    check(r.status === 404, 'HR sync API: another person cannot open HR\'s request (404)', r);
+    r = await api('hsS1', 'POST', '/crocodial/refresh', { scope: 'HR' });
+    check(r.status === 403, 'HR sync API: an employee cannot use the HR scope (403)', r);
+    r = await api('hsHr', 'POST', '/crocodial/refresh', { scope: 'EVERYONE' });
+    check(r.status === 422, 'HR sync API: an unknown scope is refused (422)', r);
+    r = await api(null, 'POST', '/crocodial/refresh', { scope: 'HR' });
+    check(r.status === 401, 'HR sync API: signed out is refused (401)', r);
+
+    // Daily Reports
+    r = await api('hsHr', 'GET', `/hr/daily-reports?division=SALES&${q}`);
+    check(r.status === 200 && r.json.data.reports.some((x: any) => x.employeeName === 'HS Asha' && x.workCompleted === 'Called leads' && x.workPending === 'Send quotes' && x.additionalNote === 'On time' && x.status === 'SUBMITTED')
+      && !r.json.data.reports.some((x: any) => x.employeeName === 'HS Deepa') && !r.json.data.reports.some((x: any) => x.title === 'HS API Draft'), 'HR daily reports API: HR reads the Sales reports (submitted, with the three parts); not Support\'s, no drafts', r.json);
+    r = await api('hsHr', 'GET', `/hr/daily-reports?division=SUPPORT&${q}`);
+    check(r.status === 200 && r.json.data.reports.some((x: any) => x.employeeName === 'HS Deepa') && !r.json.data.reports.some((x: any) => x.employeeName === 'HS Asha'), 'HR daily reports API: and the Support reports', r.json);
+    r = await api('hsHr', 'GET', `/hr/daily-reports?division=SALES&${q}&employeeId=${s1}&designation=MEMBER`);
+    check(r.status === 200 && r.json.data.reports.length === 1 && r.json.data.people.some((x: any) => x.id === s1), 'HR daily reports API: the employee and designation filters', r.json);
+    r = await api('hsHr', 'GET', `/hr/daily-reports?division=SALES&${q}&departmentId=${mp}`);
+    check(r.status === 200 && r.json.data.reports.some((x: any) => x.employeeName === 'HS Asha') && r.json.data.departments.some((d: any) => d.id === mp), 'HR daily reports API: the Department filter, and the departments to choose from', r.json);
+    r = await api('hsHr', 'GET', `/hr/daily-reports?division=SALES&${q}&departmentId=${dg}`);
+    check(r.status === 200 && !r.json.data.reports.some((x: any) => x.employeeName === 'HS Asha') && r.json.data.departments.some((d: any) => d.id === mp), 'HR daily reports API: another department\'s choice shows none of M Pillar\'s reports', r.json);
+    for (const who of ['hsS1', 'hsOther']) {
+      r = await api(who, 'GET', `/hr/daily-reports?division=SALES&${q}`);
+      check(who === 'hsS1' ? r.status === 403 : (r.status === 200 && r.json.data.reports.length === 0), `HR daily reports API: ${who === 'hsS1' ? 'an employee is refused (403)' : 'another department\'s HR sees none of M Pillar\'s'}`, r);
+    }
+    r = await api('hsHr', 'GET', `/hr/daily-reports?division=GENERAL&${q}`);
+    check(r.status === 422, 'HR daily reports API: only Sales or Support (422)', r);
+    r = await api('hsHr', 'GET', `/hr/daily-reports?division=SALES&designation=CEO`);
+    check(r.status === 422, 'HR daily reports API: an unknown designation is refused (422)', r);
+    r = await api('hsHr', 'GET', `/hr/daily-reports?division=SALES&pageSize=500`);
+    check(r.status === 422, 'HR daily reports API: the page size is limited (422)', r);
+    r = await api(null, 'GET', `/hr/daily-reports?division=SALES&${q}`);
+    check(r.status === 401, 'HR daily reports API: signed out is refused (401)', r);
+  } finally {
+    await db.query(`update public.crocodial_connections set enabled = true where id = any($1::uuid[])`, [offConns]);
+    await db.query(`delete from public.crocodial_connections where id = $1`, [conn]);
+    await db.query(`delete from public.work_reports where title like 'HS API %'`);
+  }
+}
+
+// Sales Automation API (20270518000100; docs/SALES_AUTOMATION_API.md): the external, key-authenticated, read-only feed
+{
+  const sak = async (key: string | null, path: string, extra: Record<string, string> = {}) => {
+    const res = await fetch(base + '/sales-automation' + path, { headers: { ...(key ? { authorization: `Bearer ${key}` } : {}), ...extra } });
+    return { status: res.status, json: (await res.json()) as any, headers: res.headers };
+  };
+  // management: only the Managing Director
+  let r = await api('dh', 'POST', '/sales-automation/integrations', { name: 'Not allowed', departmentIds: [wab.id] });
+  check(r.status === 403, 'sales automation API: a Department Head cannot create an integration (403)', r);
+  r = await api('sa', 'POST', '/sales-automation/integrations', { name: 'Nobody', departmentIds: [] });
+  check(r.status === 422, 'sales automation API: an integration needs at least one department (422)', r);
+  r = await api('sa', 'POST', '/sales-automation/integrations', { name: 'Sales Automation', departmentIds: [wab.id], extra: 1 });
+  check(r.status === 422, 'sales automation API: an unknown field is refused (422)', r);
+  r = await api('sa', 'POST', '/sales-automation/integrations', { name: 'Sales Automation', departmentIds: [wab.id] });
+  const integration = r.json.data?.integration;
+  const KEY: string = r.json.data?.key;
+  check(r.status === 201 && /^sak_[A-Za-z0-9_-]{43}$/.test(KEY) && integration.departments.length === 1 && integration.share_employee_email === false && !JSON.stringify(integration).includes(KEY), 'sales automation API: the Managing Director creates an integration; the key is shown once', r);
+  r = await api('sa', 'GET', '/sales-automation/integrations');
+  check(r.status === 200 && r.json.data.some((i: any) => i.id === integration.id) && !JSON.stringify(r.json).includes(KEY) && !/key_hash/.test(JSON.stringify(r.json)), 'sales automation API: the list holds neither the key nor its hash', r.json);
+  r = await api('dh', 'GET', '/sales-automation/integrations');
+  check(r.status === 403, 'sales automation API: nobody else lists integrations (403)', r);
+
+  // the fixture: leads owned by Member A (Sales team of wabastore) and by the Team Lead; the other department's lead is out of scope
+  const dbIds: string[] = [];
+  for (const [i, [owner, name, status]] of ([[memberA, 'SAAPI Lead 1', 'NEW'], [memberA, 'SAAPI Lead 2', 'CONTACTED'], [memberA, 'SAAPI Lead 3', 'NEW'], [salesTeamLeadId, 'SAAPI Lead 4', 'NEW'], [memberA, 'SAAPI Lead 5', 'NEW']] as const).entries()) {
+    const { rows: [c] } = await db.query(
+      `insert into public.customers (owner_id, name, company, email, phone, city, lead_source, lifecycle_stage, lead_status)
+       values ($1, $2, $3, $4, $5, 'Pune', 'Website', 'LEAD', $6) returning id`, [owner, name, `SAAPI Co ${i + 1}`, `saapi${i + 1}@example.com`, `+9198000010${i}0`, status]);
+    dbIds.push(c.id);
+  }
+  const { rows: [other] } = await db.query(`select id from public.profiles where role = 'TEAM_MEMBER' and department_id is distinct from $1 limit 1`, [wab.id]);
+  const leadsOf = (q: string) => sak(KEY, `/leads?search=SAAPI${q}`);
+
+  // authentication
+  let a = await sak(null, '/leads');
+  check(a.status === 401 && a.json.success === false && a.json.error.code === 'UNAUTHENTICATED', 'sales automation API: no key → 401', a.json);
+  a = await sak('sak_' + 'x'.repeat(43), '/leads');
+  check(a.status === 401, 'sales automation API: a key that is not known → 401', a.json);
+  a = await sak('not-a-key', '/leads');
+  check(a.status === 401, 'sales automation API: a malformed key → 401', a.json);
+  a = await sak(tokens.get('sa')!, '/leads');
+  check(a.status === 401, 'sales automation API: a signed-in person\'s token is not an integration key (401)', a.json);
+  a = await sak(KEY, '/leads', { origin: 'https://evil.example' });
+  check(a.status === 200 && !a.headers.get('access-control-allow-origin'), 'sales automation API: no CORS headers for a browser origin', a.headers);
+
+  // A. all leads, with the envelope, the pagination and the ownership
+  a = await leadsOf('');
+  const items = a.json.data as any[];
+  check(a.status === 200 && a.json.success === true && typeof a.json.message === 'string' && a.json.pagination.total === 5 && a.json.pagination.page === 1 && a.json.pagination.limit === 50 && a.json.pagination.has_more === false && items.length === 5,
+    'sales automation API: GET /leads returns the envelope, the pagination and only this integration\'s leads', a.json.pagination);
+  const l1 = items.find(x => x.lead_name === 'SAAPI Lead 1');
+  check(l1 && l1.lead_id === dbIds[0] && l1.ownership.employee_id === memberA && l1.ownership.employee_email === null && l1.ownership.department_id === wab.id && l1.ownership.team_id === sales.id
+    && l1.ownership.team_lead_id === salesTeamLeadId && typeof l1.ownership.department_head_name === 'string' && l1.acquisition.acquired_by_id === memberA && l1.follow_up.count === 0 && l1.activity_summary.calls_made === 0,
+    'sales automation API: ownership names the employee, team, Team Lead and Department Head; no e-mail unless shared; nothing invented', l1);
+  check(!/password|\bpin\b|token|secret|key_hash/i.test(JSON.stringify(a.json)), 'sales automation API: no password, PIN, token or secret in a lead');
+  check(items.every(x => x.deleted === false) && items.map(x => x.lead_name).join() === [...items].sort((p, q) => p.created_at < q.created_at ? -1 : 1).map(x => x.lead_name).join(), 'sales automation API: leads come oldest first');
+  // filters, pagination
+  a = await leadsOf(`&employee_id=${salesTeamLeadId}`);
+  check(a.status === 200 && a.json.data.length === 1 && a.json.data[0].lead_name === 'SAAPI Lead 4', 'sales automation API: filter by employee', a.json);
+  a = await leadsOf('&lead_status=CONTACTED');
+  check(a.status === 200 && a.json.data.length === 1 && a.json.data[0].lead_name === 'SAAPI Lead 2', 'sales automation API: filter by lead status', a.json);
+  a = await leadsOf(`&team_id=${sales.id}&created_from=2020-01-01&created_to=2999-12-31&updated_since=2020-01-01`);
+  check(a.status === 200 && a.json.pagination.total === 5, 'sales automation API: filters combine (team, creation dates, updated since)', a.json.pagination);
+  a = await leadsOf(`&department_id=${wab.id}&lead_status=NEW&employee_id=${memberA}`);
+  check(a.status === 200 && a.json.pagination.total === 3, 'sales automation API: department + status + employee combine', a.json.pagination);
+  const seen: string[] = [];
+  for (let page = 1; page <= 3; page++) {
+    a = await leadsOf(`&limit=2&page=${page}`);
+    seen.push(...a.json.data.map((x: any) => x.lead_id));
+    check(a.status === 200 && a.json.pagination.total === 5 && a.json.pagination.has_more === (page < 3), `sales automation API: page ${page} of 3`, a.json.pagination);
+  }
+  check(new Set(seen).size === 5 && seen.length === 5, 'sales automation API: the pages hold every lead once');
+  // refusals
+  for (const [q, why] of [['&limit=101', 'a limit above the maximum'], ['&limit=0', 'a limit of zero'], ['&page=0', 'page zero'], ['&lead_status=BOGUS', 'an unknown status'], ['&employee_id=nope', 'a bad id'], ['&created_from=yesterday', 'a bad date'],
+    ['&created_from=2026-02-01&created_to=2026-01-01', 'a reversed range'], ['&colour=red', 'an unknown parameter'], ['&limit=5&limit=6', 'a repeated parameter'], ['&search=again', 'a repeated search']] as const) {
+    a = await leadsOf(q);
+    check(a.status === 422 && a.json.error.code === 'VALIDATION_ERROR', `sales automation API: ${why} is refused (422)`, a.json);
+  }
+  a = await leadsOf(`&department_id=${wbx.id}`);
+  check(a.status === 403, 'sales automation API: a department outside the integration is refused (403)', a.json);
+  a = await sak(KEY, '/leads?search=' + 'x'.repeat(101));
+  check(a.status === 422, 'sales automation API: an over-long search is refused (422)', a.json);
+  a = await sak(KEY, `/leads?search=%27%3B%20drop%20table%20customers%3B--`);
+  check(a.status === 200 && a.json.pagination.total === 0, 'sales automation API: a search is text, never SQL');
+  if (other) {
+    a = await leadsOf(`&employee_id=${other.id}`);
+    check(a.status === 200 && a.json.pagination.total === 0, 'sales automation API: another department\'s employee yields nothing');
+  }
+
+  // B. one lead, F. its activities
+  a = await sak(KEY, `/leads/${dbIds[0]}`);
+  check(a.status === 200 && a.json.data.lead_id === dbIds[0] && a.json.data.ownership_history[0].event === 'CREATED' && Array.isArray(a.json.data.activities), 'sales automation API: GET /leads/:id with its ownership history', a.json);
+  a = await sak(KEY, `/leads/${crypto.randomUUID()}`);
+  check(a.status === 404, 'sales automation API: an unknown lead is 404', a.json);
+  a = await sak(KEY, '/leads/not-a-uuid');
+  check(a.status === 422, 'sales automation API: a lead id that is not an id is 422', a.json);
+  await db.query(`insert into public.lead_conversations (customer_id, note, created_by) values ($1, 'SAAPI note', $2)`, [dbIds[0], memberA]);
+  a = await sak(KEY, `/leads/${dbIds[0]}/activities?limit=10`);
+  check(a.status === 200 && Array.isArray(a.json.data) && a.json.pagination.limit === 10 && a.json.data.every((x: any) => typeof x.type === 'string'), 'sales automation API: GET /leads/:id/activities', a.json);
+  a = await sak(KEY, `/leads/${dbIds[0]}/activities?type=SMOKE`);
+  check(a.status === 422, 'sales automation API: an unknown activity type is 422', a.json);
+
+  // D. departments, E. employees
+  a = await sak(KEY, '/departments');
+  check(a.status === 200 && a.json.data.length === 1 && a.json.data[0].department_id === wab.id && Array.isArray(a.json.data[0].teams) && a.json.data[0].teams.some((t: any) => t.team_id === sales.id && t.team_leads.some((l: any) => l.employee_id === salesTeamLeadId)),
+    'sales automation API: GET /departments lists only the integration\'s departments, with teams and Team Leads', a.json);
+  a = await sak(KEY, '/employees?limit=100');
+  check(a.status === 200 && a.json.data.some((e: any) => e.employee_id === memberA && e.team_lead_id === salesTeamLeadId) && a.json.data.every((e: any) => e.employee_email === null) && !/password|\bpin\b|token|secret/i.test(JSON.stringify(a.json)) && a.json.data.length === new Set(a.json.data.map((e: any) => e.employee_id)).size,
+    'sales automation API: GET /employees lists the department\'s people, no e-mail, no sensitive data', a.json);
+  a = await sak(KEY, `/employees?department_id=${wbx.id}`);
+  check(a.status === 403, 'sales automation API: employees of another department are refused (403)', a.json);
+
+  // C. incremental sync: the 10-second settling window keeps a row that is still being written out of a page, so wait for it once
+  a = await sak(KEY, '/leads/sync?limit=2&search=SAAPI');
+  check(a.status === 200 && typeof a.json.sync.next_cursor === 'string' && Date.parse(a.json.sync.server_time) - Date.parse(a.json.sync.settled_until) >= 9_000, 'sales automation API: sync serves only what is older than the settling time', a.json.sync);
+  await new Promise(res => setTimeout(res, 11_000));
+  const got: string[] = [];
+  let cursor = '';
+  for (let i = 0; i < 10; i++) {
+    a = await sak(KEY, `/leads/sync?limit=2&search=SAAPI${cursor ? `&cursor=${cursor}` : ''}`);
+    check(a.status === 200 && a.json.data.items.length <= 2, `sales automation API: sync page ${i + 1}`, a.json.sync);
+    got.push(...a.json.data.items.map((x: any) => x.lead_id));
+    cursor = a.json.sync.next_cursor;
+    if (!a.json.sync.has_more) break;
+  }
+  check(new Set(got).size === 5 && got.length === 5, 'sales automation API: sync returns every lead once, none missing');
+  await db.query(`update public.customers set city = 'Nagpur' where id = $1`, [dbIds[2]]);
+  await new Promise(res => setTimeout(res, 11_000));
+  a = await sak(KEY, `/leads/sync?search=SAAPI&cursor=${cursor}`);
+  check(a.status === 200 && a.json.data.items.length === 1 && a.json.data.items[0].lead_id === dbIds[2] && a.json.data.items[0].city === 'Nagpur', 'sales automation API: sync returns only the lead that changed since the cursor', a.json);
+  a = await sak(KEY, `/leads/sync?cursor=${Buffer.from('{"u":"x"}').toString('base64url')}`);
+  check(a.status === 422, 'sales automation API: a damaged cursor is refused, never restarts the feed (422)', a.json);
+  a = await sak(KEY, '/leads/sync?cursor=%%%');
+  check(a.status === 422, 'sales automation API: a cursor that is not a cursor is 422', a.json);
+  a = await sak(KEY, '/leads/sync?limit=501');
+  check(a.status === 422, 'sales automation API: the sync limit has a maximum (422)', a.json);
+
+  // audit, rate limit, disable, rotate
+  r = await api('sa', 'GET', `/sales-automation/integrations/${integration.id}/audit?limit=200`);
+  check(r.status === 200 && r.json.data.some((x: any) => x.endpoint === 'leads') && r.json.data.some((x: any) => x.endpoint === 'leads_sync') && !JSON.stringify(r.json.data).includes('SAAPI') && !JSON.stringify(r.json.data).includes(KEY), 'sales automation API: requests are audited (filter names only, no values, no key)', r.json);
+  r = await api('dh', 'GET', `/sales-automation/integrations/${integration.id}/audit`);
+  check(r.status === 403, 'sales automation API: nobody else reads the audit (403)', r);
+  r = await api('sa', 'POST', '/sales-automation/integrations', { name: 'Slow lane', departmentIds: [wab.id], rateLimitPerMinute: 10 });
+  const slow: string = r.json.data.key;
+  const codes: number[] = [];
+  for (let i = 0; i < 13; i++) codes.push((await sak(slow, '/departments')).status);
+  const limited = await sak(slow, '/departments');
+  check(codes.slice(0, 10).every(c => c === 200) && limited.status === 429 && !!limited.headers.get('retry-after') && limited.json.error.code === 'RATE_LIMITED', 'sales automation API: an integration\'s own request limit holds (429 with Retry-After)', { codes, limited: limited.status });
+  a = await sak(KEY, '/departments');
+  check(a.status === 200, 'sales automation API: one integration\'s limit does not slow another');
+  r = await api('sa', 'PATCH', `/sales-automation/integrations/${integration.id}`, { status: 'DISABLED' });
+  check(r.status === 200 && r.json.data.status === 'DISABLED', 'sales automation API: the Managing Director disables an integration', r);
+  a = await sak(KEY, '/leads');
+  check(a.status === 401, 'sales automation API: a disabled integration is refused at once (401)', a.json);
+  r = await api('sa', 'PATCH', `/sales-automation/integrations/${integration.id}`, { status: 'ACTIVE' });
+  r = await api('sa', 'POST', `/sales-automation/integrations/${integration.id}/rotate-key`);
+  const KEY2: string = r.json.data?.key;
+  check(r.status === 200 && /^sak_/.test(KEY2) && KEY2 !== KEY, 'sales automation API: a new key is made', r);
+  check((await sak(KEY, '/leads')).status === 401 && (await sak(KEY2, '/leads')).status === 200, 'sales automation API: the old key stops at once, the new one works');
 }
 
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
