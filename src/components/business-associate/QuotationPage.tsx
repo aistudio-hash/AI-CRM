@@ -170,7 +170,9 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
 
   useEffect(() => { source.prices().then(setPrices, err => setError(errorMessage(err))); }, [source]);
   // an older database (migration not run) or a role without the price list: the cart is simply not shown
-  useEffect(() => { catalogApi.list().then(c => setCatalog(c.items.filter(p => p.isActive)), () => setCatalog([])); }, []);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
+  // show why the price list did not load (permission, server), not a generic "not loaded" note
+  useEffect(() => { catalogApi.list().then(c => setCatalog(c.items.filter(p => p.isActive)), err => { setCatalog([]); setCatalogError(errorMessage(err)); }); }, []);
   useEffect(() => {
     if (!id) return;
     setLoading(true);
@@ -342,7 +344,7 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
               onRemove={i => set('lines', form.lines.filter((_, j) => j !== i))}
               onSaveDraft={notMine ? undefined : () => void onSave()} onReview={source.proposalFirst && !notMine ? () => void onReviewProposal() : () => setPreview(true)} busy={busy !== null}
               reviewLabel={source.proposalFirst ? 'Review Quotation' : 'Review Proposal'}
-              emptyNote="The price list has not been loaded yet. Ask your Department Head to load the pricing sheet (Service prices › Package catalogue). Services are added only from it." />
+              emptyNote={catalogError ? `The price list could not be loaded: ${catalogError}` : 'The company price list is not available on this server yet. It is installed centrally for every Business Associate; refresh the page in a moment, and if it stays empty, tell the CRM administrator.'} />
             {form.lines.some(l => !l.packageId) && <p className="mt-3 text-xs font-semibold text-slate-500">Price-list services</p>}
           </div>
         )}

@@ -102,3 +102,13 @@ On the Business Associate's page, New quotation now opens straight onto the cata
 The sticky cart has a − / + quantity control and changes the plan with buttons. It shows a package ID pill and a status pill on each line. The old "Proposed ₹" box is gone: a package without a sheet price is left out of the total, and the cart counts how many are waiting.
 
 The BA page no longer has a service dropdown or Add service rows. If the catalogue is empty or fails to load, the page says so rather than falling back to them. Price-list lines on an older quotation are shown read-only, with a remove button. The Sales team's quotation page (`companyQuotationSource`) is unchanged.
+
+## One standard price catalogue for everyone (20270522000100)
+
+There is a single company price catalogue (`public.catalog_packages`, with no department column). Every Business Associate, and every Sales member allowed to quote, reads the same rows through `catalog_packages_list`. No Department Head step is needed. `20270522000100_standard_price_catalogue_seed.sql` only fills the catalogue with the 108 package IDs from the price sheet, using the same rows as `20270521000100`. Run it on a server where the catalogue is empty.
+
+* It is safe to run twice, and a package that already exists is left as it is.
+* Only the three prices on the sheet are set, so no price is invented and saved quotations keep their own prices.
+* Packages with a confirmed price can be quoted without approval. A missing price (PRICE_PENDING) or a discount still follows the existing rules.
+
+When the catalogue is empty, the New quotation screen no longer tells the Business Associate to ask their Department Head.
