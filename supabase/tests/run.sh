@@ -176,6 +176,7 @@ $PSQL -d "$DB" -o /dev/null -f supabase/tests/recruiter_workflow_test.sql 2>&1 |
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/recruiter_vacancy_management_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/career_interview_proposals_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/career_talent_pool_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
+$PSQL -d "$DB" -o /dev/null -f supabase/tests/career_talent_kinds_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/hr_chat_integration_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/hr_designations_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/meta_verifier_routing_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
@@ -307,6 +308,7 @@ $PSQL -d "$DB" -o /dev/null -f supabase/tests/bug_shared_tracking_test.sql 2>&1 
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/bug_reports_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/invoice_numbering_requirements_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/standard_quotations_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
+$PSQL -d "$DB" -o /dev/null -f supabase/tests/quotation_proposals_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/demo_pipeline_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/demo_runtime_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/lead_progress_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
@@ -405,6 +407,7 @@ $PSQL -d "$DB" -o /dev/null -f supabase/tests/hr_sync_daily_reports_test.sql 2>&
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/sales_automation_api_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 bash supabase/tests/staging_migrations.sh
 # the guard that keeps every runner off any server but a throw-away local one (supabase/tests/test_db_guard.sh)
+$PSQL -d "$DB" -o /dev/null -f supabase/tests/grant_usage_private_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 bash supabase/tests/test_db_guard_test.sh
 # which pull requests may skip this suite in CI (scripts/ci/database-suite-needed.sh)
 bash supabase/tests/ci_selection_test.sh

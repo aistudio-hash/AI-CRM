@@ -844,7 +844,8 @@ export const telecallerApi = {
 };
 
 export interface BaQuotationBody {
-  items?: { serviceCode: string; description?: string | null; quantity: number; unitPrice: number; discountPct?: number; gstRate?: number }[];
+  /** A price-list line (serviceCode + unitPrice) or a catalogue package line (packageId: priced by the database from the catalogue). */
+  items?: { serviceCode?: string; packageId?: string; description?: string | null; quantity: number; unitPrice?: number; discountPct?: number; gstRate?: number }[];
   gstApplicable?: boolean;
   validityDays?: number | null;
   paymentTerms?: string | null;

@@ -1,0 +1,27 @@
+import type { PublicProposal, PublicProposalAnswer, PublicProposalExpired } from '../../shared/contracts.js';
+import { proposalRespondSchema, proposalTokenSchema } from '../../shared/validation.js';
+import { getServiceClient } from '../db/supabase.js';
+import { AppError, fromDatabaseError } from '../http/errors.js';
+import { parse } from '../http/validate.js';
+
+/**
+ * The client's proposal page (/proposal/<token>): no CRM login. Every call goes through the server with the service role after the API's
+ * per-address rate limit (the database functions are not open to the public). The database returns the published snapshot only: approved
+ * insights, the selected packages and the authoritative totals, never internal notes, call history, approvals or other clients' data.
+ */
+async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
+  const { data, error } = await getServiceClient().rpc(fn, args);
+  if (error) throw fromDatabaseError(error);
+  return data as T;
+}
+
+export function viewProposal(token: string, count = true): Promise<PublicProposal | PublicProposalExpired> {
+  return rpc('proposal_public_view', { p_token: parse(proposalTokenSchema, token), p_count: count });
+}
+
+export async function answerProposal(token: string, body: unknown): Promise<PublicProposalAnswer> {
+  const t = parse(proposalTokenSchema, token);
+  const a = parse(proposalRespondSchema, body);
+  if (a.website) throw new AppError('VALIDATION_ERROR', 'Your answer could not be sent.'); // honeypot
+  return rpc('proposal_public_respond', { p_token: t, p_version: a.version, p_kind: a.kind, p_name: a.name ?? null, p_note: a.note ?? null });
+}

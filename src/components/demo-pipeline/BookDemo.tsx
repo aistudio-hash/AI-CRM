@@ -54,6 +54,7 @@ export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onB
   const [bizCategory, setBizCategory] = useState('');
   const [bizCity, setBizCity] = useState('');
   const [bizAddress, setBizAddress] = useState('');
+  const [bizPincode, setBizPincode] = useState('');
   const [bizWebsite, setBizWebsite] = useState('');
   const [bizInstagram, setBizInstagram] = useState('');
   const [bizErrors, setBizErrors] = useState<{ category?: string; city?: string }>({});
@@ -110,6 +111,8 @@ export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onB
     ...(biz && !biz.category && bizCategory ? { category: bizCategory } : {}),
     ...(biz && !biz.city && bizCity.trim() ? { city: bizCity.trim() } : {}),
     ...(biz && !biz.address && bizAddress.trim() ? { address: bizAddress.trim() } : {}),
+    // only once the pincode column exists (biz.pincode is null, not absent)
+    ...(biz && biz.pincode === null && bizPincode.trim() ? { pincode: bizPincode.trim() } : {}),
     ...(biz && !biz.website && bizWebsite.trim() ? { website: bizWebsite.trim() } : {}),
     ...(biz && !biz.instagram && bizInstagram.trim() ? { instagram: bizInstagram.trim() } : {}),
     ...(biz && requirements.trim() ? { requirements: requirements.trim() } : {})
@@ -173,8 +176,8 @@ export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onB
           )}
           {biz && ctx && (
             <BusinessDetailsSection ctx={ctx} biz={biz} errors={bizErrors}
-              v={{ name: bizName, category: bizCategory, city: bizCity, address: bizAddress, website: bizWebsite, instagram: bizInstagram, requirements }}
-              set={{ name: setBizName, category: setBizCategory, city: setBizCity, address: setBizAddress, website: setBizWebsite, instagram: setBizInstagram, requirements: setRequirements }} />
+              v={{ name: bizName, category: bizCategory, city: bizCity, address: bizAddress, pincode: bizPincode, website: bizWebsite, instagram: bizInstagram, requirements }}
+              set={{ name: setBizName, category: setBizCategory, city: setBizCity, address: setBizAddress, pincode: setBizPincode, website: setBizWebsite, instagram: setBizInstagram, requirements: setRequirements }} />
           )}
           {assign && ctx && !biz && (
             <dl className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-sm rounded-xl border border-slate-200 bg-slate-50/60 p-3" data-testid="assign-lead-summary">
@@ -269,8 +272,8 @@ const BusinessDetailsSection: React.FC<{
   ctx: DemoBookingContext;
   biz: NonNullable<DemoBookingContext['business']>;
   errors: { category?: string; city?: string };
-  v: { name: string; category: string; city: string; address: string; website: string; instagram: string; requirements: string };
-  set: Record<'name' | 'category' | 'city' | 'address' | 'website' | 'instagram' | 'requirements', (x: string) => void>;
+  v: { name: string; category: string; city: string; address: string; pincode: string; website: string; instagram: string; requirements: string };
+  set: Record<'name' | 'category' | 'city' | 'address' | 'pincode' | 'website' | 'instagram' | 'requirements', (x: string) => void>;
 }> = ({ ctx, biz, errors, v, set }) => {
   const show = (url: string) => url.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '');
   const Item: React.FC<{ k: string; children: React.ReactNode }> = ({ k, children }) => <div className="min-w-0"><dt className="text-[11px] text-slate-500">{k}</dt><dd className="text-slate-800 break-words">{children}</dd></div>;
@@ -283,11 +286,12 @@ const BusinessDetailsSection: React.FC<{
         {biz.category && <Item k="Category">{biz.category}</Item>}
         {biz.city && <Item k="City">{biz.city}</Item>}
         {biz.address && <Item k="Area / address">{biz.address}</Item>}
+        {biz.pincode && <Item k="Pincode">{biz.pincode}</Item>}
         {biz.website && <Item k="Website">{show(biz.website)}</Item>}
         {biz.instagram && <Item k="Instagram">{show(biz.instagram)}</Item>}
       </dl>
       <Field label="Business name" htmlFor="bd-bizname"><input id="bd-bizname" className={tcInput} maxLength={200} autoComplete="off" placeholder="The business, not the customer's name" value={v.name} onChange={e => set.name(e.target.value)} /></Field>
-      {(!biz.category || !biz.city || !biz.address || !biz.website || !biz.instagram) && (
+      {(!biz.category || !biz.city || !biz.address || biz.pincode === null || !biz.website || !biz.instagram) && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {!biz.category && (
             <Field label="Business category" htmlFor="bd-category" required error={errors.category}>
@@ -299,6 +303,7 @@ const BusinessDetailsSection: React.FC<{
           )}
           {!biz.city && <Field label="City" htmlFor="bd-city" required error={errors.city}><input id="bd-city" className={tcInput} maxLength={120} autoComplete="off" value={v.city} onChange={e => set.city(e.target.value)} /></Field>}
           {!biz.address && <Field label="Area / address" htmlFor="bd-address"><input id="bd-address" className={tcInput} maxLength={500} autoComplete="off" placeholder="Optional" value={v.address} onChange={e => set.address(e.target.value)} /></Field>}
+          {biz.pincode === null && <Field label="Pincode" htmlFor="bd-pincode"><input id="bd-pincode" className={tcInput} inputMode="numeric" maxLength={6} autoComplete="postal-code" placeholder="Optional · 6 digits" value={v.pincode} onChange={e => set.pincode(e.target.value.replace(/\D/g, ''))} /></Field>}
           {!biz.website && <Field label="Website" htmlFor="bd-website"><input id="bd-website" className={tcInput} type="url" inputMode="url" maxLength={2000} autoComplete="off" placeholder="Optional · example.com" value={v.website} onChange={e => set.website(e.target.value)} /></Field>}
           {!biz.instagram && <Field label="Instagram" htmlFor="bd-instagram"><input id="bd-instagram" className={tcInput} maxLength={500} autoComplete="off" placeholder="Optional · @business" value={v.instagram} onChange={e => set.instagram(e.target.value)} /></Field>}
         </div>

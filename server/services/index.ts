@@ -133,6 +133,8 @@ import { BusinessAssociateRepository } from '../repositories/BusinessAssociateRe
 import { DemoPipelineService } from './DemoPipelineService.js';
 import { DemoPipelineRepository } from '../repositories/DemoPipelineRepository.js';
 import { QuotationService } from './QuotationService.js';
+import { ProposalService } from './ProposalService.js';
+import { ProposalRepository } from '../repositories/ProposalRepository.js';
 import { QuotationRepository } from '../repositories/QuotationRepository.js';
 import { TelecallerRepository } from '../repositories/TelecallerRepository.js';
 import { SalesHeadRepository } from '../repositories/SalesHeadRepository.js';
@@ -166,6 +168,7 @@ export function createServices(db: SupabaseClient) {
     ba: new BusinessAssociateService(new BusinessAssociateRepository(db), new StorageRepository()),
     demoPipeline: new DemoPipelineService(new DemoPipelineRepository(db)),
     quotations: new QuotationService(new QuotationRepository(db), new StorageRepository()),
+    proposals: new ProposalService(new ProposalRepository(db), new QuotationRepository(db)),
     customers: new CustomerService(new CustomerRepository(db)),
     search: new SearchService(new SearchRepository(db)),
     approvals: new ApprovalService(new ApprovalRepository(db)),

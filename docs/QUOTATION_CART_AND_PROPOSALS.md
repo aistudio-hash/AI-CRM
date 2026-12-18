@@ -1,0 +1,91 @@
+# Quotation cart and web proposals
+
+Migration: `supabase/migrations/20270520000100_quotation_cart_proposals.sql` (run by hand in the Supabase SQL editor; safe to run twice).
+The screens and the API work before it is run: the cart and the proposal panel simply do not appear, and the booking form asks no pincode.
+
+## The journey
+
+Telecaller (Crocodial) → Appointo booking (business details, now with **pincode**) → Business Associate (lead, research, demo) →
+quotation built in the **package cart** → **web proposal** (link) → WhatsApp → the client accepts or asks for changes → the Business Associate revises
+and republishes on the same link. Acceptance is not payment: invoicing stays with Accounts.
+
+## Package catalogue (`catalog_packages`)
+
+* One row per package ID; categories AUTOMATION, CHANNEL, RECHARGE, ADDON; plans MONTHLY, SEMI_ANNUAL, ANNUAL, ONE_TIME, PER_TEMPLATE,
+  QUANTITY, RECHARGE. Recharge rows carry tier, message type and rate per message (never below Rs 0.16: a CHECK and the validation say so).
+* `purchasable = false` marks a pricing-policy row (the recharge floor): shown in the cart as a note, never sold, never priced.
+* `price is null` means **no confirmed price**. Such a package may sit in a draft (with a proposed price, flagged `PRICE_PENDING`), but the
+  trigger `ba_quotations_price_pending` refuses FINAL (and the PDF claim) until a Super Admin or the Sales Department Head confirms it.
+* Import: Settings › price list (`ServicePrices`) › *Package catalogue*: the pricing workbook (.xlsx) is read in the browser
+  (`src/lib/catalogWorkbook.ts`: headings found by name, category from a column or the sheet name, nothing guessed, problems listed) and
+  sent to `catalog_import` (adds and updates by package ID, never deletes). **Known gap:** "Pricing Plan Amuwa.xlsx" was not available when this
+  was built, so the 108 package IDs are not loaded; import the workbook on each environment.
+
+## Cart (quotation editor)
+
+`src/components/quotations/CatalogCart.tsx` inside the existing `QuotationEditor`: category filters, search by name or ID, service cards with
+their packages, Add to cart, and a sticky cart (quantity, plan switch, discount, remove, subtotal, discount, GST, payable). A cart line is
+`{ packageId, quantity, discountPct, description }`: `private.ba_quote_calc` takes the price, GST, name and plan from the catalogue and ignores any
+price the browser sends (except the proposed price of an unpriced package). Discount limits and the CEO discount approval are unchanged.
+Price-list lines (`serviceCode`) still work as before.
+
+## Web proposal (`quotation_proposals`, one per quotation number)
+
+* The owner only (`proposal_mine`): `proposal_prepare` (insights drafted in the browser from the stored n8n research, verified items only —
+  `src/lib/proposalInsights.ts`; theme from the industry preset), edit and `proposal_approve_insights` (changing them clears the approval),
+  theme (preset, or AI tokens accepted only if they pass the WCAG checks in `server/proposals/theme.ts`, otherwise the preset), **Preview**
+  (`proposal_get.preview`: exactly what publishing would show), `proposal_publish`.
+* Publish needs: the latest revision FINAL or SENT (so its discount is approved and every price confirmed), validity not passed, insights
+  approved, a theme. Each publish is a new version (snapshot kept in `quotation_proposal_versions`) on the **same token**; the earlier answer
+  is cleared. The link expires at the end of the quotation's last valid day (India time).
+* Token: 24 random bytes, URL-safe; the link is `/proposal/<token>` on the CRM's own domain. The public API (`GET /public/proposals/:token`,
+  `POST /public/proposals/:token/respond`) uses the service role behind rate limits, sends `no-store` and `noindex`, and returns only the
+  snapshot: business name, first name, category, city, approved insights, solutions, the investment (catalogue prices and the database's
+  totals), validity, payment terms, timeline and the Business Associate's name, phone and e-mail. No notes, call history, price list or
+  approval detail. An expired link shows only who to contact.
+* The answer names the version it was given on; acceptance of an older version is refused, a second acceptance is refused, acceptance moves
+  the quotation SENT → ACCEPTED. Both answers notify the owner (changes requested: urgent) and are audited.
+* Tracking: Quotations › *Web proposals* (`ProposalsPage`): state (Draft, Published, Sent, Viewed, Accepted, Changes requested, Expired —
+  lifecycle, delivery and response are kept apart in the table), amount, dates, views, last view, answer. `?preview=1` views are not counted.
+
+## WhatsApp
+
+`proposal_whatsapp_request` queues one message per proposal, version and number (dedupe key); a resend resets a FAILED, SKIPPED or DRY_RUN
+one. The dispatch run sends it through `server/proposals/whatsapp.ts` to `QUOTATION_WHATSAPP_WEBHOOK_URL` (else `WHATSAPP_WEBHOOK_URL`) with
+`stage_code = QUOTATION_PROPOSAL`, the customer and business name, the link and the Business Associate. The Appointo demo webhook is not used.
+Mode `AUTOMATION_MODE_PROPOSAL_WHATSAPP` (else `AUTOMATION_MODE`), **dry run by default**; staging posts only to `AUTOMATION_TEST_RECIPIENTS`.
+Busy (408, 429, 5xx, timeout) is retried after 10 and 30 minutes, three attempts; delivery reports arrive on the existing status endpoint with
+`ref = proposal-whatsapp:<id>`. The WhatsApp builder needs a route for `QUOTATION_PROPOSAL` before live use.
+
+## Pincode
+
+`customers.pincode` (six digits, first not 0). The booking form asks it when the lead has none; `demo_business_pincode` fills it only when
+empty (the booker's permission, as the other details); the Business Associate's lead shows it with the address.
+
+## The price sheet in the catalogue (20270521000100, December 2026)
+
+* **Seeded from "Pricing Plan Amuwa.xlsx"** (all four sheets): 108 package IDs, 30 Automation, 15 Channel, 42 Recharges, 21 Add-ons. The sheet
+  fills only three prices (WhatsApp API Panel WP-API-A01 Rs 2,000, A02 Rs 8,000, A03 Rs 12,000); every other package is "Price confirmation
+  required" until the Super Admin or the Sales Department Head confirms it (Service prices › Package catalogue). The seed never overwrites a
+  package already in the catalogue.
+* **Sheet layout** (`src/lib/catalogWorkbook.ts`): a title row per service, then one row per duration (or message type). The title row's amount
+  is a *reference* kept in the description, never a package price. A recharge row takes its tier's "Per Paise Cost" and RP code; RP-03 has no
+  rate on the sheet and gets none. The three RP-14 floor rows (Rs 0.16 a message) are a policy, never sold. "-" under a one-time title is one-time.
+* **Known limits (decisions for Finance):** "Per Paise Cost" is treated as an internal reference: it is shown to the Business Associate only and
+  never on the client's page. Recharge amounts are not computed from it. Blue Tick and the integrations carry Monthly / Semi-Annual / Annual IDs
+  although their titles say one-time: kept as the sheet has them.
+* **Editor:** with a catalogue the cart is the only way to add services (the old dropdown rows remain only for older quotations). For the
+  Business Associate the client step is the web proposal: Save Draft → Finalise quotation → Review Proposal → Preview → Approve and publish →
+  Copy link / Send via WhatsApp. The PDF is still stored as an internal copy, but it is no longer e-mailed from the Business Associate's editor.
+  The Client box shows what the CRM already knows (lead source and telecaller, address, website, Instagram, appointment and Meet link,
+  research date, recent calls, notes, requirements).
+* **Research sections:** strengths, verified weaknesses (only where the research checked a page that loaded and did not find the feature),
+  opportunities, competitors, recommended services and the client's requirements (from the contact), each with "Show in proposal"
+  (`insights.hidden`). Missing or unverifiable research is never a weakness.
+* **Tracking:** adds "Delivery failed" (the latest WhatsApp message of the link failed after its retries and the link was not opened).
+
+## Tests
+
+`supabase/tests/quotation_proposals_test.sql` (two businesses: a jeweller and a restaurant; prices from the catalogue, pending prices block
+finalising, policy rows refused, recharge floor, publish rules, owner only, public view and expiry, versions, answers, WhatsApp dedupe and
+retry, preview, pincode) and `supabase/tests/quotation_proposals.test.ts` (themes, insights, workbook reader, WhatsApp payload and recipients).

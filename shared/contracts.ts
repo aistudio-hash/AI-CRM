@@ -4248,8 +4248,19 @@ export interface BaQuotationLine {
   taxable: number;
   gst: number;
   total: number;
+  // ---- a catalogue (cart) line, migration 20270520000100: absent on service lines ----
+  packageId?: string;
+  category?: CatalogCategory;
+  plan?: CatalogPlan;
+  planLabel?: string | null;
+  /** The package has no confirmed price yet: the quotation cannot be finalised until it has. */
+  pricePending?: boolean;
+  rechargeTier?: string | null;
+  messageType?: string | null;
+  ratePerMessage?: number | null;
+  messages?: number | null;
 }
-export interface BaPriceFlag { line: number; serviceCode: string; kind: 'NOT_IN_PRICE_LIST' | 'PRICE_DIFFERS' | 'GST_DIFFERS'; message: string }
+export interface BaPriceFlag { line: number; serviceCode: string; kind: 'NOT_IN_PRICE_LIST' | 'PRICE_DIFFERS' | 'GST_DIFFERS' | 'PRICE_PENDING'; message: string; packageId?: string }
 export interface BaQuotation extends Omit<BaQuotationRow, 'client' | 'company'> {
   items: BaQuotationLine[];
   gstApplicable: boolean;
@@ -8675,6 +8686,8 @@ export interface DemoBusinessInfo {
   website: string | null;
   instagram: string | null;
   hasContact: boolean;
+  /** absent before migration 20270520000100 */
+  pincode?: string | null;
 }
 export interface DemoBusinessDetailsResult { saved: string[]; kept: string[]; contact: boolean }
 export interface DemoBookingContext {
@@ -10957,8 +10970,10 @@ export interface EmployeeReassignWorkResult {
 // Talent pool (migration 20270504000100): candidates who asked to be e-mailed when a matching role opens
 // ---------------------------------------------------------------------------
 export type TalentJobType = 'FULL_TIME' | 'INTERNSHIP' | 'ANY';
-/** GET/POST /candidate/talent-pool: the candidate's own choice */
-export interface TalentPoolChoice { member: boolean; joinedAt: string | null; interests: string; hobbies: string; jobType: TalentJobType }
+/** Kinds of work a candidate picks (up to 3; migration 20270509000200). Same list as TALENT_KINDS in validation.ts and in the database. */
+export type TalentKind = 'SALES' | 'MARKETING' | 'TECH' | 'SUPPORT' | 'DESIGN' | 'ACCOUNTS' | 'HR' | 'OTHER';
+/** GET/POST /candidate/talent-pool: the candidate's own choice (kinds is missing from a database that has not run the kinds migration yet) */
+export interface TalentPoolChoice { member: boolean; joinedAt: string | null; interests: string; hobbies: string; jobType: TalentJobType; kinds?: TalentKind[] }
 /** One member as HR sees them (no phone or e-mail in the list) */
 export interface TalentPoolMember {
   id: string; name: string; city: string; education: string; experience: string; skills: string;
@@ -10967,13 +10982,19 @@ export interface TalentPoolMember {
   /** for HR to read only: never used for matching */
   hobbies: string;
   jobType: TalentJobType; joinedAt: string;
+  /** the kinds of work the member chose (empty: not chosen); missing from a database that has not run migration 20270509000200 */
+  kinds?: TalentKind[];
   /** the newest ready resume; open it with GET /recruiter/talent-pool/resumes/:id/url */
   resumeId: string | null;
   /** new-role e-mails sent so far */
   alerts: number;
 }
 /** GET /recruiter/talent-pool */
-export interface RecruiterTalentPool { items: TalentPoolMember[]; total: number; page: number }
+export interface RecruiterTalentPool {
+  items: TalentPoolMember[]; total: number; page: number;
+  /** members per kind of work among the search's results (NONE: not chosen); missing before migration 20270509000200 */
+  kindCounts?: Record<TalentKind | 'NONE', number>;
+}
 
 // Developers > Bugs board, and the bug report sent to HR (20270504000100)
 // ---------------------------------------------------------------------------
@@ -11016,6 +11037,132 @@ export interface CrocHrEmployeeActivity {
 }
 export interface CrocHrOptions { departments: { id: string; name: string; divisions: CrocReportDivision[] }[] }
 
+// ---------------------------------------------------------------------------
+// Inventory quotation cart and web proposals (migration 20270520000100, docs/QUOTATION_CART_AND_PROPOSALS.md)
+// ---------------------------------------------------------------------------
+export type CatalogCategory = 'AUTOMATION' | 'CHANNEL' | 'RECHARGE' | 'ADDON';
+export type CatalogPlan = 'MONTHLY' | 'SEMI_ANNUAL' | 'ANNUAL' | 'ONE_TIME' | 'PER_TEMPLATE' | 'QUANTITY' | 'RECHARGE';
+export interface CatalogPackage {
+  packageId: string;
+  category: CatalogCategory;
+  serviceName: string;
+  serviceCode: string | null;
+  plan: CatalogPlan;
+  planLabel: string | null;
+  unitLabel: string | null;
+  description: string | null;
+  /** null: no confirmed price (needs authorised pricing confirmation). */
+  price: number | null;
+  gstRate: number;
+  maxDiscountPct: number | null;
+  rechargeTier: string | null;
+  messageType: string | null;
+  ratePerMessage: number | null;
+  /** false: a pricing policy row (the recharge floor), shown but never sold. */
+  purchasable: boolean;
+  policyNote: string | null;
+  isActive: boolean;
+  priceConfirmed: boolean;
+  priceConfirmedAt: string | null;
+}
+export interface CatalogList { canManage: boolean; items: CatalogPackage[] }
+export interface CatalogImportResult { added: number; updated: number; total: number }
+
+export type ProposalInsightSection = 'strengths' | 'weaknesses' | 'opportunities' | 'competitors' | 'recommendations' | 'requirements';
+export interface ProposalInsights {
+  overview?: string; strengths?: string[]; opportunities?: string[]; competitors?: string[];
+  // (20270521000100) verified weaknesses, recommended services, the client's extra requirements, and the sections kept out of the proposal
+  weaknesses?: string[]; recommendations?: string[]; requirements?: string[]; hidden?: ProposalInsightSection[];
+}
+export interface ProposalTheme {
+  preset: string;
+  primary: string;
+  accent: string;
+  background: string;
+  surface: string;
+  text: string;
+  muted: string;
+  font: 'sans' | 'serif';
+  mood?: string | null;
+}
+/** Draft, Published, Sent, Viewed, Accepted, Changes requested, Expired: the one word the list shows. */
+export type ProposalState = 'DRAFT' | 'PUBLISHED' | 'SENT' | 'VIEWED' | 'ACCEPTED' | 'CHANGES_REQUESTED' | 'EXPIRED' | 'DELIVERY_FAILED';
+export type ProposalResponse = 'NONE' | 'ACCEPTED' | 'CHANGES_REQUESTED';
+export interface ProposalWhatsApp { status: string; detail: string | null; attempts: number; recipient: string | null; version: number; updatedAt: string }
+export interface ProposalSummary {
+  id: string;
+  quotationNo: string;
+  quotationId: string;
+  publishedQuotationId: string | null;
+  customerId: string | null;
+  contactId: string | null;
+  token: string;
+  version: number;
+  insights: ProposalInsights;
+  insightsApproved: boolean;
+  insightsApprovedAt: string | null;
+  theme: ProposalTheme | null;
+  themeSource: 'AI' | 'PRESET' | null;
+  lifecycle: 'DRAFT' | 'PUBLISHED';
+  publishedAt: string | null;
+  firstPublishedAt: string | null;
+  expiresAt: string | null;
+  expired: boolean;
+  sentAt: string | null;
+  viewCount: number;
+  lastViewedAt: string | null;
+  response: ProposalResponse;
+  responseVersion: number | null;
+  responseNote: string | null;
+  responseAt: string | null;
+  state: ProposalState;
+  client: { name: string; company: string | null; city: string | null; businessCategory: string | null } | null;
+  total: number | null;
+  whatsapp: ProposalWhatsApp | null;
+  isMine: boolean;
+  updatedAt: string;
+}
+export interface ProposalDetail extends ProposalSummary {
+  versions: { version: number; quotationId: string; revision: number; total: number; publishedAt: string; expiresAt: string }[];
+  responses: { kind: 'ACCEPTED' | 'CHANGES_REQUESTED'; version: number; name: string | null; note: string | null; at: string }[];
+  snapshot: PublicProposal | null;
+  /** What publishing now would show (the current revision, insights and theme). */
+  preview: PublicProposal | null;
+}
+export interface ProposalList { total: number; items: ProposalSummary[] }
+export interface ProposalWhatsAppRequest { id: string; status: string; detail: string | null; recipient: string | null; version: number; attempts: number; delivery: { mode: string; ready: boolean; note: string } }
+/** What the client's page shows (no CRM login): approved facts only. */
+export interface PublicProposal {
+  version: number;
+  quotationNo: string;
+  revision: number;
+  business: { name: string; contactName: string | null; category: string | null; city: string | null };
+  theme: ProposalTheme | null;
+  insights: ProposalInsights;
+  solutions: { name: string; plan: string | null; category: CatalogCategory | null; benefit: string | null }[];
+  investment: {
+    // packageId / ratePerMessage / messages: only in versions published before 20270521000100 (never shown to the client)
+    lines: { name: string; packageId?: string | null; plan: string | null; quantity: number; unitPrice: number; discountPct: number; discount: number; gst: number; total: number;
+      messageType: string | null; ratePerMessage?: number | null; messages?: number | null }[];
+    subtotal: number; discountTotal: number; taxTotal: number; total: number; gstApplicable: boolean;
+  };
+  validUntil: string | null;
+  expiresAt: string;
+  paymentTerms: string | null;
+  timeline: string | null;
+  associate: { name: string | null; phone: string | null; email: string | null } | null;
+  expired: false;
+  response: ProposalResponse;
+  respondedAt: string | null;
+}
+export interface PublicProposalExpired {
+  expired: true;
+  expiresAt: string;
+  business: PublicProposal['business'] | null;
+  theme: ProposalTheme | null;
+  associate: PublicProposal['associate'];
+}
+export interface PublicProposalAnswer { response: ProposalResponse; version: number; respondedAt: string }
 import type { PerfDesignation } from './performanceMetrics.js';
 // ---- Employee Performance reports (migration 20270507000100) ----
 export interface PerfEmployee {

@@ -13,6 +13,8 @@ export interface QuotationClient {
   requirements: string | null;
   /** the services the client asked for (codes), offered as "Add the services the client asked for" */
   services: string[];
+  /** what the CRM already knows about the lead (Telecaller, Appointo, research), shown so nothing is typed twice */
+  context?: { label: string; value: string; href?: string }[];
 }
 export interface ClientOption { id: string; name: string; company: string | null }
 
@@ -23,6 +25,8 @@ export interface ClientOption { id: string; name: string; company: string | null
 export interface QuotationSource {
   /** the client picker: the BA's contacts, or the leads and customers the person works on (searched) */
   searchable: boolean;
+  /** the client gets a web proposal link (Business Associate), not the PDF by e-mail */
+  proposalFirst?: boolean;
   pickerLabel: string;
   useClients(search: string): { items: ClientOption[] | null; error: string | null };
   client(key: string): Promise<QuotationClient | null>;
@@ -41,8 +45,11 @@ export interface QuotationSource {
 /** A Business Associate endpoint answers in the BA shape: read the full quotation (approval, journey) after it. */
 const full = (p: Promise<{ id: string }>) => p.then(d => quotationsApi.get(d.id));
 
+const when = (iso: string) => new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+
 export const baQuotationSource: QuotationSource = {
   searchable: false,
+  proposalFirst: true,
   pickerLabel: 'Choose one of your contacts…',
   useClients() {
     const [items, setItems] = useState<ClientOption[] | null>(null);
@@ -54,7 +61,24 @@ export const baQuotationSource: QuotationSource = {
   },
   client: key => businessAssociateApi.contact(key).then(c => ({
     name: c.name, company: c.company ?? null, phone: c.phone ?? null, email: c.email ?? null,
-    details: [c.address, c.profile.industry, c.profile.productsServices].filter(Boolean).join(' · '), requirements: c.requirements ?? null, services: c.services.map(s => s.code)
+    details: [c.address, c.profile.industry, c.profile.productsServices].filter(Boolean).join(' · '), requirements: c.requirements ?? null, services: c.services.map(s => s.code),
+    context: (() => {
+      const demo = [...c.demos].sort((a, b) => b.startsAt.localeCompare(a.startsAt))[0];
+      const calls = c.events.filter(e => /call|croc/i.test(e.kind)).slice(0, 3);
+      const site = c.profile.website || c.profile.websiteUrl;
+      const rows: { label: string; value: string; href?: string }[] = [
+        { label: 'Business', value: [c.company, c.businessCategory ?? c.category ?? c.profile.industry].filter(Boolean).join(' · ') },
+        { label: 'Address', value: [c.address, c.city ?? c.location].filter(Boolean).join(', ') },
+        { label: 'Website', value: site ?? '', href: site && /^https?:\/\//i.test(site) ? site : undefined },
+        { label: 'Instagram', value: c.instagram ?? '' },
+        { label: 'Lead source', value: [c.leadSource, c.telecaller ? `telecaller ${c.telecaller}` : ''].filter(Boolean).join(' · ') },
+        { label: 'Appointment', value: demo ? `${when(demo.startsAt)} · ${demo.status.toLowerCase().replace(/_/g, ' ')}` : '', href: demo?.meetingLink ?? undefined },
+        { label: 'Research', value: c.researchedAt ? `Done ${when(c.researchedAt)} (used in the proposal insights)` : 'Not run yet' },
+        { label: 'Calls', value: calls.map(e => `${when(e.at)}: ${e.note}`).join(' | ') },
+        { label: 'Notes', value: [c.notes, c.handoverNote].filter(Boolean).join(' · ') }
+      ];
+      return rows.filter(r => r.value);
+    })()
   }), () => null),
   keyOf: q => q.contactId ?? '',
   prices: () => businessAssociateApi.prices(),
