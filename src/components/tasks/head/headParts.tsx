@@ -1,5 +1,6 @@
 import React from 'react';
 import { initialsOf } from '../../layout/shell';
+import { chipRow } from '../../common/PhoneFold';
 
 /** Small building blocks shared by the Department Head pages (the design handoff's card / stat / tab styles). */
 
@@ -69,7 +70,7 @@ export function Tabs<T extends string>({
   onChange: (v: T) => void;
 }) {
   return (
-    <div role="tablist" aria-label={label} className="flex flex-wrap gap-1.5">
+    <div role="tablist" aria-label={label} className={`${chipRow} gap-1.5`}>
       {options.map(o => (
         <button
           key={o.id}

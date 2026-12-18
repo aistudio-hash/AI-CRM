@@ -1160,7 +1160,7 @@ Now (`src/components/crocodial/CrocodialBranchLinks.tsx`):
 Existing links are not changed by this. To repair one left without a branch: pick the branch it should serve, choose the division and the
 department, and press **Move to this branch**.
 
-## Removing a connection to set it up again (migration `20270428000300`)
+## Removing a connection to set it up again (migration `20270503000200`)
 
 Super Admin > Crocodial Integration > a connection > **Remove connection**. The button works only while the connection is switched off;
 it opens a panel where the connection's name is typed, then **Remove permanently** calls `public.croc_connection_remove(id, name)`

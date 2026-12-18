@@ -161,7 +161,7 @@ import type {
   ChecklistItem,
   ConsultantNote,
   ExpensesPage,
-  CustomerRevenuePage, DepartmentFinance, FinanceMailList,
+  CustomerRevenuePage, DepartmentFinance, DivisionSummary, FinanceMailList,
   FinanceSummary,
   FinanceTrend,
   IncomePage,
@@ -569,6 +569,7 @@ export const financeApi = {
   summary: (q: { departmentId?: string; from?: string; to?: string } = {}) => api.get<FinanceSummary>('/accounts/finance/summary', { ...q }),
   /** Earnings and expenses of each revenue department (Accounts, Education & Training and HR are left out). */
   departments: () => api.get<DepartmentFinance[]>('/accounts/finance/departments'),
+  divisionSummary: (q: { departmentId?: string; division?: string; from?: string; to?: string } = {}) => api.get<DivisionSummary>('/accounts/finance/division-summary', { ...q }),
   income: (q: { search?: string; departmentId?: string; from?: string; to?: string; page?: number; pageSize?: number } = {}) =>
     api.get<IncomePage>('/accounts/finance/income', { ...q }),
   financeMail: (q: { status?: string; limit?: number } = {}) => api.get<FinanceMailList>('/accounts/finance-mail', { ...q }),
@@ -842,7 +843,8 @@ export const telecallerApi = {
 };
 
 export interface BaQuotationBody {
-  items?: { serviceCode: string; description?: string | null; quantity: number; unitPrice: number; discountPct?: number; gstRate?: number }[];
+  /** A price-list line (serviceCode + unitPrice) or a catalogue package line (packageId: priced by the database from the catalogue). */
+  items?: { serviceCode?: string; packageId?: string; description?: string | null; quantity: number; unitPrice?: number; discountPct?: number; gstRate?: number }[];
   gstApplicable?: boolean;
   validityDays?: number | null;
   paymentTerms?: string | null;
@@ -1335,7 +1337,7 @@ export const crocodialApi = {
   saveConnection: (body: { id?: string; name: string; externalAccountLabel?: string | null; credentialRef?: string | null; enabled?: boolean; departmentIds?: string[] }) =>
     api.post<CrocodialConnection>('/crocodial/connections', body),
   testConnection: (id: string) => api.post<CrocodialTestResult>(`/crocodial/connections/${id}/test`, {}),
-  /** (20270428000300) remove a switched-off connection that never counted anything; the name is typed to confirm */
+  /** (20270503000200) remove a switched-off connection that never counted anything; the name is typed to confirm */
   removeConnection: (id: string, confirmName: string) => api.post<CrocodialAdminOverview>(`/crocodial/connections/${id}/remove`, { confirmName }),
   /** (20270328000100) the Admin account: branches, users, mapping, counts and overlaps */
   account: (id: string) => api.get<CrocodialAccount>(`/crocodial/connections/${id}/account`),
@@ -1520,7 +1522,7 @@ export const supportAllocationApi = {
     api.post<SupportMappingSaved>('/support-allocation/mapping', body)
 };
 
-/** Employee transfer between departments: the Super Admin's screen (migration 20270503000200; the database checks the role and every rule) */
+/** Employee transfer between departments: the Super Admin's screen (migration 20270503000250; the database checks the role and every rule) */
 export type EmployeeTransferPlacement = {
   profileId: string; role: 'DEPARTMENT_HEAD' | 'TEAM_HEAD' | 'TEAM_MEMBER'; ceoId?: string | null; departmentId?: string | null; teamId?: string | null;
   teamLeadId?: string | null; successorLeadId?: string | null; salesSubRole?: string | null; headDivision?: 'SALES' | 'SUPPORT' | null; effectiveDate?: string | null;

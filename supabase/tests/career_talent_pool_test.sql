@@ -11,6 +11,8 @@
 reset role;
 \i supabase/migrations/20270504000150_career_talent_pool.sql
 \i supabase/migrations/20270504000150_career_talent_pool.sql
+-- that re-run brings back the older function bodies: apply the newer migration (kinds of work, 20270509000200) over them again
+\i supabase/migrations/20270509000200_career_talent_kinds.sql
 
 create temp table tp (k text primary key, v uuid);
 grant all on tp to authenticated, service_role;

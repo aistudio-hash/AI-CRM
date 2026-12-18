@@ -102,6 +102,8 @@ export function openFromNotification(n: { type: string; entityType: string | nul
   if (n.entityType === 'wallet_credit') { openWalletAdmin(); return true; }
   // the Super Admin's 11:00 alert (20270131000100): straight to Today's Attendance Overview
   if (n.entityType === 'attendance_overview') { openAttendance('today'); return true; }
+  // a Late Arrival alert to the Operations Head, Department Head and HR (20270506000300): the team's attendance
+  if (n.entityType === 'attendance_late') { openAttendance('team'); return true; }
   // any task notification (assigned, an update requested / submitted, blocked, completed) opens the Task page that shows it, on that task
   if (n.entityType === 'work_task') { openWorkUpdate({ taskId: n.entityId ?? undefined }); return true; }
   // a meeting (a request, an approval, a move, a cancellation, a reminder) opens Meetings on it

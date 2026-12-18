@@ -1,0 +1,103 @@
+/**
+ * Web proposals and the quotation cart, the parts that run outside the database (docs/QUOTATION_CART_AND_PROPOSALS.md): industry theme presets
+ * and the readability check on AI themes, the research insights drafted for the Business Associate (verified items only), the pricing
+ * workbook reader, and the WhatsApp message (dry run by default, the link not a PDF, test recipients only). Nothing real is sent.
+ */
+import { contrast, presetFor, PROPOSAL_PRESETS, validTheme } from '../../server/proposals/theme.js';
+import { proposalWebhookPayload, proposalWhatsAppDelivery, proposalWhatsAppMode, ProposalWebhookSender, type ProposalWhatsAppJob } from '../../server/proposals/whatsapp.js';
+import { draftInsights } from '../../src/lib/proposalInsights.js';
+import { categoryOf, parseCatalogWorkbook, planOf } from '../../src/lib/catalogWorkbook.js';
+import type { BaResearchReport } from '../../shared/contracts.js';
+
+let passed = 0;
+function check(ok: unknown, label: string, extra?: unknown) {
+  if (!ok) {
+    console.error(`FAILED: ${label}`, extra === undefined ? '' : JSON.stringify(extra));
+    process.exit(1);
+  }
+  passed++;
+  console.log(`ok - ${label}`);
+}
+
+// ---------------------------------------------------------------- themes: two industries and the fallback
+check(presetFor('Jewellery', 'Ruby Jewellers').preset === 'jewellery', 'a jeweller gets the gold and burgundy preset');
+check(presetFor('Restaurant', 'Spice Route').preset === 'restaurant', 'a restaurant gets the warm preset');
+check(presetFor(null, 'Glow Salon & Spa').preset === 'salon', 'the business name decides when the category is empty');
+check(presetFor('Something new', null).preset === 'general', 'an unknown industry falls back to the general preset');
+for (const [k, t] of Object.entries(PROPOSAL_PRESETS)) {
+  check(validTheme(t) !== null, `the ${k} preset passes its own readability check`);
+}
+check(contrast('#000000', '#ffffff') > 20 && contrast('#777777', '#888888') < 1.5, 'contrast follows WCAG');
+check(validTheme({ ...PROPOSAL_PRESETS.restaurant, text: '#fefefe' }) === null, 'an AI theme with unreadable text is refused (the preset is used)');
+check(validTheme({ ...PROPOSAL_PRESETS.restaurant, primary: 'red' }) === null, 'a colour that is not #rrggbb is refused');
+check(validTheme({ ...PROPOSAL_PRESETS.restaurant, extra: 'x' }) === null, 'unknown keys are refused');
+
+// ---------------------------------------------------------------- research insights: only what was verified
+{
+  const report = {
+    summary: {
+      headline: 'Ruby Jewellers is a family jeweller in Pune.',
+      strengths: [{ title: 'Active Instagram', detail: '2,400 followers', sourceUrl: 'https://instagram.com/ruby' }, { title: 'Guessed strength', detail: '', sourceUrl: null }],
+      opportunities: [{ title: 'No online booking', detail: '', sourceUrl: 'https://ruby.example' }]
+    },
+    reviews: { state: 'VERIFIED_PRESENT', origin: 'google', rating: 4.6, count: 120 },
+    findings: [{ key: 'whatsapp', state: 'NOT_DETECTED' }, { key: 'chatbot', state: 'UNABLE_TO_VERIFY' }],
+    recommendations: [{ findingKey: 'whatsapp', problem: 'No WhatsApp button.', benefit: 'Customers can message in one tap.' }, { findingKey: 'chatbot', problem: 'No chatbot.', benefit: 'x' }],
+    competitors: { items: [{ name: 'Gold Palace', confidence: 'CONFIRMED', google: { rating: 4.2 } }, { name: 'Maybe Gems', confidence: 'UNVERIFIED' }], advantages: [] }
+  } as unknown as BaResearchReport;
+  const d = draftInsights(report);
+  check(d.overview === 'Ruby Jewellers is a family jeweller in Pune.', 'the overview is the research headline');
+  check(d.strengths?.length === 2 && d.strengths.some(s => s.includes('4.6')) && !d.strengths.some(s => s.includes('Guessed')), 'strengths: sourced ones and the Google rating, never an unsourced one', d.strengths);
+  check(d.opportunities?.some(o => o.includes('WhatsApp')) && !d.opportunities?.some(o => o.includes('chatbot')), '"unable to verify" never becomes a weakness', d.opportunities);
+  check(d.competitors?.length === 1 && d.competitors[0].startsWith('Gold Palace'), 'only confirmed competitors are named', d.competitors);
+  const empty = draftInsights(null);
+  check(!empty.overview && empty.strengths?.length === 0, 'no research: nothing is invented');
+}
+
+// ---------------------------------------------------------------- the pricing workbook
+check(categoryOf('Recharges Plan') === 'RECHARGE' && categoryOf('Add-ons') === 'ADDON' && categoryOf('Channel') === 'CHANNEL' && categoryOf('Automation') === 'AUTOMATION', 'the four sheets map to the four categories');
+check(planOf('Semi-Annual', 'AUTOMATION') === 'SEMI_ANNUAL' && planOf('Annual', 'AUTOMATION') === 'ANNUAL' && planOf('Monthly', 'CHANNEL') === 'MONTHLY'
+  && planOf('One-time setup', 'ADDON') === 'ONE_TIME' && planOf('Per template', 'ADDON') === 'PER_TEMPLATE' && planOf('', 'RECHARGE') === 'RECHARGE' && planOf('', 'AUTOMATION') === null,
+  'plans are read, never guessed');
+{
+  const wb = { sheets: [
+    { name: 'Automation', rows: [['Amuwa pricing'], ['Package ID', 'Service', 'Plan', 'Price', 'GST %'], ['AUT-01', 'Chatbot', 'Monthly', '₹2,000', 18], ['AUT-02', 'Chatbot', 'Annual', '', null], ['AUT-03', 'Chatbot', 'Weekly', 100, 18], ['AUT-01', 'Dup', 'Monthly', 1, 18]] },
+    { name: 'Recharges Plan', rows: [['Package ID', 'Service', 'Tier', 'Message type', 'Rate per message', 'Price', 'Notes'],
+      ['RCH-01', 'Marketing recharge', 'Silver', 'Marketing', 0.25, 5000, null], ['RCH-F', 'Recharge floor', null, 'Any', 0.16, 99, 'Minimum rate, not purchasable'], ['RCH-L', 'Too cheap', null, null, 0.1, 10, null]] }
+  ] };
+  const r = parseCatalogWorkbook(wb);
+  const ids = r.rows.map(x => x.packageId);
+  check(JSON.stringify(ids) === JSON.stringify(['AUT-01', 'AUT-02', 'RCH-01', 'RCH-F']), 'valid rows are read, bad ones reported', { ids, problems: r.problems });
+  check(r.rows[0].price === 2000 && r.rows[1].price === undefined, '"₹2,000" is 2000; an empty price stays pending');
+  check(r.rows[3].purchasable === false && r.rows[3].price === undefined, 'the recharge floor is a policy row, never priced or sold');
+  check(r.problems.length === 3 && r.problems.some(p => p.includes('twice')) && r.problems.some(p => p.includes('Weekly')) && r.problems.some(p => p.includes('0.16')), 'duplicates, unknown plans and rates below ₹0.16 are reported', r.problems);
+  check(r.byCategory.AUTOMATION === 2 && r.byCategory.RECHARGE === 2, 'counts per category');
+}
+
+// ---------------------------------------------------------------- WhatsApp: the link, dry run by default, test recipients only
+check(proposalWhatsAppMode({} as NodeJS.ProcessEnv) === 'dry_run' && proposalWhatsAppMode({ AUTOMATION_MODE_PROPOSAL_WHATSAPP: 'yes' } as unknown as NodeJS.ProcessEnv) === 'dry_run', 'dry run unless set to live');
+check(!proposalWhatsAppDelivery({} as NodeJS.ProcessEnv).ready, 'dry run is never "ready to send"');
+const job = (over: Partial<ProposalWhatsAppJob> = {}): ProposalWhatsAppJob => ({
+  id: 'pw-1', attempts: 1, proposalId: 'p-1', version: 2, token: 'A'.repeat(32), customerName: 'Ravi Kumar', businessName: 'Ruby Jewellers', to: '+919820000123',
+  total: 23600, quotationNo: 'QT-1', revision: 2, expiresAt: '2027-01-10T18:30:00Z', associateName: 'Priya', associatePhone: '9810000000', ...over
+});
+{
+  const p = proposalWebhookPayload(job());
+  check(String(p.proposal_url).endsWith(`/proposal/${'A'.repeat(32)}`) && String(p.message).includes(String(p.proposal_url)), 'the message carries the proposal link, not a PDF');
+  check(p.customer_name === 'Ravi Kumar' && p.business_name === 'Ruby Jewellers' && p.associate_name === 'Priya' && p.stage_code === 'QUOTATION_PROPOSAL', 'customer, business and Business Associate are in the message');
+  check(String(p.message).startsWith('Hello Ravi,'), 'the client is greeted by first name');
+}
+await (async () => {
+  const prev = process.env.AUTOMATION_TEST_RECIPIENTS;
+  process.env.AUTOMATION_TEST_RECIPIENTS = '9820000123';
+  const calls: string[] = [];
+  const sender = new ProposalWebhookSender('https://hooks.example/wa', async (u, i) => { calls.push(String(i.body)); return new Response('{}', { status: 200 }); });
+  check((await sender.send(job())).outcome === 'ACCEPTED' && calls.length === 1, 'a test recipient is posted');
+  check((await sender.send(job({ to: '+919999999999' }))).outcome === 'SKIPPED' && calls.length === 1, 'any other number is never posted');
+  check((await sender.send(job({ to: '12345' }))).outcome === 'FAILED', 'an invalid number fails without posting');
+  const busy = new ProposalWebhookSender('https://hooks.example/wa', async () => new Response('', { status: 503 }));
+  check((await busy.send(job())).outcome === 'RETRY', 'a busy service is retried');
+  if (prev === undefined) delete process.env.AUTOMATION_TEST_RECIPIENTS; else process.env.AUTOMATION_TEST_RECIPIENTS = prev;
+})();
+
+console.log(`\n=== QUOTATION PROPOSAL UNIT CHECKS PASSED (${passed}) ===`);

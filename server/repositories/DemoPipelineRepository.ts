@@ -12,6 +12,7 @@ export class DemoPipelineRepository {
   }
 
   context(lead: string) { return this.rpc<DemoBookingContext>('demo_booking_context', { p_lead: lead }); }
+  pincode(lead: string, pincode: string | null = null) { return this.rpc<string | null>('demo_business_pincode', { p_lead: lead, p_pincode: pincode }); }
   saveBusinessDetails(lead: string, details: Record<string, unknown>) { return this.rpc<DemoBusinessDetailsResult>('demo_business_details_save', { p_lead: lead, p: details }); }
   candidates(lead: string, service: string, language: string | null) { return this.rpc<string[]>('demo_candidate_ids', { p_lead: lead, p_service: service, p_language: language }); }
   slots(lead: string, i: { service: string; language: string | null; tz: string; from: string | null; to: string | null; busy: Record<string, unknown>; ba?: string | null }) {

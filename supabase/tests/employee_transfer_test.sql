@@ -1,5 +1,5 @@
 -- =============================================================================
--- Employee transfer between departments (migration 20270503000200_employee_transfer): Managing Director (Super Admin) only.
+-- Employee transfer between departments (migration 20270503000250_employee_transfer): Managing Director (Super Admin) only.
 -- Synthetic departments et-a, et-b (each with Sales and Support), et-c (Sales, no CEO, no Department Head), et-d (Sales) and et-h (CEO homes).
 -- CEO ceoa looks after et-a and et-d (both functions), CEO ceob after et-b. Uses the rls_test helpers and 'sa'.
 -- Every call is made as the signed-in person. Nothing is sent: notifications are rows.
@@ -8,8 +8,8 @@
 \set QUIET 1
 \echo '--- employee transfer between departments (Super Admin)'
 reset role;
-\i supabase/migrations/20270503000200_employee_transfer.sql
-\i supabase/migrations/20270503000200_employee_transfer.sql
+\i supabase/migrations/20270503000250_employee_transfer.sql
+\i supabase/migrations/20270503000250_employee_transfer.sql
 
 -- the history table refuses deletes, so the cleanup lifts that guard for this session only
 create or replace function test.et_clean() returns void language plpgsql security definer as $$

@@ -12,7 +12,7 @@ import type {
 import type { EmployeeReassignWorkInput, EmployeeTransferCreateInput, EmployeeTransferEmployeesQuery, EmployeeTransferHistoryQuery, EmployeeTransferPlanInput } from '../../shared/validation.js';
 import { unwrap } from './base.js';
 
-/** The employee-transfer functions of the database (20270503000200), called with the signed-in user's own login: only the Super Admin passes their check. */
+/** The employee-transfer functions of the database (20270503000250), called with the signed-in user's own login: only the Super Admin passes their check. */
 export class EmployeeTransferRepository {
   constructor(private readonly db: SupabaseClient) {}
 

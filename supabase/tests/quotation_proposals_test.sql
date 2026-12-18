@@ -1,0 +1,168 @@
+-- =============================================================================
+-- Inventory cart and web proposals (migration 20270520000100). Runs after standard_quotations_test.sql (its departments, people and leads).
+-- Catalogue: who may import / confirm prices, the recharge floor, prices from the catalogue never from the browser, pending prices block
+-- finalising. Proposals: only the quotation's owner prepares / publishes / sends, publishing needs a final quotation + approved insights + a
+-- theme, the public view shows the snapshot only, an answer binds to the exact version, expiry stops answers, a revision keeps the link,
+-- WhatsApp requests are de-duplicated. Synthetic data; safe to run again.
+-- =============================================================================
+\set ON_ERROR_STOP 1
+\set QUIET 1
+\echo '--- 150. Quotation cart and web proposals'
+reset role;
+\i supabase/migrations/20270520000100_quotation_cart_proposals.sql
+\i supabase/migrations/20270520000100_quotation_cart_proposals.sql
+grant execute on all functions in schema test to anon, authenticated, service_role;
+set session_replication_role = replica;
+delete from quotation_proposals where customer_id in (select id from customers where name like 'QP %');
+delete from ba_quotations where customer_id in (select id from customers where name like 'QP %');
+delete from customers where name like 'QP %';
+delete from catalog_packages where package_id like 'QPT-%';
+set session_replication_role = origin;
+insert into customers (name, company, email, phone, department_id, team_id, owner_id, lifecycle_stage, lead_status, business_category, city)
+values ('QP Jewel Lead', 'Ruby Jewellers', 'ruby@example.com', '+919811111101', test.dept('sqt'), test.sq_team('sqt'), test.id('sq_ba'), 'LEAD', 'NEW', 'Jewellery', 'Pune'),
+       ('QP Food Lead', 'Spice Route Restaurant', null, '+919811111102', test.dept('sqt'), test.sq_team('sqt'), test.id('sq_ba'), 'LEAD', 'NEW', 'Restaurant', 'Nagpur');
+create temp table qp (k text primary key, v text);
+grant all on qp to authenticated, service_role;
+grant usage on schema test to service_role;
+create or replace function test.qp(p_k text) returns uuid language sql stable as $$ select v::uuid from qp where k = p_k $$;
+create or replace function test.qptok() returns text language sql stable as $$ select v from qp where k = 'tok' $$;
+grant execute on all functions in schema test to anon, authenticated, service_role;
+
+\echo '   the catalogue'
+set role authenticated;
+select test.login('sq_ba');
+select test.must_fail($$select catalog_import('[{"packageId":"QPT-X","category":"ADDON","serviceName":"X","plan":"ONE_TIME"}]')$$, 'a Business Associate cannot import the catalogue', 'FORBIDDEN');
+select test.login('sq_dh');
+select test.check((catalog_import('[
+  {"packageId":"QPT-A1","category":"AUTOMATION","serviceName":"Chatbot","plan":"MONTHLY","price":"2000","gstRate":"18","maxDiscountPct":"10"},
+  {"packageId":"QPT-A2","category":"AUTOMATION","serviceName":"Chatbot","plan":"ANNUAL","price":""},
+  {"packageId":"QPT-R1","category":"RECHARGE","serviceName":"Marketing recharge","plan":"RECHARGE","price":"5000","rechargeTier":"Tier 1","messageType":"Marketing","ratePerMessage":"0.25"},
+  {"packageId":"QPT-F1","category":"RECHARGE","serviceName":"Recharge floor","plan":"RECHARGE","ratePerMessage":"0.16","purchasable":false,"policyNote":"Lowest rate, not sold"}
+]'::jsonb) ->> 'added')::int = 4, 'the Sales Department Head imports four packages');
+select test.must_fail($$select catalog_import('[{"packageId":"QPT-R2","category":"RECHARGE","serviceName":"Too cheap","plan":"RECHARGE","price":"100","ratePerMessage":"0.15"}]')$$, 'a rate below Rs 0.16 a message is refused', 'check');
+select test.must_fail($$select catalog_package_set_price('QPT-F1', 100, 18, null)$$, 'the floor policy cannot be priced', 'pricing policy');
+select test.login('sq_tc');
+select test.must_fail($$select catalog_packages_list()$$, 'a Telecaller cannot open the catalogue', 'FORBIDDEN');
+select test.login('sq_ba');
+select test.check((select count(*) from jsonb_array_elements(catalog_packages_list() -> 'items') i where i ->> 'packageId' like 'QPT-%') = 4, 'a Business Associate reads the catalogue');
+
+\echo '   cart lines: catalogue prices, discount limit, recharge, policy rows, pending prices'
+insert into qp select 'q1', quotation_save(null, test.sq_lead('QP Jewel Lead'), jsonb_build_object('gstApplicable', true, 'validityDays', 15, 'paymentTerms', '50% advance, balance on go-live',
+  'items', jsonb_build_array(jsonb_build_object('packageId', 'QPT-A1', 'quantity', 2, 'unitPrice', 1, 'discountPct', 0),
+                             jsonb_build_object('packageId', 'QPT-R1', 'quantity', 1, 'unitPrice', 0)))) ->> 'id';
+reset role;
+select test.check((select (i ->> 'unitPrice')::numeric = 2000 and i ->> 'packageId' = 'QPT-A1' from ba_quotations q, jsonb_array_elements(q.items) i where q.id = test.qp('q1') and (i ->> 'position')::int = 1), 'the price is the catalogue''s, not the one the browser sent');
+select test.check((select (i ->> 'messages')::numeric = 20000 and i ->> 'messageType' = 'Marketing' from ba_quotations q, jsonb_array_elements(q.items) i where q.id = test.qp('q1') and (i ->> 'position')::int = 2), 'a recharge line carries its rate, type and message count');
+select test.check((select total = round((4000 + 5000) * 1.18, 2) from ba_quotations where id = test.qp('q1')), 'the totals are the database''s (GST included)');
+set role authenticated;
+select test.login('sq_ba');
+select test.must_fail($$select quotation_save(test.qp('q1'), null, jsonb_build_object('items', jsonb_build_array(jsonb_build_object('packageId', 'QPT-A1', 'quantity', 1, 'discountPct', 15))))$$, 'a discount above the package limit is refused', 'FORBIDDEN');
+select test.must_fail($$select quotation_save(test.qp('q1'), null, jsonb_build_object('items', jsonb_build_array(jsonb_build_object('packageId', 'QPT-F1', 'quantity', 1))))$$, 'the recharge floor cannot be put in a cart', 'pricing policy');
+insert into qp select 'q2', quotation_save(null, test.sq_lead('QP Food Lead'), jsonb_build_object('validityDays', 10, 'paymentTerms', 'Advance',
+  'items', jsonb_build_array(jsonb_build_object('packageId', 'QPT-A2', 'quantity', 1, 'unitPrice', 15000)))) ->> 'id';
+select test.check((quotation_get(test.qp('q2')) -> 'priceFlags') @> '[{"kind":"PRICE_PENDING"}]', 'a package without a confirmed price saves as a draft, flagged PRICE_PENDING');
+select test.must_fail($$select quotation_finalize_begin(test.qp('q2'))$$, 'and cannot be finalised', 'confirmed price');
+
+\echo '   proposals: prepare, approve, publish (owner only)'
+select test.check((select (x ->> 'lifecycle') = 'DRAFT' and (x ->> 'token') ~ '^[A-Za-z0-9_-]{32,}$' from proposal_prepare(test.qp('q1'),
+  '{"overview":"Family jeweller in Pune","strengths":["4.6 stars on Google (cited)"],"opportunities":["No online booking seen on the website"],"competitors":[]}'::jsonb,
+  '{"preset":"jewellery","primary":"#7A1F2B","accent":"#C9A227","background":"#FFFBF5","surface":"#FFFFFF","text":"#2A1A14","muted":"#6B5A50","font":"serif"}'::jsonb, 'PRESET') x), 'the owner prepares a draft proposal with a secret link');
+insert into qp select 'p1', proposal_for_quotation(test.qp('q1')) ->> 'id';
+select test.must_fail($$select proposal_publish(test.qp('p1'))$$, 'a draft quotation cannot be published', 'Finalise');
+select quotation_finalize_begin(test.qp('q1'));
+select quotation_finalize_record(test.qp('q1'), 'ba-documents', test.sq_pdf_path(test.qp('q1')), 'R2', 'r', 'e', 10);
+select test.must_fail($$select proposal_publish(test.qp('p1'))$$, 'unapproved insights block publishing', 'approve the business insights');
+select test.must_fail($$select proposal_prepare(test.qp('q1'), '{"strengths":["a","b","c","d","e","f","g"]}'::jsonb)$$, 'more than six points are refused', 'at most 6');
+select proposal_approve_insights(test.qp('p1'));
+select test.login('sq_tm');
+select test.must_fail($$select proposal_publish(test.qp('p1'))$$, 'another sales person cannot publish it', 'NOT_FOUND');
+select test.login('sq_tc');
+select test.must_fail($$select proposal_get(test.qp('p1'))$$, 'a Telecaller cannot see it', 'NOT_FOUND');
+select test.login('sq_dh');
+select test.check((proposal_get(test.qp('p1')) ->> 'quotationNo') is not null, 'the Department Head sees it');
+select test.must_fail($$select proposal_publish(test.qp('p1'))$$, 'but only the owner publishes', 'FORBIDDEN');
+select test.login('sq_ba');
+select test.check((select x ->> 'state' = 'PUBLISHED' and (x ->> 'version')::int = 1 from proposal_publish(test.qp('p1')) x), 'the owner publishes version 1');
+select test.check((select x ->> 'status' = 'SENT' and x -> 'sentChannels' = '["WEB"]' from quotation_get(test.qp('q1')) x), 'the quotation is marked sent on the web');
+reset role;
+set role anon;
+select test.must_fail($$select proposal_public_view('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')$$, 'the public functions are not open to anon', 'permission denied for function');
+set role authenticated;
+select test.login('sq_ba');
+select test.must_fail($$select proposal_public_view('x')$$, 'nor to a signed-in user', 'permission denied');
+select test.must_fail($$select * from quotation_proposals$$, 'the table is not readable directly', 'permission denied');
+
+\echo '   the public link'
+reset role;
+insert into qp select 'tok', token from quotation_proposals where id = test.qp('p1') on conflict (k) do update set v = excluded.v;
+select set_config('request.jwt.claims', '{"role":"service_role"}', false);
+set role service_role;
+select test.check((select v ->> 'expired' = 'false' and v -> 'business' ->> 'name' = 'Ruby Jewellers' and (v -> 'investment' ->> 'total')::numeric = round(9000 * 1.18, 2)
+                     and v -> 'theme' ->> 'preset' = 'jewellery' and v -> 'associate' ->> 'name' is not null from proposal_public_view(test.qptok()) v), 'the client sees business, theme, investment and the associate');
+select test.check((select not (v::text ~* 'priceFlags|approval|maxDiscount|requirements|"notes"|serviceCode|email@|ruby@example') from proposal_public_view(test.qptok(), false) v), 'no internal fields or the client''s own contact details are exposed');
+select test.check((select view_count = 1 from quotation_proposals where id = test.qp('p1')), 'a view is counted (a preview is not)');
+select test.must_fail($$select proposal_public_view('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')$$, 'a guessed token finds nothing', 'NOT_FOUND');
+select test.must_fail($$select proposal_public_respond(test.qptok(), 2, 'ACCEPTED')$$, 'an answer to another version is refused', 'updated');
+select test.must_fail($$select proposal_public_respond(test.qptok(), 1, 'CHANGES_REQUESTED', null, '')$$, 'a change request needs a note', 'what you would like changed');
+select test.check((proposal_public_respond(test.qptok(), 1, 'CHANGES_REQUESTED', 'Ravi', 'Please add a second chatbot') ->> 'response') = 'CHANGES_REQUESTED', 'the client asks for changes');
+reset role;
+select test.check((select count(*) = 1 from notifications where recipient_id = test.id('sq_ba') and type = 'PROPOSAL_CHANGES_REQUESTED' and entity_id = test.qp('q1')), 'the Business Associate is notified');
+
+\echo '   revise and republish: same link, new version; acceptance binds to it'
+reset role;
+set role authenticated;
+select test.login('sq_ba');
+insert into qp select 'q1r2', quotation_revise(test.qp('q1')) ->> 'id';
+select quotation_save(test.qp('q1r2'), null, jsonb_build_object('items', jsonb_build_array(jsonb_build_object('packageId', 'QPT-A1', 'quantity', 3))));
+select quotation_finalize_begin(test.qp('q1r2'));
+select quotation_finalize_record(test.qp('q1r2'), 'ba-documents', test.sq_pdf_path(test.qp('q1r2')), 'R2', 'r', 'e', 10);
+select proposal_prepare(test.qp('q1r2'));
+select test.check((select x ->> 'lifecycle' = 'PUBLISHED' and (x ->> 'version')::int = 2 and x ->> 'token' = test.qptok() from proposal_publish(test.qp('p1')) x), 'the revision is published as version 2 on the same link');
+reset role;
+select set_config('request.jwt.claims', '{"role":"service_role"}', false);
+set role service_role;
+select test.check((select (v ->> 'revision')::int = 2 and v ->> 'response' = 'NONE' from proposal_public_view(test.qptok(), false) v), 'the link shows revision 2 with no answer yet');
+select test.must_fail($$select proposal_public_respond(test.qptok(), 1, 'ACCEPTED')$$, 'accepting the old version is refused', 'updated');
+select test.check((proposal_public_respond(test.qptok(), 2, 'ACCEPTED', 'Ravi') ->> 'response') = 'ACCEPTED', 'the client accepts version 2');
+reset role;
+select test.check((select response_quotation_id = test.qp('q1r2') from quotation_proposals where id = test.qp('p1')), 'the acceptance is tied to the exact revision');
+select test.check((select status = 'ACCEPTED' from ba_quotations where id = test.qp('q1r2')) and (select status = 'SENT' from ba_quotations where id = test.qp('q1')), 'only that revision is accepted');
+select test.check((select count(*) = 2 from quotation_proposal_versions where proposal_id = test.qp('p1')), 'both versions are kept');
+select set_config('request.jwt.claims', '{"role":"service_role"}', false);
+set role service_role;
+select test.must_fail($$select proposal_public_respond(test.qptok(), 2, 'ACCEPTED')$$, 'a second acceptance is refused', 'already accepted');
+
+\echo '   WhatsApp: one message per version and number'
+reset role;
+set role authenticated;
+select test.login('sq_ba');
+select test.check((select a ->> 'id' = b ->> 'id' from (select proposal_whatsapp_request(test.qp('p1')) a) x, (select proposal_whatsapp_request(test.qp('p1')) b) y), 'two clicks queue one message');
+select test.login('sq_tm');
+select test.must_fail($$select proposal_whatsapp_request(test.qp('p1'))$$, 'another person cannot send it', 'NOT_FOUND');
+reset role;
+select set_config('request.jwt.claims', '{"role":"service_role"}', false);
+set role service_role;
+select test.check((select jsonb_array_length(proposal_whatsapp_claim(5, 'dry_run')) >= 1), 'the server claims it');
+select test.check((select (proposal_whatsapp_finish(id, 'RETRY', 'busy') ->> 'status') = 'RETRY' from proposal_whatsapp_dispatches where proposal_id = test.qp('p1')), 'a busy provider is retried later');
+
+\echo '   expiry: no answers after the quotation''s validity'
+reset role;
+set session_replication_role = replica;
+update quotation_proposals set expires_at = now() - interval '1 minute', response = 'NONE' where id = test.qp('p1');
+set session_replication_role = origin;
+select set_config('request.jwt.claims', '{"role":"service_role"}', false);
+set role service_role;
+select test.check((select v ->> 'expired' = 'true' and v -> 'investment' is null from proposal_public_view(test.qptok()) v), 'an expired link shows no investment');
+select test.must_fail($$select proposal_public_respond(test.qptok(), 2, 'ACCEPTED')$$, 'an expired proposal takes no answer', 'expired');
+reset role;
+set role authenticated;
+select test.login('sq_ba');
+select test.must_fail($$select proposal_whatsapp_request(test.qp('p1'), true)$$, 'nor a new WhatsApp message', 'expired');
+select test.check((select (proposal_get(test.qp('p1')) -> 'preview' ->> 'version')::int = 3 and proposal_get(test.qp('p1')) -> 'preview' -> 'investment' is not null), 'the owner previews what publishing would show');
+reset role;
+
+\echo '   pincode: its own column, six digits only'
+select test.check(exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'customers' and column_name = 'pincode'), 'customers have a pincode');
+select test.must_fail($$update customers set pincode = '012345' where id = (select id from customers limit 1)$$, 'a pincode starting with 0 is refused', 'customers_pincode_format');
+select test.check((select private.ba_lead_row(c) ? 'pincode' from ba_contacts c limit 1) is not false, 'the Business Associate sees the pincode');
+\echo '=== QUOTATION CART AND PROPOSAL TESTS PASSED ==='

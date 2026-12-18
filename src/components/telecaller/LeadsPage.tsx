@@ -7,6 +7,7 @@ import { AI_WEBSITE_BUSINESS_TYPES, telecallerLeadSchema } from '../../../shared
 import { errorMessage } from '../../lib/api/client';
 import { leadScopeApi, telecallerApi } from '../../lib/api/endpoints';
 import { UploadLeadsButton } from '../leads/LeadUpload';
+import { leadNextStep } from './leadNextStep';
 import { AccountsDetails, LEAD_SCOPE_EMPTY, LeadOwner, LeadScopeTabs, ReadOnlyLeadDialog, useLeadScopeCounts } from '../leads/LeadScope';
 import { WorkflowBadge } from '../payments/PaymentBits';
 import { PageTitle } from '../layout/shell';
@@ -162,8 +163,9 @@ export const LeadsPage: React.FC<{
                       <td className="px-3 py-3 text-slate-600">{dateText(l.createdAt)}</td>
                       <td className="px-3 py-3">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <button type="button" className={tcBtn.row} onClick={() => setDialog({ mode: 'view', lead: l })} aria-label={`View ${l.name}`}><Eye className="w-3.5 h-3.5" aria-hidden="true" /> View</button>
-                          {own(l) && <button type="button" className={tcBtn.row} onClick={() => setDialog({ mode: 'edit', lead: l })} aria-label={`Edit ${l.name}`}><Pencil className="w-3.5 h-3.5" aria-hidden="true" /> Edit</button>}
+                          {/* icons only in the table, so a row's buttons fit on one or two lines; names stay in aria-label and the tooltip */}
+                          <button type="button" className={tcBtn.row} onClick={() => setDialog({ mode: 'view', lead: l })} aria-label={`View ${l.name}`} title="View"><Eye className="w-3.5 h-3.5" aria-hidden="true" /></button>
+                          {own(l) && <button type="button" className={tcBtn.row} onClick={() => setDialog({ mode: 'edit', lead: l })} aria-label={`Edit ${l.name}`} title="Edit"><Pencil className="w-3.5 h-3.5" aria-hidden="true" /></button>}
                           {own(l) && renderRowAction?.(l, load)}
                         </div>
                       </td>
@@ -182,14 +184,15 @@ export const LeadsPage: React.FC<{
                       <div className="font-semibold text-slate-900">{l.name}</div>
                       <div className="text-xs text-slate-500">{l.company || 'No company'}</div>
                     </div>
-                    <TemperatureBadge value={l.leadTemperature} />
+                    {l.leadTemperature && <TemperatureBadge value={l.leadTemperature} />}
                   </div>
                   {scopeFilters && scope !== 'MINE' && <LeadOwner row={l as LeadScopeRow} />}
                   <div className="flex flex-wrap items-center gap-2 text-sm">
                     {l.phone && <a href={`tel:${l.phone}`} className="text-blue-600 font-semibold">{l.phone}</a>}
                     <CallStatusBadge status={l.callStatus} />
                   </div>
-                  <div className="text-xs text-slate-500">{l.leadSource || 'No source'} · Follow-up {dateText(l.followUpDate)} · Created {dateText(l.createdAt)}</div>
+                  <div className="text-xs text-slate-500">{l.leadSource || 'No source'}{l.followUpDate ? ` · Follow-up ${dateText(l.followUpDate)}` : ''} · Created {dateText(l.createdAt)}</div>
+                  {own(l) && leadNextStep(l, todayIso()) && <div className="text-sm font-semibold text-blue-700" data-testid="tc-lead-next-step">Next: {leadNextStep(l, todayIso())}</div>}
                   <div className="flex flex-wrap gap-2">
                     <button type="button" className={tcBtn.secondary} onClick={() => setDialog({ mode: 'view', lead: l })}>View</button>
                     {own(l) && <button type="button" className={tcBtn.secondary} onClick={() => setDialog({ mode: 'edit', lead: l })}>Edit</button>}

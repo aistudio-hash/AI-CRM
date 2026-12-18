@@ -108,9 +108,22 @@ try {
   // ---- HR > AI Studio Performance
   let page = await open('mountHr');
   await page.waitForSelector('[data-testid="ai-studio-hr-performance"]');
-  check(/2\s*Approved member reports/.test(await page.innerText('[data-testid="hr-perf-counts"]')), 'the period counts are shown');
+  check(/2\s*Team Member reports/.test(await page.innerText('[data-testid="hr-perf-counts"]')), 'the period counts are shown');
   check(!(await page.isVisible('text=HR access (Super Admin)')), 'a named HR employee does not manage access');
-  // B. Team Member Reports (the default): Team -> Member -> Project -> report
+  // (20270506000100) All Reports (the default): Team Leads' and Team Members' reports in one list, with HR's filters, View Report and PDF
+  let all = page.locator('[data-testid="hr-all-reports"] tbody tr');
+  check((await all.count()) === 3, 'All Reports: the Team Lead report and both member reports');
+  await page.selectOption('select[aria-label="Team Lead or Team Member"]', 'Team Lead');
+  check((await all.count()) === 1 && /Asha Lead/.test(await page.innerText('[data-testid="hr-all-reports"]')), 'filtered to Team Leads');
+  await page.selectOption('select[aria-label="Team Lead or Team Member"]', '');
+  await page.selectOption('select[aria-label="Employee name"]', { label: 'Ravi Member' });
+  check((await all.count()) === 1, 'filtered by employee name');
+  await page.getByRole('button', { name: 'View Report' }).click();
+  const viewed = await page.innerText('[data-testid="hr-all-reports"]');
+  check(/Work Completed/.test(viewed) && /Work Pending/.test(viewed) && /Additional Notes/.test(viewed) && /Good progress/.test(viewed), 'View Report shows Work Completed, Work Pending and Additional Notes', viewed);
+  check(await page.getByRole('button', { name: /Download PDF of Ravi Member/ }).isVisible(), 'the PDF download button is there');
+  await page.getByRole('tab', { name: 'Team Member Reports' }).click().catch(async () => page.click('text=Team Member Reports'));
+  // B. Team Member Reports: Team -> Member -> Project -> report
   check((await page.locator('[data-testid="hr-member"]').count()) === 2, 'Team Member Reports: one entry per member with approved reports');
   await page.locator('[data-testid="hr-member"] summary', { hasText: 'Ravi Member' }).click();
   await page.locator('[data-testid="hr-member-report"] summary').first().click();
@@ -137,8 +150,8 @@ try {
   // ---- (20270308000100) Simran's side-panel section is "Daily Reports – AI Studio"
   page = await open('mountHr');
   await page.waitForSelector('[data-testid="ai-studio-hr-performance"]');
-  check(await page.getByRole('heading', { name: 'Daily Reports – AI Studio' }).isVisible() && /Team Member → Team Lead → HR/.test(await page.innerText('[data-testid="ai-studio-hr-performance"]')),
-    'the section is "Daily Reports – AI Studio" and says the reports come Team Member → Team Lead → HR');
+  check(await page.getByRole('heading', { name: 'Daily Reports – AI Studio' }).isVisible() && /comes straight to HR as soon as it is submitted/.test(await page.innerText('[data-testid="ai-studio-hr-performance"]')),
+    'the section is "Daily Reports – AI Studio" and says the reports come straight to HR on submission');
   await page.close();
 
   // ---- the AI Studio weekly report: the Team Lead writes it for the Super Admin

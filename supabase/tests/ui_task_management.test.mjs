@@ -420,7 +420,7 @@ try {
   check(await countCalls(tl3, 'work_tasks_deletable') >= 2 && await tl3.getByRole('button', { name: 'Open Another team task' }).isVisible(),
     'the list reloads at once: the deleted card is gone, the others stay');
 
-  // ================= Active and Completed (20270505000400): a completed task leaves the Team Lead's Active list for the Completed section, and comes back when reopened
+  // ================= Active and Completed (20270521000100): a completed task leaves the Team Lead's Active list for the Completed section, and comes back when reopened
   const tl4 = await ctx.newPage();
   tl4.on('pageerror', e => errors.push(String(e)));
   await tl4.route('**/api/v1/work-tasks/completed**', async route => {

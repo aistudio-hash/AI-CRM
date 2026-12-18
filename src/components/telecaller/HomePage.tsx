@@ -65,7 +65,8 @@ export const HomePage: React.FC<{ go: TelecallerNavigate }> = ({ go }) => {
       {/* (Crocodial activity and leads moved to the Crocodial workspace of the menu) */}
 
       {data && (
-        <>
+        // flex + order: on a phone Today's Focus (what to do now) comes before the counts
+        <div className="flex flex-col gap-6">
           <section aria-label="Summary" className="grid grid-cols-2 xl:grid-cols-5 gap-4">
             <StatCard label="Total Assigned Contacts" value={data.totalAssigned} tone="blue" onClick={() => go('tasks')} />
             <StatCard label="Calls Pending" value={data.callsPending} tone="amber" onClick={() => go('tasks', { status: 'PENDING' })} />
@@ -82,10 +83,10 @@ export const HomePage: React.FC<{ go: TelecallerNavigate }> = ({ go }) => {
 
           <section aria-label="My demos" className="space-y-2">
             <h2 className="text-sm font-extrabold text-slate-900">Leads and demos</h2>
-            <TelecallerDemoCards metrics={demoMetrics} onOpen={() => go('demos')} />
+            <TelecallerDemoCards metrics={demoMetrics} onOpen={() => go('demos')} hideTotal />
           </section>
 
-          <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
+          <div className="order-first md:order-none grid grid-cols-1 xl:grid-cols-3 gap-4">
             <Card className="xl:col-span-2" label="Today's Focus">
               <CardHead title="Today's Focus" hint={dateText(data.today)} />
               {nothing ? (
@@ -142,7 +143,7 @@ export const HomePage: React.FC<{ go: TelecallerNavigate }> = ({ go }) => {
               </div>
             </Card>
           </div>
-        </>
+        </div>
       )}
     </div>
   );

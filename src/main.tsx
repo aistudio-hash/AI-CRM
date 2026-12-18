@@ -14,6 +14,7 @@ import { initTheme } from './lib/theme';
 
 const ClientApp = React.lazy(() => import('./client/ClientApp'));
 const PublicBooking = React.lazy(() => import('./components/meetings/PublicBooking'));
+const PublicProposalPage = React.lazy(() => import('./components/quotations/PublicProposalPage'));
 const StaffSetPassword = React.lazy(() => import('./components/auth/StaffSetPassword').then(m => ({ default: m.StaffSetPassword })));
 
 installChunkReload();
@@ -42,9 +43,11 @@ const isClientRoute = /^\/client(\/|$)/.test(window.location.pathname);
 const isStaffSetPassword = window.location.pathname.replace(/\/+$/, '') === '/set-password';
 // Booking links (/book/<link>) and the guest's private link (/book/manage/<token>): public pages, no sign-in, their own small bundle.
 const isPublicBooking = /^\/book\/[^/]+/.test(window.location.pathname);
+// A client's web proposal (/proposal/<token>): public, no sign-in, its own small bundle (docs/QUOTATION_CART_AND_PROPOSALS.md).
+const proposalToken = /^\/proposal\/([A-Za-z0-9_-]{32,64})\/?$/.exec(window.location.pathname)?.[1] ?? null;
 // Light / Dark Mode: the staff CRM only (the client dashboard, booking and set-password pages keep their own light look); applied before
 // the first render so the page never flashes the other theme
-if (!isClientRoute && !isPublicBooking && !isStaffSetPassword) initTheme();
+if (!isClientRoute && !isPublicBooking && !isStaffSetPassword && !proposalToken) initTheme();
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
@@ -52,14 +55,16 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
       <EnvironmentBanner />
       {/* toasts and confirmation / input dialogs for every page (docs/APP_FEEDBACK_SYSTEM.md) */}
       <AppFeedbackProvider>
-      {isPublicBooking ? (
+      {proposalToken ? (
+        <React.Suspense fallback={<div style={{ padding: 24 }}>Loading...</div>}><PublicProposalPage token={proposalToken} /></React.Suspense>
+      ) : isPublicBooking ? (
         <React.Suspense fallback={<div style={{ padding: 24 }}>Loading...</div>}><PublicBooking /></React.Suspense>
       ) : isStaffSetPassword ? (
         <React.Suspense fallback={<div style={{ padding: 24 }}>Loading...</div>}><StaffSetPassword /></React.Suspense>
       ) : isClientRoute ? (
         <React.Suspense fallback={<div style={{ padding: 24 }}>Loading...</div>}><ClientApp /></React.Suspense>
       ) : <React.Suspense fallback={<div style={{ padding: 24 }}>Loading workspace…</div>}><StaffApp /></React.Suspense>}
-      {!isPublicBooking && !isStaffSetPassword && !isClientRoute && <React.Suspense fallback={null}><ReviewOverlay /></React.Suspense>}
+      {!proposalToken && !isPublicBooking && !isStaffSetPassword && !isClientRoute && <React.Suspense fallback={null}><ReviewOverlay /></React.Suspense>}
       </AppFeedbackProvider>
     </ErrorBoundary>
   </React.StrictMode>

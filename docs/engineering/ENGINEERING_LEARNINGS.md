@@ -370,7 +370,7 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
 
 ### L-40 `'yesterday'::date` is a valid date, and a "completed" list cannot come from the task hook (verified, `task_completed_list_test.sql`)
 
-- **What:** the Team Tasks Completed list (`work_tasks_completed`, `20270505000400`) first read its `from` / `to` filters with `::date` inside a `begin ... exception` block. PostgreSQL
+- **What:** the Team Tasks Completed list (`work_tasks_completed`, `20270521000100`) first read its `from` / `to` filters with `::date` inside a `begin ... exception` block. PostgreSQL
   also accepts `yesterday`, `today`, `tomorrow`, `epoch` and `infinity` as dates, so `{"from":"yesterday"}` was not refused (the test "a date that is not a date" caught it).
 - **Rule:** a date filter that comes from a browser is matched against `^[0-9]{4}-[0-9]{2}-[0-9]{2}$` before the cast (the Zod schema also checks it is a real calendar day).
 - **Also:** `useWorkTasks` loads at most 1,000 `work_tasks` rows and feeds the "x of y members done" figures and the reports, so completed tasks cannot simply be dropped from it. The Active
@@ -386,3 +386,13 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
   remembered only in the browser cannot be linked to or opened by a reviewer.
 * **Pattern.** A screen test that mounts the real dashboard (`ui_accounts_navigation.test.mjs`) found a real overlap (the Other card's + button
   over its rename controls) that the component-only tests could not see.
+
+### Adding an argument to a database function, and tests that re-run an old migration (verified, 2026-12-16)
+
+* **Trap.** `create or replace` with a new argument list creates a second function (an overload) next to the old one, and a call with only the
+  old arguments is then "not unique". A test that re-runs the older migration (to prove it is safe twice) brings the old overload back.
+* **Pattern.** `drop function if exists <old signature>` first, then create the new one with the new argument last and `default null`, so old
+  callers keep working. In the test that re-runs the old migration, run the newer migration again right after it
+  (`career_talent_pool_test.sql` does this for `20270509000200`). The server sends the new argument only when it has a value, so the code
+  also works before the migration is run.
+

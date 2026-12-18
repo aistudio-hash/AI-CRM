@@ -330,3 +330,18 @@ The `links` and `tomorrow_plan` columns can stay; they are unused by the old cod
   that entry. Earlier link lists were never recorded, so they cannot be shown.
 * **Working hours** are not recorded anywhere in AI Studio, so the report shows none. Progress or task counts are not hours.
 * **Task metadata** (title, description, deadline) is read live, not as it was on the day.
+
+## Straight to HR (20270506000100)
+
+Migration `20270506000100_ai_studio_reports_direct_to_hr.sql` (AI Studio only; safe to run twice; nothing deleted). Amuwa Design Studio and every other department are unchanged.
+
+* **Both HRs.** Payal Chinchghare and Simran Kumari are named in `ai_studio_hr_viewers` (each only when exactly one active HR member has that name; otherwise
+  the migration prints a notice and the Super Admin names them on the page). Both have the same, independent access to *HR > Daily Reports – AI Studio*;
+  nobody else in HR does. One report row serves both: nothing is copied per HR person.
+* **No Department Head approval for a Team Lead's report.** On submission it is final (`APPROVED`, approved at submission) and reaches HR at once. Team Lead
+  reports that were waiting for the Department Head when the migration ran become final the same way.
+* **A Team Member's report reaches HR on submission**, not after the Team Lead's approval (`private.tg_ai_studio_report_flow`). The Team Lead still sees it and
+  may still review it; the Department Head and the Super Admin still see every report. Returned and rejected reports keep their status.
+* **HR's list** (`ai_studio_hr_performance`) holds every submitted AI Studio report of the period, older ones included, with its status.
+* **The screen**: a new default view *All Reports* with Department (AI Studio), Team Lead / Team Member, Employee name and the date range; each row has
+  **View Report** (Work Completed, Work Pending, Additional Notes and the tasks) and **PDF** (built in the browser from the report HR already received).

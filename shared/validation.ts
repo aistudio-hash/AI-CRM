@@ -999,6 +999,13 @@ export const expenseSchema = z
 export type ExpenseInput = z.infer<typeof expenseSchema>;
 
 export const financeSummaryQuerySchema = z.object({ departmentId: uuidSchema.optional(), from: isoDate.optional(), to: isoDate.optional() });
+// (20270504000100) Department and Sales / Support summary of income and expenses
+export const divisionSummaryQuerySchema = z.object({
+  departmentId: uuidSchema.optional(),
+  division: z.enum(['SALES', 'SUPPORT', 'UNCLASSIFIED'], { errorMap: () => ({ message: 'Choose Sales, Support or Not classified.' }) }).optional(),
+  from: isoDate.optional(),
+  to: isoDate.optional()
+});
 export const incomeQuerySchema = z.object({
   search: z.string().trim().max(100).optional(),
   departmentId: uuidSchema.optional(),
@@ -2076,7 +2083,9 @@ export const demoBusinessDetailsSchema = z
     address: optionalText(500),
     website: handoverWebsite,
     instagram: handoverInstagram,
-    requirements: optionalText(5000)
+    requirements: optionalText(5000),
+    // migration 20270520000100: saved by its own function (fill-only-if-empty)
+    pincode: z.preprocess(v => (typeof v === 'string' ? v.replace(/\s/g, '') || undefined : v), z.string().regex(/^[1-9][0-9]{5}$/, 'Enter the 6-digit pincode.').optional())
   })
   .strict();
 export type DemoBusinessDetailsInput = z.infer<typeof demoBusinessDetailsSchema>;
@@ -2084,14 +2093,17 @@ export type DemoBusinessDetailsInput = z.infer<typeof demoBusinessDetailsSchema>
 const money = (max: number) => z.coerce.number().min(0).max(max);
 export const baQuotationLineSchema = z
   .object({
-    serviceCode: z.string().regex(/^[A-Z][A-Z0-9_]{1,59}$/, 'Choose a service.'),
+    serviceCode: z.string().regex(/^[A-Z][A-Z0-9_]{1,59}$/, 'Choose a service.').optional(),
+    // a catalogue (cart) line: the database takes the service, price, plan and GST from the catalogue (migration 20270520000100)
+    packageId: z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9._/ -]{0,59}$/, 'Choose a package.').optional(),
     description: optionalText(1500),
     quantity: z.coerce.number().gt(0, 'Enter a quantity above 0.').max(100000),
-    unitPrice: money(1_000_000_000),
+    unitPrice: money(1_000_000_000).optional(),
     discountPct: money(100).default(0),
     gstRate: money(100).default(0)
   })
-  .strict();
+  .strict()
+  .refine(l => !!l.packageId || (!!l.serviceCode && l.unitPrice !== undefined), { message: 'Choose a service and enter its price.', path: ['serviceCode'] });
 export const baQuotationSchema = z
   .object({
     items: z.array(baQuotationLineSchema).min(1, 'Add at least one service.').max(30),
@@ -5861,7 +5873,7 @@ export const taskDueDateSchema = z
   .strict();
 export type TaskDueDateInput = z.infer<typeof taskDueDateSchema>;
 
-// ---- Team Tasks: the Completed list (20270505000400) ----
+// ---- Team Tasks: the Completed list (20270521000100) ----
 // a real calendar date (2026-02-31 is not one), as the database reads it
 const completedTasksDate = isoDate.refine(v => { const d = new Date(`${v}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v; }, 'Use a real date, as YYYY-MM-DD.');
 export const completedTasksQuerySchema = z
@@ -5971,7 +5983,7 @@ export const employeeDailyReportsQuerySchema = z
   .refine(d => !d.from || !d.to || d.to >= d.from, { message: 'The period must end on or after its start.', path: ['to'] });
 export type EmployeeDailyReportsQuery = z.infer<typeof employeeDailyReportsQuerySchema>;
 
-// ---- Crocodial: removing a connection (migration 20270428000300) ---------------------------------------------------------------------
+// ---- Crocodial: removing a connection (migration 20270503000200) ---------------------------------------------------------------------
 /** The Super Admin types the connection's name to remove it (the database compares it and checks the connection may be removed). */
 export const crocodialConnectionRemoveSchema = z
   .object({ confirmName: z.string().trim().min(1, "Type the connection's name to remove it.").max(120) })
@@ -6081,7 +6093,7 @@ export type CrocReportsListQuery = z.infer<typeof crocReportsListQuerySchema>;
 export const crocReportFileQuerySchema = z.object({ action: z.enum(['VIEW', 'DOWNLOAD']).default('VIEW') }).strict();
 
 // ---------------------------------------------------------------------------
-// Employee transfer between departments (Super Admin; migration 20270503000200). The database re-checks everything.
+// Employee transfer between departments (Super Admin; migration 20270503000250). The database re-checks everything.
 // ---------------------------------------------------------------------------
 export const EMPLOYEE_TRANSFER_STATUSES = ['PENDING', 'COMPLETED', 'CANCELLED', 'REJECTED'] as const;
 const transferDate = z
@@ -6161,17 +6173,26 @@ export type EmployeeTransferHistoryQuery = z.infer<typeof employeeTransferHistor
 // Talent pool (migration 20270504000100)
 // ---------------------------------------------------------------------------
 const talentText = z.string().trim().max(500, 'Keep this under 500 characters.');
-/** The candidate joins (with interests, hobbies and job type) or leaves the talent pool */
+// Kinds of work a candidate picks (migration 20270509000200): up to 3 from this list. The same list is in the database.
+export const TALENT_KINDS = ['SALES', 'MARKETING', 'TECH', 'SUPPORT', 'DESIGN', 'ACCOUNTS', 'HR', 'OTHER'] as const;
+const TALENT_KIND_FILTERS = [...TALENT_KINDS, 'NONE'] as const;
+/** The candidate joins (with interests, kinds of work, hobbies and job type) or leaves the talent pool */
 export const candidateTalentPoolSchema = z
   .object({
     join: z.boolean({ message: 'Say whether to join or leave the talent pool.' }),
     interests: talentText.optional(),
     hobbies: talentText.optional(),
-    jobType: z.enum(['FULL_TIME', 'INTERNSHIP', 'ANY']).optional()
+    jobType: z.enum(['FULL_TIME', 'INTERNSHIP', 'ANY']).optional(),
+    kinds: z.array(z.enum(TALENT_KINDS, { message: 'Choose the kinds of work from the list.' })).max(3, 'Choose up to 3 kinds of work.').optional()
   })
   .strict();
 export const recruiterTalentPoolQuerySchema = z
-  .object({ q: z.string().trim().max(100, 'Keep the search under 100 characters.').optional(), page: z.coerce.number().int().min(1).max(1000).default(1) })
+  .object({
+    q: z.string().trim().max(100, 'Keep the search under 100 characters.').optional(),
+    page: z.coerce.number().int().min(1).max(1000).default(1),
+    /** one kind of work, or NONE for members who have not chosen */
+    kind: z.enum(TALENT_KIND_FILTERS, { message: 'Choose a kind of work from the list.' }).optional()
+  })
   .strict();
 
 // Developers > Bugs: Send to HR and HR > Bugs (20270504000100)
@@ -6200,3 +6221,79 @@ export type CrocHrEmployeeQuery = z.infer<typeof crocHrEmployeeQuerySchema>;
 export const crocHrEmployeePdfQuerySchema = z.object({ profileId: uuidSchema, from: isoDate, to: isoDate }).strict()
   .refine(crocReportPeriodOk, { message: 'The start date is after the end date.', path: ['from'] })
   .refine(crocReportPeriodShort, { message: `Choose at most ${CROC_REPORT_MAX_DAYS} days.`, path: ['to'] });
+
+// ---------------------------------------------------------------------------
+// Inventory quotation cart and web proposals (migration 20270520000100, docs/QUOTATION_CART_AND_PROPOSALS.md)
+// ---------------------------------------------------------------------------
+export const CATALOG_CATEGORIES = ['AUTOMATION', 'CHANNEL', 'RECHARGE', 'ADDON'] as const;
+export const CATALOG_PLANS = ['MONTHLY', 'SEMI_ANNUAL', 'ANNUAL', 'ONE_TIME', 'PER_TEMPLATE', 'QUANTITY', 'RECHARGE'] as const;
+/** The lowest rate a recharge may be sold at (Rs a message). Lower rates are policy rows, never sold. */
+export const RECHARGE_MIN_RATE = 0.16;
+const catalogText = (max: number) => z.preprocess(v => (v === null || v === undefined ? undefined : String(v).trim() || undefined), z.string().max(max).optional());
+const catalogNumber = (min: number, max: number) => z.preprocess(v => (v === '' || v === null || v === undefined ? undefined : v), z.coerce.number().min(min).max(max).optional());
+export const catalogRowSchema = z
+  .object({
+    packageId: z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9._/ -]{0,59}$/, 'Each row needs a package ID.'),
+    category: z.enum(CATALOG_CATEGORIES),
+    serviceName: z.string().trim().min(1).max(200),
+    serviceCode: z.preprocess(v => (v === '' || v === null ? undefined : v), z.string().regex(/^[A-Z][A-Z0-9_]{1,59}$/).optional()),
+    plan: z.enum(CATALOG_PLANS),
+    planLabel: catalogText(120),
+    unitLabel: catalogText(60),
+    description: catalogText(1000),
+    price: catalogNumber(0, 1_000_000_000),
+    gstRate: catalogNumber(0, 100),
+    maxDiscountPct: catalogNumber(0, 100),
+    rechargeTier: catalogText(80),
+    messageType: catalogText(80),
+    ratePerMessage: catalogNumber(0, 1000),
+    purchasable: z.boolean().default(true),
+    policyNote: catalogText(500),
+    sortOrder: z.coerce.number().int().min(0).max(100000).optional()
+  })
+  .strict()
+  .refine(r => r.ratePerMessage === undefined || r.ratePerMessage >= RECHARGE_MIN_RATE, { message: `No recharge rate may be below Rs ${RECHARGE_MIN_RATE} a message.`, path: ['ratePerMessage'] })
+  .refine(r => r.purchasable || r.price === undefined, { message: 'A pricing policy row cannot have a price.', path: ['price'] });
+export const catalogImportSchema = z.object({ rows: z.array(catalogRowSchema).min(1, 'The workbook has no package rows.').max(1000) }).strict();
+export const catalogPriceSchema = z
+  .object({
+    price: z.preprocess(v => (v === '' ? null : v), z.coerce.number().min(0).max(1_000_000_000).nullable()),
+    gstRate: z.coerce.number().min(0).max(100),
+    maxDiscountPct: z.preprocess(v => (v === '' ? null : v), z.coerce.number().min(0).max(100).nullable()).default(null),
+    isActive: z.boolean().default(true)
+  })
+  .strict();
+export const catalogPackageIdSchema = z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9._/ -]{0,59}$/, 'Unknown package.');
+const insightList = z.array(z.string().trim().min(1).max(300)).max(6, 'At most 6 points.');
+export const proposalInsightsSchema = z
+  .object({ overview: z.string().trim().max(600).optional(), strengths: insightList.optional(), opportunities: insightList.optional(), competitors: insightList.optional() })
+  .strict();
+const hexColour = z.string().regex(/^#[0-9A-Fa-f]{6}$/, 'Colours are #rrggbb.');
+export const proposalThemeSchema = z
+  .object({
+    preset: z.string().trim().min(1).max(40),
+    primary: hexColour, accent: hexColour, background: hexColour, surface: hexColour, text: hexColour, muted: hexColour,
+    font: z.enum(['sans', 'serif']),
+    mood: z.string().trim().max(120).nullable().optional()
+  })
+  .strict();
+export const proposalPrepareSchema = z
+  .object({ insights: proposalInsightsSchema.optional(), theme: proposalThemeSchema.optional(), themeSource: z.enum(['AI', 'PRESET']).optional() })
+  .strict();
+export const proposalThemeRequestSchema = z.object({ mode: z.enum(['AI', 'PRESET']).default('AI'), preset: z.string().trim().max(40).optional() }).strict();
+export const proposalListQuerySchema = z
+  .object({ mine: z.enum(['true', 'false']).default('true'), page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(20) })
+  .strict();
+export const proposalWhatsAppSchema = z.object({ resend: z.boolean().optional() }).strict();
+export const proposalTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{32,64}$/, 'This proposal link is not valid.');
+export const proposalRespondSchema = z
+  .object({
+    version: z.coerce.number().int().min(1),
+    kind: z.enum(['ACCEPTED', 'CHANGES_REQUESTED']),
+    name: z.string().trim().max(120).optional(),
+    note: z.string().trim().max(2000).optional(),
+    /** honeypot: a person never fills it */
+    website: z.string().max(200).optional()
+  })
+  .strict()
+  .refine(r => r.kind === 'ACCEPTED' || (r.note ?? '').length >= 3, { message: 'Tell us what you would like changed.', path: ['note'] });

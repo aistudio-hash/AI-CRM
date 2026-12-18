@@ -38,6 +38,7 @@ const ResearchWorkspacePage = lazyPage(() => import('./ResearchWorkspacePage'), 
 const SubscriptionsPage = lazyPage(() => import('./SubscriptionsPage'), 'SubscriptionsPage');
 const DemoSetupPage = lazyPage(() => import('../demo-pipeline/DemoSetupPage'), 'DemoSetupPage');
 const QuotationsPage = lazyPage(() => import('../quotations/QuotationsPage'), 'QuotationsPage');
+const ProposalsPage = lazyPage(() => import('../quotations/ProposalsPage'), 'ProposalsPage');
 const CrocodialWorkspacePage = lazyPage(() => import('./CrocodialWorkspacePage'), 'CrocodialWorkspacePage');
 const MyAvailabilityPage = lazyPage(() => import('./MyAvailabilityPage'), 'MyAvailabilityPage');
 const MyAppointmentsPage = lazyPage(() => import('../demo-pipeline/MyAppointmentsPage'), 'MyAppointmentsPage');
@@ -197,6 +198,13 @@ export const BusinessAssociateDashboard: React.FC = () => {
           {(page === 'leads' || page === 'potential' || page === 'onboarding' || page === 'part-payments') && (
             <PipelineWorkspace section={page} counts={pipelineCounts} leadFilters appointo startWithAdd={page === 'leads' && !!target.addLead} resetKey={target.n} onNavigate={(next: string) => open(next)} />
           )}
+          {/* this page lists follow-ups on leads the BA added; handed-over clients' follow-ups live in My clients */}
+          {page === 'follow-ups' && isBA && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900" data-testid="ba-client-follow-ups">
+              <span>Follow-ups for clients your Telecallers handed over to you are in <b>Sales pipeline › My clients</b>.</span>
+              <button type="button" className="font-semibold underline underline-offset-2" onClick={() => go('tasks', { filter: 'FOLLOW_UP' })}>Open client follow-ups</button>
+            </div>
+          )}
           {memberSection && (
             <MemberSections key={key} section={memberSection} currentUserId={userId} userName={displayName} workspace={workspace} onOpenInvoices={() => open('invoices')} />
           )}
@@ -210,6 +218,7 @@ export const BusinessAssociateDashboard: React.FC = () => {
             />
           )}
           {page === 'quotations' && <QuotationsPage key={key} />}
+          {page === 'proposals' && <ProposalsPage key={key} onOpen={quotationId => go('quotation', { quotationId })} />}
           {page === 'quotation' && <QuotationPage key={key} go={go} initialContactId={target.contactId} initialQuotationId={target.quotationId} />}
           {page === 'demos' && <DemoSchedulePage key={key} go={go} initialContactId={target.contactId} openNew={!!target.newDemo} />}
           {page === 'scope' && <ScopePage key={key} go={go} initialContactId={target.contactId} initialScopeId={target.scopeId} />}

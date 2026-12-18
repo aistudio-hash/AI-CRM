@@ -1,0 +1,87 @@
+import type { CatalogImportResult, CatalogList, CatalogPackage, ProposalDetail, ProposalList, ProposalSummary, ProposalTheme, ProposalWhatsAppRequest } from '../../shared/contracts.js';
+import {
+  catalogImportSchema, catalogPackageIdSchema, catalogPriceSchema, proposalListQuerySchema, proposalPrepareSchema, proposalThemeRequestSchema, proposalWhatsAppSchema, uuidSchema
+} from '../../shared/validation.js';
+import { baAiSettings, callAiJson } from '../ba/ai.js';
+import { parse } from '../http/validate.js';
+import { PROPOSAL_PRESETS, presetFor, THEME_SYSTEM, validTheme } from '../proposals/theme.js';
+import { proposalWhatsAppDelivery, runProposalWhatsApp } from '../proposals/whatsapp.js';
+import type { ProposalRepository } from '../repositories/ProposalRepository.js';
+import type { QuotationRepository } from '../repositories/QuotationRepository.js';
+
+type Runner = (dispatchId: string) => Promise<unknown>;
+
+/**
+ * The inventory catalogue (import, authorised price confirmation) and the web proposal of a quotation: prepare (insights, theme), approve,
+ * publish, share, send by WhatsApp, track. Prices and totals are the database's; this layer validates input and picks the theme.
+ */
+export class ProposalService {
+  constructor(
+    private readonly repo: ProposalRepository,
+    private readonly quotations: QuotationRepository,
+    private readonly sendNow: Runner = () => runProposalWhatsApp({ limit: 5 })
+  ) {}
+
+  catalog(): Promise<CatalogList> { return this.repo.catalog(); }
+  importCatalog(body: unknown): Promise<CatalogImportResult> { return this.repo.importCatalog(parse(catalogImportSchema, body).rows); }
+  setPrice(packageId: unknown, body: unknown): Promise<CatalogPackage> {
+    const b = parse(catalogPriceSchema, body);
+    return this.repo.setPrice(parse(catalogPackageIdSchema, packageId), b.price, b.gstRate, b.maxDiscountPct, b.isActive);
+  }
+
+  list(query: unknown): Promise<ProposalList> {
+    const q = parse(proposalListQuerySchema, query ?? {});
+    return this.repo.list(q.mine === 'true', (q.page - 1) * q.pageSize, q.pageSize);
+  }
+  get(id: unknown): Promise<ProposalDetail> { return this.repo.get(parse(uuidSchema, id)); }
+  forQuotation(quotationId: unknown): Promise<ProposalDetail | null> { return this.repo.forQuotation(parse(uuidSchema, quotationId)); }
+
+  /** Saves the draft insights and/or theme. The first save picks the industry's predefined theme so a proposal always has one. */
+  async prepare(quotationId: unknown, body: unknown): Promise<ProposalDetail> {
+    const id = parse(uuidSchema, quotationId);
+    const b = parse(proposalPrepareSchema, body ?? {});
+    // unreadable colours are never stored: the predefined theme stays
+    let theme: ProposalTheme | null = b.theme ? validTheme(b.theme) : null;
+    let source: 'AI' | 'PRESET' = theme ? b.themeSource ?? 'PRESET' : 'PRESET';
+    if (!theme && !(await this.repo.forQuotation(id))?.theme) {
+      const q = await this.quotations.get(id);
+      theme = presetFor(q.client?.businessCategory, q.client?.company ?? q.client?.name);
+      source = 'PRESET';
+    }
+    const p = await this.repo.prepare(id, b.insights ?? null, theme, theme ? source : null);
+    return this.repo.get(p.id);
+  }
+
+  /** "Generate theme": AI tokens when the AI is set up and its answer passes the checks, otherwise the industry's predefined theme. */
+  async theme(quotationId: unknown, body: unknown): Promise<ProposalDetail> {
+    const id = parse(uuidSchema, quotationId);
+    const req = parse(proposalThemeRequestSchema, body ?? {});
+    const q = await this.quotations.get(id);
+    let theme: ProposalTheme = req.preset && PROPOSAL_PRESETS[req.preset] ? { ...PROPOSAL_PRESETS[req.preset] } : presetFor(q.client?.businessCategory, q.client?.company ?? q.client?.name);
+    let source: 'AI' | 'PRESET' = 'PRESET';
+    const ai = baAiSettings();
+    if (req.mode === 'AI' && ai.apiKey) {
+      try {
+        const r = await callAiJson({ ...ai, timeoutMs: Math.min(ai.timeoutMs, 30_000) }, THEME_SYSTEM, { business: q.client?.company ?? q.client?.name ?? null, category: q.client?.businessCategory ?? null }, 400);
+        const t = validTheme({ ...(r.data as object), preset: String((r.data as { preset?: unknown })?.preset ?? theme.preset).slice(0, 40) });
+        if (t) { theme = t; source = 'AI'; }
+      } catch { /* the predefined theme stays */ }
+    }
+    const p = await this.repo.prepare(id, null, theme, source);
+    return this.repo.get(p.id);
+  }
+
+  async approveInsights(id: unknown): Promise<ProposalDetail> { const p = await this.repo.approveInsights(parse(uuidSchema, id)); return this.repo.get(p.id); }
+  async publish(id: unknown): Promise<ProposalDetail> { const p = await this.repo.publish(parse(uuidSchema, id)); return this.repo.get(p.id); }
+  async markShared(id: unknown): Promise<ProposalSummary> { return this.repo.markShared(parse(uuidSchema, id)); }
+
+  /** Queues the message (one per version and number) and tries it at once; the scheduled run retries a busy provider. */
+  async whatsapp(id: unknown, body: unknown): Promise<ProposalWhatsAppRequest> {
+    const { resend = false } = parse(proposalWhatsAppSchema, body ?? {});
+    const w = await this.repo.requestWhatsApp(parse(uuidSchema, id), resend);
+    if (w.status === 'PENDING') await this.sendNow(w.id).catch(() => undefined);
+    const p = await this.repo.get(parse(uuidSchema, id));
+    const latest = p.whatsapp;
+    return { ...w, status: latest?.status ?? w.status, detail: latest?.detail ?? w.detail, attempts: latest?.attempts ?? w.attempts, delivery: proposalWhatsAppDelivery() };
+  }
+}

@@ -21,7 +21,7 @@ export class WorkTaskRepository {
   management(id: string) { return this.rpc<TaskManagement>('work_task_management', { p_task: id }); }
   addNote(id: string, input: TaskNoteInput) { return this.rpc<TaskNoteResult>('work_task_add_note', { p_task: id, p_kind: input.kind, p_body: input.body }); }
   reopen(id: string, input: TaskReopenInput) { return this.rpc<TaskReopenResult>('work_task_reopen', { p_task: id, p_reason: input.reason, p_progress: input.progress ?? null }); }
-  // ---- Team Tasks: the Completed list (20270505000400): the database reads what the caller may see, filters, sorts and pages ----
+  // ---- Team Tasks: the Completed list (20270521000100): the database reads what the caller may see, filters, sorts and pages ----
   completed(q: CompletedTasksQuery) {
     const filters = { search: q.search || undefined, department: q.department, priority: q.priority, from: q.from, to: q.to, sort: q.sort, page: q.page, pageSize: q.pageSize };
     return this.rpc<CompletedTasksPage>('work_tasks_completed', { p_filters: Object.fromEntries(Object.entries(filters).filter(([, v]) => v !== undefined)) });
