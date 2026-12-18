@@ -1,14 +1,15 @@
 # Careers welcome WhatsApp
 
-A candidate who ticks **"Send me updates on WhatsApp"** when creating an account on the careers site gets **one** pre-approved welcome message,
-sent through its **own** WhatsApp automation webhook. (Owner's decisions, 18 Dec 2026: its own webhook, not the onboarding / invoice one; the HR name
-is "The Amuwa HR team" for the first version; the draft template is `careers_welcome_v1`.) Migration `20270523000100_career_welcome_whatsapp.sql`.
+**Every** candidate who creates an account on the careers site gets **one** pre-approved welcome message on the mobile number they gave,
+sent through its **own** WhatsApp automation webhook. (Owner's decisions, 18 Dec 2026: everyone gets it, there is no separate tick box; its own
+webhook, not the onboarding / invoice one; the HR name is "The Amuwa HR team" for the first version; the draft template is `careers_welcome_v1`.)
+WhatsApp expects people to have agreed to be messaged, so the careers sign-up's agreement line (which has to be accepted to create an account) and
+the Privacy Policy say that a welcome message is sent on WhatsApp. Migration `20270523000100_career_welcome_whatsapp.sql`.
 
 ## What happens
 
-1. The sign-up form has a tick box, **not ticked**, "Send me updates on WhatsApp". Only when it is ticked does the careers site send
-   `whatsappConsent: true` with `POST /api/v1/candidate-auth/register` (an optional true/false; unknown fields are still refused).
-2. After the account is created the CRM queues one row in `career_welcome_whatsapp` (first name and the ten-digit mobile only). One row per
+1. The sign-up form has no extra field: the agreement the candidate accepts says a welcome message is sent on WhatsApp.
+2. After the account is created (`POST /api/v1/candidate-auth/register`) the CRM queues one row in `career_welcome_whatsapp` (first name and the ten-digit mobile only). One row per
    sign-in account, ever: a second request does nothing. The row is deleted with the account. A failure here never fails the sign-up.
 3. Right after the response the server sends it (`careerWelcomeQuietly`); the scheduled dispatch (every 5 minutes) sends the rest and the retries.
 4. The server POSTs JSON to **`CAREERS_WHATSAPP_WEBHOOK_URL`**. The automation behind it routes on `stage_code = CANDIDATE_WELCOME` and sends the
@@ -50,15 +51,18 @@ To go live: Meta approves the template, the owner runs the migration, sets the w
 ## Before the migration is run / before the careers site is updated
 
 * Code before the migration: the sign-up works; the queue call and the dispatcher find no function and say so in the log (no error).
-* Careers site before this code: it sends the field only when the box is ticked, and if the CRM refuses it (an older CRM) it signs up without it.
+* Careers site and the CRM are independent: the sign-up call is unchanged, so either can be released first.
 
 ## Tests
 
-`career_welcome_whatsapp.test.ts` (payload, modes, webhook, outcomes, the sign-up queues only when ticked) and `career_welcome_whatsapp_test.sql`
+`career_welcome_whatsapp.test.ts` (payload, modes, webhook, outcomes, every new candidate is queued once) and `career_welcome_whatsapp_test.sql`
 (one row per account, cleaned number and name, claim, finish, retries, lost attempt, only the service role, deletion with the account).
 Not covered by the API suite: the full sign-up needs the sign-in service, which the suite does not run.
 
 ## Not built (decisions for later)
+
+* A way for a candidate to say no. Everyone is messaged once (the owner's decision); the Privacy Policy tells them. WhatsApp's own "Block" on the
+  business number is the candidate's way out.
 
 * The HR name from the vacancy the candidate came from (the CRM's sign-up call does not carry the job today).
 * Delivery reports (delivered / read): the dispatch ends as ACCEPTED.

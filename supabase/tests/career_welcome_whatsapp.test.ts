@@ -2,7 +2,7 @@
  * The careers welcome WhatsApp (server/careers/welcomeWhatsapp.ts, docs/CAREERS_WELCOME_WHATSAPP.md): its own webhook, the payload the WhatsApp
  * automation routes on (stage_code CANDIDATE_WELCOME) with the template's three variables (never empty), dry run sends nothing, live needs the
  * careers webhook, each outcome is recorded as it happened, only numbers on the test list receive anything on staging / when a list is set, and
- * the sign-up queues a welcome only when the box was ticked. A stub database and a fake fetch stand in: nothing real is sent.
+ * every new candidate is queued once at sign-up. A stub database and a fake fetch stand in: nothing real is sent.
  */
 import {
   CAREER_WELCOME_HR_NAME, CAREER_WELCOME_TAIL, CareerWelcomeSender, careerWelcomeMode, careerWelcomePayload, careerWelcomeWebhookUrl,
@@ -125,11 +125,10 @@ const never = { send: async () => { throw new Error('must not send'); } };
 }
 
 // ---------------------------------------------------------------- the sign-up
-check(candidateRegisterSchema.safeParse({ name: 'Priya Sharma', email: 'priya@example.com', phone: '9820000123', password: 'a-long-password-1', whatsappConsent: true }).success
-  && candidateRegisterSchema.safeParse({ name: 'Priya Sharma', email: 'priya@example.com', phone: '9820000123', password: 'a-long-password-1' }).success
-  && !candidateRegisterSchema.safeParse({ name: 'Priya Sharma', email: 'priya@example.com', phone: '9820000123', password: 'a-long-password-1', whatsappConsent: 'yes' }).success
+check(candidateRegisterSchema.safeParse({ name: 'Priya Sharma', email: 'priya@example.com', phone: '9820000123', password: 'a-long-password-1' }).success
+  && !candidateRegisterSchema.safeParse({ name: 'Priya Sharma', email: 'priya@example.com', phone: '9820000123', password: 'a-long-password-1', whatsappConsent: true }).success
   && !candidateRegisterSchema.safeParse({ name: 'Priya Sharma', email: 'priya@example.com', phone: '9820000123', password: 'a-long-password-1', role: 'ADMIN' }).success,
-  'sign-up: the consent is an optional true/false; unknown fields are still refused');
+  'sign-up: no extra field is needed for the welcome, and unknown fields are still refused');
 {
   const queued: any[] = [];
   const repo = { createCandidateUser: async () => 'user-1' } as any;
@@ -139,13 +138,13 @@ check(candidateRegisterSchema.safeParse({ name: 'Priya Sharma', email: 'priya@ex
   process.env.SUPABASE_ANON_KEY ??= 'anon';
   process.env.SUPABASE_SERVICE_ROLE_KEY ??= 'service';
   const body = { name: 'Priya Sharma', email: 'priya@example.com', phone: '+91 98200 00123', password: 'a-long-password-1' };
-  await registerCandidate({ ...body, whatsappConsent: true }, repo, record, welcome);
-  check(queued.length === 1 && queued[0].id === 'user-1' && queued[0].phone === '9820000123', 'ticked: the welcome is queued with the ten-digit number', queued);
-  await registerCandidate({ ...body, whatsappConsent: false }, repo, record, welcome);
   await registerCandidate({ ...body }, repo, record, welcome);
-  check(queued.length === 1, 'not ticked, or not asked: nothing is queued');
+  check(queued.length === 1 && queued[0].id === 'user-1' && queued[0].phone === '9820000123', 'every sign-up is queued, with the ten-digit number', queued);
   check((await enqueueCareerWelcome('u', 'Priya', '9820000123', { rpc: async () => ({ data: null, error: { code: 'PGRST202', message: 'Could not find the function' } }) } as any)) === false, 'before the migration is run the queue call returns false and never throws');
   check((await enqueueCareerWelcome('u', 'Priya', '9820000123', { rpc: async () => { throw new Error('network'); } } as any)) === false, 'a failing queue call never stops a sign-up');
+  let threw = false;
+  try { await registerCandidate({ ...body }, repo, record, (async () => false) as any); } catch { threw = true; }
+  check(!threw, 'a welcome that could not be queued does not fail the sign-up');
 }
 
 console.log(`=== ${passed} CAREERS WELCOME WHATSAPP CHECKS PASSED ===`);

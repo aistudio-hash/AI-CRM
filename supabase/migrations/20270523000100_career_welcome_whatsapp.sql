@@ -1,9 +1,9 @@
 -- =============================================================================
--- Careers welcome WhatsApp (owner, 18 Dec 2026): a candidate who ticks "Send me updates on WhatsApp" when creating an account gets one
--- pre-approved welcome message, sent through its own WhatsApp automation webhook (CAREERS_WHATSAPP_WEBHOOK_URL). docs/CAREERS_WELCOME_WHATSAPP.md
+-- Careers welcome WhatsApp (owner, 18 Dec 2026): every candidate who creates an account gets one
+-- pre-approved welcome message on the mobile number given at sign-up (the terms they accept say so), sent through its own WhatsApp automation webhook (CAREERS_WHATSAPP_WEBHOOK_URL). docs/CAREERS_WELCOME_WHATSAPP.md
 --
 -- What: one table (a queue with one row per candidate account, so a welcome is never sent twice) and three functions for the server only:
---   career_welcome_enqueue  the sign-up puts the candidate in the queue (only when the box was ticked)
+--   career_welcome_enqueue  the sign-up puts every new candidate in the queue
 --   career_welcome_claim    the server takes the due messages (a lost live attempt is never repeated)
 --   career_welcome_finish   the server records the answer (accepted, retry after 10 and 30 minutes, failed, skipped, dry run)
 -- Nothing existing is changed or removed. Safe to run twice. The code works before this is run (it says so in the log and the sign-up is unaffected).

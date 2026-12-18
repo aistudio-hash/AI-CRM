@@ -25,8 +25,8 @@ export async function registerCandidate(
   const input = parse(candidateRegisterSchema, body);
   if (!hasServiceClient()) throw new AppError('SERVICE_UNAVAILABLE', 'Registration is not available right now. Please try again later.');
   const id = await repo.createCandidateUser(input);
-  // the welcome WhatsApp only when the box was ticked; it can never fail or slow the sign-up (the queue call swallows its errors)
-  if (input.whatsappConsent === true) await welcome(id, input.name, cleanIndianMobile(input.phone));
+  // every new candidate is queued for the one welcome WhatsApp (they accept it in the terms they agree to); it can never fail or slow the sign-up (the queue call swallows its errors)
+  await welcome(id, input.name, cleanIndianMobile(input.phone));
   const info = requestInfo.getStore();
   // the log never carries the e-mail, the password or the phone number
   await record({

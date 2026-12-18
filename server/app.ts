@@ -619,7 +619,7 @@ app.post('/candidate-auth/register', async c => {
   }
   const registered = await registerCandidate(body);
   // the welcome WhatsApp goes out right after the response (best effort; the scheduled run sends the rest)
-  if ((body as { whatsappConsent?: unknown } | undefined)?.whatsappConsent === true) await afterResponse(c, careerWelcomeQuietly());
+  await afterResponse(c, careerWelcomeQuietly());
   return c.json(ok(registered), 201);
 });
 

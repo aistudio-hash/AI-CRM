@@ -5,8 +5,8 @@ import { getServiceClient, hasServiceClient } from '../db/supabase.js';
 import { guardPhone } from '../security/stagingGuard.js';
 
 /**
- * The careers welcome WhatsApp (docs/CAREERS_WELCOME_WHATSAPP.md): a candidate who ticked "Send me updates on WhatsApp" at sign-up gets one
- * pre-approved message. The database decides and records (career_welcome_* functions, migration 20270523000100: one row per account, retries
+ * The careers welcome WhatsApp (docs/CAREERS_WELCOME_WHATSAPP.md): every new candidate gets one pre-approved message on the mobile number given at sign-up
+ * (the terms they accept at sign-up say so). The database decides and records (career_welcome_* functions, migration 20270523000100: one row per account, retries
  * after 10 and 30 minutes, a lost live attempt never repeated); this module only posts what it hands over.
  *
  * It has its OWN webhook (CAREERS_WHATSAPP_WEBHOOK_URL): never the onboarding / invoice one (WHATSAPP_WEBHOOK_URL) and never the demo one (`business`).
@@ -94,7 +94,7 @@ const mask = (to: string) => `${to.slice(0, 5)}XXXXX${to.slice(-2)}`;
 /** The database does not have the careers welcome functions yet (its migration is run by hand, possibly after this code is deployed). */
 const missingRpc = (e: { code?: string; message?: string }) => ['PGRST202', '42883'].includes(e.code ?? '') || /could not find the function|does not exist/i.test(e.message ?? '');
 
-/** The sign-up queues the welcome (only when the box was ticked and the feature is not off). Never throws: a welcome must never stop a sign-up. */
+/** The sign-up queues the welcome (unless the feature is off). Never throws: a welcome must never stop a sign-up. */
 export async function enqueueCareerWelcome(userId: string, name: string, phone: string, db?: SupabaseClient): Promise<boolean> {
   if (careerWelcomeMode() === 'off' || (!db && !hasServiceClient())) return false;
   try {
