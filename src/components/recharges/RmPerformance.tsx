@@ -6,7 +6,7 @@ import { Card, ErrorBanner, Field, Spinner, btn, inputCls, selectCls } from '../
 import { rechargeMoney } from './rechargeParts';
 
 const STATUS_LABEL: Record<RechargeReportStatus, string> = { PENDING: 'Pending', VERIFIED: 'Verified', COMPLETED: 'Completed', REJECTED: 'Rejected', NOT_RECEIVED: 'Not received' };
-const NO_FILTERS: RechargeReportFilters = { rms: [], customers: [], departments: [] };
+const NO_FILTERS: RechargeReportFilters = { rms: [], assignedRms: [], customers: [], departments: [] };
 type Row = RechargeRmPerformance & Partial<RechargeRmReportRow>;
 const cell = (amount?: number, count?: number) => (amount === undefined ? '-' : `${rechargeMoney(amount)} · ${count ?? 0}`);
 
@@ -21,6 +21,7 @@ export const RmPerformance: React.FC = () => {
   const [kind, setKind] = useState('');
   const [status, setStatus] = useState('');
   const [rm, setRm] = useState('');
+  const [assignedRm, setAssignedRm] = useState('');
   const [customer, setCustomer] = useState('');
   const [department, setDepartment] = useState('');
   const [choices, setChoices] = useState<RechargeReportFilters>(NO_FILTERS);
@@ -33,14 +34,14 @@ export const RmPerformance: React.FC = () => {
     const mine = ++latest.current; // an answer to an older choice of filters must not replace the newer one
     const live = () => mine === latest.current;
     setError('');
-    rechargesApi.report({ from, to, rm, kind, customer, department, status })
+    rechargesApi.report({ from, to, rm, assignedRm, kind, customer, department, status })
       .then(r => { if (live()) { setRows(r); setLegacy(false); } })
       .catch(e => rechargesApi.performance({ from, to, rm }).then(r => { if (live()) { setRows(r); setLegacy(true); } }).catch(() => { if (live()) setError(errorMessage(e)); }));
   };
-  useEffect(load, [from, to, kind, status, rm, customer, department]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(load, [from, to, kind, status, rm, assignedRm, customer, department]); // eslint-disable-line react-hooks/exhaustive-deps
   const sum = (k: keyof Row) => (rows ?? []).reduce((s, r) => s + Number(r[k] ?? 0), 0);
-  const filtered = Boolean(from || to || kind || status || rm || customer || department);
-  const reset = () => { setFrom(''); setTo(''); setKind(''); setStatus(''); setRm(''); setCustomer(''); setDepartment(''); };
+  const filtered = Boolean(from || to || kind || status || rm || assignedRm || customer || department);
+  const reset = () => { setFrom(''); setTo(''); setKind(''); setStatus(''); setRm(''); setAssignedRm(''); setCustomer(''); setDepartment(''); };
   const extra = !legacy;
   return (
     <div className="space-y-4" data-testid="rm-performance">
@@ -53,6 +54,7 @@ export const RmPerformance: React.FC = () => {
           <Field label="Type" htmlFor="rp-kind"><select id="rp-kind" className={`${selectCls} w-full`} value={kind} disabled={legacy} onChange={e => setKind(e.target.value)}><option value="">Panel and Message</option><option value="PANEL">Panel</option><option value="MESSAGE">Message</option></select></Field>
           <Field label="Status" htmlFor="rp-status"><select id="rp-status" className={`${selectCls} w-full`} value={status} disabled={legacy} onChange={e => setStatus(e.target.value)}><option value="">All</option>{(Object.keys(STATUS_LABEL) as RechargeReportStatus[]).map(s => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}</select></Field>
           <Field label="Relationship Manager" htmlFor="rp-rm"><select id="rp-rm" className={`${selectCls} w-full`} value={rm} onChange={e => setRm(e.target.value)}><option value="">All</option>{choices.rms.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
+          {extra && (choices.assignedRms?.length ?? 0) > 0 && <Field label="Customer's own Relationship Manager" htmlFor="rp-assigned"><select id="rp-assigned" className={`${selectCls} w-full`} value={assignedRm} onChange={e => setAssignedRm(e.target.value)}><option value="">All</option>{(choices.assignedRms ?? []).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>}
           <Field label="Customer" htmlFor="rp-customer"><select id="rp-customer" className={`${selectCls} w-full`} value={customer} disabled={legacy} onChange={e => setCustomer(e.target.value)}><option value="">All</option>{choices.customers.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
           <Field label="Customer's department" htmlFor="rp-department"><select id="rp-department" className={`${selectCls} w-full`} value={department} disabled={legacy} onChange={e => setDepartment(e.target.value)}><option value="">All</option>{choices.departments.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
           <div className="flex items-end"><button type="button" className={btn.secondary} onClick={reset} disabled={!filtered}>Clear filters</button></div>
@@ -68,7 +70,7 @@ export const RmPerformance: React.FC = () => {
               <thead className="bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500">
                 <tr><th className="text-left px-3 py-2 font-semibold">Relationship Manager</th><th className="text-right px-3 py-2 font-semibold">Panel</th><th className="text-right px-3 py-2 font-semibold">Message</th>
                   <th className="text-right px-3 py-2 font-semibold">Total confirmed</th><th className="text-right px-3 py-2 font-semibold">Recharges</th><th className="text-right px-3 py-2 font-semibold">Pending (not counted)</th>
-                  {extra && <><th className="text-right px-3 py-2 font-semibold">Verified</th><th className="text-right px-3 py-2 font-semibold">Completed</th><th className="text-right px-3 py-2 font-semibold">Rejected</th><th className="text-right px-3 py-2 font-semibold">Not received</th></>}</tr>
+                  {extra && <><th className="text-right px-3 py-2 font-semibold">Verified</th><th className="text-right px-3 py-2 font-semibold">Completed</th><th className="text-right px-3 py-2 font-semibold">Rejected</th><th className="text-right px-3 py-2 font-semibold">Not received</th><th className="text-right px-3 py-2 font-semibold" title="Confirmed recharges this person handled for a customer whose own Relationship Manager is someone else">For colleagues' customers</th></>}</tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {rows.map(r => (
@@ -83,14 +85,15 @@ export const RmPerformance: React.FC = () => {
                       <td className="px-3 py-2 text-right whitespace-nowrap text-slate-600">{cell(r.verifiedAmount, r.verifiedCount)}</td>
                       <td className="px-3 py-2 text-right whitespace-nowrap text-slate-600">{cell(r.completedAmount, r.completedCount)}</td>
                       <td className="px-3 py-2 text-right whitespace-nowrap text-rose-700">{cell(r.rejectedAmount, r.rejectedCount)}</td>
-                      <td className="px-3 py-2 text-right whitespace-nowrap text-slate-500">{cell(r.notReceivedAmount, r.notReceivedCount)}</td></>}
+                      <td className="px-3 py-2 text-right whitespace-nowrap text-slate-500">{cell(r.notReceivedAmount, r.notReceivedCount)}</td>
+                      <td className="px-3 py-2 text-right whitespace-nowrap text-slate-600" data-testid="rm-covered">{cell(r.coveredAmount, r.coveredCount)}</td></>}
                   </tr>
                 ))}
               </tbody>
               <tfoot className="bg-slate-50 font-bold text-slate-900"><tr><td className="px-3 py-2">All</td><td className="px-3 py-2 text-right">{rechargeMoney(sum('panelAmount'))} · {sum('panelCount')}</td><td className="px-3 py-2 text-right">{rechargeMoney(sum('messageAmount'))} · {sum('messageCount')}</td>
                 <td className="px-3 py-2 text-right">{rechargeMoney(sum('totalAmount'))}</td><td className="px-3 py-2 text-right">{sum('totalCount')}</td><td className="px-3 py-2 text-right text-slate-500">{rechargeMoney(sum('pendingAmount'))} · {sum('pendingCount')}</td>
                 {extra && <><td className="px-3 py-2 text-right">{cell(sum('verifiedAmount'), sum('verifiedCount'))}</td><td className="px-3 py-2 text-right">{cell(sum('completedAmount'), sum('completedCount'))}</td>
-                  <td className="px-3 py-2 text-right">{cell(sum('rejectedAmount'), sum('rejectedCount'))}</td><td className="px-3 py-2 text-right">{cell(sum('notReceivedAmount'), sum('notReceivedCount'))}</td></>}</tr></tfoot>
+                  <td className="px-3 py-2 text-right">{cell(sum('rejectedAmount'), sum('rejectedCount'))}</td><td className="px-3 py-2 text-right">{cell(sum('notReceivedAmount'), sum('notReceivedCount'))}</td><td className="px-3 py-2 text-right">{(rows ?? []).some(r => r.coveredAmount !== undefined) ? cell(sum('coveredAmount'), sum('coveredCount')) : '-'}</td></>}</tr></tfoot>
             </table>
           </div>
           <ul className="md:hidden divide-y divide-slate-100">
@@ -106,7 +109,8 @@ export const RmPerformance: React.FC = () => {
                     <div><div className="text-slate-500">Verified</div><div>{cell(r.verifiedAmount, r.verifiedCount)}</div></div>
                     <div><div className="text-slate-500">Completed</div><div>{cell(r.completedAmount, r.completedCount)}</div></div>
                     <div><div className="text-slate-500">Rejected</div><div className="text-rose-700">{cell(r.rejectedAmount, r.rejectedCount)}</div></div>
-                    <div><div className="text-slate-500">Not received</div><div>{cell(r.notReceivedAmount, r.notReceivedCount)}</div></div></>}
+                    <div><div className="text-slate-500">Not received</div><div>{cell(r.notReceivedAmount, r.notReceivedCount)}</div></div>
+                    <div className="col-span-2"><div className="text-slate-500">For colleagues' customers</div><div>{cell(r.coveredAmount, r.coveredCount)}</div></div></>}
                 </div>
               </li>
             ))}

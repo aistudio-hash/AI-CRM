@@ -421,3 +421,8 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
 * **Observation (not changed here).** `customer_code` is `'CUS-' || lpad(nextval(...)::text, 5, '0')`: `lpad` TRUNCATES, so from the 100,000th customer
   the code is cut to five digits (`CUS-10000`) and collides with an earlier customer. Found while loading 200,000 test customers. Open question for the owner: widen the code before the customer count nears 100,000.
 
+* **Trap: a migration that changes a function's argument list breaks every older test that re-runs an older migration.** `create or replace function` with a different
+  argument list creates an *overload*, it does not replace. `20270525000100` replaced `recharge_rm_choices()` and `recharge_rm_report(...)` with versions that take one more
+  argument (it drops the old ones first), so a test that `\i`s `20270522`/`20270524` after it would bring the old signatures back and PostgREST would see two functions of one name.
+  The older recharge tests now re-run the later migrations too (22, 24, 25), and their privilege checks use the new signatures. Verified on a scratch database; known limit:
+  pasting an older recharge migration after a newer one on a live database has the same effect, so run them in order.

@@ -30,7 +30,7 @@ export const RechargeTable: React.FC<{ items: SupportRecharge[]; showKind?: bool
               <td className="px-3 py-2 font-mono text-xs text-slate-600 whitespace-nowrap">{r.reference}</td>
               <td className="px-3 py-2 font-medium text-slate-900 max-w-[15rem] truncate" title={r.customerName}>{r.customerName}</td>
               {showKind && <td className="px-3 py-2 whitespace-nowrap text-slate-600">{KIND_LABEL[r.kind]}</td>}
-              <td className="px-3 py-2 text-slate-600 whitespace-nowrap">{r.rmName ?? '-'}</td>
+              <td className="px-3 py-2 text-slate-600 whitespace-nowrap">{r.rmName ?? '-'}{r.assignedRmId && r.assignedRmId !== r.rmId && r.assignedRmName && <span className="block text-[11px] text-slate-400" data-testid="recharge-row-assigned">Customer's RM {r.assignedRmName}</span>}</td>
               <td className="px-3 py-2 whitespace-nowrap text-slate-600">{rechargeDay(r.rechargeDate)}</td>
               <td className="px-3 py-2 whitespace-nowrap text-slate-600">{BILLING_LABEL[r.billingType]}</td>
               <td className="px-3 py-2 text-right whitespace-nowrap font-bold">{rechargeMoney(r.totalAmount)}</td>
@@ -54,7 +54,7 @@ export const RechargeTable: React.FC<{ items: SupportRecharge[]; showKind?: bool
             <div className="shrink-0 font-extrabold text-slate-900">{rechargeMoney(r.totalAmount)}</div>
           </div>
           <div className="flex flex-wrap gap-1.5"><PaymentPill status={r.paymentStatus} /><InvoicePill status={r.invoiceStatus} /></div>
-          <div className="text-[11px] text-slate-500 break-words">{BILLING_LABEL[r.billingType]} · RM {r.rmName ?? '-'}{showRecorder ? ` · by ${r.createdByName ?? '-'}` : ''}</div>
+          <div className="text-[11px] text-slate-500 break-words">{BILLING_LABEL[r.billingType]} · RM {r.rmName ?? '-'}{r.assignedRmId && r.assignedRmId !== r.rmId && r.assignedRmName ? ` (customer's RM ${r.assignedRmName})` : ''}{showRecorder ? ` · by ${r.createdByName ?? '-'}` : ''}</div>
           <div className="flex gap-2">
             <button type="button" className={`${btn.secondary} flex-1`} onClick={() => onView(r.id)} aria-label={`View ${r.reference}`}><Eye className="w-3.5 h-3.5" aria-hidden /> View</button>
             {r.canEdit && onEdit && <button type="button" className={`${btn.secondary} flex-1`} onClick={() => onEdit(r)} aria-label={`Edit ${r.reference}`}><Pencil className="w-3.5 h-3.5" aria-hidden /> Edit</button>}

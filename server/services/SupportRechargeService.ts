@@ -1,5 +1,5 @@
 import type { ClientDocumentUrl, RechargeCustomer, RechargeReportFilters, RechargeRmChoice, RechargeRmPerformance, RechargeRmReportRow, RechargeUploadTicket, SupportRecharge, SupportRechargeList } from '../../shared/contracts.js';
-import { clientFileQuerySchema, rechargeBodySchema, rechargeCorrectSchema, rechargeCreateSchema, rechargeCustomerQuerySchema, rechargeListQuerySchema, rechargePerformanceQuerySchema, rechargeReportQuerySchema, rechargeUploadSchema, rechargeVerifySchema, uuidSchema } from '../../shared/validation.js';
+import { clientFileQuerySchema, rechargeBodySchema, rechargeCorrectSchema, rechargeCreateSchema, rechargeCustomerQuerySchema, rechargeListQuerySchema, rechargePerformanceQuerySchema, rechargeReportQuerySchema, rechargeRmChoicesQuerySchema, rechargeUploadSchema, rechargeVerifySchema, uuidSchema } from '../../shared/validation.js';
 import { AppError } from '../http/errors.js';
 import { parse } from '../http/validate.js';
 import type { RechargeFileRow, SupportRechargeRepository } from '../repositories/SupportRechargeRepository.js';
@@ -39,7 +39,7 @@ export class SupportRechargeService {
     return this.repo.performance({ from: q.from || undefined, to: q.to || undefined, rm: q.rm });
   }
   report(query: unknown): Promise<RechargeRmReportRow[]> { return this.repo.report(parse(rechargeReportQuerySchema, query ?? {})); }
-  rmChoices(): Promise<RechargeRmChoice[]> { return this.repo.rmChoices(); }
+  rmChoices(query?: unknown): Promise<RechargeRmChoice[]> { return this.repo.rmChoices(parse(rechargeRmChoicesQuerySchema, query ?? {}).customer); }
   reportFilters(): Promise<RechargeReportFilters> { return this.repo.reportFilters(); }
   /** Accounts only (the database checks): the payment arrived, did not arrive, or the recharge is rejected. */
   verify(id: string, body: unknown) {

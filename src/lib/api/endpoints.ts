@@ -1207,12 +1207,12 @@ export const rechargesApi = {
   get: (id: string) => api.get<SupportRecharge>(`/support/recharges/${id}`),
   /** the customer's Relationship Manager is not sent: the database reads it from the customer */
   create: (kind: 'PANEL' | 'MESSAGE', customerId: string, body: RechargeFormInput, requestId: string, rmId?: string) => api.post<SupportRecharge>('/support/recharges', { kind, customerId, requestId, ...(rmId ? { rmId } : {}), ...body }),
-  rmChoices: () => api.get<RechargeRmChoice[]>('/support/recharge-rm-choices'),
+  rmChoices: (customer?: string) => api.get<RechargeRmChoice[]>('/support/recharge-rm-choices', customer ? { customer } : {}),
   update: (id: string, body: RechargeFormInput) => api.post<SupportRecharge>(`/support/recharges/${id}/update`, body),
   customers: (search = '') => api.get<RechargeCustomer[]>('/support/recharge-customers', { search }),
   customerContext: (id: string) => api.get<RechargeCustomer>(`/support/recharge-customers/${id}`),
   performance: (q: { from?: string; to?: string; rm?: string } = {}) => api.get<RechargeRmPerformance[]>('/support/recharge-performance', { ...q }),
-  report: (q: { from?: string; to?: string; rm?: string; kind?: string; customer?: string; department?: string; status?: string } = {}) => api.get<RechargeRmReportRow[]>('/support/recharge-report', { ...q }),
+  report: (q: { from?: string; to?: string; rm?: string; kind?: string; customer?: string; department?: string; status?: string; assignedRm?: string } = {}) => api.get<RechargeRmReportRow[]>('/support/recharge-report', { ...q }),
   reportFilters: () => api.get<RechargeReportFilters>('/support/recharge-report-filters'),
   verify: (id: string, decision: 'RECEIVED' | 'NOT_RECEIVED' | 'REJECTED', note?: string, receivedAmount?: number) =>
     api.post<SupportRecharge & { replayed: boolean }>(`/support/recharges/${id}/verify`, { decision, note: note || null, ...(receivedAmount !== undefined ? { receivedAmount } : {}) }),

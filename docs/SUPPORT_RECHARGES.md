@@ -24,6 +24,21 @@ Payment received / Payment not received / Rejected → the Accountant generates 
   `private.recharge_rm_ok` (active, same department, Support team or Department Head). Anyone else, or an unknown id, is refused (`VALIDATION_ERROR`). The choice is for **this recharge only**: the customer's own
   assignment, tickets and onboarding do not change. It is frozen with the recharge by the same trigger, written to the audit log (`rm_chosen_by_recorder`, `customer_rm_id`) and the timeline, and the amount is credited to the
   chosen person in the RM-wise report. Editing a recharge cannot change its RM. Before the migration is run the form shows no list and the customer's own RM is used, as before.
+* **Recharge Handled By / Relationship Manager** (migration `20270525000100_recharge_handled_by.sql`). The choice above becomes a **required** field, "Recharge Handled By / Relationship Manager":
+  * It lists the eligible employees of **the customer's department** (`recharge_rm_choices(p_customer)`; the recorder's own department when no customer is given), each with name, designation (HR designation,
+    else position, else Department Head / Team Lead / Team Member) and team. The recorder can search by name. It starts on the customer's own RM (no blank option) and always shows who is selected and that the
+    customer's own RM is unchanged. The browser sends `rmId` only when it differs from the customer's RM.
+  * **Stored apart:** `rm_id` / `rm_name` stay "who handled it and is credited"; the new `assigned_rm_id` / `assigned_rm_name` keep the customer's own RM at the moment of recording. A trigger fills them on insert and
+    freezes `assigned_rm_id`, so a later change of the customer's RM changes nothing in history. Existing recharges were backfilled with `assigned_rm_id = rm_id`. The customer's department is the existing snapshot
+    `customer_department_id`; the recorder is `created_by`.
+  * **Authorization is in the database** (`private.recharge_rm_ok`): the handler must be active, in the customer's department and in Support (Team Member, Team Lead or Department Head). Another department, Sales or a
+    revoked person is refused (`VALIDATION_ERROR`). There is no cross-department path: it would need its own authorized process, which does not exist yet (open question for the owner).
+  * **Reports:** the amount counts for the handler only, once (the customer's own RM gets none unless they handled it). `recharge_rm_report` has a new optional filter `p_assigned_rm` (the customer's own RM) and a
+    column "For colleagues' customers" (`coveredAmount` / `coveredCount`: confirmed money the person handled for a customer whose own RM is someone else; a part of the confirmed total, never added to it).
+    Nothing here touches a wallet, salary or incentive.
+  * **Accounts and Support** see, on every recharge, the customer, the customer's department, the customer's own RM and the handler (`assignedRmName`, `customerDepartmentName` in the recharge).
+  * **Before the migration is run** the form and the report behave as after `20270524000100`: the list is the recorder's department and nothing is shown about the customer's own RM.
+  * The migrations must be run in order: `20270522000100`, `20270524000100`, `20270525000100`. Re-running the older `20270524000100` after this one would re-create the zero-argument `recharge_rm_choices()`; run it first.
 * The customer's name, e-mail, phone, billing address and last known GST number are filled in from the record (Support does not type them); Accounts can correct them.
 
 ## Performance (RM tracking)
