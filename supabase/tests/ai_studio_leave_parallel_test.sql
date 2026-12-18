@@ -29,10 +29,15 @@ update profiles set department_id = test.dept('hr'), team_id = (select t.id from
 
 create temp table alp (k text primary key, v uuid);
 grant all on alp to authenticated;
+-- The test's leave days run from offset 300 to 304. Leave days do not count Sundays, so a request that lands on a Sunday counts 0 days and the
+-- "days = 1" check failed whenever today + 303 was a Sunday. The offsets now start on the first Monday on or after today + 300 (Monday to Friday).
+create or replace function pg_temp.leave_day(p_day int) returns date language sql stable as $$
+  select current_date + 300 + ((8 - extract(isodow from current_date + 300)::int) % 7) + (p_day - 300)
+$$;
 create or replace function pg_temp.ask(p_who text, p_key text, p_day int) returns void language plpgsql as $$
 begin
   perform test.login(p_who);
-  insert into alp select p_key, (submit_leave_request('FULL_DAY', current_date + p_day, current_date + p_day, null, 'Family function') ->> 'id')::uuid;
+  insert into alp select p_key, (submit_leave_request('FULL_DAY', pg_temp.leave_day(p_day), pg_temp.leave_day(p_day), null, 'Family function') ->> 'id')::uuid;
 end $$;
 create or replace function pg_temp.st(p_key text) returns text language sql as $$ select status from leave_requests where id = (select v from alp where k = p_key) $$;
 create or replace function pg_temp.ss(p_key text, p_stage text) returns text language sql as $$
@@ -56,7 +61,7 @@ select test.login('alp_hr1');
 select test.must_fail(format('select decide_leave(%L, ''APPROVE'', null)', (select v from alp where k = 'a')), 'HR does not decide before the Team Lead', 'NOT_FOUND');
 select test.check(not pg_temp.waits('a'), 'and it is not in HR''s list yet');
 select test.login('alp_m');
-select test.must_fail($$select submit_leave_request('FULL_DAY', current_date + 300, current_date + 300, null, 'Again')$$, 'no duplicate request for the same day', 'already have a leave request');
+select test.must_fail($$select submit_leave_request('FULL_DAY', pg_temp.leave_day(300), pg_temp.leave_day(300), null, 'Again')$$, 'no duplicate request for the same day', 'already have a leave request');
 
 \echo '   the Team Lead approves: the Super Admin and both HR get it at once'
 select test.login('alp_tl');
@@ -154,7 +159,7 @@ select test.check((select jsonb_array_length(x -> 'items') = 4 from (select ai_s
 select test.check((select jsonb_array_length(x -> 'items') = 3 from (select ai_studio_leave_list(p_status => 'APPROVED', p_search => 'ALP') x) y), 'filter: approved');
 select test.check((select jsonb_array_length(x -> 'items') = 1 from (select ai_studio_leave_list(p_status => 'REJECTED', p_search => 'ALP') x) y), 'filter: rejected');
 select test.check((select jsonb_array_length(x -> 'items') = 3 from (select ai_studio_leave_list(p_search => 'ALP M') x) y), 'filter: employee name (the three requests of ALP M and ALP M2)');
-select test.check((select jsonb_array_length(x -> 'items') = 1 from (select ai_studio_leave_list(p_from => current_date + 303, p_to => current_date + 303, p_search => 'ALP') x) y), 'filter: date range');
+select test.check((select jsonb_array_length(x -> 'items') = 1 from (select ai_studio_leave_list(p_from => pg_temp.leave_day(303), p_to => pg_temp.leave_day(303), p_search => 'ALP') x) y), 'filter: date range');
 select test.check((select e -> 'stageStatus' ->> 'HR' = 'APPROVED' and e ->> 'leaveType' = 'FULL_DAY' and (e ->> 'days')::numeric = 1 and e ->> 'reason' = 'Family function'
                          from (select (ai_studio_leave_list(p_search => 'ALP Tl') -> 'items' -> 0) e) y), 'the row carries the three step statuses, type, days and reason');
 select pg_temp.ask('alp_rep', 'e', 304);
