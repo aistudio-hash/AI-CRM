@@ -186,6 +186,7 @@ $PSQL -d "$DB" -o /dev/null -f supabase/tests/leave_chain_by_requester_test.sql 
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/customer_service_helpers_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/weekly_report_routing_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/task_hierarchy_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
+$PSQL -d "$DB" -o /dev/null -f supabase/tests/work_task_people_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/attendance_punch_lunch_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/client_support_groups_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/shared_client_support_access_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
@@ -385,6 +386,7 @@ $PSQL -d "$DB" -o /dev/null -f supabase/tests/ai_studio_cancelled_tasks_test.sql
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/ai_studio_scorecard_draft_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/ai_studio_my_performance_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/ai_studio_command_centre_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
+$PSQL -d "$DB" -o /dev/null -f supabase/tests/ai_studio_leave_parallel_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/ai_studio_views_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/ai_studio_handover_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/ai_studio_knowledge_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
@@ -399,6 +401,9 @@ bash supabase/tests/employee_transfer_concurrency_test.sh
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/delete_crm_profile_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/oh_lead_filter_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/crocodial_activity_reports_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
+$PSQL -d "$DB" -o /dev/null -f supabase/tests/employee_performance_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
+$PSQL -d "$DB" -o /dev/null -f supabase/tests/hr_sync_daily_reports_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
+$PSQL -d "$DB" -o /dev/null -f supabase/tests/sales_automation_api_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 bash supabase/tests/staging_migrations.sh
 # the guard that keeps every runner off any server but a throw-away local one (supabase/tests/test_db_guard.sh)
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/grant_usage_private_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"

@@ -29,6 +29,7 @@ import { LeadTagsPage } from '../leadTags/LeadTagsPage';
 import { CrocodialAdminPage } from '../crocodial/CrocodialAdminPage';
 import { SupportMapping } from './SupportMapping';
 import { EmployeeTransfer } from './EmployeeTransfer';
+import { SalesAutomationIntegrations } from './SalesAutomationIntegrations';
 import { CrocodialTeamPanel } from '../crocodial/CrocodialTeamPanel';
 import { useRememberedPage } from '../../hooks/useRememberedPage';
 
@@ -132,6 +133,7 @@ export const SuperAdminDashboard: React.FC = () => {
       )}
       {page === 'support-mapping' && <SupportMapping />}
       {page === 'employee-transfer' && <EmployeeTransfer />}
+      {page === 'sales-automation' && <SalesAutomationIntegrations />}
       {page === 'team' && <TeamMemberManagement initialTab={teamTab.tab} openRequest={teamTab.n} />}
       {page === 'income' && <DepartmentIncome />}
       {page === 'demo-setup' && <DemoSetupPage manage />}

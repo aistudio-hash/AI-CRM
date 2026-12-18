@@ -37,7 +37,7 @@ export const MemberTasksView: React.FC = () => {
       </div>
       {/* update requests from the Team Lead / Department Head: the answer form never changes a task */}
       <MyUpdateRequests />
-      <TaskTracker tasks={mine} people={data.people} meId={profile?.id ?? ''} loading={data.loading} onChanged={() => void data.reload()} deletable={data.deletable}
+      <TaskTracker tasks={mine} people={data.directory} meId={profile?.id ?? ''} loading={data.loading} onChanged={() => void data.reload()} deletable={data.deletable}
         filters={['ALL', 'IN_PROGRESS', 'BLOCKED', 'COMPLETED', 'OVERDUE', 'AWAITING']} title="My task tracker" emptyHint="When your Team Lead assigns you a task it appears here." />
       {data.loading ? (
         <p className="text-xs text-slate-500">Loading…</p>
@@ -53,7 +53,7 @@ export const MemberTasksView: React.FC = () => {
                   <PriorityPill priority={task.priority} />
                 </div>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  From <strong className="text-slate-700">{nameOf(data.people, task.assignedBy)}</strong> · <DueLabel task={task} />
+                  From <strong className="text-slate-700">{nameOf(data.directory, task.assignedBy)}</strong> · <DueLabel task={task} />
                 </p>
                 {task.assignmentNote && <p className="text-xs font-semibold text-blue-800 mt-1.5" data-testid="member-share">Your part: {task.assignmentNote}</p>}
                 {task.description && <p className="text-xs text-slate-600 mt-1.5 whitespace-pre-line">{task.description}</p>}
@@ -65,7 +65,7 @@ export const MemberTasksView: React.FC = () => {
               <div className="p-3 rounded-xl border border-slate-200 bg-slate-50/60"><SubmitWorkUpdate taskId={task.id} status={task.status} progress={task.progress} onSent={() => void data.reload()} /></div>
               <div className="p-3 rounded-xl border border-slate-200">
                 <div className="text-xs font-bold text-slate-800 mb-2">Updates you sent</div>
-                <UpdateTimeline updates={data.updates.filter(u => u.taskId === task.id)} people={data.people} />
+                <UpdateTimeline updates={data.updates.filter(u => u.taskId === task.id)} people={data.directory} />
               </div>
             </div>
             <TaskWorkUpdates taskId={task.id} />

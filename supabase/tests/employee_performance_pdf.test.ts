@@ -1,0 +1,125 @@
+/**
+ * The Employee Performance PDFs and their service (server/performance/reportPdf.ts, server/services/PerformanceReportService.ts): a real PDF for one
+ * employee, one designation and the complete department (Telecaller, Business Associate and Sales Executive apart, each with individual figures and
+ * totals), every figure printed from the report the database built, "N/A" (never 0) for a figure that is not available, department revenue counted
+ * once, and the service asks the database for exactly what the scope names (the browser's other filters never widen it).
+ */
+import { PDFDocument, PDFRawStream, decodePDFRawStream } from 'pdf-lib';
+import type { PerfEmployee, PerfReport, PerfSection } from '../../shared/contracts.js';
+import type { PerfDesignation } from '../../shared/performanceMetrics.js';
+import { AppError } from '../../server/http/errors.js';
+import { performanceFileName, renderPerformancePdf } from '../../server/performance/reportPdf.js';
+import type { PerformanceReportRepository } from '../../server/repositories/PerformanceReportRepository.js';
+import { PerformanceReportService } from '../../server/services/PerformanceReportService.js';
+
+let passed = 0;
+function check(ok: unknown, label: string, extra?: unknown) {
+  if (!ok) { console.error(`FAILED: ${label}`, extra === undefined ? '' : JSON.stringify(extra)); process.exit(1); }
+  passed++; console.log(`ok - ${label}`);
+}
+async function fails(p: Promise<unknown>, code: string): Promise<boolean> {
+  try { await p; } catch (e) { return e instanceof AppError && e.code === code; }
+  return false;
+}
+async function textOf(bytes: Uint8Array): Promise<{ pages: string[]; all: string; flat: string }> {
+  const doc = await PDFDocument.load(bytes);
+  const pages = doc.getPages().map(page => {
+    const c = page.node.Contents();
+    const streams = c && 'asArray' in c ? (c as { asArray(): unknown[] }).asArray() : [c];
+    let text = '';
+    for (const ref of streams) {
+      const obj = doc.context.lookup(ref as never);
+      if (!(obj instanceof PDFRawStream)) continue;
+      const raw = Buffer.from(decodePDFRawStream(obj).decode()).toString('latin1');
+      for (const m of raw.matchAll(/<([0-9A-Fa-f]+)>\s*Tj/g)) text += Buffer.from(m[1], 'hex').toString('latin1') + '\n';
+    }
+    return text;
+  });
+  // a long header or note wraps onto several lines of the same cell, which are drawn one after the other: read them as one line
+  return { pages, all: pages.join('\n'), flat: pages.join(' ').replace(/\s+/g, ' ') };
+}
+
+const METRICS: Record<PerfDesignation, Record<string, number | null>> = {
+  TELECALLER: { calls: 120, callSeconds: 5400, hotLeads: 7, demosScheduled: 4, demosAttempted: 3 },
+  BUSINESS_ASSOCIATE: { connectedCalls: 60, leads: 25, callSeconds: 7300, demosGiven: 9, proposalsSent: 6, followUps: 31, amountProposed: 450000, amountReceived: 125000 },
+  SALES_EXECUTIVE: { uniqueVisits: 40, demos: 5, shopsCovered: 33, proposalsSent: 3, amountProposed: 90000, amountReceived: 25000 }
+};
+const emp = (id: string, name: string, d: PerfDesignation, o: Record<string, number | null> = {}): PerfEmployee => ({
+  profileId: id, name, designation: d, departmentId: 'd1', departmentName: 'Wabastore', teamName: 'Team One', metrics: { ...METRICS[d], ...o }
+});
+const section = (d: PerfDesignation, employees: PerfEmployee[], totals: Record<string, number | null>, unavailable: Record<string, number> = {}): PerfSection => ({
+  departmentId: 'd1', departmentName: 'Wabastore', designation: d, employeeCount: employees.length, employees, totals, unavailable
+});
+const tc = [emp('t1', 'Asha Telecaller', 'TELECALLER'), emp('t2', 'Ravi Unmapped', 'TELECALLER', { calls: null, callSeconds: null, hotLeads: null })];
+const report: PerfReport = {
+  from: '2026-12-06', to: '2026-12-12', timezone: 'Asia/Kolkata', generatedAt: '2026-12-13T08:30:00.000Z', filters: { departmentId: 'd1', designation: null, profileId: null },
+  caller: { id: 'hr', name: 'Hema HR' }, hasData: true,
+  sections: [
+    section('TELECALLER', tc, { calls: 120, callSeconds: 5400, hotLeads: 7, demosScheduled: 8, demosAttempted: 6 }, { calls: 1, callSeconds: 1, hotLeads: 1 }),
+    section('BUSINESS_ASSOCIATE', [emp('b1', 'Bina Associate', 'BUSINESS_ASSOCIATE')], METRICS.BUSINESS_ASSOCIATE),
+    section('SALES_EXECUTIVE', [emp('s1', 'Sunil Executive', 'SALES_EXECUTIVE')], METRICS.SALES_EXECUTIVE)
+  ],
+  departments: [{ departmentId: 'd1', departmentName: 'Wabastore', once: { proposalsSent: 8, amountProposed: 500000, amountReceived: 140000 } }]
+};
+
+// ---- the three PDFs ------------------------------------------------------------------------------------------------------------------------------
+const dept = await textOf(await renderPerformancePdf(report, 'DEPARTMENT'));
+for (const [want, label] of [['Amuwa Corporation', 'the company'], ['Employee Performance Report', 'the report title'], ['Complete Department Performance Report', 'the department title'], ['Wabastore', 'the department'],
+  ['06 Dec 2026 to 12 Dec 2026 (Asia/Kolkata)', 'the date range'], ['13 Dec 2026, 14:00 IST', 'the generation date (India time)'], ['Hema HR', 'who generated it'],
+  ['Telecaller performance', 'the Telecaller section'], ['Business Associate performance', 'the Business Associate section'], ['Sales Executive performance', 'the Sales Executive section'],
+  ['Total Hot Leads', 'Hot leads (never Positive Leads)'], ['Total Demos Scheduled', 'demos scheduled'], ['Total Demos Attempted', 'demos attempted'], ['Total Connected Calls', 'connected calls'],
+  ['Total Daily Follow-ups', 'follow-ups'], ['Total Amount Received', 'amount received'], ['Total Unique Visits', 'unique visits'], ['Total Shops Covered', 'shops covered'],
+  ['Asha Telecaller', 'a Telecaller'], ['Bina Associate', 'a Business Associate'], ['Sunil Executive', 'a Sales Executive'], ['1h 30m', 'a duration'], ['Rs. 4,50,000', 'an amount (Indian grouping)'],
+  ['Rs. 1,40,000', 'department revenue counted once'], ['counted once', 'the once note'], ['stays credited to that Sales Executive', 'the attribution note'], ['Page 1 of', 'the page number']] as const) {
+  check(dept.flat.includes(want), `the department PDF prints ${label}`, want);
+}
+check(!/Positive Leads/i.test(dept.all), 'and never "Positive Leads"');
+check(dept.all.includes('N/A') && dept.flat.includes('Totals leave those people out: Total Calls (1 of 2)'), 'a figure that was not available prints N/A and the totals say who was left out');
+check(!/Ravi Unmapped\n0\n/.test(dept.all), 'and an unavailable figure is not drawn as 0');
+
+const desig = await textOf(await renderPerformancePdf({ ...report, sections: [report.sections[0]], departments: [] }, 'DESIGNATION'));
+check(desig.all.includes('Telecaller Performance Report') && !desig.all.includes('Business Associate performance') && desig.all.includes('Ravi Unmapped'), 'the designation PDF holds that designation only, every employee of it');
+
+const ind = await textOf(await renderPerformancePdf({ ...report, sections: [{ ...report.sections[2], employees: [report.sections[2].employees[0]] }], departments: [] }, 'INDIVIDUAL'));
+for (const [want, label] of [['Sunil Executive', 'the employee'], ['Sales Executive', 'the designation'], ['Team One', 'the team'], ['Wabastore', 'the department'], ['Activity summary', 'the chart'],
+  ['Amount proposed and amount received', 'the money chart'], ['Where each figure comes from', 'the sources'], ['Rs. 25,000', 'the amount received']] as const) check(ind.flat.includes(want), `the individual PDF prints ${label}`, want);
+const na = await textOf(await renderPerformancePdf({ ...report, sections: [{ ...report.sections[0], employees: [tc[1]] }], departments: [] }, 'INDIVIDUAL'));
+check(na.flat.includes('Not available (shown as N/A, not zero): Total Calls, Total Call Duration, Total Hot Leads'), 'an individual with unreadable figures says which, and shows N/A');
+
+const many = Array.from({ length: 60 }, (_, i) => emp(`m${i}`, `Employee ${i}`, 'TELECALLER'));
+const long = await textOf(await renderPerformancePdf({ ...report, sections: [section('TELECALLER', many, METRICS.TELECALLER)], departments: [] }, 'DESIGNATION'));
+check(long.pages.length >= 3 && long.pages.every((p, i) => p.includes(`Page ${i + 1} of ${long.pages.length}`)), `a 60-person designation runs over numbered pages (${long.pages.length})`);
+check(new Set([...long.all.matchAll(/Employee (\d+)\n/g)].map(m => m[1])).size === 60, 'every one of the 60 people is printed');
+check(performanceFileName(report, 'DEPARTMENT') === 'Employee-Performance-Wabastore-Complete-2026-12-06-to-2026-12-12.pdf', 'the department file name');
+check(performanceFileName(report, 'DESIGNATION') === 'Employee-Performance-Wabastore-Telecaller-2026-12-06-to-2026-12-12.pdf', 'the designation file name');
+check(performanceFileName({ ...report, sections: [report.sections[2]] }, 'INDIVIDUAL') === 'Employee-Performance-Sunil-Executive-2026-12-06-to-2026-12-12.pdf', 'the individual file name');
+
+// ---- the service -------------------------------------------------------------------------------------------------------------------------------
+const asked: Record<string, unknown>[] = [];
+let answer: PerfReport = report;
+const repo = {
+  report: async (q: Record<string, unknown>) => { asked.push(q); return answer; },
+  options: async () => ({ departments: [], employees: [] }),
+  access: async () => { throw new AppError('SERVICE_UNAVAILABLE', 'needs a database update'); }
+} as unknown as PerformanceReportRepository;
+const svc = new PerformanceReportService(repo);
+const D = '11111111-1111-4111-8111-111111111111', P = '22222222-2222-4222-8222-222222222222';
+const base = { from: '2026-12-06', to: '2026-12-12' };
+
+const f1 = await svc.pdf({ ...base, scope: 'INDIVIDUAL', profileId: P, departmentId: D, designation: 'TELECALLER' });
+check(f1.fileName.endsWith('.pdf') && Buffer.from(f1.contentBase64, 'base64').subarray(0, 4).toString() === '%PDF', 'the service returns a PDF file');
+check(JSON.stringify(asked[0]) === JSON.stringify({ ...base, profileId: P }), 'an individual PDF asks for that employee only', asked[0]);
+await svc.pdf({ ...base, scope: 'DESIGNATION', departmentId: D, designation: 'TELECALLER', profileId: P });
+check(JSON.stringify(asked[1]) === JSON.stringify({ ...base, departmentId: D, designation: 'TELECALLER' }), 'a designation PDF asks for the department and designation only', asked[1]);
+await svc.pdf({ ...base, scope: 'DEPARTMENT', departmentId: D, designation: 'TELECALLER', profileId: P });
+check(JSON.stringify(asked[2]) === JSON.stringify({ ...base, departmentId: D }), 'a department PDF asks for the department only', asked[2]);
+check(await fails(svc.pdf({ ...base, scope: 'INDIVIDUAL' }), 'VALIDATION_ERROR'), 'an individual PDF needs the employee');
+check(await fails(svc.pdf({ ...base, scope: 'DESIGNATION', departmentId: D }), 'VALIDATION_ERROR'), 'a designation PDF needs the designation');
+check(await fails(svc.pdf({ ...base, scope: 'DEPARTMENT' }), 'VALIDATION_ERROR'), 'a department PDF needs the department');
+check(await fails(svc.pdf({ from: '2026-01-01', to: '2026-12-12', scope: 'DEPARTMENT', departmentId: D }), 'VALIDATION_ERROR'), 'a period over 93 days is refused');
+check(await fails(svc.report({ ...base, designation: 'POSITIVE' }), 'VALIDATION_ERROR'), 'an unknown designation is refused');
+answer = { ...report, hasData: false, sections: [] };
+check(await fails(svc.pdf({ ...base, scope: 'DEPARTMENT', departmentId: D }), 'NOT_FOUND'), 'nothing visible (or nothing allowed) is a refusal, not an empty PDF');
+check(JSON.stringify(await svc.access()) === '{"hr":false}', 'before the migration is run there is simply nothing to open');
+
+console.log(`=== EMPLOYEE PERFORMANCE PDF TESTS PASSED (${passed}) ===`);

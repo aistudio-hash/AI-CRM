@@ -39,7 +39,7 @@ export const TeamLeadTasksView: React.FC = () => {
         <p className="text-xs text-slate-500">{s.total} from your Department Head · {s.completed} completed · {s.overdue} overdue</p>
         <AssignDirectForm data={data} />
       </div>
-      <TaskTracker tasks={data.tasks} people={data.people} meId={profile?.id ?? ''} loading={data.loading} onChanged={() => void data.reload()} deletable={data.deletable}
+      <TaskTracker tasks={data.tasks} people={data.directory} meId={profile?.id ?? ''} loading={data.loading} onChanged={() => void data.reload()} deletable={data.deletable}
         title="Task tracker" emptyHint="Tasks you assign, and tasks from your Department Head, appear here with their progress." />
       <WorkUpdatesPanel hint="Ask your team members how the work is going. Their answers and the reminders you sent are kept here, and in each task below." />
       <DirectTasks tasks={direct} data={data} ws={ws} />
@@ -96,7 +96,7 @@ const LeadTask: React.FC<{ task: WorkTask; data: WorkTaskData; ws: ReturnType<ty
             <PriorityPill priority={task.priority} />
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            From <strong className="text-slate-700">{nameOf(data.people, task.assignedBy)}</strong> · <DueLabel task={task} />
+            From <strong className="text-slate-700">{nameOf(data.directory, task.assignedBy)}</strong> · <DueLabel task={task} />
           </p>
           {task.description && <p className="text-xs text-slate-600 mt-1.5 whitespace-pre-line">{task.description}</p>}
           {task.assignmentNote && <p className="text-xs text-slate-800 mt-1.5"><strong>Instructions:</strong> {task.assignmentNote}</p>}
@@ -197,17 +197,17 @@ const LeadTask: React.FC<{ task: WorkTask; data: WorkTaskData; ws: ReturnType<ty
                 {children.map(c => (
                   <li key={c.id} className="text-xs">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-slate-800">{nameOf(data.people, c.assigneeId)}</span>
+                      <span className="font-semibold text-slate-800">{nameOf(data.directory, c.assigneeId)}</span>
                       <span className="flex items-center gap-2">
-                        {data.deletable.has(c.id) && <TaskCardDelete task={c} assigneeName={nameOf(data.people, c.assigneeId)} />}
+                        {data.deletable.has(c.id) && <TaskCardDelete task={c} assigneeName={nameOf(data.directory, c.assigneeId)} />}
                         <StatusPill status={c.status} />
                       </span>
                     </div>
                     {c.assignmentNote && <p className="text-[11px] text-slate-600 mt-0.5">{c.assignmentNote}</p>}
                     <div className="mt-1">
-                      <ProgressBar value={c.progress} label={`Progress of ${nameOf(data.people, c.assigneeId)}`} />
+                      <ProgressBar value={c.progress} label={`Progress of ${nameOf(data.directory, c.assigneeId)}`} />
                     </div>
-                    <TaskWorkUpdates taskId={c.id} assigneeName={nameOf(data.people, c.assigneeId)} />
+                    <TaskWorkUpdates taskId={c.id} assigneeName={nameOf(data.directory, c.assigneeId)} />
                   </li>
                 ))}
               </ul>
@@ -218,7 +218,7 @@ const LeadTask: React.FC<{ task: WorkTask; data: WorkTaskData; ws: ReturnType<ty
         <div className="space-y-3">
           <div className="p-3 rounded-xl border border-slate-200">
             <div className="text-xs font-bold text-slate-800 mb-2">Updates from team members</div>
-            <UpdateTimeline updates={memberUpdates} people={data.people} empty="No updates from your team yet." />
+            <UpdateTimeline updates={memberUpdates} people={data.directory} empty="No updates from your team yet." />
           </div>
           <div className="p-3 rounded-xl border border-slate-200 bg-slate-50/60 space-y-1.5">
             <div className="text-xs font-bold text-slate-800">Your update to the Department Head</div>
@@ -227,7 +227,7 @@ const LeadTask: React.FC<{ task: WorkTask; data: WorkTaskData; ws: ReturnType<ty
           {myUpdates.length > 0 && (
             <div className="p-3 rounded-xl border border-slate-200">
               <div className="text-xs font-bold text-slate-800 mb-2">Your updates sent</div>
-              <UpdateTimeline updates={myUpdates} people={data.people} />
+              <UpdateTimeline updates={myUpdates} people={data.directory} />
             </div>
           )}
         </div>
@@ -278,10 +278,10 @@ const DirectTasks: React.FC<{ tasks: WorkTask[]; data: WorkTaskData; ws: ReturnT
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm font-semibold text-slate-800">{t.title}</span>
                   <PriorityPill priority={t.priority} />
-                  <span className="text-xs text-slate-500">→ {nameOf(data.people, t.assigneeId)}</span>
+                  <span className="text-xs text-slate-500">→ {nameOf(data.directory, t.assigneeId)}</span>
                 </div>
                 <span className="flex items-center gap-2">
-                  {data.deletable.has(t.id) && <TaskCardDelete task={t} assigneeName={nameOf(data.people, t.assigneeId)} />}
+                  {data.deletable.has(t.id) && <TaskCardDelete task={t} assigneeName={nameOf(data.directory, t.assigneeId)} />}
                   <StatusPill status={t.status} />
                 </span>
               </div>
@@ -291,12 +291,12 @@ const DirectTasks: React.FC<{ tasks: WorkTask[]; data: WorkTaskData; ws: ReturnT
                 <DueLabel task={t} />
                 {t.lastUpdateNote && <span className="text-slate-600">“{t.lastUpdateNote}”</span>}
               </div>
-              <TaskWorkUpdates taskId={t.id} assigneeName={nameOf(data.people, t.assigneeId)} />
+              <TaskWorkUpdates taskId={t.id} assigneeName={nameOf(data.directory, t.assigneeId)} />
               {updates.length > 0 && (
                 <details className="text-xs">
                   <summary className="cursor-pointer text-blue-700 font-semibold">History ({updates.length})</summary>
                   <div className="mt-2">
-                    <UpdateTimeline updates={updates} people={data.people} />
+                    <UpdateTimeline updates={updates} people={data.directory} />
                   </div>
                 </details>
               )}

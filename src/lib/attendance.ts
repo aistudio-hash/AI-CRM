@@ -214,13 +214,19 @@ export const attendanceApi = {
       p_status: q.status || null, p_search: q.search || null }),
   /** The Punch Out dialog's figures, from the server's clock. */
   punchOutPreview: () => rpc<PunchOutPreview>('attendance_punch_out_preview'),
-  requestCorrection: (b: { date: string; kind: CorrectionKind; time: string | null; reason: string; details: string | null }, request: string) =>
-    rpc<AttendanceCorrection>('attendance_correction_request', { p_date: b.date, p_kind: b.kind, p_time: b.time, p_reason: b.reason, p_details: b.details, p_request: request }),
+  /** Any CorrectionKind; the screenshot (JPG or PNG, base64) is mandatory for all and checked again by the database. */
+  requestCorrection: (b: { date: string; kind: CorrectionKind; time?: string | null; endTime?: string | null; reason: string; proofName: string; proofBase64: string }, request: string) =>
+    rpc<AttendanceCorrection>('attendance_correction_request', { p_date: b.date, p_kind: b.kind, p_time: b.time || null, p_end_time: b.endTime || null, p_reason: b.reason,
+      p_details: null, p_request: request, p_proof_name: b.proofName, p_proof: b.proofBase64 }),
+  /** The caller's recorded punches and lunch of a day: the form's "existing recorded time". */
+  correctionContext: (date: string) => rpc<CorrectionRecorded>('attendance_correction_context', { p_date: date }),
+  correctionProof: (id: string) => rpc<{ name: string; mime: string; data: string }>('attendance_correction_proof', { p_id: id }),
   cancelCorrection: (id: string) => rpc<AttendanceCorrection>('attendance_correction_cancel', { p_id: id }),
   corrections: (scope: 'MINE' | 'DECIDE', status?: string | null) =>
     rpc<{ items: AttendanceCorrection[]; pending: number }>('attendance_corrections', { p_scope: scope, p_status: status || null, p_limit: 100, p_offset: 0 }),
-  decideCorrection: (id: string, approve: boolean, note: string | null) =>
-    rpc<AttendanceCorrection>('attendance_correction_decide', { p_id: id, p_approve: approve, p_note: note })
+  /** The approver may correct the time (time / endTime); left out, the requested one is applied. */
+  decideCorrection: (id: string, approve: boolean, note: string | null, time?: string | null, endTime?: string | null) =>
+    rpc<AttendanceCorrection>('attendance_correction_decide', { p_id: id, p_approve: approve, p_note: note, p_time: time || null, p_end_time: endTime || null })
 };
 
 /** One request id per confirmation dialog: pressing Confirm twice, or a retry after a slow network, is the same punch. */
@@ -259,16 +265,30 @@ export interface PunchOutPreview {
   serverTime: string; punchInAt: string | null; punchedOut: boolean; workedMinutes: number | null; breakMinutes: number; netMinutes: number;
   shiftEnd: string | null; early: boolean; reasonRequired: boolean;
 }
-export type CorrectionKind = 'RESUME_DAY' | 'SET_PUNCH_OUT' | 'SET_PUNCH_IN';
+// every type can be requested (20270510000100); RESUME_DAY ("I punched out by mistake") is kept from the first version
+export type CorrectionKind = 'SET_PUNCH_IN' | 'MISSED_PUNCH_OUT' | 'INCORRECT_PUNCH_IN' | 'SET_PUNCH_OUT' | 'MISSED_LUNCH_BREAK' | 'MISSED_RESUME_WORK'
+  | 'INCORRECT_LUNCH_BREAK_TIME' | 'INCORRECT_RESUME_WORK_TIME' | 'LUNCH_EXCEEDED' | 'OTHER' | 'RESUME_DAY';
+/** In the order of the dropdown. */
 export const CORRECTION_KIND_LABEL: Record<CorrectionKind, string> = {
-  RESUME_DAY: 'I punched out by mistake: resume my day', SET_PUNCH_OUT: 'Correct my Punch Out time', SET_PUNCH_IN: 'I missed my Punch In'
+  SET_PUNCH_IN: 'Missed Punch In', MISSED_PUNCH_OUT: 'Missed Punch Out', INCORRECT_PUNCH_IN: 'Incorrect Punch In Time', SET_PUNCH_OUT: 'Incorrect Punch Out Time',
+  MISSED_LUNCH_BREAK: 'Missed Lunch Break', MISSED_RESUME_WORK: 'Missed Resume Work', INCORRECT_LUNCH_BREAK_TIME: 'Incorrect Lunch Break Time',
+  INCORRECT_RESUME_WORK_TIME: 'Incorrect Resume Work Time', LUNCH_EXCEEDED: 'Lunch Break Exceeded (2–3 Hours or More)', OTHER: 'Other Attendance Correction',
+  RESUME_DAY: 'I punched out by mistake: resume my day'
 };
+/** The kinds that ask for a time (MISSED_LUNCH_BREAK also for the time of Resume Work). */
+export const CORRECTION_TIMED: CorrectionKind[] = ['SET_PUNCH_IN', 'MISSED_PUNCH_OUT', 'INCORRECT_PUNCH_IN', 'SET_PUNCH_OUT', 'MISSED_LUNCH_BREAK', 'MISSED_RESUME_WORK',
+  'INCORRECT_LUNCH_BREAK_TIME', 'INCORRECT_RESUME_WORK_TIME'];
+/** The recorded times of a day (the form's "existing recorded time", and what a request keeps as its original). */
+export interface CorrectionRecorded {
+  punchInAt: string | null; punchOutAt: string | null; punchOuts?: number; lunchStartAt?: string | null; lunchEndAt?: string | null; lunchEndedBy?: string | null; lunchMinutes?: number;
+}
 export interface AttendanceCorrection {
-  id: string; profileId: string; employee: string; department: string | null; date: string; kind: CorrectionKind; requestedTime: string | null;
+  id: string; profileId: string; employee: string; department: string | null; date: string; kind: CorrectionKind; requestedTime: string | null; requestedEndTime?: string | null;
   reason: string; details: string | null; status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED';
-  original: { punchInAt: string | null; punchOutAt: string | null; punchOuts: number };
-  applied: { punchInAt: string | null; punchOutAt: string | null; punchOuts: number } | null;
+  original: CorrectionRecorded;
+  applied: (CorrectionRecorded & { approvedTime?: string | null; approvedEndTime?: string | null }) | null;
   decidedBy: string | null; decidedAt: string | null; decisionNote: string | null; createdAt: string; canDecide: boolean; canCancel: boolean;
+  lunchMinutes: number | null; proofName: string | null;
 }
 
 export interface PushDevice {
