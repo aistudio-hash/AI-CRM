@@ -138,4 +138,18 @@ select test.login('acc_m');
 select test.check((select (x ->> 'totalAmount')::numeric = 554 and (x ->> 'pendingAmount')::numeric = 100 from jsonb_array_elements(recharge_rm_report(pg_temp.d(), pg_temp.d(), test.id('sup_plain'))) x), 'after the customer moves to another RM the earlier recharges stay with the first RM');
 reset role;
 select test.must_fail(format($$update support_recharges set rm_id = '%s' where id = '%s'$$, test.id('sup_b'), pg_temp.rid('pend')), 'the RM of a recharge cannot be rewritten', 'cannot be changed');
+
+-- leave nothing behind: the recharge queues of the tests that run after this one (invoices) count every recharge in the database
+reset role;
+alter table public.support_recharge_events disable trigger support_recharge_events_append_only;
+delete from support_recharge_events where recharge_id in (select id from support_recharges where customer_id in (select id from customers where phone like '90000009%'));
+alter table public.support_recharge_events enable trigger support_recharge_events_append_only;
+update support_recharge_files set recharge_id = null where file_name like 'rrp-%';
+delete from support_recharges where customer_id in (select id from customers where phone like '90000009%');
+delete from support_recharge_files where file_name like 'rrp-%';
+delete from customer_activities where customer_id in (select id from customers where phone like '90000009%');
+delete from customer_services where customer_id in (select id from customers where phone like '90000009%');
+delete from customers where phone like '90000009%';
+delete from notifications where type like 'RECHARGE\_%' and created_at >= now() - interval '1 hour';
+select test.check(not exists (select 1 from support_recharges where recharge_date = date '2020-02-02'), 'the test''s recharges are removed again');
 \echo '--- Recharge RM report: done'
