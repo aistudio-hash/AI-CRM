@@ -6,7 +6,7 @@ import { guardPhone } from '../security/stagingGuard.js';
 
 /**
  * The careers welcome WhatsApp (docs/CAREERS_WELCOME_WHATSAPP.md): every new candidate gets one pre-approved message on the mobile number given at sign-up
- * (the terms they accept at sign-up say so). The database decides and records (career_welcome_* functions, migration 20270523000100: one row per account, retries
+ * (the terms they accept at sign-up say so). The database decides and records (career_welcome_* functions, migration 20270525000100: one row per account, retries
  * after 10 and 30 minutes, a lost live attempt never repeated); this module only posts what it hands over.
  *
  * It has its OWN webhook (CAREERS_WHATSAPP_WEBHOOK_URL): never the onboarding / invoice one (WHATSAPP_WEBHOOK_URL) and never the demo one (`business`).
@@ -121,7 +121,7 @@ export async function runCareerWelcomeWhatsApp(opts: { db?: SupabaseClient; send
     while (out.claimed < limit) {
       const claim = await db.rpc('career_welcome_claim', { p_limit: Math.min(5, limit - out.claimed), p_mode: mode });
       if (claim.error) {
-        if (missingRpc(claim.error)) return { ...out, note: 'The careers welcome migration (20270523000100) is not run on this database yet.' };
+        if (missingRpc(claim.error)) return { ...out, note: 'The careers welcome migration (20270525000100) is not run on this database yet.' };
         throw new Error(`career_welcome_claim: ${claim.error.message}`);
       }
       const jobs = (claim.data as CareerWelcomeJob[]) ?? [];

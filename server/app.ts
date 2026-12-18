@@ -422,7 +422,7 @@ app.on(['GET', 'POST'], '/internal/automations/dispatch', async c => {
   const demoWhatsApp = await runDemoWhatsApp().catch(err => ({ error: err instanceof Error ? err.message : 'failed' }));
   // proposal links by WhatsApp: retries of a busy provider (20270520000100); never throws
   const proposalWhatsApp = await runProposalWhatsApp();
-  // the careers welcome WhatsApp: the retries and anything left waiting (20270523000100); never throws
+  // the careers welcome WhatsApp: the retries and anything left waiting (20270525000100); never throws
   const careerWelcomeWhatsApp = await runCareerWelcomeWhatsApp();
   // Crocodial (read-only): leads, call logs, follow-ups and remarks of the connections that are switched on, at most every
   // CROCODIAL_SYNC_EVERY_MINUTES (default 60) each; a long first pull continues on the next runs. Never throws.

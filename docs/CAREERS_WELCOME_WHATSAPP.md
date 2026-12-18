@@ -4,7 +4,7 @@
 sent through its **own** WhatsApp automation webhook. (Owner's decisions, 18 Dec 2026: everyone gets it, there is no separate tick box; its own
 webhook, not the onboarding / invoice one; the HR name is "The Amuwa HR team" for the first version; the draft template is `careers_welcome_v1`.)
 WhatsApp expects people to have agreed to be messaged, so the careers sign-up's agreement line (which has to be accepted to create an account) and
-the Privacy Policy say that a welcome message is sent on WhatsApp. Migration `20270523000100_career_welcome_whatsapp.sql`.
+the Privacy Policy say that a welcome message is sent on WhatsApp. Migration `20270525000100_career_welcome_whatsapp.sql`.
 
 ## What happens
 

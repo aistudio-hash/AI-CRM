@@ -1,5 +1,5 @@
 -- =============================================================================
--- Careers welcome WhatsApp (migration 20270523000100): one queue row per candidate account, the phone and name are cleaned, the server claims and
+-- Careers welcome WhatsApp (migration 20270525000100): one queue row per candidate account, the phone and name are cleaned, the server claims and
 -- finishes messages (retries after 10 and 30 minutes, FAILED after the third, a lost live attempt never repeated), and only the server (service role)
 -- can touch any of it. Nothing is sent: the "provider" is whatever the test records through career_welcome_finish.
 -- =============================================================================
