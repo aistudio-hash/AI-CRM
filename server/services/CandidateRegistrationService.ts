@@ -5,6 +5,8 @@ import { AppError } from '../http/errors.js';
 import { parse } from '../http/validate.js';
 import { AuthAdminRepository } from '../repositories/AuthAdminRepository.js';
 import { recordSecurityEvent } from '../security/events.js';
+import { enqueueCareerWelcome } from '../careers/welcomeWhatsapp.js';
+import { cleanIndianMobile } from '../../shared/contactValidation.js';
 
 /**
  * Candidate-portal registration with NO e-mail, phone, OTP or approval step: the account is created confirmed and active, and the portal signs
@@ -17,11 +19,14 @@ import { recordSecurityEvent } from '../security/events.js';
 export async function registerCandidate(
   body: unknown,
   repo: Pick<AuthAdminRepository, 'createCandidateUser'> = new AuthAdminRepository(),
-  record: typeof recordSecurityEvent = recordSecurityEvent
+  record: typeof recordSecurityEvent = recordSecurityEvent,
+  welcome: typeof enqueueCareerWelcome = enqueueCareerWelcome
 ): Promise<{ ok: true }> {
   const input = parse(candidateRegisterSchema, body);
   if (!hasServiceClient()) throw new AppError('SERVICE_UNAVAILABLE', 'Registration is not available right now. Please try again later.');
   const id = await repo.createCandidateUser(input);
+  // every new candidate is queued for the one welcome WhatsApp (they accept it in the terms they agree to); it can never fail or slow the sign-up (the queue call swallows its errors)
+  await welcome(id, input.name, cleanIndianMobile(input.phone));
   const info = requestInfo.getStore();
   // the log never carries the e-mail, the password or the phone number
   await record({
