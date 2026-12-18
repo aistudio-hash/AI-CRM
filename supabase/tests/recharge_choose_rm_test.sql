@@ -21,6 +21,12 @@ delete from customer_activities where customer_id in (select id from customers w
 delete from customer_services where customer_id in (select id from customers where phone like '90000010%');
 delete from customers where phone like '90000010%';
 delete from notifications where type like 'RECHARGE\_%';
+-- a revoked Support member of the department, made here (the people other suites leave behind depend on which suites ran before this one)
+delete from test.users where name = 'crm_rev';
+delete from auth.users where email = 'crm.rev@amuwa.com';
+select test.create_auth_user('crm_rev', 'crm.rev@amuwa.com', '{"full_name":"Crm Revoked"}',
+  jsonb_build_object('provisioned_by', test.id('sup_th'), 'provisioned_role', 'TEAM_MEMBER', 'provisioned_team_id', test.team('wabastore', 'Support')));
+update public.profiles set status = 'REVOKED' where id = test.id('crm_rev');
 create temp table rc (k text primary key, v text);
 grant all on rc to authenticated, anon, service_role;
 create function pg_temp.rv(p_k text) returns text language sql stable as $$ select v from rc where k = p_k $$;
@@ -57,6 +63,8 @@ reset session_replication_role;
 select test.check(private.support_member_of(pg_temp.rv('c1')::uuid) = test.id('sup_plain') and private.support_member_of(pg_temp.rv('c2')::uuid) is null, 'fixture: C1 has sup_plain as its Relationship Manager, C2 has none');
 
 \echo '   the people who may be chosen'
+-- an unknown e-mail would give an empty id, which the function reads as "no choice": every person used below must exist
+select test.check((select count(*) = 6 and bool_and(pg_temp.pid(e) is not null) from unnest(array['a@amuwa.com', 'crm.rev@amuwa.com', 'dh.wbx@amuwa.com', 'c@amuwa.com', 'root@amuwa.com', 'dh.wab@amuwa.com']) e), 'fixture: the people named below exist');
 set role authenticated;
 select test.login('sup_plain');
 select test.check((select exists (select 1 from jsonb_array_elements(c) x where x ->> 'id' = test.id('sup_b')::text and x ->> 'name' = 'Support B' and x ->> 'role' = 'TEAM_MEMBER' and x ->> 'teamName' is not null)
@@ -65,9 +73,9 @@ select test.check((select exists (select 1 from jsonb_array_elements(c) x where 
                           and exists (select 1 from jsonb_array_elements(c) x where x ->> 'id' = test.id('sup_plain')::text)
                           from (select recharge_rm_choices() as c) q), 'a Support member, a Team Lead and the Department Head of the department can be chosen, and so can the recorder');
 select test.check((select not exists (select 1 from jsonb_array_elements(c) x where x ->> 'id' = pg_temp.pid('a@amuwa.com')::text)
-                          and not exists (select 1 from jsonb_array_elements(c) x where x ->> 'id' = pg_temp.pid('dir.pending@amuwa.com')::text)
-                          and not exists (select 1 from jsonb_array_elements(c) x where x ->> 'id' = pg_temp.pid('alp.m@example.com')::text)
+                          and not exists (select 1 from jsonb_array_elements(c) x where x ->> 'id' = pg_temp.pid('crm.rev@amuwa.com')::text)
                           and not exists (select 1 from jsonb_array_elements(c) x where x ->> 'id' = pg_temp.pid('dh.wbx@amuwa.com')::text)
+                          and not exists (select 1 from jsonb_array_elements(c) x where x ->> 'id' = pg_temp.pid('c@amuwa.com')::text)
                           and not exists (select 1 from jsonb_array_elements(c) x where x ->> 'id' = pg_temp.pid('root@amuwa.com')::text)
                           from (select recharge_rm_choices() as c) q), 'a Sales member, a revoked person, another department''s people and the Super Admin are not offered');
 select test.login('acc_m');
@@ -100,8 +108,8 @@ select test.check((select (detail ->> 'rmChosen')::boolean and detail ->> 'custo
 set role authenticated;
 select test.login('sup_plain');
 select test.must_fail(format($$select pg_temp.mk('bad1', 'c1', '{"rmId":"%s"}')$$, pg_temp.pid('a@amuwa.com')), 'a Sales member is refused', 'active Support team member');
-select test.must_fail(format($$select pg_temp.mk('bad2', 'c1', '{"rmId":"%s"}')$$, pg_temp.pid('dir.pending@amuwa.com')), 'a revoked person is refused', 'active Support team member');
-select test.must_fail(format($$select pg_temp.mk('bad3', 'c1', '{"rmId":"%s"}')$$, pg_temp.pid('alp.m@example.com')), 'a person of another department is refused', 'active Support team member');
+select test.must_fail(format($$select pg_temp.mk('bad2', 'c1', '{"rmId":"%s"}')$$, pg_temp.pid('crm.rev@amuwa.com')), 'a revoked person is refused', 'active Support team member');
+select test.must_fail(format($$select pg_temp.mk('bad3', 'c1', '{"rmId":"%s"}')$$, pg_temp.pid('dh.wbx@amuwa.com')), 'a person of another department is refused', 'active Support team member');
 select test.must_fail(format($$select pg_temp.mk('bad4', 'c1', '{"rmId":"%s"}')$$, pg_temp.pid('root@amuwa.com')), 'the Super Admin is refused', 'active Support team member');
 select test.must_fail(format($$select pg_temp.mk('bad5', 'c1', '{"rmId":"%s"}')$$, gen_random_uuid()), 'an unknown person is refused', 'active Support team member');
 select test.must_fail($$select pg_temp.mk('bad6', 'c1', '{"rmId":"not-an-id"}')$$, 'text that is not an id is refused', 'Choose the Relationship Manager');
@@ -132,6 +140,8 @@ select test.must_fail(format($$update support_recharges set rm_id = '%s' where i
 select test.check(not has_function_privilege('anon', 'public.recharge_rm_choices()', 'execute') and has_function_privilege('authenticated', 'public.recharge_rm_choices()', 'execute')
                   and not has_function_privilege('authenticated', 'private.recharge_rm_ok(uuid, uuid)', 'execute'), 'the choices are for signed-in people only, and the check itself is private');
 
+delete from test.users where name = 'crm_rev';
+delete from auth.users where email = 'crm.rev@amuwa.com';
 -- leave nothing behind: the recharge queues of the tests that run after this one count every recharge in the database
 alter table public.support_recharge_events disable trigger support_recharge_events_append_only;
 delete from support_recharge_events where recharge_id in (select id from support_recharges where customer_id in (select id from customers where phone like '90000010%'));
