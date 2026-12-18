@@ -2,7 +2,7 @@
 // money (amount + GST = total, never negative, 2 decimals), the date, Accounts' decisions, the payment proof's type and size, the list filters. The
 // Relationship Manager is never part of a request.
 import {
-  RECHARGE_MAX_FILE_BYTES, rechargeBodySchema, rechargeCorrectSchema, rechargeCreateSchema, rechargeListQuerySchema, rechargePerformanceQuerySchema, rechargeUploadSchema, rechargeVerifySchema
+  RECHARGE_MAX_FILE_BYTES, rechargeBodySchema, rechargeCorrectSchema, rechargeCreateSchema, rechargeListQuerySchema, rechargePerformanceQuerySchema, rechargeReportQuerySchema, rechargeUploadSchema, rechargeVerifySchema
 } from '../../shared/validation.js';
 
 let passed = 0;
@@ -71,4 +71,10 @@ check(/after the "to" date/.test(msg(list({ from: '2026-12-31', to: '2026-01-01'
 check(!list({ search: 'x'.repeat(101) }).success && !list({ min: -1 }).success && !list({ extra: 1 }).success, 'search length, negative amounts and unknown filters are refused');
 check(rechargePerformanceQuerySchema.safeParse({}).success && rechargePerformanceQuerySchema.safeParse({ from: '2026-01-01', to: '2026-02-01', rm: ID }).success && !rechargePerformanceQuerySchema.safeParse({ from: '2026-03-01', to: '2026-02-01' }).success
   && !rechargePerformanceQuerySchema.safeParse({ rm: 'x' }).success, 'the performance query: optional dates and RM, a reversed range is refused');
+check(rechargeReportQuerySchema.safeParse({}).success && rechargeReportQuerySchema.safeParse({ from: '2026-01-01', to: '2026-02-01', rm: ID, customer: ID, department: ID, kind: 'PANEL', status: 'COMPLETED' }).success
+  && rechargeReportQuerySchema.safeParse({ rm: '', customer: '', department: '', kind: '', status: '' }).success && rechargeReportQuerySchema.parse({ kind: '' }).kind === undefined,
+  'the report query: every filter is optional and a blank one means "all"');
+check(!rechargeReportQuerySchema.safeParse({ kind: 'OTHER' }).success && !rechargeReportQuerySchema.safeParse({ status: 'DONE' }).success && !rechargeReportQuerySchema.safeParse({ customer: 'x' }).success
+  && !rechargeReportQuerySchema.safeParse({ from: '2026-03-01', to: '2026-02-01' }).success && !rechargeReportQuerySchema.safeParse({ rmId: ID }).success,
+  'the report query: an unknown type or status, a bad id, a reversed range and an unknown field are refused');
 console.log(`=== ${passed} SUPPORT RECHARGE VALIDATION CHECKS PASSED ===`);

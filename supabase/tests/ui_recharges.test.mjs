@@ -35,6 +35,7 @@ const CUSTOMERS = [
   { id: 'cu-2', name: 'Rch Two', company: 'Beta Stores', email: null, phone: '9000000712', address: null, gstin: null, rmId: 'rm-other', rmName: 'Rohit Support' },
   { id: 'cu-3', name: 'Rch Three', company: 'Gamma Foods', email: 'gamma@example.com', phone: '9000000713', address: null, gstin: null, rmId: null, rmName: null }
 ];
+const DEPT = { 'cu-1': { id: 'dep-support', name: 'Support' }, 'cu-2': { id: 'dep-sales', name: 'Sales' }, 'cu-3': { id: 'dep-support', name: 'Support' } };
 const mk = (i, kind, cust, amount, gst, pay, ago, by = 'Meena Support', byId = 'me') => ({
   id: `r-${kind}-${i}`, reference: `${kind === 'PANEL' ? 'PRC' : 'MRC'}-${String(i).padStart(5, '0')}`, kind, customerId: cust.id, customerName: cust.company, customerEmail: cust.email, customerPhone: cust.phone,
   customerAddress: cust.address, customerGstin: gst > 0 ? GSTIN : null, rmId: cust.rmId, rmName: cust.rmName, rechargeDate: daysAgo(ago), billingType: gst > 0 ? 'GST' : 'NON_GST', rechargeAmount: amount, gstAmount: gst,
@@ -51,7 +52,7 @@ const seed = () => {
   rows[1].invoiceStatus = 'GENERATED';
   return rows;
 };
-const S = { role: 'MEMBER', rows: seed(), fail: false, calls: [], uploads: {}, names: {}, nextRef: 900, invoices: {}, pdfFails: 0, nextInvoice: 14 };
+const S = { role: 'MEMBER', rows: seed(), fail: false, noReport: false, calls: [], uploads: {}, names: {}, nextRef: 900, invoices: {}, pdfFails: 0, nextInvoice: 14 };
 const events = r => [{ at: r.submittedAt, action: 'CREATED', from: null, to: 'PENDING_VERIFICATION', note: null, actorName: r.createdByName },
   ...(r.paymentStatus !== 'PENDING_VERIFICATION' ? [{ at: new Date().toISOString(), action: r.paymentStatus, from: 'PENDING_VERIFICATION', to: r.paymentStatus, note: r.paymentNote, actorName: 'Anil Accounts' }] : [])];
 const accountsRole = () => S.role === 'ACCOUNTS' || S.role === 'SUPER_ADMIN';
@@ -110,6 +111,32 @@ const srv = createServer(async (req, res) => {
   if (route === '/support/recharge-customers' && req.method === 'GET') {
     const q = (url.searchParams.get('search') ?? '').toLowerCase();
     return ok(res, CUSTOMERS.filter(c => !q || `${c.name} ${c.company} ${c.email} ${c.phone}`.toLowerCase().includes(q)));
+  }
+  if (route === '/support/recharge-report-filters') {
+    if (S.noReport) return bad(res, 'Not found.', 404, 'NOT_FOUND');
+    const seen = S.rows.filter(visible).filter(r => r.rmId);
+    const uniq = (key, name) => [...new Map(seen.map(r => [key(r), { id: key(r), name: name(r) }])).values()];
+    return ok(res, { rms: uniq(r => r.rmId, r => r.rmName), customers: uniq(r => r.customerId, r => r.customerName), departments: uniq(r => DEPT[r.customerId].id, r => DEPT[r.customerId].name) });
+  }
+  if (route === '/support/recharge-report') {
+    if (S.noReport) return bad(res, 'This feature needs a database update that has not been applied yet.', 503, 'SERVICE_UNAVAILABLE');
+    const q = Object.fromEntries(url.searchParams);
+    const bucket = r => r.paymentStatus === 'PENDING_VERIFICATION' ? 'PENDING' : r.paymentStatus === 'PAYMENT_RECEIVED' ? (r.invoiceStatus === 'NOT_GENERATED' ? 'VERIFIED' : 'COMPLETED') : r.paymentStatus === 'PAYMENT_NOT_RECEIVED' ? 'NOT_RECEIVED' : 'REJECTED';
+    const rms = new Map();
+    for (const r of S.rows.filter(visible).filter(r => r.rmId && (!q.rm || r.rmId === q.rm) && (!q.kind || r.kind === q.kind) && (!q.customer || r.customerId === q.customer)
+      && (!q.department || DEPT[r.customerId].id === q.department) && (!q.status || bucket(r) === q.status) && (!q.from || r.rechargeDate >= q.from) && (!q.to || r.rechargeDate <= q.to))) {
+      const x = rms.get(r.rmId) ?? { rmId: r.rmId, rmName: r.rmName, panelAmount: 0, messageAmount: 0, totalAmount: 0, rechargeAmount: 0, gstAmount: 0, panelCount: 0, messageCount: 0, totalCount: 0,
+        pendingAmount: 0, pendingCount: 0, verifiedAmount: 0, verifiedCount: 0, completedAmount: 0, completedCount: 0, rejectedAmount: 0, rejectedCount: 0, notReceivedAmount: 0, notReceivedCount: 0 };
+      const b = bucket(r);
+      const key = { PENDING: 'pending', VERIFIED: 'verified', COMPLETED: 'completed', REJECTED: 'rejected', NOT_RECEIVED: 'notReceived' }[b];
+      x[`${key}Amount`] += r.totalAmount; x[`${key}Count`]++;
+      if (b === 'VERIFIED' || b === 'COMPLETED') {
+        x[r.kind === 'PANEL' ? 'panelAmount' : 'messageAmount'] += r.totalAmount; x[r.kind === 'PANEL' ? 'panelCount' : 'messageCount']++;
+        x.totalAmount += r.totalAmount; x.rechargeAmount += r.rechargeAmount; x.gstAmount += r.gstAmount; x.totalCount++;
+      }
+      rms.set(r.rmId, x);
+    }
+    return ok(res, [...rms.values()]);
   }
   if (route === '/support/recharge-performance') {
     const rms = new Map();
@@ -231,7 +258,7 @@ const lastList = () => lists().at(-1);
 const settle = page => page.waitForTimeout(450);
 const dialogSays = async (page, re) => { await page.waitForFunction(src => new RegExp(src).test(document.querySelector('[role="dialog"]')?.textContent ?? ''), re.source, { timeout: 5000 }).catch(() => undefined); return re.test(await text(page, '[role="dialog"]')); };
 const noSideways = async (page, what) => check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${what}: no sideways scrolling`, await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]));
-const reset = (role = 'MEMBER') => { S.invoices = {}; S.pdfFails = 0; S.waMode = undefined; S.nextInvoice = 14; S.nextRef = 900; S.role = role; S.rows = seed(); S.fail = false; S.calls.length = 0; };
+const reset = (role = 'MEMBER') => { S.invoices = {}; S.pdfFails = 0; S.waMode = undefined; S.nextInvoice = 14; S.nextRef = 900; S.role = role; S.rows = seed(); S.fail = false; S.noReport = false; S.calls.length = 0; };
 const open = async (page, role, mount = 'mountRecharges') => { reset(role); await page.goto(base); await page.evaluate(m => window[m](), mount); await page.getByTestId('recharge-summary').waitFor(); await page.waitForFunction(() => !document.querySelector('[data-testid^="stat-"]')?.textContent?.includes('–')); };
 const setFile = (page, name, mimeType, buffer) => page.getByTestId('recharge-file').setInputFiles({ name, mimeType, buffer });
 
@@ -388,7 +415,28 @@ try {
     await page.waitForFunction(() => document.querySelector('[data-testid="rm-table"], [data-testid="rm-card"]'));
     const perf = await text(page, '[data-testid="rm-performance"]');
     check(/Meena Support/.test(perf) && /Counted only after Accounts confirms/.test(perf) && /pending \(not counted\)/i.test(perf), `${label}: the RM performance counts verified recharges and shows pending apart`, perf.slice(0, 300));
-    check(S.calls.some(c => c.route === '/support/recharge-performance'), `${label}: it is read from the server`);
+    check(S.calls.some(c => c.route === '/support/recharge-report'), `${label}: it is read from the server (the report, with its buckets)`);
+    check(/total confirmed/i.test(perf) && /rejected/i.test(perf) && /not received/i.test(perf) && /completed/i.test(perf) && /verified/i.test(perf), `${label}: the buckets are shown apart`, perf.slice(0, 400));
+    const reportCalls = () => S.calls.filter(c => c.route === '/support/recharge-report');
+    // Meena (the RM): panel 1,000 (completed: invoice made) = the confirmed total, 1 recharge; the 23 pending recharges are not added to it
+    const meena = await text(page, label === 'phone' ? '[data-testid="rm-card"]' : '[data-testid="rm-row"]');
+    check(label === 'phone' ? /Meena Support Panel ₹1,000 · 1 Message ₹0 · 0 Total confirmed ₹1,000 · 1 /i.test(meena) : /Meena Support ₹1,000 · 1 ₹0 · 0 ₹1,000 1 /.test(meena), `${label}: the RM's confirmed total is only the confirmed money (pending is not added)`, meena);
+    await page.selectOption('#rp-kind', 'MESSAGE'); await settle(page);
+    check(reportCalls().at(-1).query.kind === 'MESSAGE', `${label}: the type filter is sent to the server`, JSON.stringify(reportCalls().at(-1).query));
+    await page.selectOption('#rp-status', 'COMPLETED'); await settle(page);
+    check(reportCalls().at(-1).query.status === 'COMPLETED' && reportCalls().at(-1).query.kind === 'MESSAGE', `${label}: the status filter is sent with it`);
+    check(await page.getByTestId('rm-empty').count() === 1 && /No recharges match these filters/.test(await text(page, '[data-testid="rm-empty"]')), `${label}: nothing matching says so`);
+    await page.getByRole('button', { name: 'Clear filters' }).click(); await settle(page);
+    check(reportCalls().at(-1).query.kind === undefined && reportCalls().at(-1).query.status === undefined && await page.locator('[data-testid="rm-table"], [data-testid="rm-card"]').count() > 0, `${label}: clearing the filters shows the RMs again`);
+    check(await page.locator('#rp-rm option').count() >= 2 && await page.locator('#rp-customer option').count() >= 2 && await page.locator('#rp-department option').count() >= 2, `${label}: the RM, customer and department filters list real choices`);
+    await page.selectOption('#rp-department', 'dep-support'); await settle(page);
+    check(reportCalls().at(-1).query.department === 'dep-support', `${label}: the department filter is sent`);
+    await page.getByRole('button', { name: 'Clear filters' }).click(); await settle(page);
+    // before the migration is run the older report is shown, with the new filters switched off
+    S.noReport = true; await page.fill('#rp-from', daysAgo(400)); await settle(page);
+    check(await page.getByTestId('rm-legacy').count() === 1 && await page.locator('#rp-kind').isDisabled() && S.calls.some(c => c.route === '/support/recharge-performance'), `${label}: without the database update the older report is shown and says so`);
+    S.noReport = false; await page.fill('#rp-from', ''); await settle(page);
+    check(await page.getByTestId('rm-legacy').count() === 0, `${label}: and the banner goes when the update is there`);
     await noSideways(page, `${label}: the RM performance`);
     check(errors.length === 0, `${label}: no script errors`, errors);
     await ctx.close();

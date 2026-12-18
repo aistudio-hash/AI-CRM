@@ -28,6 +28,31 @@ and count shown apart. **Only recharges whose payment Accounts confirmed are cou
 count a recharge twice. Nothing in the incentive, Wallet or payout rules was changed: there is no recharge incentive rule in the CRM, so no incentive is created; attribution and reporting only.
 Who sees whose figures: an RM their own, a Team Lead the team's, a Support Department Head the department's, Accounts and the Super Admin all.
 
+## The RM report with its buckets and filters (migration `20270522000100_recharge_rm_report.sql`)
+
+`recharge_rm_report(from, to, rm, kind, customer, department, status)` (API `GET /support/recharge-report`, filter choices `GET /support/recharge-report-filters`)
+is what the **RM performance** screen reads. `recharge_rm_performance` stays as it was, and the screen falls back to it (with the new filters switched off, and
+says so) until the migration is run. Every recharge is in exactly one bucket, worked out from the rows on each read (there are no counters):
+
+| Bucket | Meaning |
+| --- | --- |
+| Pending | `payment_status` = Pending verification |
+| Verified | Payment received, no invoice yet |
+| Completed | Payment received and the invoice is generated (sent or not) |
+| Rejected | Rejected by Accounts |
+| Not received | Payment not received |
+
+The **confirmed total** per RM (and the Panel and Message amounts and counts) is Verified + Completed only. It is the amount plus the GST, counted once (the
+report also shows the amount and the GST apart). Pending, Rejected and Not received are shown apart and never added to it. Nothing here credits the RM's wallet or
+counts as an incentive or salary. A later change of a customer's RM does not move earlier recharges (`rm_id` is frozen), so history stays with the RM it was made
+for. The customer filter is the customer, the department filter is the customer's department. Visibility is the same as everywhere else in Recharges (an RM
+their own, a Team Lead the team's, the Support head the department's, Accounts and the Super Admin all). *Decision:* "Verified" and "Completed" are kept apart by
+the invoice, because Accounts' workflow has no separate Completed step. *Known limit:* for recharges made before the migration the department is the customer's department
+at the time the migration is run (it fills the snapshot once); a recharge with no customer has none.
+
+The migration also stores, when a recharge is made, the customer's department (`customer_department_id`) and the RM's name (`rm_name`), and adds indexes for the
+RM, customer, department and payment status.
+
 ## GST and Non-GST
 
 `billing_type` is **GST** (amount before GST + GST amount + the customer's 15-character GST number) or **NON_GST** (the amount only, GST must be 0). The total is always amount + GST (calculated

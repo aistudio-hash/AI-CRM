@@ -224,7 +224,7 @@ import type { BusinessOrdersQuery, BusinessReportQuery, BusinessTransactionsQuer
 import type { HrAwardDetail, HrAwardOptions, HrAwardsOverview } from '../../../shared/contracts';
 import type { AwardNominateInput } from '../../../shared/validation';
 import type { OfferLetterhead, OfferLetterheadOption, OfferTemplate, OfferTemplateContent, OfferTemplateFile, OfferTemplateHistory, OfferTemplateList, OfferTemplateVersion } from '../../../shared/contracts';
-import type { PaymentProof, PaymentProofUploadTicket, RechargeCustomer, RechargeInvoice, RechargeInvoicePlan, RechargeRmPerformance, RechargeSendResult, RechargeUploadTicket, SupportRecharge, SupportRechargeList } from '../../../shared/contracts';
+import type { PaymentProof, PaymentProofUploadTicket, RechargeCustomer, RechargeInvoice, RechargeInvoicePlan, RechargeReportFilters, RechargeRmPerformance, RechargeRmReportRow, RechargeSendResult, RechargeUploadTicket, SupportRecharge, SupportRechargeList } from '../../../shared/contracts';
 import { requireSupabase } from '../../services/supabaseClient';
 import { api } from './client';
 
@@ -1211,6 +1211,8 @@ export const rechargesApi = {
   customers: (search = '') => api.get<RechargeCustomer[]>('/support/recharge-customers', { search }),
   customerContext: (id: string) => api.get<RechargeCustomer>(`/support/recharge-customers/${id}`),
   performance: (q: { from?: string; to?: string; rm?: string } = {}) => api.get<RechargeRmPerformance[]>('/support/recharge-performance', { ...q }),
+  report: (q: { from?: string; to?: string; rm?: string; kind?: string; customer?: string; department?: string; status?: string } = {}) => api.get<RechargeRmReportRow[]>('/support/recharge-report', { ...q }),
+  reportFilters: () => api.get<RechargeReportFilters>('/support/recharge-report-filters'),
   verify: (id: string, decision: 'RECEIVED' | 'NOT_RECEIVED' | 'REJECTED', note?: string, receivedAmount?: number) =>
     api.post<SupportRecharge & { replayed: boolean }>(`/support/recharges/${id}/verify`, { decision, note: note || null, ...(receivedAmount !== undefined ? { receivedAmount } : {}) }),
   correct: (id: string, body: { note: string; billingType?: 'GST' | 'NON_GST'; rechargeAmount?: number; gstAmount?: number; gstNumber?: string | null; paymentReference?: string | null; customerEmail?: string | null; customerPhone?: string | null; customerAddress?: string | null }) =>
