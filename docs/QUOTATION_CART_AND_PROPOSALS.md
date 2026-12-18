@@ -121,3 +121,14 @@ When the catalogue is empty, the New quotation screen no longer tells the Busine
   * The repeated plan summary is gone.
 * **Billing type:** a service the sheet bills once or per template shows that single billing, not Monthly / Semi-Annual / Annual. This covers "Blue Tick – one-time", "Template Approval – per template" and the one-time registration. Its first package ID is used, and the card says that Finance confirms which ID applies. These are unpriced, so a quotation that contains one cannot be finalised until a price is confirmed.
 * **Cart:** the cart stays in view on a laptop and scrolls on its own. It holds the only Save draft and Review Quotation buttons, and the final value is highlighted. On the BA draft, the page's bottom action bar no longer floats over the cards.
+
+## Simple catalogue (December 2026)
+
+The New quotation catalogue is deliberately minimal:
+
+* **Cards:** a small icon, the service name, small Monthly / Semi-Annual / Annual boxes (only where the sheet has that choice), the price and Add to cart. A one-time or per-template service shows its single price.
+* **Price Pending:** a small label appears only where the sheet has no confirmed price.
+* **Not shown on cards:** package IDs, banners and long descriptions, and the floor-price rule rows. The database still enforces the floor.
+* **Cart:** name, plan, − / + quantity, an optional discount %, the price, remove and the total. Save Draft and Review Quotation are its only buttons.
+
+Prices, calculations and the database checks are unchanged.

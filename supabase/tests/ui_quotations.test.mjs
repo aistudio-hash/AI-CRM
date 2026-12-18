@@ -172,8 +172,9 @@ try {
   await page.getByRole('button', { name: /Add more WhatsApp API Panel Monthly/ }).click();
   const cart = page.locator('#quotation-cart');
   check((await cart.locator('dl').innerText()).includes('₹4,000'), 'BA: Add to cart, then Add more, makes 2 × ₹2,000 in the cart');
-  await cart.getByRole('radio', { name: 'Semi-Annual' }).click();
-  check((await cart.innerText()).includes('Price Confirmation Required') && (await cart.locator('dl').innerText()).includes('waiting for price confirmation'), 'BA: a package with no sheet price is flagged and left out of the total');
+  await page.getByRole('radio', { name: 'Semi-Annual' }).click();
+  await page.getByRole('button', { name: /Add WhatsApp API Panel Semi-Annual to cart/ }).click();
+  check((await cart.innerText()).includes('Price Pending') && (await cart.locator('dl').innerText()).includes('₹4,000'), 'BA: a package with no sheet price shows Price Pending and is left out of the total');
   check(errors.length === 0, 'no page errors (BA)', errors);
   await page.close();
 } finally {

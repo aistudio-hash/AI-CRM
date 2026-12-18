@@ -333,7 +333,7 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
         {!q && contacts.items?.length === 0 && <p className="text-sm text-amber-700 mt-2">{source.searchable ? 'No lead or customer found.' : 'You have no contacts yet.'}</p>}
       </Section>
 
-      <Section title="Services and pricing" hint={source.proposalFirst ? 'Services and prices come only from the pricing sheet. A package without a confirmed price shows Price Confirmation Required and cannot be finalised.' : 'Prices start from the approved price list. A price that differs, or a service with no approved price, is flagged for review.'}>
+      <Section title="Services and pricing" hint={source.proposalFirst ? 'Services and prices come only from the pricing sheet. A package marked Price Pending has no confirmed price yet and cannot be finalised.' : 'Prices start from the approved price list. A price that differs, or a service with no approved price, is flagged for review.'}>
         {prices.length > 0 && prices.every(p => !p.priced) && <p className="mb-3 text-sm text-amber-700">No approved prices have been set up yet. Ask your Department Head to add them; prices you type are flagged.</p>}
         {(catalog.length > 0 || source.proposalFirst) && (
           <div className="mb-4">
