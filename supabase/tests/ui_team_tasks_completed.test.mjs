@@ -96,6 +96,8 @@ try {
   // ================= pages
   await page.getByTestId('completed-next').click();
   await page.getByText('Page 2 of 2').waitFor();
+  // the label changes at once; the previous page's cards stay until the next page is read
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid="completed-task"]').length === 8);
   check(await list.count() === 8 && await page.getByTestId('completed-next').isDisabled(), 'the second page holds the other eight; Next is off on the last');
   check(requests.at(-1).includes('page=2'), 'the page is asked of the database', requests.at(-1));
   await page.getByTestId('completed-prev').click();
