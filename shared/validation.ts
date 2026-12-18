@@ -4554,6 +4554,16 @@ export const rechargePerformanceQuerySchema = z
   .object({ from: isoDate.optional().or(z.literal('')), to: isoDate.optional().or(z.literal('')), rm: uuidSchema.optional().or(z.literal('').transform(() => undefined)) })
   .strict()
   .refine(v => !v.from || !v.to || v.from <= v.to, { message: 'The "from" date must not be after the "to" date.', path: ['to'] });
+// ---- Recharge RM report (20270522000100)
+export const RECHARGE_REPORT_STATUSES = ['PENDING', 'VERIFIED', 'COMPLETED', 'REJECTED', 'NOT_RECEIVED'] as const;
+export const rechargeReportQuerySchema = z
+  .object({
+    from: isoDate.optional().or(z.literal('')), to: isoDate.optional().or(z.literal('')),
+    rm: uuidSchema.optional().or(z.literal('').transform(() => undefined)), customer: uuidSchema.optional().or(z.literal('').transform(() => undefined)), department: uuidSchema.optional().or(z.literal('').transform(() => undefined)),
+    kind: z.enum(['PANEL', 'MESSAGE']).optional().or(z.literal('').transform(() => undefined)), status: z.enum(RECHARGE_REPORT_STATUSES).optional().or(z.literal('').transform(() => undefined))
+  })
+  .strict()
+  .refine(v => !v.from || !v.to || v.from <= v.to, { message: 'The "from" date must not be after the "to" date.', path: ['to'] });
 export const rechargeCustomerQuerySchema = z.object({ search: z.string().trim().max(100).optional() }).strict();
 /** The payment proof: an image or a PDF, at most 5 MB. */
 export const rechargeUploadSchema = z

@@ -8535,6 +8535,15 @@ export interface RechargeCustomer { id: string; name: string; company: string | 
 export interface RechargeRmPerformance {
   rmId: string; rmName: string; panelAmount: number; messageAmount: number; totalAmount: number; panelCount: number; messageCount: number; totalCount: number; pendingAmount: number; pendingCount: number;
 }
+// ---- Recharge RM report (20270522000100): the buckets apart, with filters
+export type RechargeReportStatus = 'PENDING' | 'VERIFIED' | 'COMPLETED' | 'REJECTED' | 'NOT_RECEIVED';
+/** One RM. Panel / message / total / recharge / GST are the confirmed money (verified + completed), the GST counted once; every other bucket is apart and never added to it. */
+export interface RechargeRmReportRow extends RechargeRmPerformance {
+  rechargeAmount: number; gstAmount: number;
+  verifiedAmount: number; verifiedCount: number; completedAmount: number; completedCount: number;
+  rejectedAmount: number; rejectedCount: number; notReceivedAmount: number; notReceivedCount: number;
+}
+export interface RechargeReportFilters { rms: { id: string; name: string }[]; customers: { id: string; name: string }[]; departments: { id: string; name: string }[] }
 export interface RechargeUploadTicket {
   attachment: { id: string; name: string; mime: string; size: number };
   bucket: string;

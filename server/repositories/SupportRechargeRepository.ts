@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { RechargeCustomer, RechargeDelivery, RechargeInvoice, RechargeInvoicePlan, RechargeRmPerformance, SupportRecharge, SupportRechargeList } from '../../shared/contracts.js';
+import type { RechargeCustomer, RechargeDelivery, RechargeInvoice, RechargeInvoicePlan, RechargeReportFilters, RechargeRmPerformance, RechargeRmReportRow, SupportRecharge, SupportRechargeList } from '../../shared/contracts.js';
 import { unwrap } from './base.js';
 
 /** A row of support_recharge_files as the upload / download functions return it. */
@@ -39,6 +39,11 @@ export class SupportRechargeRepository {
   customers(search?: string) { return this.rpc<RechargeCustomer[]>('recharge_customers', { p_search: search || null }); }
   customerContext(id: string) { return this.rpc<RechargeCustomer>('recharge_customer_context', { p_customer: id }); }
   performance(q: { from?: string; to?: string; rm?: string }) { return this.rpc<RechargeRmPerformance[]>('recharge_rm_performance', { p_from: q.from || null, p_to: q.to || null, p_rm: q.rm || null }); }
+  /** the new report; the extra filters are sent only when used, so the call matches the function as the migration defines it */
+  report(q: { from?: string; to?: string; rm?: string; kind?: string; customer?: string; department?: string; status?: string }) {
+    return this.rpc<RechargeRmReportRow[]>('recharge_rm_report', { p_from: q.from || null, p_to: q.to || null, p_rm: q.rm || null, p_kind: q.kind || null, p_customer: q.customer || null, p_department: q.department || null, p_status: q.status || null });
+  }
+  reportFilters() { return this.rpc<RechargeReportFilters>('recharge_report_filters', {}); }
   // ---- Accounts: the payment is verified (or not) there, the billing details corrected there
   verify(id: string, decision: string, note: string | null, receivedAmount?: number) {
     return this.rpc<SupportRecharge & { replayed: boolean }>('recharge_verify_payment', { p_id: id, p_decision: decision, p_note: note, p_received_amount: receivedAmount ?? null });
