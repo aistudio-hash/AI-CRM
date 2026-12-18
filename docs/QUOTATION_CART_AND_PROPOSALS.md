@@ -89,3 +89,16 @@ empty (the booker's permission, as the other details); the Business Associate's 
 `supabase/tests/quotation_proposals_test.sql` (two businesses: a jeweller and a restaurant; prices from the catalogue, pending prices block
 finalising, policy rows refused, recharge floor, publish rules, owner only, public view and expiry, versions, answers, WhatsApp dedupe and
 retry, preview, pincode) and `supabase/tests/quotation_proposals.test.ts` (themes, insights, workbook reader, WhatsApp payload and recipients).
+
+## The New quotation screen follows the approved design (December 2026)
+
+On the Business Associate's page, New quotation now opens straight onto the catalogue cards, built to the approved prototype:
+
+* three cards per row on a desktop
+* each card has a service illustration, its category, the package ID range, its plans as buttons, and the sheet's service-level reference ("Sheet lists … at service level. Not applied to any duration.")
+* a status pill on each card: Sheet price, Price Confirmation Required, or Pricing rule, not purchasable
+* Add to cart, then Add more
+
+The sticky cart has a − / + quantity control and changes the plan with buttons. It shows a package ID pill and a status pill on each line. The old "Proposed ₹" box is gone: a package without a sheet price is left out of the total, and the cart counts how many are waiting.
+
+The BA page no longer has a service dropdown or Add service rows. If the catalogue is empty or fails to load, the page says so rather than falling back to them. Price-list lines on an older quotation are shown read-only, with a remove button. The Sales team's quotation page (`companyQuotationSource`) is unchanged.
