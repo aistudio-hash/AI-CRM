@@ -62,6 +62,28 @@ Busy (408, 429, 5xx, timeout) is retried after 10 and 30 minutes, three attempts
 `customers.pincode` (six digits, first not 0). The booking form asks it when the lead has none; `demo_business_pincode` fills it only when
 empty (the booker's permission, as the other details); the Business Associate's lead shows it with the address.
 
+## The price sheet in the catalogue (20270521000100, December 2026)
+
+* **Seeded from "Pricing Plan Amuwa.xlsx"** (all four sheets): 108 package IDs, 30 Automation, 15 Channel, 42 Recharges, 21 Add-ons. The sheet
+  fills only three prices (WhatsApp API Panel WP-API-A01 Rs 2,000, A02 Rs 8,000, A03 Rs 12,000); every other package is "Price confirmation
+  required" until the Super Admin or the Sales Department Head confirms it (Service prices › Package catalogue). The seed never overwrites a
+  package already in the catalogue.
+* **Sheet layout** (`src/lib/catalogWorkbook.ts`): a title row per service, then one row per duration (or message type). The title row's amount
+  is a *reference* kept in the description, never a package price. A recharge row takes its tier's "Per Paise Cost" and RP code; RP-03 has no
+  rate on the sheet and gets none. The three RP-14 floor rows (Rs 0.16 a message) are a policy, never sold. "-" under a one-time title is one-time.
+* **Known limits (decisions for Finance):** "Per Paise Cost" is treated as an internal reference: it is shown to the Business Associate only and
+  never on the client's page. Recharge amounts are not computed from it. Blue Tick and the integrations carry Monthly / Semi-Annual / Annual IDs
+  although their titles say one-time: kept as the sheet has them.
+* **Editor:** with a catalogue the cart is the only way to add services (the old dropdown rows remain only for older quotations). For the
+  Business Associate the client step is the web proposal: Save Draft → Finalise quotation → Review Proposal → Preview → Approve and publish →
+  Copy link / Send via WhatsApp. The PDF is still stored as an internal copy, but it is no longer e-mailed from the Business Associate's editor.
+  The Client box shows what the CRM already knows (lead source and telecaller, address, website, Instagram, appointment and Meet link,
+  research date, recent calls, notes, requirements).
+* **Research sections:** strengths, verified weaknesses (only where the research checked a page that loaded and did not find the feature),
+  opportunities, competitors, recommended services and the client's requirements (from the contact), each with "Show in proposal"
+  (`insights.hidden`). Missing or unverifiable research is never a weakness.
+* **Tracking:** adds "Delivery failed" (the latest WhatsApp message of the link failed after its retries and the link was not opened).
+
 ## Tests
 
 `supabase/tests/quotation_proposals_test.sql` (two businesses: a jeweller and a restaurant; prices from the catalogue, pending prices block

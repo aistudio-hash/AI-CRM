@@ -11,7 +11,7 @@ export const CATEGORY_LABEL: Record<CatalogCategory, string> = { AUTOMATION: 'Au
 const PLAN_LABEL: Record<string, string> = {
   MONTHLY: 'Monthly', SEMI_ANNUAL: 'Semi-Annual', ANNUAL: 'Annual', ONE_TIME: 'One-time', PER_TEMPLATE: 'Per template', QUANTITY: 'Per unit', RECHARGE: 'Recharge'
 };
-export const planText = (p: CatalogPackage) => p.planLabel || PLAN_LABEL[p.plan] || p.plan;
+export const planText = (p: CatalogPackage) => (p.category === 'RECHARGE' && p.messageType) || p.planLabel || PLAN_LABEL[p.plan] || p.plan;
 const rate = (n: number | null) => (n === null ? '' : `₹${Number(n).toFixed(n < 1 ? 2 : 2)}/msg`);
 
 /** The price the cart shows while typing: the catalogue's when confirmed, else the proposal the Business Associate typed (flagged). */
@@ -65,8 +65,13 @@ export const CatalogCart: React.FC<Props> = ({ catalog, lines, readOnly, gstAppl
   }, [catalog]);
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px] gap-4 items-start">
-      <div className="space-y-3 min-w-0">
+    <div className={`grid grid-cols-1 gap-4 items-start ${readOnly ? 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]' : 'lg:grid-cols-[minmax(0,1fr)_360px]'}`}>
+      {/* a final (read-only) quotation shows its cart only, not the whole catalogue */}
+      {!readOnly && <div className="space-y-3 min-w-0">
+        {/* on a phone the cart sits under the cards: a short summary with a jump to it */}
+        <a href="#quotation-cart" className="lg:hidden flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-800">
+          <ShoppingCart className="w-4 h-4" aria-hidden="true" /> Cart · {lines.length} item{lines.length === 1 ? '' : 's'} · {inr(totals.total)} <span className="ml-auto underline">View cart</span>
+        </a>
         <div className="flex flex-wrap gap-2" role="tablist" aria-label="Service categories">
           {(['ALL', 'AUTOMATION', 'CHANNEL', 'RECHARGE', 'ADDON'] as const).map(c => (
             <button key={c} type="button" role="tab" aria-selected={category === c} onClick={() => setCategory(c)}
@@ -97,13 +102,12 @@ export const CatalogCart: React.FC<Props> = ({ catalog, lines, readOnly, gstAppl
                     {selected && <span className="shrink-0 inline-flex items-center gap-1 text-[11px] font-bold text-blue-700 bg-blue-50 rounded-full px-2 py-0.5"><CheckCircle2 className="w-3 h-3" aria-hidden="true" /> In cart</span>}
                   </div>
                   {sellable.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={`${g.name} packages`}>
+                    <div className={`grid gap-1.5 ${sellable.length >= 3 ? 'grid-cols-3' : sellable.length === 2 ? 'grid-cols-2' : 'grid-cols-1'}`} role="radiogroup" aria-label={`${g.name} packages`}>
                       {sellable.map(p => (
                         <button key={p.packageId} type="button" role="radio" aria-checked={pick?.packageId === p.packageId} onClick={() => setChosen(c => ({ ...c, [g.key]: p.packageId }))}
-                          className={`text-left rounded-lg border px-2.5 py-1.5 text-xs ${pick?.packageId === p.packageId ? 'border-blue-500 bg-blue-50' : 'border-slate-200 hover:bg-slate-50'}`}>
+                          className={`text-left rounded-lg border px-2 py-1.5 text-xs leading-tight ${pick?.packageId === p.packageId ? 'border-blue-500 bg-blue-50' : 'border-slate-200 hover:bg-slate-50'}`}>
                           <span className="font-semibold text-slate-800">{planText(p)}</span>
-                          {p.category === 'RECHARGE' && p.rechargeTier ? <span className="text-slate-500"> · {p.rechargeTier}</span> : null}
-                          <span className="block font-bold text-slate-900">{p.price === null ? <span className="text-amber-700">Price to confirm</span> : inr(p.price)}</span>
+                          <span className="block font-bold text-slate-900 mt-0.5">{p.price === null ? <span className="text-amber-700 text-[10px] font-semibold">Price confirmation required</span> : inr(p.price)}</span>
                         </button>
                       ))}
                     </div>
@@ -111,15 +115,17 @@ export const CatalogCart: React.FC<Props> = ({ catalog, lines, readOnly, gstAppl
                   {pick && (
                     <p className="text-[11px] text-slate-500">
                       Package {pick.packageId}
-                      {pick.category === 'RECHARGE' && pick.ratePerMessage !== null ? ` · ${pick.messageType ?? 'Messages'} at ${rate(pick.ratePerMessage)}${pick.price ? ` · about ${Math.floor(pick.price / pick.ratePerMessage).toLocaleString('en-IN')} messages` : ''}` : ''}
+                      {pick.category === 'RECHARGE' && pick.ratePerMessage !== null ? ` · rate on the sheet ${rate(pick.ratePerMessage)}` : ''}
                       {pick.unitLabel ? ` · ${pick.unitLabel}` : ''}
                     </p>
                   )}
-                  {policies.map(p => (
-                    <p key={p.packageId} className="text-[11px] text-slate-600 bg-slate-50 rounded-lg px-2 py-1">
-                      {p.packageId}: {p.policyNote || 'Pricing policy'}{p.ratePerMessage !== null ? ` (minimum ${rate(p.ratePerMessage)})` : ''}. Not sold as a package.
+                  {pick?.description && <p className="text-[11px] text-slate-500">{pick.description}</p>}
+                  {pick?.policyNote && pick.purchasable && <p className="text-[11px] text-slate-500">Note: {pick.policyNote}</p>}
+                  {policies.length > 0 && (
+                    <p className="text-[11px] text-slate-600 bg-slate-50 rounded-lg px-2 py-1">
+                      {policies.map(p => p.packageId).join(', ')}: {policies[0].policyNote || `Pricing policy${policies[0].ratePerMessage !== null ? `, minimum ${rate(policies[0].ratePerMessage)}` : ''}. Not sold as a package.`}
                     </p>
-                  ))}
+                  )}
                   {!readOnly && pick && (
                     <button type="button" className={`${tcBtn.secondary} h-9 mt-auto`} onClick={() => onAdd(pick.packageId)} aria-label={`Add ${g.name} ${planText(pick)} to cart`}>
                       <Plus className="w-4 h-4" aria-hidden="true" /> Add to cart
@@ -130,9 +136,9 @@ export const CatalogCart: React.FC<Props> = ({ catalog, lines, readOnly, gstAppl
             })}
           </div>
         )}
-      </div>
+      </div>}
 
-      <aside className="lg:sticky lg:top-4 rounded-xl border border-slate-200 bg-white shadow-sm" aria-label="Quotation cart">
+      <aside id="quotation-cart" className="lg:sticky lg:top-4 scroll-mt-4 rounded-xl border border-slate-200 bg-white shadow-sm" aria-label="Quotation cart">
         <div className="px-4 py-3 border-b border-slate-100 flex items-center gap-2">
           <ShoppingCart className="w-4 h-4 text-blue-600" aria-hidden="true" />
           <h4 className="font-bold text-slate-900 text-sm">Cart</h4>
@@ -191,7 +197,7 @@ export const CatalogCart: React.FC<Props> = ({ catalog, lines, readOnly, gstAppl
         {!readOnly && (onSaveDraft || onReview) && (
           <div className="px-4 pb-4 grid grid-cols-2 gap-2">
             {onSaveDraft && <button type="button" className={`${tcBtn.secondary} h-10`} disabled={busy} onClick={onSaveDraft}>Save draft</button>}
-            {onReview && <button type="button" className={`${tcBtn.primary} h-10`} disabled={busy || lines.length === 0} onClick={onReview}>Review quotation</button>}
+            {onReview && <button type="button" className={`${tcBtn.primary} h-10`} disabled={busy || lines.length === 0} onClick={onReview}>Review Proposal</button>}
           </div>
         )}
       </aside>

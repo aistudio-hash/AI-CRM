@@ -42,16 +42,19 @@ check(validTheme({ ...PROPOSAL_PRESETS.restaurant, extra: 'x' }) === null, 'unkn
     },
     reviews: { state: 'VERIFIED_PRESENT', origin: 'google', rating: 4.6, count: 120 },
     findings: [{ key: 'whatsapp', state: 'NOT_DETECTED' }, { key: 'chatbot', state: 'UNABLE_TO_VERIFY' }],
-    recommendations: [{ findingKey: 'whatsapp', problem: 'No WhatsApp button.', benefit: 'Customers can message in one tap.' }, { findingKey: 'chatbot', problem: 'No chatbot.', benefit: 'x' }],
+    recommendations: [{ findingKey: 'whatsapp', problem: 'No WhatsApp button.', serviceName: 'WhatsApp API Panel', benefit: 'Customers can message in one tap.' }, { findingKey: 'chatbot', problem: 'No chatbot.', serviceName: 'Chatbot', benefit: 'x' }],
     competitors: { items: [{ name: 'Gold Palace', confidence: 'CONFIRMED', google: { rating: 4.2 } }, { name: 'Maybe Gems', confidence: 'UNVERIFIED' }], advantages: [] }
   } as unknown as BaResearchReport;
-  const d = draftInsights(report);
+  const d = draftInsights(report, 'Table booking on WhatsApp\nGold rate updates');
   check(d.overview === 'Ruby Jewellers is a family jeweller in Pune.', 'the overview is the research headline');
   check(d.strengths?.length === 2 && d.strengths.some(s => s.includes('4.6')) && !d.strengths.some(s => s.includes('Guessed')), 'strengths: sourced ones and the Google rating, never an unsourced one', d.strengths);
-  check(d.opportunities?.some(o => o.includes('WhatsApp')) && !d.opportunities?.some(o => o.includes('chatbot')), '"unable to verify" never becomes a weakness', d.opportunities);
+  check(JSON.stringify(d.weaknesses) === JSON.stringify(['No WhatsApp button.']), 'a weakness only where the research checked and did not find it; "unable to verify" never becomes one', d.weaknesses);
+  check(d.recommendations?.length === 1 && d.recommendations[0].startsWith('WhatsApp API Panel:'), 'recommended services follow the verified weaknesses', d.recommendations);
+  check(d.opportunities?.length === 1 && d.opportunities[0] === 'No online booking', 'opportunities: sourced ones only', d.opportunities);
+  check(JSON.stringify(d.requirements) === JSON.stringify(['Table booking on WhatsApp', 'Gold rate updates']), 'the client\'s requirements come from the contact, one per line', d.requirements);
   check(d.competitors?.length === 1 && d.competitors[0].startsWith('Gold Palace'), 'only confirmed competitors are named', d.competitors);
   const empty = draftInsights(null);
-  check(!empty.overview && empty.strengths?.length === 0, 'no research: nothing is invented');
+  check(!empty.overview && empty.strengths?.length === 0 && empty.weaknesses?.length === 0, 'no research: nothing is invented (no research is never a weakness)');
 }
 
 // ---------------------------------------------------------------- the pricing workbook
@@ -72,6 +75,30 @@ check(planOf('Semi-Annual', 'AUTOMATION') === 'SEMI_ANNUAL' && planOf('Annual', 
   check(r.rows[3].purchasable === false && r.rows[3].price === undefined, 'the recharge floor is a policy row, never priced or sold');
   check(r.problems.length === 3 && r.problems.some(p => p.includes('twice')) && r.problems.some(p => p.includes('Weekly')) && r.problems.some(p => p.includes('0.16')), 'duplicates, unknown plans and rates below ₹0.16 are reported', r.problems);
   check(r.byCategory.AUTOMATION === 2 && r.byCategory.RECHARGE === 2, 'counts per category');
+}
+
+{
+  // the layout of "Pricing Plan Amuwa.xlsx": a title row per service (reference price / per-message rate), then one row per package
+  const head = ['Category', 'Services', 'Duration', 'Package ID', 'Per Paise Cost', 'Pricing (₹)', 'MRP (₹)', 'Associate Price (₹)', 'Note '];
+  const wb = { sheets: [
+    { name: 'Automation', rows: [['PRICING PLAN AMUWA · AUTOMATION'], ['Each service has a title row'], head, ['WHATSAPP CHATBOT', null, null, null, null, '₹5,000 – ₹25,000'],
+      ['Automation', 'WhatsApp Chatbot', 'Monthly', 'WP-CB-A01'], ['Automation', 'WhatsApp Chatbot', 'Annual (Yearly)', 'WP-CB-A03']] },
+    { name: 'Channel', rows: [head, ['WHATSAPP API PANEL'], ['Channel', 'WhatsApp API Panel', 'Monthly', 'WP-API-A01', null, 2000],
+      ['WHATSAPP API REGISTRATION (ONE-TIME)', null, null, null, null, 3000], ['Channel', 'WhatsApp API Registration (one-time)', '-', 'WP-REG-E01']] },
+    { name: 'Recharges Plan', rows: [['Category', 'Services', 'Message Type', 'Package ID', 'Per Paise Cost', 'Pricing (₹)'], ['RECHARGE ₹10K – ₹25K  (RP-01)', null, null, null, 0.36],
+      ['Recharges', 'Recharge ₹10K – ₹25K', 'Marketing', 'RP-01-A02'], ['RECHARGE ₹1 LAKH – ₹2 LAKH  (RP-03)'], ['Recharges', 'Recharge ₹1 Lakh – ₹2 Lakh', 'Utility', 'RP-03-C01'],
+      ['FINAL LOWEST PRICE (FLOOR)  (RP-14)', null, null, null, 0.16], ['Recharges', 'Final lowest price (floor)', 'Utility', 'RP-14-N01']] }
+  ] };
+  const r = parseCatalogWorkbook(wb);
+  const by = Object.fromEntries(r.rows.map(x => [x.packageId, x]));
+  check(r.problems.length === 0 && r.rows.length === 7, 'the price sheet layout is read without problems', r.problems);
+  check(by['WP-CB-A01'].price === undefined && by['WP-CB-A01'].plan === 'MONTHLY' && by['WP-CB-A03'].plan === 'ANNUAL' && /₹5,000 – ₹25,000/.test(by['WP-CB-A01'].description ?? ''),
+    'a title row\'s range is a reference in the description, never a package price', by['WP-CB-A01']);
+  check(by['WP-API-A01'].price === 2000 && by['WP-API-A01'].serviceName === 'WhatsApp API Panel', 'a filled "Pricing (₹)" cell is the package price');
+  check(by['WP-REG-E01'].plan === 'ONE_TIME' && by['WP-REG-E01'].price === undefined, 'a "-" duration under a one-time title is one-time, still unpriced');
+  check(by['RP-01-A02'].ratePerMessage === 0.36 && by['RP-01-A02'].messageType === 'Marketing' && by['RP-01-A02'].rechargeTier?.startsWith('RP-01'), 'a recharge row takes its tier\'s rate and code');
+  check(by['RP-03-C01'].ratePerMessage === undefined, 'a tier with no rate on the sheet gets none (never bridged from a neighbour)');
+  check(by['RP-14-N01'].purchasable === false && by['RP-14-N01'].ratePerMessage === 0.16, 'the floor is a policy row at ₹0.16');
 }
 
 // ---------------------------------------------------------------- WhatsApp: the link, dry run by default, test recipients only

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Copy, Eye, Globe2, MessageCircle, Palette, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
-import type { ProposalDetail, ProposalInsights, ProposalState, QuotationDetail } from '../../../shared/contracts';
+import type { ProposalDetail, ProposalInsightSection, ProposalInsights, ProposalState, QuotationDetail } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
 import { businessAssociateApi } from '../../lib/api/endpoints';
 import { proposalLink, proposalsApi } from '../../lib/api/proposals';
@@ -12,29 +12,36 @@ import { ProposalView } from './PublicProposalPage';
 import { confirmAction } from '../feedback/AppFeedback';
 
 const PRESETS = ['jewellery', 'restaurant', 'healthcare', 'salon', 'retail', 'education', 'realestate', 'fitness', 'general'];
-const KEYS = [
-  { key: 'strengths', label: 'Strengths (verified)' },
-  { key: 'opportunities', label: 'Opportunities' },
-  { key: 'competitors', label: 'Competitors' }
-] as const;
+const KEYS: { key: ProposalInsightSection; label: string }[] = [
+  { key: 'strengths', label: 'Business strengths (verified)' },
+  { key: 'weaknesses', label: 'Verified weaknesses' },
+  { key: 'opportunities', label: 'Improvement opportunities' },
+  { key: 'competitors', label: 'Competitor analysis' },
+  { key: 'recommendations', label: 'Recommended services' },
+  { key: 'requirements', label: 'Additional business requirements' }
+];
 
 export const STATE_LABEL: Record<ProposalState, string> = {
-  DRAFT: 'Draft', PUBLISHED: 'Published', SENT: 'Sent', VIEWED: 'Viewed', ACCEPTED: 'Accepted', CHANGES_REQUESTED: 'Changes requested', EXPIRED: 'Expired'
+  DRAFT: 'Draft', PUBLISHED: 'Published', SENT: 'Sent', VIEWED: 'Viewed', ACCEPTED: 'Accepted', CHANGES_REQUESTED: 'Changes requested', EXPIRED: 'Expired',
+  DELIVERY_FAILED: 'Delivery failed'
 };
 export const STATE_TONE: Record<ProposalState, string> = {
   DRAFT: 'bg-slate-100 text-slate-700', PUBLISHED: 'bg-blue-50 text-blue-700', SENT: 'bg-indigo-50 text-indigo-700', VIEWED: 'bg-violet-50 text-violet-700',
-  ACCEPTED: 'bg-emerald-50 text-emerald-700', CHANGES_REQUESTED: 'bg-amber-50 text-amber-800', EXPIRED: 'bg-rose-50 text-rose-700'
+  ACCEPTED: 'bg-emerald-50 text-emerald-700', CHANGES_REQUESTED: 'bg-amber-50 text-amber-800', EXPIRED: 'bg-rose-50 text-rose-700',
+  DELIVERY_FAILED: 'bg-rose-50 text-rose-700'
 };
 export const ProposalBadge: React.FC<{ state: ProposalState }> = ({ state }) => (
   <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold ${STATE_TONE[state]}`}>{STATE_LABEL[state]}</span>
 );
 
-const toText = (i: ProposalInsights) => ({
-  overview: i.overview ?? '', strengths: (i.strengths ?? []).join('\n'), opportunities: (i.opportunities ?? []).join('\n'), competitors: (i.competitors ?? []).join('\n')
+type InsightText = { overview: string; hidden: ProposalInsightSection[] } & Record<ProposalInsightSection, string>;
+const toText = (i: ProposalInsights): InsightText => ({
+  overview: i.overview ?? '', hidden: i.hidden ?? [],
+  ...(Object.fromEntries(KEYS.map(k => [k.key, (i[k.key] ?? []).join('\n')])) as Record<ProposalInsightSection, string>)
 });
-const fromText = (t: ReturnType<typeof toText>): ProposalInsights => {
+const fromText = (t: InsightText): ProposalInsights => {
   const list = (s: string) => s.split('\n').map(x => x.trim()).filter(Boolean).slice(0, 6).map(x => x.slice(0, 300));
-  return { overview: t.overview.trim().slice(0, 600), strengths: list(t.strengths), opportunities: list(t.opportunities), competitors: list(t.competitors) };
+  return { overview: t.overview.trim().slice(0, 600), hidden: t.hidden, ...Object.fromEntries(KEYS.map(k => [k.key, list(t[k.key])])) };
 };
 
 /**
@@ -71,7 +78,10 @@ export const ProposalPanel: React.FC<{ quotation: QuotationDetail }> = ({ quotat
     const first = await proposalsApi.prepare(quotation.id, {});
     let insights: ProposalInsights | null = null;
     if (first.contactId) {
-      try { insights = draftInsights((await businessAssociateApi.researchStatus(first.contactId)).report?.report); } catch { /* no research yet: start empty */ }
+      const id = first.contactId;
+      // the stored n8n research and the requirements the telecaller / BA recorded on the contact: nothing is typed twice
+      const [research, contact] = await Promise.all([businessAssociateApi.researchStatus(id).catch(() => null), businessAssociateApi.contact(id).catch(() => null)]);
+      insights = draftInsights(research?.report?.report, contact?.requirements);
     }
     take(insights ? await proposalsApi.prepare(quotation.id, { insights }) : first);
     setNotice('Proposal draft prepared from the research. Check every insight, edit it and approve it.');
@@ -144,14 +154,23 @@ export const ProposalPanel: React.FC<{ quotation: QuotationDetail }> = ({ quotat
 
             <fieldset className="space-y-3" disabled={busy !== null}>
               <legend className="text-sm font-bold text-slate-900 flex items-center gap-1.5"><ShieldCheck className="w-4 h-4 text-blue-600" aria-hidden="true" /> Business insights {p.insightsApproved ? <span className="text-xs font-semibold text-emerald-700">· approved</span> : <span className="text-xs font-semibold text-amber-700">· not approved</span>}</legend>
-              <p className="text-xs text-slate-500">Drafted only from what the research verified. Keep anything unconfirmed out: the client sees these as facts. One point per line, at most 6.</p>
+              <p className="text-xs text-slate-500">Drafted only from what the research verified; research that was missing or could not be checked is never listed as a weakness. Keep anything unconfirmed out: the client sees these as facts. One point per line, at most 6. Untick "Show in proposal" to keep a section for yourself.</p>
               <label className="block"><span className="text-xs font-medium text-slate-600">Overview</span>
                 <textarea className={`${tcInput} min-h-[60px]`} maxLength={600} value={text.overview} onChange={e => { setText(t => ({ ...t, overview: e.target.value })); setDirty(true); }} /></label>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                {KEYS.map(k => (
-                  <label key={k.key} className="block"><span className="text-xs font-medium text-slate-600">{k.label}</span>
-                    <textarea className={`${tcInput} min-h-[110px]`} value={text[k.key]} onChange={e => { setText(t => ({ ...t, [k.key]: e.target.value })); setDirty(true); }} /></label>
-                ))}
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                {KEYS.map(k => {
+                  const shown = !text.hidden.includes(k.key);
+                  return (
+                    <div key={k.key} className={shown ? '' : 'opacity-70'}>
+                      <div className="flex items-center justify-between gap-2">
+                        <label htmlFor={`pp-${k.key}`} className="text-xs font-medium text-slate-600">{k.label}</label>
+                        <label className="flex items-center gap-1 text-[11px] text-slate-600"><input type="checkbox" className="rounded border-slate-300" checked={shown}
+                          onChange={e => { setText(t => ({ ...t, hidden: e.target.checked ? t.hidden.filter(x => x !== k.key) : [...t.hidden, k.key] })); setDirty(true); }} /> Show in proposal</label>
+                      </div>
+                      <textarea id={`pp-${k.key}`} className={`${tcInput} min-h-[100px]`} value={text[k.key]} onChange={e => { setText(t => ({ ...t, [k.key]: e.target.value })); setDirty(true); }} />
+                    </div>
+                  );
+                })}
               </div>
               <div className="flex flex-wrap gap-2">
                 <button type="button" className={tcBtn.secondary} disabled={!dirty} onClick={() => void onSaveInsights()}>{busy === 'insights' ? 'Saving…' : 'Save insights'}</button>
