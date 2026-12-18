@@ -40,3 +40,25 @@ apply" comes later; interests are used for matching, hobbies are kept for HR to 
 - **API:** the "talent pool API" block in `api_integration.test.ts`.
 - **E-mail wording:** `talent_pool_mail.test.ts`.
 - **HR page:** `ui_talent_pool.test.mjs`.
+
+## Kinds of work (16 Dec 2026, migration `20270509000200_career_talent_kinds.sql`)
+
+Owner's decision: a candidate who finds no suitable role picks up to 3 kinds of work from a fixed list, so HR can filter the pool and the daily
+match can use it. Typed interests stay as they are (matching on words). Members who joined before are shown as **Not chosen** (no guessing).
+
+- **The list:** `SALES`, `MARKETING`, `TECH`, `SUPPORT`, `DESIGN`, `ACCOUNTS` (shown as "Accounts and admin"), `HR` (shown as "HR and recruitment"),
+  `OTHER`. The same list is in the database (check constraint), `TALENT_KINDS` in `shared/validation.ts` and the HR screen.
+- **Database:** `career_applicants.talent_kinds text[]` (default empty, at most 3, every value from the list). `career_talent_pool()` returns
+  `kinds`; `career_talent_pool_set` accepts `kinds` (a list, sorted and without repeats) and keeps the old ones when it is not sent.
+  `recruiter_talent_pool(p_search, p_page, p_kind)` takes an optional kind (`NONE` = not chosen), returns each member's `kinds` and
+  `kindCounts` (how many members each button would show for the current search). The old two-argument function is replaced by this one, so
+  code that still calls it with two arguments keeps working.
+- **Matching:** `private.talent_kind_words(kinds)` turns a kind into the start of words looked for in a vacancy's title or team (for example
+  Sales: sales, telecall, calling; HR: recruit, hr, human, talent). `OTHER` matches nothing by itself. The weekly limit of 3 e-mails is unchanged.
+- **API:** `POST /candidate/talent-pool` accepts `kinds` (up to 3); `GET /recruiter/talent-pool?kind=SALES|...|NONE`.
+- **HR screen:** filter buttons with counts (shown only when the database answers with `kindCounts`) and a "Kind of work" line on each card.
+- **Before the migration is run:** the careers site and the API still work; `kinds` is ignored by the old database, the HR filter buttons do not
+  appear, and the kind filter is sent only when a button is pressed.
+- **Careers site:** the role finder's "kind of work" question becomes buttons (a separate change in the careers repository).
+- **Tests:** `supabase/tests/career_talent_kinds_test.sql`, the "talent kinds API" block in `api_integration.test.ts`, `ui_talent_pool.test.mjs`.
+

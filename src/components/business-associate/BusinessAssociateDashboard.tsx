@@ -38,6 +38,7 @@ const ResearchWorkspacePage = lazyPage(() => import('./ResearchWorkspacePage'), 
 const SubscriptionsPage = lazyPage(() => import('./SubscriptionsPage'), 'SubscriptionsPage');
 const DemoSetupPage = lazyPage(() => import('../demo-pipeline/DemoSetupPage'), 'DemoSetupPage');
 const QuotationsPage = lazyPage(() => import('../quotations/QuotationsPage'), 'QuotationsPage');
+const ProposalsPage = lazyPage(() => import('../quotations/ProposalsPage'), 'ProposalsPage');
 const CrocodialWorkspacePage = lazyPage(() => import('./CrocodialWorkspacePage'), 'CrocodialWorkspacePage');
 const MyAvailabilityPage = lazyPage(() => import('./MyAvailabilityPage'), 'MyAvailabilityPage');
 const MyAppointmentsPage = lazyPage(() => import('../demo-pipeline/MyAppointmentsPage'), 'MyAppointmentsPage');
@@ -217,6 +218,7 @@ export const BusinessAssociateDashboard: React.FC = () => {
             />
           )}
           {page === 'quotations' && <QuotationsPage key={key} />}
+          {page === 'proposals' && <ProposalsPage key={key} onOpen={quotationId => go('quotation', { quotationId })} />}
           {page === 'quotation' && <QuotationPage key={key} go={go} initialContactId={target.contactId} initialQuotationId={target.quotationId} />}
           {page === 'demos' && <DemoSchedulePage key={key} go={go} initialContactId={target.contactId} openNew={!!target.newDemo} />}
           {page === 'scope' && <ScopePage key={key} go={go} initialContactId={target.contactId} initialScopeId={target.scopeId} />}

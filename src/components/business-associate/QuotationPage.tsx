@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, CheckCircle2, Download, Eye, FilePlus2, FileText, Pencil, Plus, Save, Send, ShieldCheck, Sparkles, Trash2, XCircle } from 'lucide-react';
-import type { BaQuotationRow, QuotationDetail, ServicePrice } from '../../../shared/contracts';
+import { ArrowLeft, CheckCircle2, Download, Eye, FilePlus2, FileText, Globe2, Pencil, Plus, Save, Send, ShieldCheck, Sparkles, Trash2, XCircle } from 'lucide-react';
+import type { BaQuotationRow, CatalogPackage, QuotationDetail, ServicePrice } from '../../../shared/contracts';
+import { catalogApi } from '../../lib/api/proposals';
+import { CatalogCart, planText, type CartLine } from '../quotations/CatalogCart';
+import { ProposalPanel } from '../quotations/ProposalPanel';
 import { errorMessage } from '../../lib/api/client';
 import { businessAssociateApi, quotationsApi, type BaQuotationBody } from '../../lib/api/endpoints';
 import { baQuotationSource, type QuotationClient, type QuotationSource } from '../quotations/sources';
@@ -11,7 +14,8 @@ import { EmptyState, dateText, tcBtn, tcInput, tcSelect } from '../telecaller/ui
 import type { BaNavigate } from './BusinessAssociateDashboard';
 import { DocBadge, approvalBadge, inr, notifyBaChanged, openFile } from './ui';
 
-interface Line { serviceCode: string; description: string; quantity: string; unitPrice: string; discountPct: string; gstRate: string }
+/** A price-list service line (serviceCode) or a catalogue package line (packageId: the database prices it from the catalogue). */
+interface Line { packageId: string; serviceCode: string; description: string; quantity: string; unitPrice: string; discountPct: string; gstRate: string }
 interface Form {
   lines: Line[];
   gstApplicable: boolean;
@@ -42,7 +46,7 @@ const emptyForm = (): Form => ({
   commercialTerms: '', implementationTimeline: '', exclusions: '', extraNotes: '', serviceDescriptions: {}
 });
 const toForm = (q: QuotationDetail): Form => ({
-  lines: q.items.map(i => ({ serviceCode: i.serviceCode, description: i.description || '', quantity: String(i.quantity), unitPrice: String(i.unitPrice), discountPct: String(i.discountPct), gstRate: String(i.gstRate) })),
+  lines: q.items.map(i => ({ packageId: i.packageId || '', serviceCode: i.serviceCode, description: i.description || '', quantity: String(i.quantity), unitPrice: String(i.unitPrice), discountPct: String(i.discountPct), gstRate: String(i.gstRate) })),
   gstApplicable: q.gstApplicable, validityDays: q.validityDays ? String(q.validityDays) : '', paymentTerms: q.paymentTerms || '', timeline: q.timeline || '', notes: q.notes || '',
   introduction: q.content.introduction || '', understanding: q.content.understanding || '', recommendedServices: q.content.recommendedServices || '', scopeSummary: q.content.scopeSummary || '',
   commercialTerms: q.content.commercialTerms || '', implementationTimeline: q.content.implementationTimeline || '', exclusions: (q.content.exclusions || []).join('\n'), extraNotes: (q.content.notes || []).join('\n'),
@@ -50,7 +54,10 @@ const toForm = (q: QuotationDetail): Form => ({
 });
 const lines = (s: string) => s.split('\n').map(x => x.trim()).filter(Boolean);
 const toBody = (f: Form): BaQuotationBody => ({
-  items: f.lines.map(l => ({ serviceCode: l.serviceCode, description: l.description.trim() || null, quantity: Number(l.quantity), unitPrice: Number(l.unitPrice), discountPct: Number(l.discountPct || 0), gstRate: Number(l.gstRate || 0) })),
+  items: f.lines.map(l => l.packageId
+    // the price, GST and name come from the catalogue; a typed price is only kept for a package with no confirmed price (flagged, blocks finalising)
+    ? { packageId: l.packageId, description: l.description.trim() || null, quantity: Number(l.quantity), discountPct: Number(l.discountPct || 0), ...(l.unitPrice !== '' ? { unitPrice: Number(l.unitPrice) } : {}) }
+    : { serviceCode: l.serviceCode, description: l.description.trim() || null, quantity: Number(l.quantity), unitPrice: Number(l.unitPrice), discountPct: Number(l.discountPct || 0), gstRate: Number(l.gstRate || 0) }),
   gstApplicable: f.gstApplicable,
   validityDays: f.validityDays ? Number(f.validityDays) : null,
   paymentTerms: f.paymentTerms.trim() || null,
@@ -63,13 +70,15 @@ const toBody = (f: Form): BaQuotationBody => ({
 });
 
 /** The same arithmetic the database does (whole paise per line), only to show the figures while typing; the saved figures are the database's. */
-function estimate(f: Form) {
+function estimate(f: Form, catalog?: Map<string, CatalogPackage>) {
   let sub = 0, disc = 0, taxable = 0, tax = 0;
   const per = f.lines.map(l => {
-    const gross = Math.round((Number(l.quantity) || 0) * (Number(l.unitPrice) || 0) * 100);
+    const pkg = l.packageId ? catalog?.get(l.packageId) : undefined;
+    const unit = pkg?.price ?? (Number(l.unitPrice) || 0);
+    const gross = Math.round((Number(l.quantity) || 0) * unit * 100);
     const d = Math.round((gross * (Number(l.discountPct) || 0)) / 100);
     const base = gross - d;
-    const g = f.gstApplicable ? Math.round((base * (Number(l.gstRate) || 0)) / 100) : 0;
+    const g = f.gstApplicable ? Math.round((base * (pkg ? pkg.gstRate : Number(l.gstRate) || 0)) / 100) : 0;
     sub += gross; disc += d; taxable += base; tax += g;
     return (base + g) / 100;
   });
@@ -92,7 +101,7 @@ const QuotationList: React.FC<{ onNew: () => void; onOpen: (id: string) => void 
   const download = async (id: string) => { const m = await openFile(() => businessAssociateApi.quotationFile(id, 'download')); if (m) setError(m); };
   return (
     <div className="space-y-5">
-      <PageTitle title="Quotation" subtitle="Draft client quotations with AI, check them, and save them as PDFs against the client." actions={<button type="button" className={tcBtn.primary} onClick={onNew}><Plus className="w-4 h-4" aria-hidden="true" /> New quotation</button>} />
+      <PageTitle title="Quotation" subtitle="Build client quotations from the price list, then share them as a personalised web proposal." actions={<button type="button" className={tcBtn.primary} onClick={onNew}><Plus className="w-4 h-4" aria-hidden="true" /> New quotation</button>} />
       {error && <ErrorBanner message={error} onRetry={load} />}
       <Card>
         {rows === null ? <Spinner label="Loading quotations…" /> : rows.length === 0 ? (
@@ -140,6 +149,7 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
   const [search, setSearch] = useState('');
   const contacts = source.useClients(search);
   const [prices, setPrices] = useState<ServicePrice[]>([]);
+  const [catalog, setCatalog] = useState<CatalogPackage[]>([]);
   const [q, setQ] = useState<QuotationDetail | null>(null);
   const [contactId, setContactId] = useState(startContact || '');
   const [contact, setContact] = useState<QuotationClient | null>(null);
@@ -155,9 +165,12 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
 
   const final = !!q && q.status !== 'DRAFT';
   const priceOf = useMemo(() => new Map(prices.map(p => [p.serviceCode, p])), [prices]);
-  const est = useMemo(() => estimate(form), [form]);
+  const catalogById = useMemo(() => new Map(catalog.map(p => [p.packageId, p])), [catalog]);
+  const est = useMemo(() => estimate(form, catalogById), [form, catalogById]);
 
   useEffect(() => { source.prices().then(setPrices, err => setError(errorMessage(err))); }, [source]);
+  // an older database (migration not run) or a role without the price list: the cart is simply not shown
+  useEffect(() => { catalogApi.list().then(c => setCatalog(c.items.filter(p => p.isActive)), () => setCatalog([])); }, []);
   useEffect(() => {
     if (!id) return;
     setLoading(true);
@@ -172,12 +185,18 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
   const setLine = (i: number, patch: Partial<Line>) => setForm(f => ({ ...f, lines: f.lines.map((l, j) => (j === i ? { ...l, ...patch } : l)) }));
   const addLine = (code?: string) => {
     const p = code ? priceOf.get(code) : undefined;
-    setForm(f => ({ ...f, lines: [...f.lines, { serviceCode: code || '', description: '', quantity: '1', unitPrice: p?.priced ? String(p.unitPrice) : '', discountPct: '0', gstRate: p?.priced ? String(p.gstRate) : '0' }] }));
+    setForm(f => ({ ...f, lines: [...f.lines, { packageId: '', serviceCode: code || '', description: '', quantity: '1', unitPrice: p?.priced ? String(p.unitPrice) : '', discountPct: '0', gstRate: p?.priced ? String(p.gstRate) : '0' }] }));
   };
   const chooseService = (i: number, code: string) => {
     const p = priceOf.get(code);
     setLine(i, { serviceCode: code, unitPrice: p?.priced ? String(p.unitPrice) : '', gstRate: p?.priced ? String(p.gstRate) : '0', discountPct: '0' });
   };
+  const addPackage = (packageId: string) => setForm(f => {
+    const at = f.lines.findIndex(l => l.packageId === packageId);
+    if (at >= 0) return { ...f, lines: f.lines.map((l, j) => (j === at ? { ...l, quantity: String((Number(l.quantity) || 0) + 1) } : l)) };
+    const price = catalogById.get(packageId)?.price;
+    return { ...f, lines: [...f.lines, { packageId, serviceCode: '', description: '', quantity: '1', unitPrice: price == null ? '' : String(price), discountPct: '0', gstRate: '0' }] };
+  });
   const addInterested = () => {
     const have = new Set(form.lines.map(l => l.serviceCode));
     (contact?.services ?? []).filter(code => !have.has(code)).forEach(code => addLine(code));
@@ -196,9 +215,9 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
   const validate = () => {
     if (!contactId) return 'Select the client first.';
     if (form.lines.length === 0) return 'Add at least one service.';
-    if (form.lines.some(l => !l.serviceCode)) return 'Choose a service on every line.';
+    if (form.lines.some(l => !l.packageId && !l.serviceCode)) return 'Choose a service on every line.';
     if (form.lines.some(l => !(Number(l.quantity) > 0))) return 'Enter a quantity above 0 on every line.';
-    if (form.lines.some(l => l.unitPrice === '' || Number(l.unitPrice) < 0)) return 'Enter the unit price on every line.';
+    if (form.lines.some(l => !l.packageId && (l.unitPrice === '' || Number(l.unitPrice) < 0))) return 'Enter the unit price on every line.';
     return null;
   };
   const save = async (): Promise<QuotationDetail | null> => {
@@ -221,8 +240,11 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
     const s = await save();
     if (!s) return;
     apply(await source.finalize(s.id));
-    say('The quotation is final and its PDF is saved against the client.');
+    say(source.proposalFirst ? 'The quotation is final. Now review the web proposal below, preview it and publish it.' : 'The quotation is final and its PDF is saved against the client.');
   });
+  // Business Associate: the client step is the web proposal (Review Proposal → Preview → Approve & Publish → Send on WhatsApp)
+  const toProposal = () => setTimeout(() => document.getElementById('web-proposal')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
+  const onReviewProposal = () => act('save', async () => { const s = q && final ? q : await save(); if (!s) return; if (!q) onOpen(s.id); toProposal(); });
   const onRevise = () => act('revise', async () => { if (q) { const d = await source.revise(q.id); apply(d); onOpen(d.id); say(`Revision ${d.revision} started.`); } });
   const onFile = (action: 'view' | 'download') => act(action, async () => { if (q) { const m = await openFile(() => source.file(q.id, action)); if (m) setError(m); } });
 
@@ -266,7 +288,7 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
       {q && q.status === 'DRAFT' && (q.approvalRequired ?? q.needsApproval) && (
         <div data-testid="quote-approval" className={`p-3 rounded-xl border text-sm ${q.approvalStatus === 'APPROVED' ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : q.approvalStatus === 'REJECTED' ? 'bg-rose-50 border-rose-200 text-rose-900' : 'bg-amber-50 border-amber-200 text-amber-900'}`}>
           <p className="font-semibold flex items-center gap-1.5"><ShieldCheck className="w-4 h-4" aria-hidden="true" />
-            {q.approvalStatus === 'APPROVED' ? `Discount approved${q.approvedBy ? ` by ${q.approvedBy}` : ''}. You can generate the PDF.`
+            {q.approvalStatus === 'APPROVED' ? `Discount approved${q.approvedBy ? ` by ${q.approvedBy}` : ''}. ${source.proposalFirst ? 'You can finalise it.' : 'You can generate the PDF.'}`
               : q.approvalStatus === 'PENDING' ? 'Waiting for the CEO\'s approval of the discount.'
               : q.approvalStatus === 'REJECTED' ? `The discount was refused${q.approvalNote ? `: ${q.approvalNote}` : '.'} Change the prices, then ask again.`
               : 'Needs the CEO\'s approval: this quotation has a discount or a price below the price list.'}
@@ -298,7 +320,10 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
             <dl className="grid grid-cols-2 gap-3 text-sm">
               <div><dt className="text-xs font-medium text-slate-500">Company</dt><dd>{contact.company || '-'}</dd></div>
               <div><dt className="text-xs font-medium text-slate-500">Contact</dt><dd>{contact.phone || '-'}{contact.email ? ` · ${contact.email}` : ''}</dd></div>
-              <div className="col-span-2"><dt className="text-xs font-medium text-slate-500">Business details</dt><dd className="whitespace-pre-wrap">{contact.details || '-'}</dd></div>
+              {contact.context ? contact.context.map(r => (
+                <div key={r.label} className="col-span-2 sm:col-span-1"><dt className="text-xs font-medium text-slate-500">{r.label}</dt>
+                  <dd className="break-words">{r.href ? <a href={r.href} target="_blank" rel="noopener noreferrer" className="text-blue-700 underline">{r.value}</a> : r.value}</dd></div>
+              )) : <div className="col-span-2"><dt className="text-xs font-medium text-slate-500">Business details</dt><dd className="whitespace-pre-wrap">{contact.details || '-'}</dd></div>}
               <div className="col-span-2"><dt className="text-xs font-medium text-slate-500">Requirements</dt><dd className="whitespace-pre-wrap">{client && 'requirements' in client && client.requirements ? client.requirements : source.searchable ? 'Write them in the notes below so the AI can use them.' : 'Not written yet. Add them in Tasks so the AI can use them.'}</dd></div>
             </dl>
           )}
@@ -308,8 +333,20 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
 
       <Section title="Services and pricing" hint="Prices start from the approved price list. A price that differs, or a service with no approved price, is flagged for review.">
         {prices.length > 0 && prices.every(p => !p.priced) && <p className="mb-3 text-sm text-amber-700">No approved prices have been set up yet. Ask your Department Head to add them; prices you type are flagged.</p>}
+        {catalog.length > 0 && (
+          <div className="mb-4">
+            <CatalogCart catalog={catalog} readOnly={ro} gstApplicable={form.gstApplicable}
+              lines={form.lines.map((line, index) => ({ index, line: line as CartLine })).filter(x => x.line.packageId)}
+              totals={q && !busy ? { subtotal: q.subtotal, discount: q.discountTotal, tax: q.taxTotal, total: q.total } : est}
+              perLine={i => est.per[i]} onAdd={addPackage} onChange={(i, patch) => setLine(i, patch.packageId ? { ...patch, unitPrice: catalogById.get(patch.packageId)?.price?.toString() ?? '' } : patch)}
+              onRemove={i => set('lines', form.lines.filter((_, j) => j !== i))}
+              onSaveDraft={notMine ? undefined : () => void onSave()} onReview={source.proposalFirst && !notMine ? () => void onReviewProposal() : () => setPreview(true)} busy={busy !== null} />
+            {form.lines.some(l => !l.packageId) && <p className="mt-3 text-xs font-semibold text-slate-500">Price-list services</p>}
+          </div>
+        )}
         <div className="space-y-3">
           {form.lines.map((l, i) => {
+            if (l.packageId) return null;
             const p = priceOf.get(l.serviceCode);
             return (
               <div key={i} className="rounded-xl border border-slate-200 p-3 space-y-2">
@@ -333,14 +370,15 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
           })}
           {!ro && (
             <div className="flex flex-wrap gap-2">
-              <button type="button" className={tcBtn.secondary} onClick={() => addLine()}><Plus className="w-4 h-4" aria-hidden="true" /> Add service</button>
-              {contact && contact.services.length > 0 && <button type="button" className={tcBtn.secondary} onClick={addInterested}>Add the services the client asked for</button>}
+              {/* with the package catalogue the cart above is the only way to add services; the old rows stay only for older quotations */}
+              {catalog.length === 0 && <button type="button" className={tcBtn.secondary} onClick={() => addLine()}><Plus className="w-4 h-4" aria-hidden="true" /> Add service</button>}
+              {catalog.length === 0 && contact && contact.services.length > 0 && <button type="button" className={tcBtn.secondary} onClick={addInterested}>Add the services the client asked for</button>}
             </div>
           )}
           <label className="flex items-center gap-2 text-sm text-slate-700 pt-1"><input type="checkbox" className="rounded border-slate-300" disabled={ro} checked={form.gstApplicable} onChange={e => set('gstApplicable', e.target.checked)} /> GST applies to this quotation (no tax is added unless you tick this)</label>
         </div>
         {flags.length > 0 && <ul className="mt-3 space-y-1" aria-label="Price review">{flags.map((f, i) => <li key={i} className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-1.5">{f.message}</li>)}</ul>}
-        <dl className="mt-4 ml-auto max-w-xs space-y-1 text-sm" data-testid="quote-totals">
+        <dl className={`mt-4 ml-auto max-w-xs space-y-1 text-sm ${catalog.length > 0 && !form.lines.some(l => !l.packageId) ? 'sr-only' : ''}`} data-testid="quote-totals">
           <div className="flex justify-between"><dt className="text-slate-500">Subtotal</dt><dd>{inr(q && !busy ? q.subtotal : est.subtotal)}</dd></div>
           {(q ? q.discountTotal : est.discount) > 0 && <div className="flex justify-between"><dt className="text-slate-500">Discount</dt><dd>- {inr(q ? q.discountTotal : est.discount)}</dd></div>}
           {form.gstApplicable && <div className="flex justify-between"><dt className="text-slate-500">GST</dt><dd>{inr(q ? q.taxTotal : est.tax)}</dd></div>}
@@ -379,7 +417,7 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
             <div>
               <span className={`${'block text-xs font-medium text-slate-600 mb-1'}`}>Service descriptions</span>
               <div className="space-y-2">{form.lines.filter(l => l.serviceCode).map(l => (
-                <div key={l.serviceCode}><label className="text-xs font-medium text-slate-500" htmlFor={`qt-sd-${l.serviceCode}`}>{priceOf.get(l.serviceCode)?.name || l.serviceCode}</label>
+                <div key={l.serviceCode}><label className="text-xs font-medium text-slate-500" htmlFor={`qt-sd-${l.serviceCode}`}>{priceOf.get(l.serviceCode)?.name || (l.packageId && catalogById.get(l.packageId) ? `${catalogById.get(l.packageId)!.serviceName} (${planText(catalogById.get(l.packageId)!)})` : l.serviceCode)}</label>
                   <textarea id={`qt-sd-${l.serviceCode}`} className={`${tcInput} min-h-[60px]`} disabled={ro} maxLength={1500} value={form.serviceDescriptions[l.serviceCode] || ''} onChange={e => set('serviceDescriptions', { ...form.serviceDescriptions, [l.serviceCode]: e.target.value })} /></div>
               ))}</div>
             </div>
@@ -389,7 +427,9 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
         </div>
       </Section>
 
-      {preview && <QuotationPreview form={form} q={q} est={est} names={Object.fromEntries(prices.map(p => [p.serviceCode, p.name]))} client={client ? { name: client.name, company: client.company ?? null } : null} />}
+      {q && q.isMine && <div id="web-proposal" className="scroll-mt-4"><ProposalPanel quotation={q} /></div>}
+
+      {preview && <QuotationPreview form={form} q={q} est={est} names={{ ...Object.fromEntries(prices.map(p => [p.serviceCode, p.name])), ...Object.fromEntries(catalog.map(p => [p.packageId, `${p.serviceName} (${p.planLabel || p.plan})`])) }} client={client ? { name: client.name, company: client.company ?? null } : null} />}
 
       <div className="sticky bottom-0 z-10 -mx-4 sm:mx-0 border-t sm:border sm:rounded-2xl border-slate-200 bg-white/95 backdrop-blur p-3 flex flex-wrap items-center gap-2 shadow-sm">
         {notMine && !final ? (
@@ -400,17 +440,21 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
             <button type="button" className={tcBtn.secondary} onClick={() => setPreview(p => !p)}><Eye className="w-4 h-4" aria-hidden="true" /> {preview ? 'Hide preview' : 'Preview'}</button>
             {q && <button type="button" className={tcBtn.secondary} onClick={() => void onReview()} disabled={busy !== null || reviewed}>{reviewed ? 'Reviewed ✓' : 'I have reviewed this draft'}</button>}
             <span className="flex-1" />
-            {needsReview && <span className="text-xs text-amber-700">Review the AI draft before generating the PDF.</span>}
-            {!needsReview && blocked && <span className="text-xs text-amber-700">The CEO approves the discount before the PDF.</span>}
-            <button type="button" className={tcBtn.primary} onClick={() => void onFinalize()} disabled={busy !== null || needsReview || !q || blocked}><FileText className="w-4 h-4" aria-hidden="true" /> {busy === 'final' ? 'Generating…' : 'Generate PDF'}</button>
+            {needsReview && <span className="text-xs text-amber-700">Review the AI draft before {source.proposalFirst ? 'finalising' : 'generating the PDF'}.</span>}
+            {!needsReview && blocked && <span className="text-xs text-amber-700">The CEO approves the discount before {source.proposalFirst ? 'it is finalised' : 'the PDF'}.</span>}
+            {source.proposalFirst && flags.some(f => f.kind === 'PRICE_PENDING') && <span className="text-xs text-amber-700">Some packages need price confirmation before the quotation can be finalised and published.</span>}
+            {source.proposalFirst
+              ? <button type="button" className={tcBtn.primary} onClick={() => void onFinalize()} disabled={busy !== null || needsReview || !q || blocked || flags.some(f => f.kind === 'PRICE_PENDING')}><CheckCircle2 className="w-4 h-4" aria-hidden="true" /> {busy === 'final' ? 'Finalising…' : 'Finalise quotation'}</button>
+              : <button type="button" className={tcBtn.primary} onClick={() => void onFinalize()} disabled={busy !== null || needsReview || !q || blocked}><FileText className="w-4 h-4" aria-hidden="true" /> {busy === 'final' ? 'Generating…' : 'Generate PDF'}</button>}
           </>
         ) : (
           <>
-            <button type="button" className={tcBtn.primary} onClick={() => void onFile('download')} disabled={busy !== null}><Download className="w-4 h-4" aria-hidden="true" /> Download PDF</button>
-            <button type="button" className={tcBtn.secondary} onClick={() => void onFile('view')} disabled={busy !== null}><Eye className="w-4 h-4" aria-hidden="true" /> View PDF</button>
+            {source.proposalFirst && q?.isMine && <button type="button" className={tcBtn.primary} onClick={toProposal}><Globe2 className="w-4 h-4" aria-hidden="true" /> Review Proposal</button>}
+            <button type="button" className={source.proposalFirst ? tcBtn.secondary : tcBtn.primary} onClick={() => void onFile('download')} disabled={busy !== null}><Download className="w-4 h-4" aria-hidden="true" /> {source.proposalFirst ? 'PDF copy' : 'Download PDF'}</button>
+            {!source.proposalFirst && <button type="button" className={tcBtn.secondary} onClick={() => void onFile('view')} disabled={busy !== null}><Eye className="w-4 h-4" aria-hidden="true" /> View PDF</button>}
             {q?.isMine !== false && <button type="button" className={tcBtn.secondary} onClick={() => void onRevise()} disabled={busy !== null}><FilePlus2 className="w-4 h-4" aria-hidden="true" /> Create revision</button>}
             <span className="flex-1" />
-            {q?.isMine && (q.status === 'FINAL' || q.status === 'SENT') && <button type="button" className={tcBtn.primary} onClick={() => void onSend()} disabled={busy !== null}><Send className="w-4 h-4" aria-hidden="true" /> {busy === 'send' ? 'Sending…' : q.status === 'SENT' ? 'Send again' : 'Send to client'}</button>}
+            {!source.proposalFirst && q?.isMine && (q.status === 'FINAL' || q.status === 'SENT') && <button type="button" className={tcBtn.primary} onClick={() => void onSend()} disabled={busy !== null}><Send className="w-4 h-4" aria-hidden="true" /> {busy === 'send' ? 'Sending…' : q.status === 'SENT' ? 'Send again' : 'Send to client'}</button>}
             {q?.status === 'SENT' && <>
               <button type="button" className={tcBtn.secondary} onClick={() => void onOutcome('ACCEPTED')} disabled={busy !== null}><CheckCircle2 className="w-4 h-4" aria-hidden="true" /> Client accepted</button>
               <button type="button" className={tcBtn.secondary} onClick={() => void onOutcome('REJECTED')} disabled={busy !== null}><XCircle className="w-4 h-4" aria-hidden="true" /> Client rejected</button>
@@ -430,7 +474,7 @@ const QuotationPreview: React.FC<{ form: Form; q: QuotationDetail | null; est: R
     {form.introduction && <p className="text-sm whitespace-pre-wrap">{form.introduction}</p>}
     {form.understanding && <><h3 className="font-bold text-sm">Understanding of your requirements</h3><p className="text-sm whitespace-pre-wrap">{form.understanding}</p></>}
     <table className="w-full text-left text-sm min-w-[900px]"><thead><tr className="text-left text-xs text-slate-500"><th>Service</th><th className="text-right">Qty</th><th className="text-right">Unit price</th><th className="text-right">Total</th></tr></thead>
-      <tbody>{form.lines.map((l, i) => <tr key={i} className="border-t border-slate-100"><td className="py-1.5">{names[l.serviceCode] || l.serviceCode}{form.serviceDescriptions[l.serviceCode] ? <div className="text-xs text-slate-500">{form.serviceDescriptions[l.serviceCode]}</div> : null}</td><td className="text-right">{l.quantity}</td><td className="text-right">{inr(Number(l.unitPrice))}</td><td className="text-right">{inr(est.per[i])}</td></tr>)}</tbody></table>
+      <tbody>{form.lines.map((l, i) => <tr key={i} className="border-t border-slate-100"><td className="py-1.5">{names[l.packageId] || names[l.serviceCode] || l.serviceCode}{form.serviceDescriptions[l.serviceCode] ? <div className="text-xs text-slate-500">{form.serviceDescriptions[l.serviceCode]}</div> : null}</td><td className="text-right">{l.quantity}</td><td className="text-right">{inr(Number(l.unitPrice))}</td><td className="text-right">{inr(est.per[i])}</td></tr>)}</tbody></table>
     <p className="text-right font-bold">Total {inr(q ? q.total : est.total)}{form.gstApplicable ? ' (including GST)' : ' (GST not applied)'}</p>
     {form.paymentTerms && <p className="text-sm"><b>Payment terms:</b> {form.paymentTerms}</p>}
     {form.validityDays && <p className="text-sm"><b>Valid for:</b> {form.validityDays} days</p>}

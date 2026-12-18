@@ -11409,7 +11409,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   q = await api('sa', 'POST', `/ai-studio/reports/${report1}/review`, { decision: 'APPROVE', comment: 'Approved' });
   check(q.status === 409, 'AI Studio: the Super Admin has no approval step after the Team Lead\'s (20270308000100)', q);
   q = await api('aim1', 'GET', `/ai-studio/reports/${report1}`);
-  // the Team Lead's approval sent it to HR: one "Sent to HR" entry besides the five steps (created, submitted, returned, resubmitted, approved)
+  // a Team Member's report reaches HR at each submission (20270506000100): the five steps (created, submitted, returned, resubmitted, approved) and one "Sent to HR" entry per submission (two)
   check(q.status === 200 && q.json.data.status === 'APPROVED' && q.json.data.history.filter((h: any) => h.action !== 'SENT_TO_HR').length === 5
     && q.json.data.history.filter((h: any) => h.action === 'SENT_TO_HR').length === 2 /* one per submitted revision: the report was returned and resubmitted (20270506000100) */ && q.json.data.history[0].action === 'CREATED' && q.json.data.history[1].action === 'SUBMITTED'
     && q.json.data.history.filter((h: any) => h.action !== 'SENT_TO_HR').slice(-1)[0].actorName === 'AI Lead One'
@@ -19664,6 +19664,44 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status < 300 && r.json.data.member === false, 'talent pool API: the candidate leaves', r);
   r = await api('rrec1', 'GET', '/recruiter/talent-pool?q=cricket');
   check(r.status === 200 && r.json.data.total === 0, 'talent pool API: after leaving they are no longer in the pool', r.json);
+}
+
+// Talent pool kinds of work (20270509000200): up to 3 kinds from a list; HR filters by kind
+{
+  let r = await api('rrcand', 'POST', '/candidate/talent-pool', { join: true, kinds: ['PILOT'] });
+  check(r.status === 422, 'talent kinds API: a kind outside the list is refused (422)', r);
+  r = await api('rrcand', 'POST', '/candidate/talent-pool', { join: true, kinds: ['SALES', 'TECH', 'DESIGN', 'HR'] });
+  check(r.status === 422, 'talent kinds API: more than 3 kinds are refused (422)', r);
+  r = await api('rrcand', 'POST', '/candidate/talent-pool', { join: true, kinds: 'SALES' });
+  check(r.status === 422, 'talent kinds API: the kinds are a list (422)', r);
+  r = await api('rrcand', 'POST', '/candidate/talent-pool', { join: true, interests: 'graphic design', hobbies: 'cricket', jobType: 'FULL_TIME', kinds: ['TECH', 'SALES'] });
+  check(r.status < 300 && r.json.data.member === true && JSON.stringify(r.json.data.kinds) === JSON.stringify(['SALES', 'TECH']), 'talent kinds API: the candidate joins with kinds', r);
+  r = await api('rrcand', 'GET', '/candidate/talent-pool');
+  check(r.status === 200 && JSON.stringify(r.json.data.kinds) === JSON.stringify(['SALES', 'TECH']), 'talent kinds API: the candidate reads their kinds back', r);
+  r = await api('a', 'GET', '/recruiter/talent-pool?kind=SALES');
+  check(r.status === 403, 'talent kinds API: another department cannot filter the pool (403)', r);
+  r = await api('rrec1', 'GET', '/recruiter/talent-pool?kind=PILOT');
+  check(r.status === 422, 'talent kinds API: an unknown kind filter is refused (422)', r);
+  r = await api('rrec1', 'GET', '/recruiter/talent-pool?kind=SALES');
+  check(r.status === 200 && r.json.data.total >= 1 && r.json.data.items.every((x: any) => x.kinds.includes('SALES')) && r.json.data.kindCounts.SALES >= 1, 'talent kinds API: HR filters the pool by kind', r.json);
+  r = await api('rrec1', 'GET', '/recruiter/talent-pool?kind=NONE');
+  check(r.status === 200 && r.json.data.items.every((x: any) => x.kinds.length === 0), 'talent kinds API: Not chosen lists members with no kind', r.json);
+  r = await api('rrcand', 'POST', '/candidate/talent-pool', { join: false });
+  check(r.status < 300 && r.json.data.member === false, 'talent kinds API: the candidate leaves again', r);
+}
+
+// Web proposals (20270520000100): the public link takes no login and gives nothing away for a wrong token; the catalogue needs a session
+{
+  let r = await api(null, 'GET', '/public/proposals/short');
+  check(r.status >= 400 && r.status < 500, 'proposal API: a malformed link is refused, not an error', r);
+  r = await api(null, 'GET', `/public/proposals/${'Z'.repeat(32)}`);
+  check(r.status === 404, 'proposal API: an unknown link is not found (404)', r);
+  r = await api(null, 'POST', `/public/proposals/${'Z'.repeat(32)}/respond`, { version: 1, kind: 'ACCEPTED' });
+  check(r.status === 404, 'proposal API: no answer to an unknown link (404)', r);
+  r = await api(null, 'GET', '/catalog/packages');
+  check(r.status === 401, 'proposal API: the catalogue needs a session (401)', r);
+  r = await api(null, 'GET', '/proposals');
+  check(r.status === 401, 'proposal API: the tracking list needs a session (401)', r);
 }
 
 // --- HR: Sync All Employee Data and Daily Reports (20270509000100): HR asks for the read of every connected employee through the existing refresh (scope HR) and

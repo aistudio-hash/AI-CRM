@@ -75,6 +75,8 @@ async function api(route) {
   const m = p.match(/^\/quotations\/q-1(?:\/(.*))?$/);
   if (m) {
     const action = m[1];
+    // the web proposal of the quotation (20270520000100): none prepared yet
+    if (action === 'proposal' && req.method() === 'GET') return ok(null);
     if (!action && req.method() === 'PATCH') { const c = calc(body.items ?? store.items); Object.assign(store, c, { approvalRequired: c.needsApproval, paymentTerms: body.paymentTerms ?? store.paymentTerms, validityDays: body.validityDays ?? store.validityDays }); if (c.needsApproval && store.approvalStatus === 'APPROVED') store.approvalStatus = 'APPROVED'; }
     if (action === 'request-approval') store.approvalStatus = 'PENDING';
     if (action === 'decide') { store.approvalStatus = body.approve ? 'APPROVED' : 'REJECTED'; store.approvedBy = 'Chandra CEO'; }

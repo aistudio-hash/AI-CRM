@@ -72,9 +72,21 @@ export class DemoPipelineService {
     try { return await this.busy(ids, from, to); } catch { return {}; }
   }
 
-  context(lead: unknown): Promise<DemoBookingContext> { return this.repo.context(parse(uuidSchema, lead)); }
+  async context(lead: unknown): Promise<DemoBookingContext> {
+    const id = parse(uuidSchema, lead);
+    // the pincode (20270520000100) is read alongside; before that migration it is simply absent
+    const [ctx, pincode] = await Promise.all([this.repo.context(id), this.repo.pincode(id).catch(() => undefined)]);
+    return ctx.business && pincode !== undefined ? { ...ctx, business: { ...ctx.business, pincode } } : ctx;
+  }
   /** The booking form's business details (20270502000200): the database fills only what the lead has empty and requires the category and city. */
-  saveBusinessDetails(lead: unknown, body: unknown) { return this.repo.saveBusinessDetails(parse(uuidSchema, lead), parse(demoBusinessDetailsSchema, body)); }
+  async saveBusinessDetails(lead: unknown, body: unknown) {
+    const id = parse(uuidSchema, lead);
+    const { pincode, ...details } = parse(demoBusinessDetailsSchema, body);
+    const r = await this.repo.saveBusinessDetails(id, details);
+    if (!pincode) return r;
+    const stored = await this.repo.pincode(id, pincode);
+    return stored === pincode ? { ...r, saved: [...r.saved, 'pincode'] } : { ...r, kept: [...r.kept, 'pincode'] };
+  }
 
   baOptions(lead: unknown, query: unknown): Promise<DemoBaOptions> {
     const q = parse(demoBaOptionsQuerySchema, query ?? {});
