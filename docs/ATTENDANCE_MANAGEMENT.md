@@ -233,3 +233,31 @@ later** (to the minute: 10:29:59 sends nothing, 10:30:00 sends), the CRM bell of
   departments, Team Leads, members refused), the early-reason rule and retries, the correction flow and its permissions.
 - `supabase/tests/ui_attendance.test.mjs`: the confirmation dialogs.
 - `supabase/tests/ui_team_attendance.test.mjs`: cards, filters, departments, phones at 320 / 360 / 390 px, corrections.
+
+## Correction types restored; HR and the Developers Team Lead decide (migration `20270510000100_attendance_correction_types.sql`)
+
+`20270508000100` had left only "Lunch Break Exceeded". Every type can be requested again, and "Lunch Break Exceeded" is one of them (nothing was deleted;
+earlier requests, screenshots and records are unchanged):
+
+| Dropdown label | Kind | What approving does |
+| --- | --- | --- |
+| Missed Punch In | `SET_PUNCH_IN` | adds the Punch In (the day has none) |
+| Missed Punch Out | `MISSED_PUNCH_OUT` | adds the Punch Out (the day has a Punch In and no Punch Out) |
+| Incorrect Punch In Time | `INCORRECT_PUNCH_IN` | sets the record's Punch In to the time (a Punch In event is added, history kept) |
+| Incorrect Punch Out Time | `SET_PUNCH_OUT` | as before |
+| Missed Lunch Break | `MISSED_LUNCH_BREAK` | adds a lunch (start and Resume Work time asked), ended by `HR` |
+| Missed Resume Work | `MISSED_RESUME_WORK` | ends the day's last lunch that was never resumed (or was closed by Punch Out) |
+| Incorrect Lunch Break Time / Incorrect Resume Work Time | `INCORRECT_LUNCH_BREAK_TIME` / `INCORRECT_RESUME_WORK_TIME` | moves the start / end of the day's **last** lunch (known limit: a day with two lunches corrects the later one) |
+| Lunch Break Exceeded (2–3 Hours or More) | `LUNCH_EXCEEDED` | records the decision only (needs a recorded lunch of 2 hours or more) |
+| Other Attendance Correction | `OTHER` | records the decision only |
+| I punched out by mistake: resume my day | `RESUME_DAY` | as before |
+
+* **Every request** needs a date within the correction window, a reason (5 to 1000 characters) and a JPG or PNG screenshot (4 MB at most, the real file type is
+  read from the file). The form shows the existing recorded time (`attendance_correction_context`) and asks for the time(s) the type needs.
+* **Who decides:** HR staff (the HR department, not recruiters) and the Developers Team Lead (`private.is_bug_lead`: the lead flag on `dev_team_members`, so the
+  person's own account, not a display name). Both are notified at the same time and both see the same single request and status; the first decision wins (the
+  second gets "already approved/rejected"). **Nobody else decides any more**: the Super Admin, the Operations Head / Sales CEO and the Department Head used to
+  decide the older types. Nobody decides their own request, an approver included (their request goes to the other approver).
+* **Approving** applies the change under a row lock, once. The approver may correct the time while approving. The audit entry (`ATTENDANCE_CORRECTION_APPROVED`)
+  keeps the approver, the original punches and lunch, and the corrected ones; the request keeps `decided_by` and `decided_at`.
+* **Before the migration is run** the old form's types keep working only as far as the old function allows; the new screen needs the migration.

@@ -34,7 +34,7 @@ const salaryText = (raw: string | null | undefined) => {
   const n = v.replace(/[₹,\s]/g, '');
   return /^\d+$/.test(n) ? `₹${Number(n).toLocaleString('en-IN')}/- per month` : v;
 };
-const DOC_LABEL: Record<HrDocType, string> = { NDA: 'NDA', OFFER: 'Offer Letter', EXPERIENCE: 'Experience Letter' };
+const DOC_LABEL: Record<HrDocType, string> = { NDA: 'NDA', OFFER: 'Offer Letter', EXPERIENCE: 'Experience Letter', INCREMENT: 'Increment Letter' };
 type OfferForm = Omit<HrDocOfferFields, 'content' | 'templateVersion'>;
 const EMPTY_OFFER: OfferForm = { letterDate: '', employeeName: '', designation: '', department: '', employmentType: 'Full-Time', joiningDate: '', salary: '', probation: '6 Months', reportingTo: '', signatoryName: DEFAULT_OFFER_SIGNATORY };
 

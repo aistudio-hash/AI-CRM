@@ -5,7 +5,7 @@ import { OPEN_ATTENDANCE_EVENT, takePendingAttendance, type AttendanceView } fro
 import { TodayOverview } from './TodayOverview';
 import { BottomSheet } from '../common/BottomSheet';
 import { TeamAttendance, roleTitle } from './TeamAttendance';
-import { AttendanceCorrections, CorrectionRequestForm } from './AttendanceCorrections';
+import { AttendanceCorrections } from './AttendanceCorrections';
 import { isOperationsHead } from '../../lib/auth/roleMapping';
 import {
   attendanceApi, captureLocation, coords, isLowPrecision, istClock, istDate, istLongDate, istStamp, istToday, locationHelp, locationLabel, mapsUrl, minutesLabel, shiftDate,
@@ -129,7 +129,6 @@ export const MyAttendance: React.FC<{ compact?: boolean }> = ({ compact = false 
   // the confirmation before a punch (Task 02): one request id per dialog, so pressing Confirm twice or retrying is the same punch
   const [confirm, setConfirm] = useState<null | { kind: 'in'; request: string } | { kind: 'out'; request: string; preview: PunchOutPreview | null }>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
-  const [askCorrection, setAskCorrection] = useState(false);
   const [offsetMs, setOffsetMs] = useState(0);
   const [busy, setBusy] = useState<'' | 'in' | 'out' | 'lunch'>('');
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
@@ -230,12 +229,7 @@ export const MyAttendance: React.FC<{ compact?: boolean }> = ({ compact = false 
           </button>
         </div>
         <p className="mt-2 text-[11px] text-slate-500">Signing in or out of the CRM does not mark attendance. Punch In and Punch Out record your current location; times are the server's, in India Standard Time.</p>
-        {status === 'PUNCHED_OUT' && !compact ? (
-          <p className="mt-2 text-xs text-slate-600">Punched out by mistake?{' '}
-            <button type="button" className="font-semibold text-blue-700 hover:underline" onClick={() => setAskCorrection(true)} data-testid="ask-resume">Ask to resume your day</button></p>
-        ) : null}
       </section>
-      {askCorrection && day ? <CorrectionRequestForm date={day.date} kind="RESUME_DAY" onClose={() => setAskCorrection(false)} onSent={() => { setAskCorrection(false); setNotice({ ok: true, text: 'Correction requested. You are told when it is decided.' }); }} /> : null}
       {confirm ? (
         <PunchConfirm confirm={confirm} name={profile?.fullName ?? null} day={day} offsetMs={offsetMs} busy={busy === confirm.kind} error={dialogError}
           onCancel={() => { if (!busy) setConfirm(null); }}
@@ -503,7 +497,7 @@ export const AttendancePage: React.FC<{ hrView?: boolean; defaultDepartment?: { 
             className={`px-3.5 h-9 rounded-xl text-sm font-bold border ${tab === t.id ? 'bg-blue-50 border-blue-200 text-blue-700' : 'bg-white border-slate-200 text-slate-600'}`}>{t.label}</button>)}
         </div>
       ) : null}
-      {tab === 'today' ? <TodayOverview /> : tab === 'team' ? <TeamAttendance /> : tab === 'corrections' ? <AttendanceCorrections canDecide={isManager} /> : tab === 'mine' ? <MyAttendance /> : tab === 'lunch' ? <LunchOverview /> : tab === 'health'
+      {tab === 'today' ? <TodayOverview /> : tab === 'team' ? <TeamAttendance /> : tab === 'corrections' ? <AttendanceCorrections /> : tab === 'mine' ? <MyAttendance /> : tab === 'lunch' ? <LunchOverview /> : tab === 'health'
         ? <React.Suspense fallback={<p role="status" className="text-sm text-slate-500">Loading…</p>}><NotificationHealth /></React.Suspense>
         : tab === 'reminders'
         ? <React.Suspense fallback={<p role="status" className="text-sm text-slate-500">Loading reminders…</p>}><RemindersPanel /></React.Suspense>

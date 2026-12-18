@@ -76,11 +76,11 @@ export const HeadDaily: React.FC<{ data: WorkTaskData }> = ({ data }) => {
                   {dueThatDay.map(t => (
                     <li key={t.id} className="py-3 flex items-start justify-between gap-3">
                       <div className="flex items-start gap-3 min-w-0">
-                        <Avatar name={nameOf(data.people, t.assigneeId)} />
+                        <Avatar name={nameOf(data.directory, t.assigneeId)} />
                         <div className="min-w-0">
                           <div className="text-sm font-bold text-slate-900">{t.title}</div>
                           <div className="text-xs text-slate-500">
-                            {nameOf(data.people, t.assigneeId)} · {t.parentId || isDirectMemberTask(t, data.people) ? 'Team member' : 'Team lead'} · {t.progress}%
+                            {nameOf(data.directory, t.assigneeId)} · {t.parentId || isDirectMemberTask(t, data.directory) ? 'Team member' : 'Team lead'} · {t.progress}%
                           </div>
                         </div>
                       </div>
@@ -93,7 +93,7 @@ export const HeadDaily: React.FC<{ data: WorkTaskData }> = ({ data }) => {
             <Card label="Updates sent">
               <CardHead title={`Updates sent ${isToday ? 'today' : 'this day'} (${updatesThatDay.length})`} />
               <div className="px-5 pb-5">
-                <UpdateTimeline updates={updatesThatDay} people={data.people} empty="No updates on this day." />
+                <UpdateTimeline updates={updatesThatDay} people={data.directory} empty="No updates on this day." />
               </div>
             </Card>
           </div>

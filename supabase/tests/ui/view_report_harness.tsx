@@ -30,7 +30,7 @@ const task = (assigneeId: string, assignedBy: string, parentId: string | null, s
 });
 const tasks = [task('lead1', 'head', null, 'COMPLETED'), task('lead1', 'head', null, 'IN_PROGRESS'),
   task('mia', 'lead1', 'task1', 'COMPLETED'), task('mia', 'lead1', 'task1', 'IN_PROGRESS'), task('many', 'lead1', 'task1', 'IN_PROGRESS'), task('none', 'lead1', 'task1', 'ASSIGNED'), task('outside', 'lead1', 'task1', 'ASSIGNED')];
-const data = { tasks, updates: [], people, teams: [], loading: false, error: null, reload: async () => undefined, deletable: new Set<string>() } as any;
+const data = { tasks, updates: [], people, directory: people, teams: [], loading: false, error: null, reload: async () => undefined, deletable: new Set<string>() } as any;
 
 const rep = (id: string, date: string, completed: string | null, pending: string | null, note: string | null, extra: any = {}) => ({
   id, reportDate: date, title: 'Daily report', status: 'APPROVED', revision: 1, workCompleted: completed, workPending: pending, additionalNote: note,

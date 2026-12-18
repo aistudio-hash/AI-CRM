@@ -215,3 +215,25 @@ refused. Uploads and saves are audited (`HR_OFFER_TEMPLATE_FILE_UPLOADED`, `HR_O
 **Tests:** `supabase/tests/hr_offer_templates_test.sql`, the "Role-based Offer Letters" block of `api_integration.test.ts` (all five designations as PDFs,
 permissions, validation, uploads, replacement with issued letters unchanged, the NDA), `supabase/tests/offer_templates.test.ts` (values, words, markup,
 the renderer, the letterheads) and `supabase/tests/ui_offer_letters.test.mjs` (the screens).
+
+## Increment Letter (HR > Letter Automation)
+
+A fourth letter next to the NDA, Offer Letter and Experience Letter (the existing ones are unchanged). Built from the supplied sample `Increment_letter_sample.pdf`.
+
+* **Who / where:** HR staff only (`private.hr_doc_require_staff`, the same as the other letters), in the *Increment Letter* tab of Employee Letters. Salary
+  figures are therefore visible only to authorized HR users, also in the letter history (`hr_documents_list`).
+* **Employee:** a searchable list; the name, employee ID, department, designation and the monthly salary on record (if the HR record holds a figure) are read
+  from the HR record by the server. The browser never sends them; the server ignores/refuses them.
+* **Form:** letter date, increment effective date, previous monthly salary, increment amount, optional remarks. The percentage and the revised salary are
+  computed (`shared/hrIncrement.ts` `computeIncrement`: revised = previous + increment; whole rupees; both amounts above zero), by the form and again by the
+  server and the database function. The effective date may not be before the joining date on record.
+* **"AI" wording:** the letter is the sample's wording filled in by code. No text generator touches it: the amounts, the dates and the employee's details are
+  placeholders filled from the checked values, and HR's edit of the wording (*Edit Letter*) is refused if it contains an amount, a rupee sign or a year
+  (`incrementWordingProblems`). The salary details list under the wording is fixed text.
+* **PDF:** drawn by the existing Offer Letter renderer (`renderOfferTemplatePdf`) on the company letterhead taken from the sample, with the authorized signature
+  and stamp picture from the sample placed under "HR Department" (`server/hrDocuments/incrementAssets.ts`, made by `scripts/prepare-hr-increment-assets.mjs`).
+  Preview and stored file are the same bytes. Fonts: Helvetica, as for the other generated letters (the sample's Word fonts are not embedded).
+* **Payroll:** generating a letter writes only `hr_documents` (the letter and what was printed). Payroll and `hr_employees` are never changed
+  (`hr_documents_test.sql` checks this).
+* **Rollout:** migration `20270517000100_hr_increment_letters.sql` (accepts `INCREMENT` in `hr_documents` and `hr_document_record`). Before it is run, the
+  form and the preview work (the employee is checked as for an Offer Letter), and *Generate Letter* says that the database update is missing.

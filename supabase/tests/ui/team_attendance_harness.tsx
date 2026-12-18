@@ -6,4 +6,4 @@ import './withAppFeedback';
 
 (window as any).mountTeam = () => createRoot(document.getElementById('root')!).render(<div className="p-4"><TeamAttendance /></div>);
 (window as any).mountSummary = () => createRoot(document.getElementById('root')!).render(<div className="p-4"><TeamAttendanceSummary /></div>);
-(window as any).mountCorrections = () => createRoot(document.getElementById('root')!).render(<div className="p-4"><AttendanceCorrections canDecide /></div>);
+(window as any).mountCorrections = () => createRoot(document.getElementById('root')!).render(<div className="p-4"><AttendanceCorrections /></div>);

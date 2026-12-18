@@ -42,6 +42,7 @@ const ENTRIES = {
   [id(3)]: []
 };
 const LINKS = { [id(1)]: ['https://ai-crm.vercel.app/preview'], [id(2)]: ['https://github.com/amuwa/site/pull/1', 'javascript:alert(1)'], [id(3)]: [] };
+let leadWithoutHead = false;
 let extraEntry = false; // the "tasks changed while preparing" case adds one entry
 const work = ids => [...ids].sort((a, b) => TASKS[a].projectName.localeCompare(TASKS[b].projectName)).map(t => {
   const k = TASKS[t];
@@ -81,6 +82,8 @@ const api = async (req, res) => {
   const url = new URL(req.url, 'http://x');
   calls.push({ method: req.method, path: url.pathname, body: json });
   const p = url.pathname.replace('/api/v1', '');
+  // a Team Lead with no Department Head in the department: the report goes straight to HR (20270506000100)
+  if (p === '/ai-studio/reports/context' && leadWithoutHead) return ok({ role: 'LEAD', today: '2026-11-26', reviewer: null, hasReviewer: false, route: 'DIRECT', projects: [], tasks: [] });
   if (p === '/ai-studio/reports/context') return ok({ role: 'MEMBER', today: '2026-11-26', reviewer: 'AI Lead One', hasReviewer: true, route: 'TEAM_LEAD', projects: [], tasks: [] });
   if (p === '/ai-studio/daily-reports/options') return ok({ date: url.searchParams.get('date'), existingReportId: null, tasks: Object.values(TASKS) });
   if (p === '/ai-studio/daily-reports/preview') {
@@ -244,6 +247,21 @@ try {
 
     check(nativeDialogs === 0, `${label}: no browser alert or confirm`);
     check(errors.length === 0, `${label}: no script errors`, errors);
+    await ctx.close();
+  }
+  // a Team Lead's report goes straight to HR: with no Department Head to review it, Submit still works (and a Team Member's rule is unchanged)
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: 'Asia/Kolkata' });
+    await ctx.clock.setFixedTime(new Date('2026-11-26T08:00:00Z'));
+    const page = await ctx.newPage();
+    leadWithoutHead = true;
+    await page.goto(base);
+    await page.evaluate(() => window.mountForm());
+    await page.getByTestId('daily-submit').waitFor();
+    await page.getByLabel(/^Work Completed/).fill('Reviewed the sprint board, fixed the login bug and met the design team about the new release plan.');
+    check(/sent straight to HR when you submit/.test(await page.locator('form').innerText()) && !/nobody to review/.test(await page.locator('form').innerText()), 'a Team Lead is told the report goes straight to HR');
+    check(await page.getByTestId('daily-submit').isEnabled(), 'a Team Lead can submit with no Department Head to review it');
+    leadWithoutHead = false;
     await ctx.close();
   }
   console.log(`=== ${passed} AI STUDIO DAILY REPORT BROWSER CHECKS PASSED ===`);

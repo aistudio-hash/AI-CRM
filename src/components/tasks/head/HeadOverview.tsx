@@ -49,7 +49,7 @@ export const HeadOverview: React.FC<{ data: WorkTaskData; go: (p: HeadPage) => v
   const tickets = useTickets();
 
   const mine = data.tasks.filter(t => t.parentId === null && t.assignedBy === profile?.id);
-  const leadTasks = data.tasks.filter(t => t.parentId === null && !isDirectMemberTask(t, data.people));
+  const leadTasks = data.tasks.filter(t => t.parentId === null && !isDirectMemberTask(t, data.directory));
   const s = summarize(leadTasks);
   const today = localDateKey();
   const updatesToday = data.updates.filter(u => localDateKey(new Date(u.createdAt)) === today).length;

@@ -39,7 +39,7 @@ export const TasksPage: React.FC<{ tasks: WorkTaskData; onOpenCustomer?: (id: st
       </div>
       {/* update requests from the Team Lead / Department Head; the answer never changes a task */}
       <MyUpdateRequests />
-      <TaskTracker tasks={mine} people={tasks.people} meId={profile?.id ?? ''} loading={tasks.loading} onChanged={() => void tasks.reload()} deletable={tasks.deletable}
+      <TaskTracker tasks={mine} people={tasks.directory} meId={profile?.id ?? ''} loading={tasks.loading} onChanged={() => void tasks.reload()} deletable={tasks.deletable}
         filters={['ALL', 'IN_PROGRESS', 'BLOCKED', 'COMPLETED', 'OVERDUE', 'AWAITING']} title="My task tracker" emptyHint="When your Team Lead assigns you a task it appears here." />
       <div role="tablist" className="flex gap-1 overflow-x-auto">
         {FILTERS.map(f => (
@@ -73,7 +73,7 @@ export const TasksPage: React.FC<{ tasks: WorkTaskData; onOpenCustomer?: (id: st
                   </div>
                   <p className="text-xs text-slate-500 mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5">
                     <span>
-                      Assigned by <strong className="text-slate-700">{nameOf(tasks.people, task.assignedBy)}</strong>
+                      Assigned by <strong className="text-slate-700">{nameOf(tasks.directory, task.assignedBy)}</strong>
                     </span>
                     <span>Assigned {fmtDay(task.createdAt)}</span>
                     <DueLabel task={task} />
@@ -105,7 +105,7 @@ export const TasksPage: React.FC<{ tasks: WorkTaskData; onOpenCustomer?: (id: st
                 <div className="p-3 rounded-xl border border-slate-200 bg-slate-50/60"><SubmitWorkUpdate taskId={task.id} status={task.status} progress={task.progress} onSent={() => void tasks.reload()} /></div>
                 <div className="p-3 rounded-xl border border-slate-200">
                   <div className="text-xs font-bold text-slate-800 mb-2">Update history</div>
-                  <UpdateTimeline updates={tasks.updates.filter(u => u.taskId === task.id)} people={tasks.people} />
+                  <UpdateTimeline updates={tasks.updates.filter(u => u.taskId === task.id)} people={tasks.directory} />
                 </div>
               </div>
             </article>

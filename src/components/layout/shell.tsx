@@ -564,7 +564,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
   meetingsLabel = 'Meetings',
   attendanceView,
   wide = false,
-  flush = false,
+  flush: flushRequested = false,
   reminders = true,
   ceoAvailability = false,
   wallet = true,
@@ -585,6 +585,8 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
   // the HR page is only for a dashboard that asks for it (a remembered value from elsewhere is ignored)
   const shownOverlay = (overlay === CEO_AVAILABILITY_NAV_ID && !ceoAvailability) || (overlay === WALLET_NAV_ID && !wallet) ? null : overlay;
   const shownActive = shownOverlay ?? active;
+  // an overlay (Meetings, Attendance, Bugs, ...) is not the Chat page: it gets the normal page padding even when Chat was the page underneath
+  const flush = flushRequested && !shownOverlay;
   // opening another section starts it at the top (the page used to stay scrolled where the previous section was)
   useEffect(() => { window.scrollTo({ top: 0, left: 0 }); }, [shownActive]);
   // the dashboard opened a page by itself (a notification, a link): it takes the content area back

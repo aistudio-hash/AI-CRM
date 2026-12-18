@@ -17,6 +17,7 @@ select set_config('request.headers', '', false);
 \i supabase/migrations/20270416000100_daily_reports_repair.sql
 \i supabase/migrations/20270423000100_oh_sees_department_heads.sql
 \i supabase/migrations/20270423000100_oh_sees_department_heads.sql
+\i supabase/tests/legacy_correction_request.sql
 
 delete from work_tasks where department_id in (select id from departments where slug like 'ohd-%');
 delete from attendance_correction_requests where profile_id in (select id from test.users where name like 'ohd\_%');
@@ -179,17 +180,20 @@ insert into attendance_events (profile_id, attendance_date, kind, occurred_at, c
   select test.id('ohd_dhb_n'), private.office_today(), 'PUNCH_OUT', now() - interval '3 hours', gen_random_uuid(), 'UNAVAILABLE';
 set role authenticated;
 select test.login('ohd_dhb_n');
-select attendance_correction_request(private.office_today(), 'RESUME_DAY', null, 'I clicked Punch Out by mistake', null, '00000000-0000-4000-8000-00000000d0b1');
-select test.login('ohd_ops_sal');
-select test.check((select count(*) = 1 from jsonb_array_elements(attendance_corrections('DECIDE') -> 'items') e where e ->> 'status' = 'PENDING' and e::text like '%OHD dhb_n%'), 'it waits in the Sales OH''s list to decide');
-select test.login('ohd_ops_all');
-select test.check((select count(*) = 1 from jsonb_array_elements(attendance_corrections('DECIDE') -> 'items') e where e::text like '%OHD dhb_n%'), 'and in the list of the OH of both functions');
-select test.login('ohd_dha_s');
-select test.check((select count(*) = 0 from jsonb_array_elements(attendance_corrections('DECIDE') -> 'items') e where e::text like '%OHD dhb_n%'), 'but not in a Department Head''s');
-select test.login('ohd_ops_sal');
-select attendance_correction_decide((select (e ->> 'id')::uuid from jsonb_array_elements(attendance_corrections('DECIDE') -> 'items') e where e::text like '%OHD dhb_n%' limit 1), true, 'ok');
+select test.legacy_correction_request(private.office_today(), 'RESUME_DAY', null, 'I clicked Punch Out by mistake', null, '00000000-0000-4000-8000-00000000d0b1');
 reset role;
-select test.check((select status = 'APPROVED' and decided_by = test.id('ohd_ops_sal') from attendance_correction_requests where profile_id = test.id('ohd_dhb_n')), 'decided, with the Operations Head recorded');
+select id as ohd_corr from attendance_correction_requests where profile_id = test.id('ohd_dhb_n') \gset
+set role authenticated;
+-- 20270510000100: corrections are decided only by HR and the Developers Team Lead (team_attendance_test.sql); the Operations Heads no longer are
+select test.login('ohd_ops_sal');
+select test.check((select count(*) = 0 from jsonb_array_elements(attendance_corrections('DECIDE') -> 'items') e where e::text like '%OHD dhb_n%'), 'it is no longer in the Sales OH''s list');
+select test.must_fail(format('select attendance_correction_decide(%L, true, %L)', :'ohd_corr', 'ok'), 'and the Sales OH cannot decide it', 'NOT_FOUND');
+select test.login('ohd_ops_all');
+select test.check((select count(*) = 0 from jsonb_array_elements(attendance_corrections('DECIDE') -> 'items') e where e::text like '%OHD dhb_n%'), 'nor in the list of the OH of both functions');
+select test.login('ohd_dha_s');
+select test.check((select count(*) = 0 from jsonb_array_elements(attendance_corrections('DECIDE') -> 'items') e where e::text like '%OHD dhb_n%'), 'nor in a Department Head''s');
+reset role;
+select test.check((select status = 'PENDING' from attendance_correction_requests where profile_id = test.id('ohd_dhb_n')), 'it still waits for HR and the Developers Team Lead');
 
 \echo '   Department attendance page: head_attendance_list (the department the head has open)'
 set role authenticated;

@@ -143,9 +143,8 @@ select test.check((select jsonb_array_length(o -> 'departments') = 1 and o -> 'd
   'the availability list follows the department filter');
 
 \echo '   Corrections and lunch breaks: the same scope'
-select test.check((select count(*) = 1 from jsonb_array_elements(attendance_corrections('DECIDE') -> 'items') i
-                    where i ->> 'profileId' = test.id('sc_i_mem')::text and (i ->> 'canDecide')::boolean and i ->> 'department' = 'International'),
-  'an International correction is hers to decide');
+select test.check((select count(*) = 0 from jsonb_array_elements(attendance_corrections('DECIDE') -> 'items') i where i ->> 'profileId' = test.id('sc_i_mem')::text),
+  'an International correction is no longer hers to decide (20270510000100: HR and the Developers Team Lead decide)');
 select test.check((select count(*) >= 1 from jsonb_array_elements(attendance_lunch_overview(private.office_today(), private.office_today()) -> 'rows') x
                     where x ->> 'profileId' = test.id('sc_r_mem')::text), 'a Reseller lunch break is in her lunch overview');
 select test.check((select count(*) = 0 from jsonb_array_elements(attendance_corrections('MINE') -> 'items') i where i ->> 'profileId' <> test.id('sc_ceo')::text),
