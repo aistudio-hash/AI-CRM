@@ -1486,5 +1486,6 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/sales-automation/integrations', handler: salesAutomation.create, options: S },
   { method: 'PATCH', path: '/sales-automation/integrations/:id', handler: salesAutomation.update, options: S },
   { method: 'POST', path: '/sales-automation/integrations/:id/rotate-key', handler: salesAutomation.rotateKey, options: S },
+  { method: 'PATCH', path: '/sales-automation/integrations/:id/lead-upload', handler: salesAutomation.setLeadUpload, options: S },
   { method: 'GET', path: '/sales-automation/integrations/:id/audit', handler: salesAutomation.audit }
 ];

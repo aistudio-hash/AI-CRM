@@ -19962,6 +19962,162 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check((await sak(KEY, '/leads')).status === 401 && (await sak(KEY2, '/leads')).status === 200, 'sales automation API: the old key stops at once, the new one works');
 }
 
+// Sales leads bulk upload from Google Sheets (20270527000100; docs/SALES_LEADS_SHEETS_UPLOAD.md): POST /sales-automation/leads/bulk
+{
+  const sakj = async (key: string | null, method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
+    const res = await fetch(base + '/sales-automation' + path, {
+      method,
+      headers: { ...(key ? { authorization: `Bearer ${key}` } : {}), ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...headers },
+      body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body)
+    });
+    const text = await res.text();
+    let json: any = null;
+    try { json = JSON.parse(text); } catch { /* a CSV */ }
+    return { status: res.status, json, text, headers: res.headers };
+  };
+  // the keys: one that may upload, one that is read only
+  let r = await api('sa', 'POST', '/sales-automation/integrations', { name: 'Sheets upload', departmentIds: [wab.id] });
+  const UP: string = r.json.data.key;
+  const upId: string = r.json.data.integration.id;
+  r = await api('sa', 'POST', '/sales-automation/integrations', { name: 'Sheets read only', departmentIds: [wab.id] });
+  const RO: string = r.json.data.key;
+  const ONE = (rows: unknown[], batch = 'slb-api-batch-01') => ({ batch_id: batch, file_name: 'Test sheet', leads: rows });
+  const goodRow = { row: 2, customer_name: 'SLB Api One', business_name: 'SLB Api Co One', mobile: '+91 98765 41101', email: 'slb.one@example.com', city: 'Pune' };
+
+  let a = await sakj(UP, 'POST', '/leads/bulk', ONE([goodRow]));
+  check(a.status === 403 && a.json.error.code === 'FORBIDDEN' && /may not upload leads/.test(a.json.error.message), 'bulk upload: a key the Managing Director has not allowed cannot upload (403)', a.json);
+  a = await sakj(UP, 'POST', '/leads/bulk/validate', ONE([goodRow]));
+  check(a.status === 403, 'bulk upload: nor preview (403)', a.json);
+  a = await sakj(UP, 'GET', '/leads/bulk');
+  check(a.status === 403, 'bulk upload: nor read the import history (403)', a.json);
+
+  r = await api('dh', 'PATCH', `/sales-automation/integrations/${upId}/lead-upload`, { allow: true });
+  check(r.status === 403, 'bulk upload: a Department Head cannot switch lead upload on (403)', r);
+  r = await api('sa', 'PATCH', `/sales-automation/integrations/${upId}/lead-upload`, { allow: 'yes' });
+  check(r.status === 422, 'bulk upload: allow must be true or false (422)', r);
+  r = await api('sa', 'PATCH', `/sales-automation/integrations/${upId}/lead-upload`, { allow: true, extra: 1 });
+  check(r.status === 422, 'bulk upload: an unknown field is refused (422)', r);
+  r = await api('sa', 'PATCH', `/sales-automation/integrations/${upId}/lead-upload`, { allow: true });
+  check(r.status === 200 && r.json.data.allow_lead_upload === true, 'bulk upload: the Managing Director switches it on for one key', r);
+  r = await api('sa', 'GET', '/sales-automation/integrations');
+  check(r.json.data.find((i: any) => i.id === upId).allow_lead_upload === true && r.json.data.find((i: any) => i.name === 'Sheets read only').allow_lead_upload === false, 'bulk upload: the other key is still read only');
+
+  // the request shape
+  a = await sakj(null, 'POST', '/leads/bulk', ONE([goodRow]));
+  check(a.status === 401, 'bulk upload: no key → 401', a.json);
+  a = await sakj(UP, 'POST', '/leads/bulk', 'not json', { 'content-type': 'application/json' });
+  check(a.status === 422 && /JSON/.test(a.json.error.message), 'bulk upload: a body that is not JSON → 422', a.json);
+  a = await sakj(UP, 'POST', '/leads/bulk', '{"batch_id":"slb-api-batch-xx"}', { 'content-type': 'text/plain' });
+  check(a.status === 422 && /application\/json/.test(a.json.error.message), 'bulk upload: another content type → 422', a.json);
+  a = await sakj(UP, 'POST', '/leads/bulk', { leads: [goodRow] });
+  check(a.status === 422, 'bulk upload: no batch_id → 422', a.json);
+  a = await sakj(UP, 'POST', '/leads/bulk', ONE([]));
+  check(a.status === 422, 'bulk upload: no leads → 422', a.json);
+  a = await sakj(UP, 'POST', '/leads/bulk', ONE(Array.from({ length: 501 }, (_, i) => ({ row: i + 1 }))));
+  check(a.status === 422, 'bulk upload: more than 500 leads → 422', a.json);
+  a = await sakj(UP, 'POST', '/leads/bulk', ONE([{ ...goodRow, owner_id: memberA }]));
+  check(a.status === 422, 'bulk upload: an owner id cannot be sent (422)', a.json);
+  a = await sakj(UP, 'POST', '/leads/bulk', ONE([goodRow, { ...goodRow }]));
+  check(a.status === 422, 'bulk upload: a row number twice → 422', a.json);
+  a = await sakj(RO, 'POST', '/leads/bulk', ONE([goodRow]));
+  check(a.status === 403, 'bulk upload: the read-only key still cannot upload (403)', a.json);
+
+  // the fixture: who exists in Wabastore
+  const { rows: [m] } = await db.query(`select p.email from public.profiles p where p.id = $1`, [memberA]);
+  const { rows: [tl] } = await db.query(`select p.email from public.profiles p where p.id = $1`, [salesTeamLeadId]);
+  const { rows: [elsewhere] } = await db.query(`select p.email from public.profiles p where p.role = 'TEAM_MEMBER' and p.status = 'ACTIVE' and p.department_id is distinct from $1 limit 1`, [wab.id]);
+  // a lead already in the CRM, made here so the check does not depend on what other suites left behind
+  await db.query(`insert into public.customers (owner_id, name, company, phone, lifecycle_stage) values ($1, 'Existing Fixture Lead', 'Existing Fixture Co', '9876541199', 'LEAD')`, [memberA]);
+  const existing = { phone: '9876541199' };
+
+  // the preview saves nothing
+  const rows = [
+    { ...goodRow, assigned_employee_email: m.email, website: 'www.slbone.example.com', notes: 'wants a demo', business_address: '1 Main Road', whatsapp: '98765 41102', business_category: 'Retail', lead_source: 'Google Sheet' },
+    { row: 3, customer_name: 'SLB Api Two', business_name: 'SLB Api Co Two', mobile: '9876541103' },
+    { row: 4, customer_name: 'SLB Api Three', business_name: 'SLB Api Co Three', mobile: '9876541104', assigned_employee_email: tl.email, interested_services: 'AI_CRM; Starter Package' },
+    { row: 5, customer_name: 'SLB Api Dup', business_name: 'SLB Dup Co', mobile: existing.phone },
+    { row: 6, customer_name: 'SLB Api Bad Phone', business_name: 'SLB Api Co', mobile: '12345' },
+    { row: 7, customer_name: 'SLB Api Bad Mail', business_name: 'SLB Api Co', mobile: '9876541105', email: 'not-an-email' },
+    { row: 8, customer_name: 'SLB Api Elsewhere', business_name: 'SLB Api Co', mobile: '9876541106', assigned_employee_email: elsewhere?.email ?? 'someone.else@elsewhere.example.com' },
+    { row: 9, customer_name: 'SLB Api Wrong Dept', business_name: 'SLB Api Co', mobile: '9876541107', department: 'Some Other Department' },
+    { row: 10, customer_name: 'SLB Api Nobody', business_name: 'SLB Api Co', mobile: '9876541108', assigned_employee_email: 'nobody@nowhere.example.com' },
+    { row: 11, customer_name: '', business_name: 'SLB Api Co', mobile: '9876541109' }
+  ];
+  a = await sakj(UP, 'POST', '/leads/bulk/validate', { leads: rows });
+  const st = (res: any, row: number) => res.json.data.results.find((x: any) => x.row === row)?.status;
+  check(a.status === 200 && a.json.data.dry_run === true && st(a, 2) === 'READY' && st(a, 3) === 'READY' && st(a, 4) === 'READY', 'bulk upload: the preview says which rows are ready', a.json);
+  check(st(a, 5) === 'DUPLICATE', 'bulk upload: a mobile already in the CRM is a duplicate in the preview', a.json.data.results);
+  check(st(a, 6) === 'INVALID' && st(a, 7) === 'INVALID' && st(a, 8) === 'INVALID' && st(a, 9) === 'INVALID' && st(a, 10) === 'INVALID' && st(a, 11) === 'INVALID', 'bulk upload: bad mobile, bad e-mail, an employee of another department, another department, an unknown employee and a missing name are INVALID', a.json.data.results);
+  const { rows: [none] } = await db.query(`select count(*)::int n from public.customers where name like 'SLB Api%'`);
+  const { rows: [noimp] } = await db.query(`select count(*)::int n from public.lead_upload_batches where integration_id = $1`, [upId]);
+  check(none.n === 0 && noimp.n === 0, 'bulk upload: the preview saved no lead and no import');
+
+  // the upload: partial success
+  a = await sakj(UP, 'POST', '/leads/bulk', ONE(rows));
+  check(a.status === 200 && a.json.success === true && a.json.data.replayed === false && a.json.data.summary.created === 3, 'bulk upload: the good rows are created, the others are reported (partial success)', a.json);
+  check(st(a, 2) === 'CREATED' && st(a, 3) === 'CREATED' && st(a, 4) === 'CREATED' && st(a, 6) === 'INVALID' && st(a, 9) === 'INVALID', 'bulk upload: every row has its own result', a.json.data.results);
+  check(a.json.data.results.filter((x: any) => x.status === 'CREATED').every((x: any) => /^[0-9a-f-]{36}$/.test(x.lead_id) && /^CUS-/.test(x.lead_code)), 'bulk upload: a created row returns the lead id and code');
+  check(/10-digit|mobile/i.test(a.json.data.results.find((x: any) => x.row === 6).message) && /mail/i.test(a.json.data.results.find((x: any) => x.row === 7).message), 'bulk upload: the messages say what is wrong');
+  check(/Assigned Employee/.test(a.json.data.results.find((x: any) => x.row === 8).message) && /Assigned Employee/.test(a.json.data.results.find((x: any) => x.row === 10).message), 'bulk upload: an employee outside the department or unknown is refused, not replaced');
+  check(/may not upload leads into this department/.test(a.json.data.results.find((x: any) => x.row === 9).message), 'bulk upload: another department is refused (cross-department)');
+  const first = a.json;
+  const { rows: made } = await db.query(
+    `select c.name, c.owner_id, c.department_id, c.team_id, c.phone, c.whatsapp, c.address, c.notes, c.lead_source, c.business_category, c.acquisition_department_id,
+            (select count(*) from public.customer_services s where s.customer_id = c.id)::int services, (select p.email from public.profiles p where p.id = c.owner_id) owner_email
+       from public.customers c where c.name like 'SLB Api%' order by c.name`);
+  const one = made.find((x: any) => x.name === 'SLB Api One'), two = made.find((x: any) => x.name === 'SLB Api Two'), three = made.find((x: any) => x.name === 'SLB Api Three');
+  check(made.length === 3, 'bulk upload: only the valid rows became leads', made.map((x: any) => x.name));
+  check(one.owner_email === m.email && one.department_id === wab.id && one.phone === '9876541101' && one.whatsapp === '9876541102' && one.address === '1 Main Road'
+        && /wants a demo/.test(one.notes) && /Website: www\.slbone\.example\.com/.test(one.notes) && one.lead_source === 'Google Sheet' && one.business_category === 'Retail', 'bulk upload: the lead is owned by the assigned employee, in the department, with its fields (mobile as 10 digits)', one);
+  check(two.owner_id !== memberA && two.department_id === wab.id && two.owner_id !== null && two.lead_source === 'Other', 'bulk upload: no Assigned Employee → the Department Head keeps it; no source → Other', two);
+  check(three.owner_email === tl.email && three.services === 2, 'bulk upload: a Team Lead can be assigned; interested services are saved', three);
+  check(made.every((x: any) => x.acquisition_department_id === x.department_id), 'bulk upload: revenue attribution is fixed as for any lead');
+
+  // retry
+  a = await sakj(UP, 'POST', '/leads/bulk', ONE(rows));
+  check(a.status === 200 && a.json.data.replayed === true && a.json.data.summary.created === 3 && JSON.stringify(a.json.data.results.map((x: any) => x.lead_id)) === JSON.stringify(first.data.results.map((x: any) => x.lead_id)), 'bulk upload: a retry of the same batch returns the first answer', a.json.data.summary);
+  const { rows: [after] } = await db.query(`select count(*)::int n from public.customers where name like 'SLB Api%'`);
+  check(after.n === 3, 'bulk upload: and creates no second lead');
+  a = await sakj(UP, 'POST', '/leads/bulk', ONE([{ ...goodRow, customer_name: 'SLB Api Changed' }]));
+  check(a.status === 409 && a.json.error.code === 'CONFLICT', 'bulk upload: the same batch_id with other rows → 409', a.json);
+  a = await sakj(UP, 'POST', '/leads/bulk', ONE(rows, 'slb-api-batch-02'));
+  check(a.status === 200 && a.json.data.replayed === false && a.json.data.summary.created === 0 && st(a, 2) === 'DUPLICATE', 'bulk upload: the same people under a new batch_id are duplicates, not new leads', a.json.data.summary);
+
+  // the read feed sees the uploaded leads, with their owner
+  a = await sakj(RO, 'GET', '/leads?search=SLB%20Api%20One');
+  check(a.status === 200 && a.json.data.length === 1 && a.json.data[0].ownership.employee_name !== undefined, 'bulk upload: the read feed lists the uploaded lead', a.json);
+
+  // history and failed rows
+  a = await sakj(UP, 'GET', '/leads/bulk');
+  check(a.status === 200 && a.json.pagination.total >= 3 && a.json.data.every((i: any) => i.source === 'GOOGLE_SHEETS' && /^[0-9a-f-]{36}$/.test(i.import_id)), 'bulk upload: the import history lists this key\'s imports', a.json);
+  const imp = a.json.data.find((i: any) => i.batch_id === 'slb-api-batch-01' && i.department_id === wab.id);
+  a = await sakj(UP, 'GET', `/leads/bulk/${imp.import_id}`);
+  check(a.status === 200 && a.json.data.created === 3 && a.json.data.rows.length >= 9 && a.json.data.rows.filter((x: any) => x.status === 'CREATED').every((x: any) => x.assignment?.owner_id && x.assignment.department_head_id && x.assignment.integration_name === 'Sheets upload'), 'bulk upload: one import with every row and, for a created lead, who owns it and under whom', a.json.data.rows?.[0]);
+  a = await sakj(UP, 'GET', `/leads/bulk/${imp.import_id}?format=csv`);
+  check(a.status === 200 && /text\/csv/.test(a.headers.get('content-type') ?? '') && /attachment/.test(a.headers.get('content-disposition') ?? '') && a.text.includes('SLB Api Bad Phone') && !a.text.includes('SLB Api One'), 'bulk upload: the failed rows download as a CSV (not the created ones)', a.text.slice(0, 300));
+  a = await sakj(RO, 'GET', `/leads/bulk/${imp.import_id}`);
+  check(a.status === 403, 'bulk upload: a read-only key cannot open an import (403)', a.json);
+  a = await sakj(UP, 'GET', '/leads/bulk/not-a-uuid');
+  check(a.status === 422, 'bulk upload: a bad import id → 422', a.json);
+  r = await api('sa', 'POST', '/sales-automation/integrations', { name: 'Sheets other', departmentIds: [wab.id] });
+  const OTHER: string = r.json.data.key;
+  await api('sa', 'PATCH', `/sales-automation/integrations/${r.json.data.integration.id}/lead-upload`, { allow: true });
+  a = await sakj(OTHER, 'GET', `/leads/bulk/${imp.import_id}`);
+  check(a.status === 404, 'bulk upload: another upload key cannot open this key\'s import (404)', a.json);
+  a = await sakj(UP, 'GET', '/leads/bulk?limit=1000');
+  check(a.status === 422, 'bulk upload: the history page size is limited', a.json);
+
+  // the audit holds counts, never the rows
+  r = await api('sa', 'GET', `/sales-automation/integrations/${upId}/audit?limit=200`);
+  check(r.status === 200 && r.json.data.some((x: any) => x.action === 'LEADS_UPLOADED') && r.json.data.some((x: any) => x.action === 'LEADS_VALIDATED') && r.json.data.some((x: any) => x.action === 'LEAD_UPLOAD_ENABLED')
+        && !JSON.stringify(r.json.data).includes('SLB Api') && !JSON.stringify(r.json.data).includes(UP), 'bulk upload: the audit shows the uploads and the switch, but no lead data and no key');
+
+  // switched off again: refused at once
+  r = await api('sa', 'PATCH', `/sales-automation/integrations/${upId}/lead-upload`, { allow: false });
+  a = await sakj(UP, 'POST', '/leads/bulk', ONE([{ ...goodRow, customer_name: 'SLB Api Off', mobile: '9876541190' }], 'slb-api-batch-03'));
+  check(r.status === 200 && a.status === 403, 'bulk upload: switched off, the key is refused at once (403)', a.json);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

@@ -6,8 +6,10 @@ import { enforce, type BucketResult } from '../http/rateLimit.js';
 import { parse } from '../http/validate.js';
 import {
   salesAutomationActivitiesQuerySchema, salesAutomationEmployeesQuerySchema, salesAutomationLeadIdSchema, salesAutomationLeadsQuerySchema,
-  salesAutomationNoQuerySchema, salesAutomationSyncQuerySchema
+  salesAutomationNoQuerySchema, salesAutomationSyncQuerySchema, salesLeadsBulkBodySchema, salesLeadsBulkImportIdSchema, salesLeadsBulkImportQuerySchema,
+  salesLeadsBulkImportsQuerySchema, salesLeadsBulkValidateBodySchema
 } from '../../shared/validation.js';
+import { bulkRowsForDatabase, failedRowsCsv, prepareBulkRows } from './bulk.js';
 import { salesAutomationKeyFrom, salesAutomationKeyHash } from './key.js';
 import { decodeCursor, encodeCursor, type SyncCursor } from './cursor.js';
 
@@ -108,6 +110,65 @@ export function registerSalesAutomationRoutes(app: Hono<any>, { clientIp }: Deps
       data: { items: r.items, deleted: r.deleted },
       sync: { next_cursor: encodeCursor(r.cursor), has_more: r.has_more, server_time: r.server_time, settled_until: r.settled_until, count: r.items.length, deleted_count: r.deleted.length }
     });
+  });
+
+  // G. Bulk upload of leads (Google Sheets). Only for a key the Managing Director switched "lead upload" on for (the database checks it).
+  // Registered BEFORE /leads/:leadId, or "bulk" would be read as a lead id.
+  async function bulkBody(c: Context): Promise<unknown> {
+    if (!/^application\/json\b/i.test(c.req.header('content-type') ?? '')) throw new AppError('VALIDATION_ERROR', 'Send the request as JSON (Content-Type: application/json).');
+    try { return await c.req.json(); } catch { throw new AppError('VALIDATION_ERROR', 'The request body is not valid JSON.'); }
+  }
+  /** The write routes also have their own, smaller quota: a sheet sends a few requests, never hundreds a minute. */
+  async function bulkQuota(integrationId: string) {
+    await enforce([{ key: `sa:bulk:${integrationId}`, limit: 30, window: 60 }], 'shared');
+  }
+  const bulkMessage = (r: { dry_run: boolean; replayed: boolean; summary: Record<string, number> }) =>
+    r.dry_run ? 'Leads checked. Nothing was saved.' : r.replayed ? 'This batch was already processed. The first result is returned and nothing was created again.'
+      : `Leads processed: ${r.summary.created} created, ${r.summary.duplicates} duplicate, ${r.summary.invalid + r.summary.failed} not created.`;
+
+  app.post(`${SALES_AUTOMATION_BASE}/leads/bulk/validate`, async c => {
+    const { integration, hash, meta } = await authorize(c);
+    await bulkQuota(integration.id);
+    const body = parse(salesLeadsBulkValidateBodySchema, await bulkBody(c));
+    const r = await call<{ dry_run: boolean; replayed: boolean; summary: Record<string, number> }>('sales_automation_leads_bulk', {
+      p_key_hash: hash, p_batch_id: body.batch_id ?? `validate-${crypto.randomUUID()}`, p_file_name: body.file_name ?? null,
+      p_rows: bulkRowsForDatabase(prepareBulkRows(body.leads)), p_dry_run: true, p_meta: meta
+    });
+    return envelope(c, bulkMessage(r), r);
+  });
+
+  app.post(`${SALES_AUTOMATION_BASE}/leads/bulk`, async c => {
+    const { integration, hash, meta } = await authorize(c);
+    await bulkQuota(integration.id);
+    const body = parse(salesLeadsBulkBodySchema, await bulkBody(c));
+    const r = await call<{ dry_run: boolean; replayed: boolean; summary: Record<string, number> }>('sales_automation_leads_bulk', {
+      p_key_hash: hash, p_batch_id: body.batch_id, p_file_name: body.file_name ?? null,
+      p_rows: bulkRowsForDatabase(prepareBulkRows(body.leads)), p_dry_run: false, p_meta: meta
+    });
+    return envelope(c, bulkMessage(r), r);
+  });
+
+  // the import history of this key
+  app.get(`${SALES_AUTOMATION_BASE}/leads/bulk`, async c => {
+    const { hash, meta } = await authorize(c);
+    const q = validated(salesLeadsBulkImportsQuerySchema, c);
+    const r = await call<{ items: unknown[]; total: number; page: number; limit: number; has_more: boolean }>('sales_automation_lead_imports', { p_key_hash: hash, p_filters: defined(q), p_meta: meta });
+    return envelope(c, 'Imports retrieved successfully.', r.items, { page: r.page, limit: r.limit, total: Number(r.total), has_more: r.has_more });
+  });
+
+  // one import; ?format=csv gives the rows that were not created, to fix and send again
+  app.get(`${SALES_AUTOMATION_BASE}/leads/bulk/:importId`, async c => {
+    const { hash, meta } = await authorize(c);
+    const { importId } = parse(salesLeadsBulkImportIdSchema, { importId: c.req.param('importId') });
+    const { format } = validated(salesLeadsBulkImportQuerySchema, c);
+    const r = await call<{ rows: { row: number; status: string; message: string | null; data?: Record<string, unknown> | null }[] }>('sales_automation_lead_import', { p_key_hash: hash, p_import: importId, p_meta: meta });
+    if (format === 'csv') {
+      c.header('Content-Type', 'text/csv; charset=utf-8');
+      c.header('Content-Disposition', `attachment; filename="failed-rows-${importId}.csv"`);
+      c.header('Cache-Control', 'no-store');
+      return c.body(failedRowsCsv(r.rows));
+    }
+    return envelope(c, 'Import retrieved successfully.', r);
   });
 
   // B. GET /leads/:leadId

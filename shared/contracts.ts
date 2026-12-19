@@ -11223,6 +11223,8 @@ export interface SalesAutomationIntegration {
   key_hint: string;
   rate_limit_per_minute: number;
   share_employee_email: boolean;
+  /** Whether this key may upload leads (POST /sales-automation/leads/bulk). Absent from a server whose migration 20270527000100 has not been run. */
+  allow_lead_upload?: boolean;
   expires_at: string | null;
   created_at: string;
   updated_at: string;

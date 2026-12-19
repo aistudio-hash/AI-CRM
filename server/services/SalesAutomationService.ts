@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
-  salesAutomationAuditQuerySchema, salesAutomationIntegrationCreateSchema, salesAutomationIntegrationIdSchema, salesAutomationIntegrationUpdateSchema
+  salesAutomationAuditQuerySchema, salesAutomationIntegrationCreateSchema, salesAutomationIntegrationIdSchema, salesAutomationIntegrationUpdateSchema,
+  salesAutomationLeadUploadToggleSchema
 } from '../../shared/validation.js';
 import { parse } from '../http/validate.js';
 import { unwrap } from '../repositories/base.js';
@@ -43,6 +44,13 @@ export class SalesAutomationService {
     const k = newSalesAutomationKey();
     const integration = unwrap(await this.db.rpc('sales_automation_integration_rotate_key', { p_id: id, p_key_hash: k.hash, p_key_hint: k.hint }));
     return { integration, key: k.key };
+  }
+
+  /** Lead upload (POST /sales-automation/leads/bulk) is off for every key until the Managing Director switches it on for that key. */
+  async setLeadUpload(params: unknown, input: unknown) {
+    const { id } = parse(salesAutomationIntegrationIdSchema, params);
+    const { allow } = parse(salesAutomationLeadUploadToggleSchema, input);
+    return unwrap(await this.db.rpc('sales_automation_integration_set_lead_upload', { p_id: id, p_allow: allow }));
   }
 
   async audit(params: unknown, query: unknown) {

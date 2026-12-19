@@ -421,3 +421,22 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
 * **Observation (not changed here).** `customer_code` is `'CUS-' || lpad(nextval(...)::text, 5, '0')`: `lpad` TRUNCATES, so from the 100,000th customer
   the code is cut to five digits (`CUS-10000`) and collides with an earlier customer. Found while loading 200,000 test customers. Open question for the owner: widen the code before the customer count nears 100,000.
 
+### Sales leads from a Google Sheet: an integration that writes (verified, 2026-12-19)
+
+* **Pattern: a key that must write acts as a person, for one transaction.** The bulk function sets `request.jwt.claims` (`set_config(..., true)`) to the
+  Sales Department Head of the row's department, exactly as `private.sheet_sync_act_as` does, then calls the existing `lead_upload_evaluate`,
+  `create_lead` and `lead_upload_finish`. No permission rule was copied: owner eligibility, duplicates, department, attribution and notifications
+  are the existing ones, so they cannot drift. The cost: a department without an active Sales Department Head cannot receive uploads (refused row by
+  row with that reason).
+* **Trap: widening a read-only key by shipping a write endpoint.** Keys already handed to other teams were read only. Write is a separate column
+  (`allow_lead_upload`, default false) the Managing Director switches per key; the function checks it itself, not only the route.
+* **Pattern: idempotency that survives a split request.** One request can span departments, and each department needs its own actor and lock, so the
+  stored unit is `(integration, batch_id, department)` (unique index with `coalesce(department_id, zero uuid)` because a null does not collide).
+  The replay returns the stored rows; the stored content hash makes "same id, different rows" a 409.
+* **Trap: the Add Lead mobile rule rejects invented numbers.** `mobileProblem` refuses numbers such as `9000000001` as "not a real mobile": use
+  realistic synthetic numbers (`98765 43211`) in API and unit tests (the SQL layer only checks the shape).
+* **Trap: spreadsheet cells.** A CSV cell that starts with `=`, `+`, `-` or `@` runs as a formula when opened; `csvCell` writes it as text. Sheet cells
+  come from `getDisplayValues()` so a mobile number is never `9.0E+9`.
+* **Testing an Apps Script without Google:** load the `.gs` text in `node:vm` with fakes for `SpreadsheetApp`, `UrlFetchApp`, `PropertiesService`,
+  `LockService` and `Utilities` (`sales_leads_bulk_unit.test.ts`). It proves the logic, the request shapes and the retry; it does **not** prove
+  Google's runtime, quotas or consent screen.
