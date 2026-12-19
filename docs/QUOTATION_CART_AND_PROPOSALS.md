@@ -132,3 +132,15 @@ The New quotation catalogue is deliberately minimal:
 * **Cart:** name, plan, − / + quantity, an optional discount %, the price, remove and the total. Save Draft and Review Quotation are its only buttons.
 
 Prices, calculations and the database checks are unchanged.
+
+## Editable selling price and one-step finalise (December 2026)
+
+Migration `20270526000100_ba_quotation_price_edit.sql` (the owner runs it by hand; safe to run twice). The Business Associate's New Quotation page only; every other role's quotation function is unchanged.
+
+* **Selling price:** the sheet price is the **standard price** and the starting selling price. In the cart the BA can type a higher selling price (no approval for the increase) and sees the standard price, the difference and the final value of the line. A price **below** the standard price is refused (a discount is the separate, approved route; its limits and the CEO approval are unchanged).
+* **No standard price:** a package with no sheet price is priced by the BA in the cart. It no longer blocks finalising (no "Price Pending" step for the BA; the card says "Set price in cart").
+* **Stored separately:** each line keeps `standardPrice`, `unitPrice` (the selling price) and `uplift` (selling minus standard, times the quantity). `ba_quotations.uplift_total` is the sum, filled by a trigger, for later sales and incentive reporting. No incentive rule reads it yet. `catalog_packages` is never changed by a quotation, and the client page never shows the standard price or the uplift.
+* **Finalise Quotation:** one button saves, finalises (the PDF copy is still stored, as a secondary file) and publishes the web proposal: the industry theme is chosen, the insights are drafted from the verified n8n research (publishing approves them), then the **proposal URL** appears with Open Proposal, Copy Link and Send via WhatsApp. Expiry (the validity), versions, revisions and client activity tracking are unchanged and sit under "Proposal details".
+* **Removed mandatory steps:** validity period (15 days by default) and payment terms are no longer required to finalise; the commercial-terms, AI-text and quotation-text forms are not on the BA page. Kept: a client, at least one service, a valid selling price, and the existing discount approval. An old AI draft must still be marked as reviewed.
+* **Client page:** the Amuwa logo, "Amuwa Corporation", quotation number and date, and the Business Associate's name and phone at the top; the five sections are unchanged.
+* **Before the migration is run:** the page works, but an edited price is ignored by the old database function (the saved total shows the standard price), a package with no price still blocks finalising, and finalising still asks for validity and payment terms.
