@@ -144,3 +144,10 @@ Migration `20270526000100_ba_quotation_price_edit.sql` (the owner runs it by han
 * **Removed mandatory steps:** validity period (15 days by default) and payment terms are no longer required to finalise; the commercial-terms, AI-text and quotation-text forms are not on the BA page. Kept: a client, at least one service, a valid selling price, and the existing discount approval. An old AI draft must still be marked as reviewed.
 * **Client page:** the Amuwa logo, "Amuwa Corporation", quotation number and date, and the Business Associate's name and phone at the top; the five sections are unchanged.
 * **Before the migration is run:** the page works, but an edited price is ignored by the old database function (the saved total shows the standard price), a package with no price still blocks finalising, and finalising still asks for validity and payment terms.
+
+### Staging test follow-up (December 2026)
+
+* **Verified cause of the first staging test failing** (price reset to 2,000, "Enter the validity period of the quotation", "no confirmed price" warning): migration `20270526000100` had not been run on the testing database. Those three messages exist only in the older function bodies. Run it, then save again.
+* A save that comes back with a different selling price than the one typed now says "Your selling price was not saved: this server's database is missing update 20270526000100", next to the cart buttons, and nothing is finalised.
+* GST is a tick box in the cart; save and finalise errors appear in the cart above the buttons; the second totals block below the cart is gone for the Business Associate.
+* There is no configured quotation-validity policy in the system. The 15-day default is a decision still to be confirmed by the owner.

@@ -235,6 +235,10 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
     const problem = validate();
     if (problem) { setError(problem); return null; }
     const saved = q ? await source.save(q.id, toBody(form)) : await source.create(contactId, toBody(form));
+    // a database without migration 20270526000100 reprices every package at the standard price: say so instead of showing a different price quietly
+    if (source.proposalFirst && form.lines.some((l, i) => l.packageId && l.unitPrice !== '' && Number(saved.items[i]?.unitPrice) !== Number(l.unitPrice))) {
+      throw new Error('Your selling price was not saved: this server\'s database is missing update 20270526000100. Ask the CRM owner to run it, then save again.');
+    }
     apply(saved);
     return saved;
   };
@@ -305,7 +309,7 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
         subtitle={q ? undefined : source.proposalFirst ? 'Choose the client, add the services, set your selling prices and finalise: the proposal link is created for you.' : 'Choose the client, confirm the services and prices, then let the AI draft the text.'}
         actions={q && <DocBadge status={q.status} aiGenerated={q.aiGenerated} reviewed={q.reviewed} approval={approval} />}
       />
-      {error && <ErrorBanner message={error} />}
+      {error && !(source.proposalFirst && !final) && <ErrorBanner message={error} />}
       {notice && <div role="status" className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium">{notice}</div>}
       {final && <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-sm">This quotation is final and cannot be changed. To change it, create a new revision; this one is kept.{q?.sentAt ? ` Sent to ${q.sentTo ?? 'the client'} on ${dateText(q.sentAt)}.` : ''}</div>}
       {q && q.status === 'DRAFT' && (q.approvalRequired ?? q.needsApproval) && (
@@ -354,7 +358,7 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
         {!q && contacts.items?.length === 0 && <p className="text-sm text-amber-700 mt-2">{source.searchable ? 'No lead or customer found.' : 'You have no contacts yet.'}</p>}
       </Section>
 
-      <Section title="Services and pricing" hint={source.proposalFirst ? 'Services and prices come only from the pricing sheet. A package marked Price Pending has no confirmed price yet and cannot be finalised.' : 'Prices start from the approved price list. A price that differs, or a service with no approved price, is flagged for review.'}>
+      <Section title="Services and pricing" hint={source.proposalFirst ? 'Standard prices come from the pricing sheet. Set your own selling price in the cart.' : 'Prices start from the approved price list. A price that differs, or a service with no approved price, is flagged for review.'}>
         {prices.length > 0 && prices.every(p => !p.priced) && <p className="mb-3 text-sm text-amber-700">No approved prices have been set up yet. Ask your Department Head to add them; prices you type are flagged.</p>}
         {(catalog.length > 0 || source.proposalFirst) && (
           <div className="mb-4">
@@ -363,7 +367,7 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
               totals={q && !busy ? { subtotal: q.subtotal, discount: q.discountTotal, tax: q.taxTotal, total: q.total } : est}
               perLine={i => est.per[i]} onAdd={addPackage} onChange={(i, patch) => setLine(i, patch.packageId ? { ...patch, unitPrice: catalogById.get(patch.packageId)?.price?.toString() ?? '' } : patch)}
               onRemove={i => set('lines', form.lines.filter((_, j) => j !== i))}
-              onSaveDraft={notMine ? undefined : () => void onSave()} onReview={source.proposalFirst && !notMine ? () => void onFinalise() : () => setPreview(true)} busy={busy !== null} editPrice={!!source.proposalFirst}
+              onSaveDraft={notMine ? undefined : () => void onSave()} onReview={source.proposalFirst && !notMine ? () => void onFinalise() : () => setPreview(true)} busy={busy !== null} editPrice={!!source.proposalFirst} error={source.proposalFirst ? error : null} onGst={source.proposalFirst ? v => set('gstApplicable', v) : undefined}
               reviewLabel={source.proposalFirst ? (busy === 'final' ? 'Finalising…' : 'Finalise Quotation') : 'Review Proposal'}
               emptyNote={catalogError ? `The price list could not be loaded: ${catalogError}` : 'The company price list is not available on this server yet. It is installed centrally for every Business Associate; refresh the page in a moment, and if it stays empty, tell the CRM administrator.'} />
             {form.lines.some(l => !l.packageId) && <p className="mt-3 text-xs font-semibold text-slate-500">Price-list services</p>}
@@ -407,16 +411,16 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
               {catalog.length === 0 && !source.proposalFirst && contact && contact.services.length > 0 && <button type="button" className={tcBtn.secondary} onClick={addInterested}>Add the services the client asked for</button>}
             </div>
           )}
-          <label className="flex items-center gap-2 text-sm text-slate-700 pt-1"><input type="checkbox" className="rounded border-slate-300" disabled={ro} checked={form.gstApplicable} onChange={e => set('gstApplicable', e.target.checked)} /> GST applies to this quotation (no tax is added unless you tick this)</label>
+          {!source.proposalFirst && <label className="flex items-center gap-2 text-sm text-slate-700 pt-1"><input type="checkbox" className="rounded border-slate-300" disabled={ro} checked={form.gstApplicable} onChange={e => set('gstApplicable', e.target.checked)} /> GST applies to this quotation (no tax is added unless you tick this)</label>}
         </div>
         {flags.length > 0 && <ul className="mt-3 space-y-1" aria-label="Price review">{flags.map((f, i) => <li key={i} className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-1.5">{f.message}</li>)}</ul>}
-        <dl className={`mt-4 ml-auto max-w-xs space-y-1 text-sm ${(catalog.length > 0 || source.proposalFirst) && !form.lines.some(l => !l.packageId) ? 'sr-only' : ''}`} data-testid="quote-totals">
+        {!(source.proposalFirst && !form.lines.some(l => !l.packageId)) && <dl className={`mt-4 ml-auto max-w-xs space-y-1 text-sm ${(catalog.length > 0 || source.proposalFirst) && !form.lines.some(l => !l.packageId) ? 'sr-only' : ''}`} data-testid="quote-totals">
           <div className="flex justify-between"><dt className="text-slate-500">Subtotal</dt><dd>{inr(q && !busy ? q.subtotal : est.subtotal)}</dd></div>
           {(q ? q.discountTotal : est.discount) > 0 && <div className="flex justify-between"><dt className="text-slate-500">Discount</dt><dd>- {inr(q ? q.discountTotal : est.discount)}</dd></div>}
           {form.gstApplicable && <div className="flex justify-between"><dt className="text-slate-500">GST</dt><dd>{inr(q ? q.taxTotal : est.tax)}</dd></div>}
           <div className="flex justify-between border-t border-slate-200 pt-1.5 font-extrabold text-slate-900"><dt>Total quotation value</dt><dd data-testid="quote-total">{inr(q ? q.total : est.total)}</dd></div>
           <p className="text-[11px] text-slate-400 text-right">{q ? 'Calculated by the system when you save.' : 'Estimate; the system calculates the real figures when you save.'}</p>
-        </dl>
+        </dl>}
       </Section>
 
       {!source.proposalFirst && <Section title="Commercial terms">

@@ -42,13 +42,16 @@ interface Props {
   emptyNote?: string;
   /** Business Associate: the selling price of a line can be edited (at or above the standard price) and a package with no standard price is priced here */
   editPrice?: boolean;
+  /** Business Associate: GST is chosen in the cart; the last error of a save / finalise is shown next to the buttons */
+  onGst?: (on: boolean) => void;
+  error?: string | null;
 }
 
 /**
  * The quotation catalogue (BA › Quotations › New quotation), kept simple: category filters and search, monochrome text cards (category, name, package
  * rows with prices, Add to Cart) and a compact cart. Figures are an estimate while typing; the database prices every package from the catalogue.
  */
-export const CatalogCart: React.FC<Props> = ({ catalog, lines, readOnly, gstApplicable, totals, perLine, onAdd, onChange, onRemove, onSaveDraft, onReview, reviewLabel, busy, emptyNote, editPrice }) => {
+export const CatalogCart: React.FC<Props> = ({ catalog, lines, readOnly, gstApplicable, totals, perLine, onAdd, onChange, onRemove, onSaveDraft, onReview, reviewLabel, busy, emptyNote, editPrice, onGst, error }) => {
   const [category, setCategory] = useState<CatalogCategory | 'ALL'>('ALL');
   const [q, setQ] = useState('');
   const [chosen, setChosen] = useState<Record<string, string>>({});
@@ -199,8 +202,10 @@ export const CatalogCart: React.FC<Props> = ({ catalog, lines, readOnly, gstAppl
           <div className="flex justify-between text-slate-500"><dt>Subtotal</dt><dd>{inr(totals.subtotal)}</dd></div>
           {totals.discount > 0 && <div className="flex justify-between text-slate-500"><dt>Discount</dt><dd>- {inr(totals.discount)}</dd></div>}
           {gstApplicable && <div className="flex justify-between text-slate-500"><dt>GST</dt><dd>{inr(totals.tax)}</dd></div>}
+          {onGst && <div className="pt-1"><label className="flex items-center gap-2 text-xs text-slate-600"><input type="checkbox" className="rounded border-slate-300" disabled={readOnly} checked={gstApplicable} onChange={e => onGst(e.target.checked)} /> Add GST</label></div>}
           <div className="flex justify-between pt-1.5 border-t border-slate-100 text-base font-bold text-slate-900"><dt>Total</dt><dd>{inr(totals.total)}</dd></div>
         </dl>
+        {!readOnly && error && <p role="alert" className="mx-4 mb-2 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">{error}</p>}
         {!readOnly && (onSaveDraft || onReview) && (
           <div className="px-4 pb-4 grid grid-cols-2 gap-2">
             {onSaveDraft && <button type="button" className="h-10 px-2 rounded-md border border-slate-300 bg-white text-sm font-medium text-slate-900 hover:bg-slate-50 disabled:opacity-50" disabled={busy} onClick={onSaveDraft}>Save Draft</button>}
