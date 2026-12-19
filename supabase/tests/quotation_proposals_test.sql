@@ -13,6 +13,8 @@ reset role;
 \i supabase/migrations/20270520000100_quotation_cart_proposals.sql
 \i supabase/migrations/20270521000100_quotation_cart_catalogue.sql
 \i supabase/migrations/20270521000100_quotation_cart_catalogue.sql
+\i supabase/migrations/20270522000100_standard_price_catalogue_seed.sql
+\i supabase/migrations/20270522000100_standard_price_catalogue_seed.sql
 grant execute on all functions in schema test to anon, authenticated, service_role;
 set session_replication_role = replica;
 delete from quotation_proposals where customer_id in (select id from customers where name like 'QP %');
@@ -72,6 +74,11 @@ select test.check((select count(*) = 108 and count(*) filter (where price is not
                    from catalog_packages where package_id ~ '^(WP|AI|AU|RCS|IG|SMS|BT|TP|IN|RP)-'), 'the sheet''s 108 package IDs are in the catalogue, 3 priced, 3 floor rows');
 select test.check((select price = 2000 from catalog_packages where package_id = 'WP-API-A01') and (select price is null from catalog_packages where package_id = 'WP-CB-A01'), 'a filled price is kept; a blank one stays unpriced');
 set role authenticated;
+-- one company catalogue: two different quoting accounts see the same 108 packages, with no Department Head step
+select test.login('sq_ba');
+select test.check(jsonb_array_length(catalog_packages_list() -> 'items') >= 108 and not (catalog_packages_list() ->> 'canManage')::boolean, 'a Business Associate sees the whole standard catalogue');
+select test.login('sq_tm');
+select test.check((select count(*) >= 108 from jsonb_array_elements(catalog_packages_list() -> 'items') e where e ->> 'packageId' ~ '^(WP|AI|AU|RCS|IG|SMS|BT|TP|IN|RP)-'), 'a second quoting account sees the same catalogue');
 select test.login('sq_ba');
 insert into qp select 'q3', quotation_save(null, test.sq_lead('QP Food Lead'), jsonb_build_object('validityDays', 10, 'paymentTerms', 'Advance',
   'items', jsonb_build_array(jsonb_build_object('packageId', 'RP-03-C01', 'quantity', 1)))) ->> 'id';

@@ -59,6 +59,8 @@ async function api(route) {
   const ok = data => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data }) });
   const mine = () => ({ isMine: who === 'member', canDecide: who === 'ceo' && store.approvalStatus === 'PENDING', owner: { id: 'u-asha', name: 'Asha' } });
   if (p === '/ba/prices') return ok(prices);
+  // the price-sheet catalogue: only the Business Associate's page is given one here (the Sales flow above keeps its price-list rows)
+  if (p === '/catalog/packages') return baCatalog ? ok({ canManage: false, items: baCatalog }) : route.fulfill({ status: 404, contentType: 'application/json', body: '{"success":false}' });
   if (p === '/customers' && req.method() === 'GET') return ok({ items: [lead], page: 1, pageSize: 20, total: 1 });
   if (p === `/customers/${lead.id}`) return ok(lead);
   if (p === '/ba/quotations') return ok([{ id: 'ba-q', contactId: 'c1', number: 'QT-2026-00001', revision: 1, status: 'SENT', total: 5000, aiGenerated: false, reviewed: true, createdAt: '2026-11-01', updatedAt: '2026-11-02', finalizedAt: '2026-11-02', validUntil: '2026-11-30', hasPdf: true, createdBy: 'Bina', client: 'BA Client', company: 'BA Co' }]);
@@ -87,6 +89,8 @@ async function api(route) {
   return route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ success: false, error: { code: 'NOT_FOUND', message: `unexpected ${p}` } }) });
 }
 
+let baCatalog = null;
+const pkg = (packageId, plan, planLabel, price) => ({ packageId, category: 'CHANNEL', serviceName: 'WhatsApp API Panel', serviceCode: null, plan, planLabel, unitLabel: null, description: null, price, gstRate: 18, maxDiscountPct: 10, rechargeTier: null, messageType: null, ratePerMessage: null, purchasable: true, policyNote: null, isActive: true, priceConfirmed: price !== null, priceConfirmedAt: null });
 let passed = 0;
 const check = (ok, name, extra) => { if (!ok) { console.error('not ok -', name, extra ?? ''); process.exitCode = 1; throw new Error(`failed: ${name}`); } passed++; console.log('ok -', name); };
 let browser;
@@ -159,6 +163,18 @@ try {
   ({ page, errors } = await open('ba'));
   await page.getByText('BA Client').waitFor();
   check(await page.getByText('Sent', { exact: true }).isVisible(), 'the Business Associate page lists its quotations, with the new statuses');
+  // New quotation opens on the catalogue cards: packages as buttons, a sticky cart, no service dropdown or Add service rows
+  baCatalog = [pkg('WP-API-A01', 'MONTHLY', 'Monthly', 2000), pkg('WP-API-A02', 'SEMI_ANNUAL', 'Semi-Annual', null)];
+  await page.getByRole('button', { name: /New quotation/i }).first().click();
+  await page.getByRole('heading', { name: 'WhatsApp API Panel' }).waitFor();
+  check(await page.getByRole('button', { name: 'Add service' }).count() === 0 && await page.locator('select:not(#qt-client)').count() === 0, 'BA: no service dropdown and no Add service rows');
+  await page.getByRole('button', { name: /Add WhatsApp API Panel Monthly to cart/ }).click();
+  await page.getByRole('button', { name: /Add more WhatsApp API Panel Monthly/ }).click();
+  const cart = page.locator('#quotation-cart');
+  check((await cart.locator('dl').innerText()).includes('₹4,000'), 'BA: Add to cart, then Add more, makes 2 × ₹2,000 in the cart');
+  await page.getByRole('radio', { name: 'Semi-Annual' }).click();
+  await page.getByRole('button', { name: /Add WhatsApp API Panel Semi-Annual to cart/ }).click();
+  check((await cart.innerText()).includes('Price Pending') && (await cart.locator('dl').innerText()).includes('₹4,000'), 'BA: a package with no sheet price shows Price Pending and is left out of the total');
   check(errors.length === 0, 'no page errors (BA)', errors);
   await page.close();
 } finally {

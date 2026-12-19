@@ -74,7 +74,7 @@ function estimate(f: Form, catalog?: Map<string, CatalogPackage>) {
   let sub = 0, disc = 0, taxable = 0, tax = 0;
   const per = f.lines.map(l => {
     const pkg = l.packageId ? catalog?.get(l.packageId) : undefined;
-    const unit = pkg?.price ?? (Number(l.unitPrice) || 0);
+    const unit = pkg ? (pkg.price ?? 0) : (Number(l.unitPrice) || 0); // a package waiting for price confirmation is not in the estimate
     const gross = Math.round((Number(l.quantity) || 0) * unit * 100);
     const d = Math.round((gross * (Number(l.discountPct) || 0)) / 100);
     const base = gross - d;
@@ -170,7 +170,9 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
 
   useEffect(() => { source.prices().then(setPrices, err => setError(errorMessage(err))); }, [source]);
   // an older database (migration not run) or a role without the price list: the cart is simply not shown
-  useEffect(() => { catalogApi.list().then(c => setCatalog(c.items.filter(p => p.isActive)), () => setCatalog([])); }, []);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
+  // show why the price list did not load (permission, server), not a generic "not loaded" note
+  useEffect(() => { catalogApi.list().then(c => setCatalog(c.items.filter(p => p.isActive)), err => { setCatalog([]); setCatalogError(errorMessage(err)); }); }, []);
   useEffect(() => {
     if (!id) return;
     setLoading(true);
@@ -331,16 +333,18 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
         {!q && contacts.items?.length === 0 && <p className="text-sm text-amber-700 mt-2">{source.searchable ? 'No lead or customer found.' : 'You have no contacts yet.'}</p>}
       </Section>
 
-      <Section title="Services and pricing" hint="Prices start from the approved price list. A price that differs, or a service with no approved price, is flagged for review.">
+      <Section title="Services and pricing" hint={source.proposalFirst ? 'Services and prices come only from the pricing sheet. A package marked Price Pending has no confirmed price yet and cannot be finalised.' : 'Prices start from the approved price list. A price that differs, or a service with no approved price, is flagged for review.'}>
         {prices.length > 0 && prices.every(p => !p.priced) && <p className="mb-3 text-sm text-amber-700">No approved prices have been set up yet. Ask your Department Head to add them; prices you type are flagged.</p>}
-        {catalog.length > 0 && (
+        {(catalog.length > 0 || source.proposalFirst) && (
           <div className="mb-4">
             <CatalogCart catalog={catalog} readOnly={ro} gstApplicable={form.gstApplicable}
               lines={form.lines.map((line, index) => ({ index, line: line as CartLine })).filter(x => x.line.packageId)}
               totals={q && !busy ? { subtotal: q.subtotal, discount: q.discountTotal, tax: q.taxTotal, total: q.total } : est}
               perLine={i => est.per[i]} onAdd={addPackage} onChange={(i, patch) => setLine(i, patch.packageId ? { ...patch, unitPrice: catalogById.get(patch.packageId)?.price?.toString() ?? '' } : patch)}
               onRemove={i => set('lines', form.lines.filter((_, j) => j !== i))}
-              onSaveDraft={notMine ? undefined : () => void onSave()} onReview={source.proposalFirst && !notMine ? () => void onReviewProposal() : () => setPreview(true)} busy={busy !== null} />
+              onSaveDraft={notMine ? undefined : () => void onSave()} onReview={source.proposalFirst && !notMine ? () => void onReviewProposal() : () => setPreview(true)} busy={busy !== null}
+              reviewLabel={source.proposalFirst ? 'Review Quotation' : 'Review Proposal'}
+              emptyNote={catalogError ? `The price list could not be loaded: ${catalogError}` : 'The company price list is not available on this server yet. It is installed centrally for every Business Associate; refresh the page in a moment, and if it stays empty, tell the CRM administrator.'} />
             {form.lines.some(l => !l.packageId) && <p className="mt-3 text-xs font-semibold text-slate-500">Price-list services</p>}
           </div>
         )}
@@ -348,6 +352,13 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
           {form.lines.map((l, i) => {
             if (l.packageId) return null;
             const p = priceOf.get(l.serviceCode);
+            if (source.proposalFirst) return (
+              <div key={i} className="rounded-xl border border-slate-200 p-3 flex items-center gap-3 text-sm">
+                <div className="min-w-0 flex-1"><p className="font-semibold text-slate-900">{p?.name || l.serviceCode}</p><p className="text-xs text-slate-500">Older price-list line · {l.quantity} × {inr(Number(l.unitPrice))}</p></div>
+                <span className="font-bold">{inr(est.per[i])}</span>
+                {!ro && <button type="button" className={`${tcBtn.link} text-rose-600`} onClick={() => set('lines', form.lines.filter((_, j) => j !== i))} aria-label={`Remove line ${i + 1}`}><Trash2 className="w-4 h-4 inline" aria-hidden="true" /></button>}
+              </div>
+            );
             return (
               <div key={i} className="rounded-xl border border-slate-200 p-3 space-y-2">
                 <div className="grid grid-cols-2 lg:grid-cols-12 gap-2 items-end">
@@ -371,14 +382,14 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
           {!ro && (
             <div className="flex flex-wrap gap-2">
               {/* with the package catalogue the cart above is the only way to add services; the old rows stay only for older quotations */}
-              {catalog.length === 0 && <button type="button" className={tcBtn.secondary} onClick={() => addLine()}><Plus className="w-4 h-4" aria-hidden="true" /> Add service</button>}
-              {catalog.length === 0 && contact && contact.services.length > 0 && <button type="button" className={tcBtn.secondary} onClick={addInterested}>Add the services the client asked for</button>}
+              {catalog.length === 0 && !source.proposalFirst && <button type="button" className={tcBtn.secondary} onClick={() => addLine()}><Plus className="w-4 h-4" aria-hidden="true" /> Add service</button>}
+              {catalog.length === 0 && !source.proposalFirst && contact && contact.services.length > 0 && <button type="button" className={tcBtn.secondary} onClick={addInterested}>Add the services the client asked for</button>}
             </div>
           )}
           <label className="flex items-center gap-2 text-sm text-slate-700 pt-1"><input type="checkbox" className="rounded border-slate-300" disabled={ro} checked={form.gstApplicable} onChange={e => set('gstApplicable', e.target.checked)} /> GST applies to this quotation (no tax is added unless you tick this)</label>
         </div>
         {flags.length > 0 && <ul className="mt-3 space-y-1" aria-label="Price review">{flags.map((f, i) => <li key={i} className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-1.5">{f.message}</li>)}</ul>}
-        <dl className={`mt-4 ml-auto max-w-xs space-y-1 text-sm ${catalog.length > 0 && !form.lines.some(l => !l.packageId) ? 'sr-only' : ''}`} data-testid="quote-totals">
+        <dl className={`mt-4 ml-auto max-w-xs space-y-1 text-sm ${(catalog.length > 0 || source.proposalFirst) && !form.lines.some(l => !l.packageId) ? 'sr-only' : ''}`} data-testid="quote-totals">
           <div className="flex justify-between"><dt className="text-slate-500">Subtotal</dt><dd>{inr(q && !busy ? q.subtotal : est.subtotal)}</dd></div>
           {(q ? q.discountTotal : est.discount) > 0 && <div className="flex justify-between"><dt className="text-slate-500">Discount</dt><dd>- {inr(q ? q.discountTotal : est.discount)}</dd></div>}
           {form.gstApplicable && <div className="flex justify-between"><dt className="text-slate-500">GST</dt><dd>{inr(q ? q.taxTotal : est.tax)}</dd></div>}
@@ -431,12 +442,13 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
 
       {preview && <QuotationPreview form={form} q={q} est={est} names={{ ...Object.fromEntries(prices.map(p => [p.serviceCode, p.name])), ...Object.fromEntries(catalog.map(p => [p.packageId, `${p.serviceName} (${p.planLabel || p.plan})`])) }} client={client ? { name: client.name, company: client.company ?? null } : null} />}
 
-      <div className="sticky bottom-0 z-10 -mx-4 sm:mx-0 border-t sm:border sm:rounded-2xl border-slate-200 bg-white/95 backdrop-blur p-3 flex flex-wrap items-center gap-2 shadow-sm">
+      <div className={`${source.proposalFirst && !final ? '' : 'sticky bottom-0 z-10'} -mx-4 sm:mx-0 border-t sm:border sm:rounded-2xl border-slate-200 bg-white/95 backdrop-blur p-3 flex flex-wrap items-center gap-2 shadow-sm`}>
         {notMine && !final ? (
           <button type="button" className={tcBtn.secondary} onClick={() => setPreview(p => !p)}><Eye className="w-4 h-4" aria-hidden="true" /> {preview ? 'Hide preview' : 'Preview'}</button>
         ) : !final ? (
           <>
-            <button type="button" className={tcBtn.secondary} onClick={() => void onSave()} disabled={busy !== null}><Save className="w-4 h-4" aria-hidden="true" /> {busy === 'save' ? 'Saving…' : 'Save Draft'}</button>
+            {/* the BA page's Save draft is in the cart (one button, always in view) */}
+            {!source.proposalFirst && <button type="button" className={tcBtn.secondary} onClick={() => void onSave()} disabled={busy !== null}><Save className="w-4 h-4" aria-hidden="true" /> {busy === 'save' ? 'Saving…' : 'Save Draft'}</button>}
             <button type="button" className={tcBtn.secondary} onClick={() => setPreview(p => !p)}><Eye className="w-4 h-4" aria-hidden="true" /> {preview ? 'Hide preview' : 'Preview'}</button>
             {q && <button type="button" className={tcBtn.secondary} onClick={() => void onReview()} disabled={busy !== null || reviewed}>{reviewed ? 'Reviewed ✓' : 'I have reviewed this draft'}</button>}
             <span className="flex-1" />
