@@ -171,10 +171,56 @@ try {
   await page.getByRole('button', { name: /Add WhatsApp API Panel Monthly to cart/ }).click();
   await page.getByRole('button', { name: /Add more WhatsApp API Panel Monthly/ }).click();
   const cart = page.locator('#quotation-cart');
-  check((await cart.locator('dl').innerText()).includes('₹4,000'), 'BA: Add to cart, then Add more, makes 2 × ₹2,000 in the cart');
+  const totals = cart.locator('dl').last();
+  check((await totals.innerText()).includes('₹4,000'), 'BA: Add to cart, then Add more, makes 2 × ₹2,000 in the cart');
   await page.getByRole('radio', { name: 'Semi-Annual' }).click();
   await page.getByRole('button', { name: /Add WhatsApp API Panel Semi-Annual to cart/ }).click();
-  check((await cart.innerText()).includes('Price Pending') && (await cart.locator('dl').innerText()).includes('₹4,000'), 'BA: a package with no sheet price shows Price Pending and is left out of the total');
+  check((await cart.innerText()).includes('Enter the selling price') && (await totals.innerText()).includes('₹4,000'), 'BA: a package with no sheet price asks for the selling price and is not in the total yet');
+  // a package with no standard price is priced right in the cart
+  const sell = cart.getByLabel('Selling price (₹)');
+  await sell.nth(1).fill('3000');
+  check((await totals.innerText()).includes('₹7,000') && /Standard price\s+None/.test(await cart.innerText()), 'BA: the typed price of a package with no standard price counts in the total');
+  // the standard price is fetched; selling above it shows the difference and recalculates, below it is refused on the spot
+  check(await sell.nth(0).inputValue() === '2000', 'BA: the standard price is the starting selling price');
+  await sell.nth(0).fill('1500');
+  check((await cart.innerText()).includes('Cannot be below the standard price ₹2,000'), 'BA: a selling price below the standard price is flagged');
+  await sell.nth(0).fill('2500');
+  check((await cart.innerText()).includes('+₹500') && (await totals.innerText()).includes('₹8,000'), 'BA: selling above the standard price shows +₹500 per unit and recalculates (2 × 2,500 + 3,000)');
+  check(await page.getByRole('button', { name: 'Finalise Quotation' }).isVisible() && await page.getByText('Commercial terms').count() === 0 && await page.getByText('Generate with AI').count() === 0, 'BA: Finalise Quotation, with no commercial-terms or AI forms below the cart');
+  // ---- Finalise Quotation: one click saves, finalises and publishes the proposal, then shows the link with its three actions
+  who = 'member';
+  const baCalls = [];
+  const detail = (over = {}) => ({ id: 'p-1', quotationNo: 'QT-2026-00099', quotationId: 'q-1', publishedQuotationId: null, customerId: 'lead-1', contactId: 'c1', token: 'T'.repeat(40), version: 0, insights: {}, insightsApproved: false,
+    theme: { preset: 'general', primary: '#1e3a8a', accent: '#f59e0b', background: '#f8fafc', surface: '#ffffff', text: '#0f172a', muted: '#475569', font: 'sans' }, themeSource: 'PRESET', lifecycle: 'DRAFT', publishedAt: null, firstPublishedAt: null,
+    expiresAt: null, expired: false, sentAt: null, viewCount: 0, lastViewedAt: null, response: 'NONE', responseVersion: null, responseNote: null, responseAt: null, state: 'DRAFT', client: null, total: 0, whatsapp: null, isMine: true,
+    updatedAt: '2026-12-19T10:00:00Z', versions: [], responses: [], preview: null, ...over });
+  let proposal = null;
+  await page.route('**/api/v1/**', route => {
+    const req = route.request(); const path = new URL(req.url()).pathname.replace('/api/v1', ''); const b = req.postDataJSON?.() ?? null;
+    const ok = data => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data }) });
+    if (req.method() !== 'GET') baCalls.push(`${req.method()} ${path}`);
+    if (path === '/ba/contacts' && req.method() === 'GET') return ok({ items: [{ id: 'c1', name: 'BA Client', company: 'BA Co' }], total: 1, page: 1, pageSize: 100 });
+    if (path === '/ba/contacts/c1') return ok({ id: 'c1', name: 'BA Client', company: 'BA Co', phone: '9820011111', email: null, address: null, profile: {}, demos: [], events: [], services: [], requirements: null });
+    if (path === '/ba/contacts/c1/research-job') return route.fulfill({ status: 404, contentType: 'application/json', body: '{"success":false,"error":{"code":"NOT_FOUND","message":"none"}}' });
+    if (path === '/ba/quotations' && req.method() === 'POST') { store = { id: 'q-1', number: 'QT-2026-00099', revision: 1, status: 'DRAFT', approvalStatus: 'NONE', approvalRequired: false, approvedBy: null, sentAt: null, gstApplicable: false, validityDays: null, paymentTerms: null, timeline: null, notes: null, ...calc(b.items) }; return ok({ id: 'q-1' }); }
+    if (path === '/ba/quotations/q-1/finalize') { store.status = 'FINAL'; return ok({ id: 'q-1' }); }
+    if (path === '/quotations/q-1/proposal' && req.method() === 'GET') return ok(proposal);
+    if (path === '/quotations/q-1/proposal' && req.method() === 'PATCH') { proposal = proposal ?? detail(); return ok(proposal); }
+    if (path === '/proposals/p-1/publish') { proposal = detail({ version: 1, lifecycle: 'PUBLISHED', state: 'PUBLISHED', publishedQuotationId: 'q-1', publishedAt: '2026-12-19T10:00:00Z', expiresAt: '2027-01-03T18:30:00Z', total: 8000 }); return ok(proposal); }
+    return route.fallback();
+  });
+  // reopen the editor so the client list is read through the routes above
+  await page.getByRole('button', { name: /View previous quotations/ }).click();
+  await page.getByRole('button', { name: /New quotation/i }).first().click();
+  await page.getByLabel('Select client').selectOption('c1');
+  await page.getByRole('button', { name: /Add WhatsApp API Panel Monthly to cart/ }).click();
+  await page.locator('#quotation-cart').getByLabel('Selling price (₹)').fill('2500');
+  await page.getByRole('button', { name: 'Finalise Quotation' }).click();
+  await page.getByTestId('proposal-url').waitFor();
+  check(/\/proposal\/T{40}$/.test(await page.getByTestId('proposal-url').innerText()), 'BA: Finalise Quotation shows the personalised proposal URL');
+  check(await page.getByRole('link', { name: 'Open Proposal' }).isVisible() && await page.getByRole('button', { name: 'Copy Link' }).isVisible() && await page.getByRole('button', { name: 'Send via WhatsApp' }).isVisible(), 'BA: Open Proposal, Copy Link and Send via WhatsApp are offered');
+  const order = ['POST /ba/quotations', 'POST /ba/quotations/q-1/finalize', 'PATCH /quotations/q-1/proposal', 'POST /proposals/p-1/publish'].map(c => baCalls.indexOf(c));
+  check(order.every((i, n) => i >= 0 && (n === 0 || i > order[n - 1])), 'BA: one click saves, finalises, prepares and publishes, in that order', baCalls);
   check(errors.length === 0, 'no page errors (BA)', errors);
   await page.close();
 } finally {

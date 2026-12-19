@@ -96,9 +96,7 @@ insert into qp select 'p1', proposal_for_quotation(test.qp('q1')) ->> 'id';
 select test.must_fail($$select proposal_publish(test.qp('p1'))$$, 'a draft quotation cannot be published', 'Finalise');
 select quotation_finalize_begin(test.qp('q1'));
 select quotation_finalize_record(test.qp('q1'), 'ba-documents', test.sq_pdf_path(test.qp('q1')), 'R2', 'r', 'e', 10);
-select test.must_fail($$select proposal_publish(test.qp('p1'))$$, 'unapproved insights block publishing', 'approve the business insights');
 select test.must_fail($$select proposal_prepare(test.qp('q1'), '{"strengths":["a","b","c","d","e","f","g"]}'::jsonb)$$, 'more than six points are refused', 'at most 6');
-select proposal_approve_insights(test.qp('p1'));
 select test.login('sq_tm');
 select test.must_fail($$select proposal_publish(test.qp('p1'))$$, 'another sales person cannot publish it', 'NOT_FOUND');
 select test.login('sq_tc');
@@ -109,6 +107,8 @@ select test.must_fail($$select proposal_publish(test.qp('p1'))$$, 'but only the 
 select test.login('sq_ba');
 select test.check((select x ->> 'state' = 'PUBLISHED' and (x ->> 'version')::int = 1 from proposal_publish(test.qp('p1')) x), 'the owner publishes version 1');
 select test.check((select x ->> 'status' = 'SENT' and x -> 'sentChannels' = '["WEB"]' from quotation_get(test.qp('q1')) x), 'the quotation is marked sent on the web');
+-- 20270526000100: publishing is the approval of the drafted insights (one click for the Business Associate)
+select test.check((proposal_get(test.qp('p1')) ->> 'insightsApproved')::boolean, 'publishing approved the drafted insights itself');
 reset role;
 set role anon;
 select test.must_fail($$select proposal_public_view('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')$$, 'the public functions are not open to anon', 'permission denied for function');

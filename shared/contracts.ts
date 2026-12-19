@@ -4259,6 +4259,9 @@ export interface BaQuotationLine {
   messageType?: string | null;
   ratePerMessage?: number | null;
   messages?: number | null;
+  /** Migration 20270526000100: the sheet price the line started from (null: the package has none) and what the Business Associate sold above it (unitPrice is the selling price). */
+  standardPrice?: number | null;
+  uplift?: number;
 }
 export interface BaPriceFlag { line: number; serviceCode: string; kind: 'NOT_IN_PRICE_LIST' | 'PRICE_DIFFERS' | 'GST_DIFFERS' | 'PRICE_PENDING'; message: string; packageId?: string }
 export interface BaQuotation extends Omit<BaQuotationRow, 'client' | 'company'> {
@@ -11127,6 +11130,8 @@ export interface PublicProposal {
   version: number;
   quotationNo: string;
   revision: number;
+  /** the quotation date (migration 20270526000100; absent in versions published before it) */
+  quotationDate?: string | null;
   business: { name: string; contactName: string | null; category: string | null; city: string | null };
   theme: ProposalTheme | null;
   insights: ProposalInsights;
