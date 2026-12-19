@@ -6458,3 +6458,37 @@ export const salesAutomationIntegrationUpdateSchema = z.object({
 }).strict();
 export const salesAutomationAuditQuerySchema = z.object({ limit: z.coerce.number().int().min(1).max(200).default(50) }).strict();
 export const salesAutomationIntegrationIdSchema = z.object({ id: uuidSchema }).strict();
+
+// ---- Sales leads bulk upload from Google Sheets (migration 20270527000100; docs/SALES_AUTOMATION_API.md) ------------------------------------
+// The body of POST /sales-automation/leads/bulk (and /validate). The envelope is strict; a ROW with a wrong value is not a refused request: it is
+// reported with its row number and the other rows go on (partial success). The row's values are checked with the Add Lead rules (leadCreateSchema's fields).
+export const SALES_LEADS_BULK_MAX_ROWS = 500;
+export const SALES_LEADS_BULK_BATCH_ID = /^[A-Za-z0-9_-]{8,64}$/;
+const bulkCell = z.preprocess(
+  v => (v === null || v === undefined ? '' : typeof v === 'number' ? String(v) : v),
+  z.string().max(1000, 'A value in this row is too long (at most 1000 characters).')
+);
+export const salesLeadsBulkRowSchema = z.object({
+  row: z.number().int().min(1).max(1_000_000),
+  customer_name: bulkCell, business_name: bulkCell, mobile: bulkCell, whatsapp: bulkCell, email: bulkCell, city: bulkCell,
+  business_address: bulkCell, business_category: bulkCell, lead_source: bulkCell, assigned_employee_email: bulkCell, department: bulkCell,
+  website: bulkCell, notes: bulkCell, interested_services: bulkCell
+}).strict();
+export type SalesLeadsBulkRow = z.infer<typeof salesLeadsBulkRowSchema>;
+export const salesLeadsBulkBodySchema = z.object({
+  batch_id: z.string().regex(SALES_LEADS_BULK_BATCH_ID, 'batch_id must be 8 to 64 letters, digits, "-" or "_".'),
+  file_name: z.string().trim().max(200).optional(),
+  leads: z.array(salesLeadsBulkRowSchema).min(1, 'Send at least one lead.').max(SALES_LEADS_BULK_MAX_ROWS, `Send at most ${SALES_LEADS_BULK_MAX_ROWS} leads in one request.`)
+}).strict().refine(v => new Set(v.leads.map(l => l.row)).size === v.leads.length, { message: 'Each row number can appear once.' });
+export const salesLeadsBulkValidateBodySchema = z.object({
+  batch_id: z.string().regex(SALES_LEADS_BULK_BATCH_ID, 'batch_id must be 8 to 64 letters, digits, "-" or "_".').optional(),
+  file_name: z.string().trim().max(200).optional(),
+  leads: salesLeadsBulkBodySchema.innerType().shape.leads
+}).strict().refine(v => new Set(v.leads.map(l => l.row)).size === v.leads.length, { message: 'Each row number can appear once.' });
+export const salesLeadsBulkImportsQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).max(100000).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20)
+}).strict();
+export const salesLeadsBulkImportQuerySchema = z.object({ format: z.enum(['json', 'csv']).default('json') }).strict();
+export const salesLeadsBulkImportIdSchema = z.object({ importId: saUuid }).strict();
+export const salesAutomationLeadUploadToggleSchema = z.object({ allow: z.boolean() }).strict();

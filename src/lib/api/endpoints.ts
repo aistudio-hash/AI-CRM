@@ -1557,6 +1557,7 @@ export const salesAutomationApi = {
   update: (id: string, body: { name?: string; status?: 'ACTIVE' | 'DISABLED'; departmentIds?: string[]; rateLimitPerMinute?: number; shareEmployeeEmail?: boolean; expiresAt?: string | null }) =>
     api.patch<SalesAutomationIntegration>(`/sales-automation/integrations/${id}`, body),
   rotateKey: (id: string) => api.post<SalesAutomationKeyResult>(`/sales-automation/integrations/${id}/rotate-key`, {}),
+  setLeadUpload: (id: string, allow: boolean) => api.patch<SalesAutomationIntegration>(`/sales-automation/integrations/${id}/lead-upload`, { allow }),
   audit: (id: string, limit = 50) => api.get<SalesAutomationAuditEntry[]>(`/sales-automation/integrations/${id}/audit`, { limit }),
 };
 

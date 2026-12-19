@@ -35,7 +35,7 @@ const destinations = () => ({ departments: [
 const integ = (n, name, extra = {}) => ({ id: id(n), name, status: 'ACTIVE', key_hint: 'ab12', rate_limit_per_minute: 120, share_employee_email: false, expires_at: null, created_at: '2026-12-01T10:00:00+05:30',
   updated_at: '2026-12-01T10:00:00+05:30', key_rotated_at: null, last_used_at: '2026-12-10T09:30:00+05:30', departments: [{ department_id: DEPT_A, department_name: 'Dept Alpha' }], ...extra });
 let state;
-const fresh = () => ({ calls: [], integrations: [integ(7, 'Sales Automation')], failList: null, failCreate: null });
+const fresh = () => ({ calls: [], integrations: [integ(7, 'Sales Automation', { allow_lead_upload: false })], failList: null, failCreate: null });
 state = fresh();
 const ok = (res, data) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ success: true, data })); };
 const fail = (res, status, code, message) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ success: false, error: { code, message } })); };
@@ -52,13 +52,14 @@ function api(req, res, body) {
     state.integrations.push(made);
     return ok(res, { integration: made, key: KEY_NEW });
   }
-  const m = /^\/sales-automation\/integrations\/([^/]+)(\/rotate-key|\/audit)?$/.exec(p);
+  const m = /^\/sales-automation\/integrations\/([^/]+)(\/rotate-key|\/audit|\/lead-upload)?$/.exec(p);
   if (m) {
     const i = state.integrations.find(x => x.id === m[1]);
     if (!i) return fail(res, 404, 'NOT_FOUND', 'Integration not found.');
     if (m[2] === '/audit') return ok(res, [
       { at: '2026-12-10T09:30:00+05:30', action: 'READ', endpoint: 'leads', rows: 50, detail: { filters: ['department_id', 'lead_status'] }, request_id: 'r1', ip: null },
       { at: '2026-12-10T09:31:00+05:30', action: 'SYNC', endpoint: 'leads_sync', rows: 12, detail: { filters: [] }, request_id: 'r2', ip: null }]);
+    if (m[2] === '/lead-upload') { i.allow_lead_upload = body.allow; return ok(res, i); }
     if (m[2] === '/rotate-key') { i.key_hint = 'RRRR'; i.key_rotated_at = '2026-12-17T10:00:00+05:30'; return ok(res, { integration: i, key: KEY_ROT }); }
     if (req.method === 'PATCH') {
       if (body.status) i.status = body.status;
@@ -173,6 +174,23 @@ try {
     await page.getByRole('button', { name: 'I have saved the key' }).click();
     check(/sak_…RRRR/.test(await page.getByTestId('sa-card-Sales Automation').innerText()), `${label}: the card then shows the new last four characters`);
 
+    // lead upload: off for every key, switched on here only after a warning
+    const luCard = page.getByTestId('sa-card-Sales Automation');
+    check(/Off: read only/.test(await luCard.innerText()), `${label}: a key shows that lead upload is off`);
+    await page.getByRole('button', { name: 'Allow lead upload for Sales Automation' }).click();
+    check(/ADD leads/.test(await page.getByRole('alertdialog').or(page.getByRole('dialog')).last().innerText()), `${label}: switching lead upload on first warns that the key can add leads`);
+    await page.getByRole('button', { name: 'Cancel' }).last().click();
+    check(!state.calls.some(c => c.path.endsWith('/lead-upload')), `${label}: cancelling sends nothing`);
+    await page.getByRole('button', { name: 'Allow lead upload for Sales Automation' }).click();
+    await page.getByRole('button', { name: 'Allow lead upload', exact: true }).last().click();
+    await luCard.getByText('On: this key can add leads').waitFor();
+    const toggle = state.calls.filter(c => c.path.endsWith('/lead-upload')).at(-1);
+    check(toggle.method === 'PATCH' && toggle.body.allow === true && Object.keys(toggle.body).join() === 'allow', `${label}: the switch sends only allow: true`, toggle);
+    await page.getByRole('button', { name: 'Stop lead upload for Sales Automation' }).click();
+    await page.getByRole('button', { name: 'Stop lead upload', exact: true }).last().click();
+    await luCard.getByText('Off: read only').waitFor();
+    check(state.calls.filter(c => c.path.endsWith('/lead-upload')).at(-1).body.allow === false, `${label}: and it can be switched off again`);
+
     // recent requests
     await page.getByRole('button', { name: 'Recent requests of Sales Automation' }).click();
     const audit = page.getByTestId('sa-audit');
@@ -189,6 +207,10 @@ try {
     await page.goto(base); await page.evaluate(() => window.mountSalesApi());
     await page.getByTestId('sa-empty').waitFor();
     check(/No integrations yet/.test(await page.getByTestId('sa-empty').innerText()), `${label}: with none, the screen says so`);
+    state = fresh(); state.integrations = [integ(9, 'Legacy server')];
+    await page.goto(base); await page.evaluate(() => window.mountSalesApi());
+    await page.getByTestId('sa-card-Legacy server').waitFor();
+    check(!/Lead upload/.test(await page.getByTestId('sa-card-Legacy server').innerText()) && !(await page.getByRole('button', { name: /lead upload/i }).count()), `${label}: before the migration is run the switch is not offered`);
     state = fresh(); state.failList = { status: 403, code: 'FORBIDDEN', message: 'FORBIDDEN: Only the Managing Director manages Sales Automation integrations.' };
     await page.goto(base); await page.evaluate(() => window.mountSalesApi());
     await page.getByRole('alert').waitFor();

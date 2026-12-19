@@ -183,4 +183,7 @@ person who changed team stays on the tasks they already had. The task was visibl
 | Read leads, activities, departments, employees through `/api/v1/sales-automation` | no (uses the CRM) | no | no | no | only the Sales departments ticked for its key; read only |
 | See an employee's e-mail in the feed | sets "share employee e-mail" per integration | — | — | — | only when the Managing Director allowed it |
 | Support-owned customers, other departments, other CEOs' departments | — | — | — | — | never |
+| Switch "lead upload" on or off for a key (migration 20270527000100) | yes | no | no | no | no (off by default for every key) |
+| Upload leads from a Google Sheet (`POST /leads/bulk`, docs/SALES_LEADS_SHEETS_UPLOAD.md) | no (uses Upload Leads) | no | no | no | only a key that has lead upload ON, only into its ticked departments; the lead goes to an active Sales employee of that department, else the Sales Department Head |
+| Read the import history and the failed rows of an upload | — | — | — | — | only the key that made the upload |
 
