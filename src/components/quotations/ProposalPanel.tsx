@@ -2,9 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Copy, Eye, Globe2, MessageCircle, Palette, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
 import type { ProposalDetail, ProposalInsightSection, ProposalInsights, ProposalState, QuotationDetail } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
-import { businessAssociateApi } from '../../lib/api/endpoints';
 import { proposalLink, proposalsApi } from '../../lib/api/proposals';
-import { draftInsights } from '../../lib/proposalInsights';
+import { prepareProposalDraft } from '../../lib/proposalFlow';
 import { Card, CardHead } from '../tasks/head/headParts';
 import { ErrorBanner, Spinner } from '../team-member/pipeline/shared';
 import { dateText, tcBtn, tcInput, tcSelect } from '../telecaller/ui';
@@ -75,15 +74,7 @@ export const ProposalPanel: React.FC<{ quotation: QuotationDetail }> = ({ quotat
 
   /** First prepare: the insights are drafted from the stored research (verified items only) and the theme from the client's industry. */
   const onPrepare = () => act('prepare', async () => {
-    const first = await proposalsApi.prepare(quotation.id, {});
-    let insights: ProposalInsights | null = null;
-    if (first.contactId) {
-      const id = first.contactId;
-      // the stored n8n research and the requirements the telecaller / BA recorded on the contact: nothing is typed twice
-      const [research, contact] = await Promise.all([businessAssociateApi.researchStatus(id).catch(() => null), businessAssociateApi.contact(id).catch(() => null)]);
-      insights = draftInsights(research?.report?.report, contact?.requirements);
-    }
-    take(insights ? await proposalsApi.prepare(quotation.id, { insights }) : first);
+    take(await prepareProposalDraft(quotation.id));
     setNotice('Proposal draft prepared from the research. Check every insight, edit it and approve it.');
   });
   const onSaveInsights = () => act('insights', async () => { take(await proposalsApi.prepare(quotation.id, { insights: fromText(text) })); setNotice('Insights saved. Approve them before publishing.'); });

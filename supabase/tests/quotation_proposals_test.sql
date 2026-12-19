@@ -15,6 +15,9 @@ reset role;
 \i supabase/migrations/20270521000100_quotation_cart_catalogue.sql
 \i supabase/migrations/20270522000100_standard_price_catalogue_seed.sql
 \i supabase/migrations/20270522000100_standard_price_catalogue_seed.sql
+-- the later migration redefines functions the two above set (proposal_publish, proposal_snapshot, ba_quote_calc): re-apply it last, twice
+\i supabase/migrations/20270526000100_ba_quotation_price_edit.sql
+\i supabase/migrations/20270526000100_ba_quotation_price_edit.sql
 grant execute on all functions in schema test to anon, authenticated, service_role;
 set session_replication_role = replica;
 delete from quotation_proposals where customer_id in (select id from customers where name like 'QP %');
@@ -96,9 +99,7 @@ insert into qp select 'p1', proposal_for_quotation(test.qp('q1')) ->> 'id';
 select test.must_fail($$select proposal_publish(test.qp('p1'))$$, 'a draft quotation cannot be published', 'Finalise');
 select quotation_finalize_begin(test.qp('q1'));
 select quotation_finalize_record(test.qp('q1'), 'ba-documents', test.sq_pdf_path(test.qp('q1')), 'R2', 'r', 'e', 10);
-select test.must_fail($$select proposal_publish(test.qp('p1'))$$, 'unapproved insights block publishing', 'approve the business insights');
 select test.must_fail($$select proposal_prepare(test.qp('q1'), '{"strengths":["a","b","c","d","e","f","g"]}'::jsonb)$$, 'more than six points are refused', 'at most 6');
-select proposal_approve_insights(test.qp('p1'));
 select test.login('sq_tm');
 select test.must_fail($$select proposal_publish(test.qp('p1'))$$, 'another sales person cannot publish it', 'NOT_FOUND');
 select test.login('sq_tc');
@@ -109,6 +110,8 @@ select test.must_fail($$select proposal_publish(test.qp('p1'))$$, 'but only the 
 select test.login('sq_ba');
 select test.check((select x ->> 'state' = 'PUBLISHED' and (x ->> 'version')::int = 1 from proposal_publish(test.qp('p1')) x), 'the owner publishes version 1');
 select test.check((select x ->> 'status' = 'SENT' and x -> 'sentChannels' = '["WEB"]' from quotation_get(test.qp('q1')) x), 'the quotation is marked sent on the web');
+-- 20270526000100: publishing is the approval of the drafted insights (one click for the Business Associate)
+select test.check((proposal_get(test.qp('p1')) ->> 'insightsApproved')::boolean, 'publishing approved the drafted insights itself');
 reset role;
 set role anon;
 select test.must_fail($$select proposal_public_view('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')$$, 'the public functions are not open to anon', 'permission denied for function');

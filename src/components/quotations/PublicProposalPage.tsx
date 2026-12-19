@@ -59,6 +59,19 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: (kind: 'A
 
   return (
     <Shell theme={t}>
+      {/* Amuwa Corporation branding: logo, heading, quotation number and date, the Business Associate's contact */}
+      <div className="rounded-2xl p-4 sm:p-5 shadow-sm flex flex-wrap items-center gap-4" style={{ background: t.surface }}>
+        <img src="/amuwa-logo.png" alt="Amuwa Corporation" width={64} height={64} className="w-16 h-16 object-contain" />
+        <div className="min-w-[10rem] flex-1">
+          <p className="text-xl font-extrabold leading-tight" style={{ color: t.primary }}>Amuwa Corporation</p>
+          <p className="text-xs" style={{ color: t.muted }}>Digital Growth &amp; Customer Engagement</p>
+        </div>
+        <div className="basis-full sm:basis-auto text-xs sm:text-right border-t sm:border-0 pt-2 sm:pt-0" style={{ color: t.muted, borderColor: `${t.muted}33` }}>
+          <p><b style={{ color: t.text }}>{data.quotationNo}</b>{data.revision > 1 ? ` · revision ${data.revision}` : ''}</p>
+          {data.quotationDate && <p>{day(data.quotationDate)}</p>}
+          {a?.name && <p>{a.name}{phone ? ` · +91 ${phone.slice(-10)}` : ''}</p>}
+        </div>
+      </div>
       <header className="rounded-2xl p-6 sm:p-8 text-white shadow-md" style={{ background: `linear-gradient(135deg, ${t.primary}, ${t.primary}dd)` }}>
         <p className="text-xs font-semibold uppercase tracking-widest opacity-80">Proposal {data.quotationNo}{data.revision > 1 ? ` · revision ${data.revision}` : ''}{preview ? ' · preview' : ''}</p>
         <h1 className="mt-2 text-2xl sm:text-3xl font-extrabold leading-tight">{data.business.contactName ? `${data.business.contactName}, here is your plan for ${data.business.name}` : `Your growth plan for ${data.business.name}`}</h1>
@@ -173,7 +186,7 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: (kind: 'A
           </div>
         )}
       </Block>
-      <p className="text-center text-xs pb-4" style={{ color: t.muted }}>Prepared by Amuwa for {data.business.name}</p>
+      <p className="text-center text-xs pb-4" style={{ color: t.muted }}>Prepared by Amuwa Corporation for {data.business.name}{a?.name ? ` · ${a.name}` : ''}{phone ? ` · +91 ${phone.slice(-10)}` : ''}</p>
     </Shell>
   );
 };

@@ -22,7 +22,7 @@ const singleBilling = (pkgs: CatalogPackage[]): string | null =>
   pkgs.every(p => p.plan === 'ONE_TIME') || /one[- ]time/i.test(pkgs[0]?.serviceName ?? '') ? 'One-time'
     : /per template/i.test(pkgs[0]?.serviceName ?? '') ? 'Per template' : null;
 const boxLabel = (p: CatalogPackage) => (p.category === 'RECHARGE' && p.messageType) || (SUBSCRIPTION.has(p.plan) ? PLAN_LABEL[p.plan] : planText(p));
-const Pending = () => <span className="inline-flex rounded-full border border-slate-300 px-2 py-0.5 text-[11px] font-medium text-slate-600">Price Pending</span>;
+const Pending: React.FC<{ edit?: boolean }> = ({ edit }) => <span className="inline-flex rounded-full border border-slate-300 px-2 py-0.5 text-[11px] font-medium text-slate-600">{edit ? 'Set price in cart' : 'Price Pending'}</span>;
 
 interface Props {
   catalog: CatalogPackage[];
@@ -40,13 +40,15 @@ interface Props {
   busy?: boolean;
   /** shown in place of the cards when the catalogue is empty or could not be loaded */
   emptyNote?: string;
+  /** Business Associate: the selling price of a line can be edited (at or above the standard price) and a package with no standard price is priced here */
+  editPrice?: boolean;
 }
 
 /**
  * The quotation catalogue (BA › Quotations › New quotation), kept simple: category filters and search, monochrome text cards (category, name, package
  * rows with prices, Add to Cart) and a compact cart. Figures are an estimate while typing; the database prices every package from the catalogue.
  */
-export const CatalogCart: React.FC<Props> = ({ catalog, lines, readOnly, gstApplicable, totals, perLine, onAdd, onChange, onRemove, onSaveDraft, onReview, reviewLabel, busy, emptyNote }) => {
+export const CatalogCart: React.FC<Props> = ({ catalog, lines, readOnly, gstApplicable, totals, perLine, onAdd, onChange, onRemove, onSaveDraft, onReview, reviewLabel, busy, emptyNote, editPrice }) => {
   const [category, setCategory] = useState<CatalogCategory | 'ALL'>('ALL');
   const [q, setQ] = useState('');
   const [chosen, setChosen] = useState<Record<string, string>>({});
@@ -112,7 +114,7 @@ export const CatalogCart: React.FC<Props> = ({ catalog, lines, readOnly, gstAppl
                             <button key={p.packageId} type="button" role="radio" aria-checked={on} aria-label={boxLabel(p)} onClick={() => setChosen(c => ({ ...c, [g.key]: p.packageId }))}
                               className={`w-full flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-sm ${on ? 'border-slate-900 border-2 px-[11px] py-[7px]' : 'border-slate-200 hover:border-slate-400'}`}>
                               <span className="text-slate-700">{boxLabel(p)}</span>
-                              {p.price === null ? <Pending /> : <span className="font-semibold text-slate-900">{inr(p.price)}</span>}
+                              {p.price === null ? <Pending edit={editPrice} /> : <span className="font-semibold text-slate-900">{inr(p.price)}</span>}
                             </button>
                           );
                         })}
@@ -120,7 +122,7 @@ export const CatalogCart: React.FC<Props> = ({ catalog, lines, readOnly, gstAppl
                     ) : (
                       <div className="flex items-center justify-between gap-2 rounded-md border border-slate-200 px-3 py-2 text-sm">
                         <span className="text-slate-700">{g.single ?? boxLabel(pick)}</span>
-                        {pick.price === null ? <Pending /> : <span className="font-semibold text-slate-900">{inr(pick.price)}</span>}
+                        {pick.price === null ? <Pending edit={editPrice} /> : <span className="font-semibold text-slate-900">{inr(pick.price)}</span>}
                       </div>
                     )}
                     <button type="button" className="mt-auto w-full inline-flex items-center justify-center gap-1 h-9 rounded-md bg-slate-900 text-white text-sm font-medium hover:bg-slate-700" onClick={() => onAdd(pick.packageId)}
@@ -165,8 +167,30 @@ export const CatalogCart: React.FC<Props> = ({ catalog, lines, readOnly, gstAppl
                     <input className="w-14 text-xs border border-slate-200 rounded-md px-1.5 py-1" inputMode="decimal" value={line.discountPct === '0' ? '' : line.discountPct} placeholder="Disc %" aria-label="Discount percent"
                       onChange={e => onChange(index, { discountPct: e.target.value.replace(/[^0-9.]/g, '') || '0' })} />
                   )}
-                  <span className="ml-auto text-sm font-semibold text-slate-900">{p?.price === null ? <Pending /> : inr(perLine(index))}</span>
+                  <span className="ml-auto text-sm font-semibold text-slate-900">{p?.price === null && !editPrice ? <Pending /> : inr(perLine(index))}</span>
                 </div>
+                {editPrice && p && (() => {
+                  const std = p.price;
+                  const sell = line.unitPrice === '' ? null : Number(line.unitPrice);
+                  const diff = std != null && sell != null ? Math.round((sell - std) * 100) / 100 : null;
+                  const low = std != null && sell != null && sell < std;
+                  const missing = std == null && sell == null;
+                  return (
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-medium text-slate-600">Selling price (₹)
+                        <input className={`mt-1 w-full h-9 rounded-md border px-2 text-sm font-semibold text-slate-900 disabled:bg-slate-50 ${low || missing ? 'border-rose-400' : 'border-slate-300'}`} inputMode="decimal" disabled={readOnly}
+                          value={line.unitPrice} placeholder={std == null ? 'Enter price' : String(std)} aria-invalid={low || missing}
+                          onChange={e => onChange(index, { unitPrice: e.target.value.replace(/[^0-9.]/g, '') })} />
+                      </label>
+                      {(low || missing) && <p role="alert" className="text-xs text-rose-700">{low ? `Cannot be below the standard price ${inr(std!)}.` : 'Enter the selling price for this service.'}</p>}
+                      <dl className="text-xs text-slate-500 space-y-0.5">
+                        <div className="flex justify-between"><dt>Standard price</dt><dd>{std == null ? 'None' : inr(std)}</dd></div>
+                        {diff !== null && <div className="flex justify-between"><dt>Price difference</dt><dd>{diff > 0 ? '+' : diff < 0 ? '-' : ''}{inr(Math.abs(diff))}</dd></div>}
+                        <div className="flex justify-between font-semibold text-slate-700"><dt>Final quotation value</dt><dd>{inr(perLine(index))}</dd></div>
+                      </dl>
+                    </div>
+                  );
+                })()}
               </div>
             );
           })}
