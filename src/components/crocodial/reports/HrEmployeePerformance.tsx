@@ -11,10 +11,12 @@ import { rangeOf, stepAnchor, todayIst, type PeriodMode } from './period';
 import { ui } from '../ui';
 
 /**
- * HR > Employee Performance (migration 20270507000100): the performance of Telecallers, Business Associates and Sales Executives, department by
- * department. The filters depend on each other: Department > Designation (only those the department has) > Employee Name (only those of that
- * department and designation). "View Report" shows the figures; the three downloads are the individual, the designation-wise and the complete
- * department PDF. What HR may see is decided by the database; a figure that could not be read says N/A, never 0.
+ * HR > Employee Performance (migrations 20270507000100, 20270526000100): the performance of Telecallers, Business Associates and Sales Executives.
+ * Filters, in this order: Employee Name (everyone HR may see, whatever their designation), Job Role (always the three roles) and Department.
+ * Choosing an employee fills in their recorded job role and department; HR may pick another job role to report them as, for this report only
+ * (their designation is not changed). Without an employee, a department (and optionally a job role) gives the combined report. "View Report"
+ * shows the figures; the three downloads are the individual, the designation-wise and the complete department PDF. What HR may see is decided by
+ * the database; a figure that could not be read says N/A, never 0.
  */
 const MODES: { id: PeriodMode; label: string }[] = [{ id: 'day', label: 'Daily' }, { id: 'week', label: 'Weekly' }, { id: 'month', label: 'Monthly' }, { id: 'custom', label: 'Custom' }];
 
@@ -53,9 +55,9 @@ export const HrEmployeePerformance: React.FC = () => {
   const [anchor, setAnchor] = useState(todayIst());
   const [customFrom, setCustomFrom] = useState(todayIst());
   const [customTo, setCustomTo] = useState(todayIst());
-  const [department, setDepartment] = useState('');
-  const [designation, setDesignation] = useState<'' | PerfDesignation>('');
   const [employee, setEmployee] = useState('');
+  const [jobRole, setJobRole] = useState<'' | PerfDesignation>('');
+  const [department, setDepartment] = useState('');
   const [options, setOptions] = useState<PerfOptions | null>(null);
   const [error, setError] = useState('');
   const [shown, setShown] = useState<{ key: string; report: PerfReport } | null>(null);
@@ -65,19 +67,29 @@ export const HrEmployeePerformance: React.FC = () => {
   const rangeOk = !!from && !!to && from <= to && (Date.parse(to) - Date.parse(from)) / 86_400_000 < 93;
 
   useEffect(() => { perfApi.options().then(setOptions).catch(e => { setError(errorMessage(e)); setOptions({ departments: [], employees: [] }); }); }, []);
-  // the dependent lists: only what the chosen department (and designation) has
-  const inDept = useMemo(() => (options?.employees ?? []).filter(e => e.departmentId === department), [options, department]);
-  const designations = useMemo(() => PERF_DESIGNATIONS.filter(d => inDept.some(e => e.designation === d)), [inDept]);
-  const people = useMemo(() => inDept.filter(e => !designation || e.designation === designation).sort((a, b) => a.name.localeCompare(b.name)), [inDept, designation]);
+  // every employee HR may see, whatever their job role or recorded activity; the job roles are always the three
+  const people = useMemo(() => [...(options?.employees ?? [])].sort((a, b) => a.name.localeCompare(b.name)), [options]);
+  const deptName = useMemo(() => new Map((options?.departments ?? []).map(d => [d.id, d.name])), [options]);
   const chosen = people.find(p => p.id === employee) ?? null;
+  const chosenDept = chosen ? (chosen.departmentName ?? (chosen.departmentId ? deptName.get(chosen.departmentId) : null) ?? null) : null;
+  // the job role the chosen employee is reported as; a role other than their recorded one is sent as reportAs (this report only)
+  const role: PerfDesignation | null = chosen ? (jobRole || chosen.designation) : null;
+  const reportAs = chosen && jobRole && jobRole !== chosen.designation ? jobRole : undefined;
+  const chooseEmployee = (id: string) => {
+    setEmployee(id);
+    const p = people.find(x => x.id === id);
+    if (p) { setJobRole(p.designation ?? ''); setDepartment(p.departmentId ?? ''); } else setJobRole('');
+  };
 
-  const filter: PerfFilter = useMemo(() => ({ from, to, departmentId: department || undefined, designation: designation || undefined, profileId: employee || undefined }), [from, to, department, designation, employee]);
+  const filter: PerfFilter = useMemo(() => chosen ? { from, to, profileId: chosen.id, reportAs }
+    : { from, to, departmentId: department || undefined, designation: jobRole || undefined }, [from, to, chosen, reportAs, department, jobRole]);
+  const canView = rangeOk && (chosen ? !!role : !!department);
   const key = JSON.stringify(filter);
   const report = shown && shown.key === key ? shown.report : null;
   const [loading, setLoading] = useState(false);
 
   const view = async () => {
-    if (!department || !rangeOk) return;
+    if (!canView) return;
     setLoading(true); setError('');
     try { setShown({ key, report: await perfApi.report(filter) }); } catch (e) { setError(errorMessage(e)); } finally { setLoading(false); }
   };
@@ -85,8 +97,8 @@ export const HrEmployeePerformance: React.FC = () => {
     setBusy(scope);
     try {
       // each PDF names only what it needs: the others' filters never widen or narrow it
-      const f: PerfFilter = scope === 'INDIVIDUAL' ? { from, to, profileId: employee }
-        : scope === 'DESIGNATION' ? { from, to, departmentId: department, designation: designation as PerfDesignation } : { from, to, departmentId: department };
+      const f: PerfFilter = scope === 'INDIVIDUAL' ? { from, to, profileId: employee, reportAs }
+        : scope === 'DESIGNATION' ? { from, to, departmentId: department, designation: jobRole as PerfDesignation } : { from, to, departmentId: department };
       savePdf(await perfApi.pdf(scope, f));
     } catch (e) { toast.error(errorMessage(e)); } finally { setBusy(null); }
   };
@@ -125,32 +137,43 @@ export const HrEmployeePerformance: React.FC = () => {
       {!rangeOk ? <p className="text-xs text-rose-700" role="alert">Choose a start date on or before the end date, at most 93 days apart.</p> : null}
 
       <div className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-white p-3 sm:grid-cols-3" role="search" aria-label="Filter employees">
-        <label className="text-[11px] font-semibold text-slate-500">Department
-          <select className={`${ui.select} mt-0.5`} value={department} onChange={e => { setDepartment(e.target.value); setDesignation(''); setEmployee(''); }}>
-            <option value="">Select department</option>
-            {(options?.departments ?? []).map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
-          </select>
-        </label>
-        <label className="text-[11px] font-semibold text-slate-500">Designation
-          <select className={`${ui.select} mt-0.5`} value={designation} disabled={!department} onChange={e => { setDesignation(e.target.value as '' | PerfDesignation); setEmployee(''); }}>
-            <option value="">All Designations</option>
-            {designations.map(d => <option key={d} value={d}>{PERF_DESIGNATION_LABEL[d]}</option>)}
-          </select>
-        </label>
         <label className="text-[11px] font-semibold text-slate-500">Employee Name
-          <select className={`${ui.select} mt-0.5`} value={employee} disabled={!department} onChange={e => setEmployee(e.target.value)}>
+          <select className={`${ui.select} mt-0.5`} value={employee} onChange={e => chooseEmployee(e.target.value)} data-testid="perf-employee">
             <option value="">All Employees</option>
-            {people.map(p => <option key={p.id} value={p.id}>{p.name}{designation ? '' : ` (${PERF_DESIGNATION_LABEL[p.designation]})`}</option>)}
+            {people.map(p => <option key={p.id} value={p.id}>{p.name} ({p.designation ? PERF_DESIGNATION_LABEL[p.designation] : 'No job role'})</option>)}
           </select>
         </label>
+        <label className="text-[11px] font-semibold text-slate-500">Job Role
+          <select className={`${ui.select} mt-0.5`} value={jobRole} onChange={e => setJobRole(e.target.value as '' | PerfDesignation)} data-testid="perf-job-role">
+            <option value="">All Job Roles</option>
+            {PERF_DESIGNATIONS.map(d => <option key={d} value={d}>{PERF_DESIGNATION_LABEL[d]}</option>)}
+          </select>
+        </label>
+        <label className="text-[11px] font-semibold text-slate-500">Department
+          {chosen
+            ? <select className={`${ui.select} mt-0.5`} value={chosen.departmentId ?? ''} disabled aria-describedby="perf-dept-note" data-testid="perf-department">
+                <option value={chosen.departmentId ?? ''}>{chosenDept ?? 'No department'}</option>
+              </select>
+            : <select className={`${ui.select} mt-0.5`} value={department} onChange={e => setDepartment(e.target.value)} data-testid="perf-department">
+                <option value="">Select department</option>
+                {(options?.departments ?? []).map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+              </select>}
+        </label>
+        {chosen ? (
+          <p id="perf-dept-note" className="text-[11px] text-slate-500 sm:col-span-3" data-testid="perf-chosen-note">
+            {chosen.name}: recorded job role <b>{chosen.designation ? PERF_DESIGNATION_LABEL[chosen.designation] : 'none'}</b>, department <b>{chosenDept ?? 'none'}</b>.
+            {reportAs ? <> Reported as <b>{PERF_DESIGNATION_LABEL[reportAs]}</b> for this report only; their recorded job role is not changed.</> : null}
+            {!role ? <span className="text-amber-700"> No job role is recorded: choose the Job Role to report them as.</span> : null}
+          </p>
+        ) : null}
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className={ui.btn.primary} disabled={!department || !rangeOk || loading} onClick={() => void view()} data-testid="perf-view">{loading ? 'Loading…' : 'View Report'}</button>
-        <button type="button" className={ui.btn.secondary} disabled={!chosen || !rangeOk || busy === 'INDIVIDUAL'} onClick={() => void download('INDIVIDUAL')} title={chosen ? undefined : 'Choose an employee'}>
+        <button type="button" className={ui.btn.primary} disabled={!canView || loading} onClick={() => void view()} data-testid="perf-view">{loading ? 'Loading…' : 'View Report'}</button>
+        <button type="button" className={ui.btn.secondary} disabled={!chosen || !role || !rangeOk || busy === 'INDIVIDUAL'} onClick={() => void download('INDIVIDUAL')} title={!chosen ? 'Choose an employee' : !role ? 'Choose the job role' : undefined}>
           <FileDown className="h-4 w-4" aria-hidden /> {busy === 'INDIVIDUAL' ? 'Preparing…' : 'Download Individual PDF'}
         </button>
-        <button type="button" className={ui.btn.secondary} disabled={!department || !designation || !rangeOk || busy === 'DESIGNATION'} onClick={() => void download('DESIGNATION')} title={designation ? undefined : 'Choose a designation'}>
+        <button type="button" className={ui.btn.secondary} disabled={!!chosen || !department || !jobRole || !rangeOk || busy === 'DESIGNATION'} onClick={() => void download('DESIGNATION')} title={chosen ? 'For one employee, download the individual PDF' : jobRole ? undefined : 'Choose a job role'}>
           <FileDown className="h-4 w-4" aria-hidden /> {busy === 'DESIGNATION' ? 'Preparing…' : 'Download Designation-wise PDF'}
         </button>
         <button type="button" className={ui.btn.secondary} disabled={!department || !rangeOk || busy === 'DEPARTMENT'} onClick={() => void download('DEPARTMENT')}>
@@ -159,13 +182,14 @@ export const HrEmployeePerformance: React.FC = () => {
       </div>
 
       {error ? <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800" role="alert">{error}</p> : null}
-      {!department && options ? <p className="rounded-xl border border-dashed border-slate-200 bg-white px-4 py-8 text-center text-sm text-slate-500" data-testid="perf-pick">{options.departments.length ? 'Choose a department, then View Report.' : 'No department with Telecallers, Business Associates or Sales Executives is available to you.'}</p> : null}
-      {report && !report.hasData ? <p className="rounded-xl border border-dashed border-slate-200 bg-white px-4 py-8 text-center text-sm text-slate-500" data-testid="perf-empty">No employees match these filters.</p> : null}
+      {!department && !chosen && options ? <p className="rounded-xl border border-dashed border-slate-200 bg-white px-4 py-8 text-center text-sm text-slate-500" data-testid="perf-pick">{people.length ? 'Choose an employee, or a department for the combined report, then View Report.' : 'No employee is available to you.'}</p> : null}
+      {report?.missingRole ? <p className="rounded-xl border border-dashed border-amber-200 bg-amber-50 px-4 py-6 text-center text-sm text-amber-800" data-testid="perf-missing-role">No job role is recorded for this employee. Choose the Job Role to report them as.</p> : null}
+      {report && !report.hasData && !report.missingRole ? <p className="rounded-xl border border-dashed border-slate-200 bg-white px-4 py-8 text-center text-sm text-slate-500" data-testid="perf-empty">No employees match these filters.</p> : null}
       {report?.hasData ? (
         <div className="space-y-4" data-testid="perf-report">
           <p className="text-xs text-slate-500">{periodText(report.from, report.to)} · generated {istDateTime(report.generatedAt)}</p>
           {report.sections.map(s => <SectionTable key={`${s.departmentId}|${s.designation}`} s={s} />)}
-          {once && hasBoth && !designation && !employee ? (
+          {once && hasBoth && !jobRole && !chosen ? (
             <p className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700" data-testid="perf-once">
               Department total, counted once: <b>{once.proposalsSent}</b> proposals sent · <b>{formatPerf('amount', once.amountProposed)}</b> proposed · <b>{formatPerf('amount', once.amountReceived)}</b> received (Accounts-verified).
               A proposal or payment credited to both a Business Associate and a Sales Executive is one amount here.

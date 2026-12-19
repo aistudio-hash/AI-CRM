@@ -52,3 +52,20 @@ Team Lead: their team's people. Any employee: their own report. Others see nothi
 
 * Crocodial stores a lead's **current** status only, so "Hot leads" are the leads that are Hot now and were updated in the period.
 * The screen is delivered for HR; the other roles' permissions are enforced in the database and the API (`/employee-performance/report`, `/pdf`) and need only a screen.
+
+## Every employee, and a reporting job role (migration 20270526000100)
+
+HR asked for the filters to start from the person. The screen now reads **Employee Name > Job Role > Department**:
+
+* **Employee Name** lists everyone HR may see (`perf_options_all`), whatever their designation, team or department and whether or not they have any activity. A
+  person with no designation is listed as "(No job role)".
+* **Job Role** always offers All Job Roles, Telecaller, Business Associate and Sales Executive, whatever the department has.
+* Choosing an employee fills in their recorded job role and department (the department is then shown, not chosen). HR may pick another job role to report them
+  as: the report and the individual PDF are drawn for that role (`perf_report_as`, `reportAs` in the API) and **nothing is written**: the employee's designation
+  stays as it is. An employee with no job role and none chosen gets "choose the Job Role", not an empty or zero report.
+* Without an employee, a department (and optionally a job role) gives the combined report and the designation-wise / department PDFs, exactly as before
+  (`perf_report_as` without an employee is `perf_report`, checked in `employee_performance_test.sql`).
+* **Who sees whom is unchanged.** Only HR and the Super Admin get the people without a designation; every other role's list is `perf_roster`'s. (`perf_visible`
+  lets a Sales Department Head see their whole department, Support included; the designation rule is what kept those people out, so it stays for them.)
+* Before the migration is run the API falls back to `perf_options` / `perf_report`: the list is the people with a designation, as before, and only choosing a
+  different job role for an employee answers "needs a database update".
