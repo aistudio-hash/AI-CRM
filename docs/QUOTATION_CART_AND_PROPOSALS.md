@@ -151,3 +151,28 @@ Migration `20270526000100_ba_quotation_price_edit.sql` (the owner runs it by han
 * A save that comes back with a different selling price than the one typed now says "Your selling price was not saved: this server's database is missing update 20270526000100", next to the cart buttons, and nothing is finalised.
 * GST is a tick box in the cart; save and finalise errors appear in the cart above the buttons; the second totals block below the cart is gone for the Business Associate.
 * There is no configured quotation-validity policy in the system. The 15-day default is a decision still to be confirmed by the owner.
+
+## Personalised proposal page (redesign, December 2026)
+
+The public proposal (`src/components/quotations/PublicProposalPage.tsx`, `ProposalView`) is laid out as a business-growth proposal in six parts:
+
+1. **Introduction**: Amuwa logo and tagline, quotation number and date, the business name as the heading, category and city, the research
+   overview (or a generic objective), and the validity. The contact's name is shown only when it is not already part of the business name.
+2. **Your Business Analysis**: Strengths and Growth Opportunities (the weaknesses and the opportunities). With no research, a short
+   "being prepared" message is shown; nothing is invented.
+3. **Competitor Insights**: shown only when the research confirmed a competitor.
+4. **Our Recommendations**: what the client said they need, the services in the quotation (marked "In your quotation"), and other
+   research recommendations under "Also worth considering (not included in this quotation)".
+5. **Your Quotation**: lines, subtotal, discount, GST, total and validity (the snapshot's prices, unchanged).
+6. **Next Steps**: Accept, Request changes, and the BA's WhatsApp, phone and e-mail.
+
+**Themes** (`server/proposals/theme.ts`): jewellery uses ivory, gold and dark brown; restaurant warm cream and earth; healthcare white,
+teal and blue; salon soft beige and pastel; real estate navy, charcoal and gold; retail and education keep their own presets. A category
+that matches no preset gets an AI-designed theme on the first prepare (`proposalFlow.ts`, the existing `/proposal/theme` AI mode, a paid
+AI call); if that fails the general preset stays. Every preset passes the contrast check.
+
+**Research** (`src/lib/proposalInsights.ts`): only sourced strengths and opportunities, third-party ratings with a source, the Instagram
+audience, the verified weaknesses, confirmed competitors with their verified presence, and the gaps that a confirmed competitor shows.
+Before this change, insights were drafted only on the first prepare: a proposal prepared before the research finished stayed empty for good.
+`prepareProposalDraft` now drafts again whenever the stored insights are still empty, and the BA can still edit and republish them
+in the proposal panel.

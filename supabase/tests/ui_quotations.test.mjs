@@ -207,6 +207,8 @@ try {
     if (path === '/ba/quotations/q-1/finalize') { store.status = 'FINAL'; return ok({ id: 'q-1' }); }
     if (path === '/quotations/q-1/proposal' && req.method() === 'GET') return ok(proposal);
     if (path === '/quotations/q-1/proposal' && req.method() === 'PATCH') { proposal = proposal ?? detail(); return ok(proposal); }
+    // a category outside the predefined industries asks for a theme designed for it
+    if (path === '/quotations/q-1/proposal/theme') { proposal = detail({ themeSource: 'AI', theme: { ...detail().theme, preset: 'general', primary: '#3f3a63' } }); return ok(proposal); }
     if (path === '/proposals/p-1/publish') { proposal = detail({ version: 1, lifecycle: 'PUBLISHED', state: 'PUBLISHED', publishedQuotationId: 'q-1', publishedAt: '2026-12-19T10:00:00Z', expiresAt: '2027-01-03T18:30:00Z', total: 8000 }); return ok(proposal); }
     return route.fallback();
   });
@@ -223,6 +225,7 @@ try {
   stale = false;
   await page.getByRole('button', { name: 'Finalise Quotation' }).click();
   await page.getByTestId('proposal-url').waitFor();
+  check(baCalls.includes('POST /quotations/q-1/proposal/theme'), 'BA: a business outside the predefined industries gets a theme designed for its category');
   check(/\/proposal\/T{40}$/.test(await page.getByTestId('proposal-url').innerText()), 'BA: Finalise Quotation shows the personalised proposal URL');
   check(await page.getByRole('link', { name: 'Open Proposal' }).isVisible() && await page.getByRole('button', { name: 'Copy Link' }).isVisible() && await page.getByRole('button', { name: 'Send via WhatsApp' }).isVisible(), 'BA: Open Proposal, Copy Link and Send via WhatsApp are offered');
   const order = ['POST /ba/quotations', 'POST /ba/quotations/q-1/finalize', 'PATCH /quotations/q-1/proposal', 'POST /proposals/p-1/publish'].map(c => baCalls.indexOf(c));

@@ -8,8 +8,13 @@ import { draftInsights } from './proposalInsights';
  * requirements recorded on the contact (verified points only). Nothing is published here.
  */
 export async function prepareProposalDraft(quotationId: string): Promise<ProposalDetail> {
-  const first = await proposalsApi.prepare(quotationId, {});
-  if (first.version > 0 || !first.contactId) return first;
+  let first = await proposalsApi.prepare(quotationId, {});
+  // a business outside the predefined industries gets a theme designed for its category (the predefined one stays if the AI is unavailable)
+  if (first.version === 0 && first.theme?.preset === 'general') first = await proposalsApi.theme(quotationId, 'AI').catch(() => first);
+  // research is drafted the first time, and again whenever the proposal still has none (it may have finished after the first draft)
+  const i = first.insights ?? {};
+  const empty = !i.overview && !['strengths', 'weaknesses', 'opportunities', 'competitors', 'recommendations'].some(k => (i[k as keyof typeof i] as string[] | undefined)?.length);
+  if (!first.contactId || !empty) return first;
   const id = first.contactId;
   const [research, contact] = await Promise.all([businessAssociateApi.researchStatus(id).catch(() => null), businessAssociateApi.contact(id).catch(() => null)]);
   const insights: ProposalInsights | null = draftInsights(research?.report?.report, contact?.requirements);
