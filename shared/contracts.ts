@@ -11147,9 +11147,22 @@ export interface PublicProposal {
   paymentTerms: string | null;
   timeline: string | null;
   associate: { name: string | null; phone: string | null; email: string | null } | null;
+  /** research problems with the recommended Amuwa service (20270528000100; absent before it): included, or an approved package to add */
+  offers?: ProposalOffer[];
   expired: false;
   response: ProposalResponse;
   respondedAt: string | null;
+}
+export interface ProposalOffer {
+  key: number;
+  challenge: string;
+  benefit: string | null;
+  service: string | null;
+  included: boolean;
+  plan: string | null;
+  description: string | null;
+  price: number | null;
+  gstRate: number | null;
 }
 export interface PublicProposalExpired {
   expired: true;

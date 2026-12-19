@@ -1,0 +1,99 @@
+// Browser test of the client's proposal website (src/components/quotations/PublicProposalPage.tsx) against a fake public API: the ten parts in
+// order, research shown only when there is some, a research problem with its Amuwa service, "Already included" for a quoted service, Add to my
+// quotation updating the total, the final offer, a negotiation carrying the chosen services and the expected price, the mobile cart bar, and
+// nothing scrolling sideways at 390 px. The database prices the chosen services again (supabase/tests/quotation_proposals_test.sql).
+import { createRequire } from 'node:module';
+import { createServer } from 'node:http';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { build } from 'esbuild';
+
+const require = createRequire(import.meta.url);
+let chromium;
+for (const p of ['playwright', '/opt/node-tools/node_modules/playwright', 'playwright-core']) {
+  try { ({ chromium } = require(p)); break; } catch { /* next */ }
+}
+if (!chromium) { console.log('SKIPPED - Playwright is not installed, the proposal website browser test did not run'); process.exit(0); }
+const cssDir = 'dist/assets';
+const css = existsSync(cssDir) ? readdirSync(cssDir).filter(f => f.endsWith('.css')).map(f => readFileSync(path.join(cssDir, f), 'utf8')).join('\n') : '';
+const built = await build({ entryPoints: ['supabase/tests/ui/proposal_site_harness.tsx'], bundle: true, format: 'iife', platform: 'browser', write: false, jsx: 'automatic', logLevel: 'error', define: { 'import.meta.env': '{}' }, loader: { '.css': 'empty' } });
+const srv = createServer((req, res) => {
+  if (req.url === '/app.js') { res.writeHead(200, { 'Content-Type': 'application/javascript' }); return res.end(built.outputFiles[0].text); }
+  if (req.url === '/app.css') { res.writeHead(200, { 'Content-Type': 'text/css' }); return res.end(css); }
+  if (req.url.startsWith('/logos/') || req.url === '/amuwa-logo.png') { res.writeHead(404); return res.end(); }
+  res.writeHead(200, { 'Content-Type': 'text/html' }); res.end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/app.css"><div id="root"></div><script src="/app.js"></script>');
+});
+await new Promise(r => srv.listen(0, r));
+const base = `http://127.0.0.1:${srv.address().port}`;
+
+let passed = 0;
+const check = (ok, label, extra) => { if (!ok) { console.error(`FAILED: ${label}`, extra ?? ''); process.exit(1); } passed++; console.log(`ok - ${label}`); };
+
+const snapshot = (over = {}) => ({
+  version: 1, quotationNo: 'QT-2026-00099', revision: 1, quotationDate: '2026-12-19',
+  business: { name: 'Ruby Jewellers', contactName: 'Ravi', category: 'Jewellery', city: 'Pune' },
+  theme: { preset: 'jewellery', primary: '#4A2C17', accent: '#B8892B', background: '#FBF6EC', surface: '#FFFDF8', text: '#2A1A10', muted: '#6B5848', font: 'serif' },
+  insights: { overview: 'A family jeweller with a loyal local following.', strengths: ['Rated 4.6 on Google from 120 reviews'], opportunities: ['No online booking'], competitors: ['Gold Palace: 4.2 on Google'], recommendations: ['WhatsApp API Panel: No WhatsApp button. Customers can message in one tap.'] },
+  solutions: [{ name: 'WhatsApp API Panel', plan: 'Monthly', category: 'CHANNEL', benefit: null }],
+  investment: { lines: [{ name: 'WhatsApp API Panel', plan: 'Monthly', quantity: 1, unitPrice: 2000, discountPct: 0, discount: 0, gst: 360, total: 2360, messageType: null }], subtotal: 2000, discountTotal: 0, taxTotal: 360, total: 2360, gstApplicable: true },
+  offers: [
+    { key: 1, challenge: 'Missed customer enquiries', benefit: 'Replies to every enquiry at once', service: 'WhatsApp Chatbot', included: false, plan: 'Monthly', description: null, price: 1000, gstRate: 18 },
+    { key: 2, challenge: 'Customers cannot message you on WhatsApp', benefit: 'Customers can message in one tap', service: 'WhatsApp API Panel', included: true, plan: 'Monthly', description: null, price: null, gstRate: null }
+  ],
+  validUntil: '2027-01-03', expiresAt: '2027-01-03T18:30:00Z', paymentTerms: null, timeline: null, associate: { name: 'Asha Patil', phone: '9820011111', email: null },
+  expired: false, response: 'NONE', respondedAt: null, ...over
+});
+const browser = await chromium.launch();
+try {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const errors = []; page.on('pageerror', e => errors.push(String(e)));
+  const answers = [];
+  await page.route('**/api/v1/public/proposals/**', route => {
+    const req = route.request(); const tok = new URL(req.url()).pathname.split('/')[5];
+    const ok = data => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data }) });
+    if (req.method() === 'POST') { answers.push(req.postDataJSON()); return ok({ response: req.postDataJSON().kind, version: 1, respondedAt: '2026-12-19T10:00:00Z' }); }
+    return ok(tok === 'E'.repeat(40) ? snapshot({ insights: {}, offers: [] }) : snapshot());
+  });
+  await page.goto(`${base}/?t=${'T'.repeat(40)}`);
+  await page.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();
+  const heads = await page.locator('h1, section h2').allInnerTexts();
+  const want = ['Ruby Jewellers', "You're in the right place", 'What we found about Ruby Jewellers', 'How Amuwa solves', 'Your plan and price', 'Part of the Amuwa group', 'Ready to grow?'];
+  check(want.map(w => heads.findIndex(h => h.includes(w))).every((x, i, a) => x >= 0 && (i === 0 || x > a[i - 1])), 'the parts come in the approved order', heads);
+  check(await page.getByText('Rated 4.6 on Google from 120 reviews').isVisible() && await page.getByText('Gold Palace').first().isVisible(), 'the research shows strengths and competitors');
+  check(await page.getByText('Missed customer enquiries').isVisible() && await page.getByText('Already included').isVisible(), 'a research problem shows its Amuwa service; a quoted one is marked Already included');
+  const total = () => page.getByTestId('quote-total').innerText();
+  check((await total()).includes('2,360'), 'the total starts at the Business Associate\'s quotation');
+  await page.getByRole('button', { name: 'Add to my quotation' }).click();
+  check((await total()).includes('3,540') && await page.getByRole('button', { name: 'Added' }).getAttribute('aria-pressed') === 'true', 'adding the chatbot (₹1,000 + GST) updates the total to ₹3,540');
+  check(await page.getByText('Added by you', { exact: true }).isVisible(), 'the added service is listed under the fixed quotation');
+  check(await page.locator('input').evaluateAll(els => els.filter(e => e.type !== 'hidden' && !e.className.includes('hidden')).length) === 0, 'the client cannot type a price into the quotation');
+  await page.getByTestId('quote-summary').getByRole('button', { name: /View your final offer/ }).click();
+  const dlg = page.getByRole('dialog', { name: 'Your final offer' });
+  check(await dlg.getByText('WhatsApp Chatbot').isVisible() && (await dlg.innerText()).includes('3,540') && (await dlg.innerText()).includes('3 January 2027'), 'the final offer lists the chosen services, the total and the validity');
+  check(!/%\s*off|countdown|hurry|limited time/i.test(await dlg.innerText()), 'no invented discount, deadline or countdown');
+  await dlg.getByRole('button', { name: 'Negotiate' }).click();
+  await page.getByLabel(/price you expect/).fill('3000');
+  await page.getByLabel(/What would you like changed/).fill('Please include setup');
+  await page.getByRole('button', { name: /Send to Asha Patil/ }).click();
+  await page.getByText(/we received your request/).waitFor();
+  const a = answers[0] ?? {};
+  check(a.kind === 'CHANGES_REQUESTED' && JSON.stringify(a.addons) === '[1]' && a.expectedPrice === 3000 && a.note === 'Please include setup' && !('price' in a) && !('total' in a), 'the negotiation sends the chosen service keys and the expected price, never a price or total', a);
+  check(errors.length === 0, 'no page errors', errors);
+  await page.close();
+
+  const phone = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await phone.route('**/api/v1/public/proposals/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: snapshot() }) }));
+  await phone.goto(`${base}/?t=${'T'.repeat(40)}`);
+  await phone.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();
+  check(!(await phone.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)), 'nothing scrolls sideways at 390 px');
+  check(await phone.getByRole('button', { name: 'View final offer' }).isVisible(), 'a compact cart bar stays at the bottom on a phone');
+  await phone.route('**/api/v1/public/proposals/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: snapshot({ insights: {}, offers: [] }) }) }));
+  await phone.goto(`${base}/?t=${'E'.repeat(40)}`);
+  await phone.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();
+  check(await phone.getByText(/being prepared/).isVisible() && await phone.getByText('Add to my quotation').count() === 0, 'no research: a short message, nothing invented and nothing to add');
+  await phone.close();
+} finally {
+  await browser.close();
+  srv.close();
+}
+console.log(`=== ALL PROPOSAL WEBSITE BROWSER TESTS PASSED (${passed}) ===`);
