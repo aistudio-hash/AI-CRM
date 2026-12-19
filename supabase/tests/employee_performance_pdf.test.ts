@@ -97,9 +97,15 @@ check(performanceFileName({ ...report, sections: [report.sections[2]] }, 'INDIVI
 // ---- the service -------------------------------------------------------------------------------------------------------------------------------
 const asked: Record<string, unknown>[] = [];
 let answer: PerfReport = report;
+// migrated = false: the database does not have 20270526000100 yet (perf_report_as / perf_options_all are missing)
+let migrated = true;
+const oldCalls: string[] = [];
+const missing = () => new AppError('SERVICE_UNAVAILABLE', 'needs a database update');
 const repo = {
-  report: async (q: Record<string, unknown>) => { asked.push(q); return answer; },
-  options: async () => ({ departments: [], employees: [] }),
+  reportAs: async (q: Record<string, unknown>) => { if (!migrated) throw missing(); asked.push(q); return answer; },
+  report: async (q: Record<string, unknown>) => { oldCalls.push('report'); asked.push(q); return answer; },
+  optionsAll: async () => { if (!migrated) throw missing(); return { departments: [], employees: [{ id: P, name: 'No Role', departmentId: null, designation: null }] }; },
+  options: async () => { oldCalls.push('options'); return { departments: [], employees: [] }; },
   access: async () => { throw new AppError('SERVICE_UNAVAILABLE', 'needs a database update'); }
 } as unknown as PerformanceReportRepository;
 const svc = new PerformanceReportService(repo);
@@ -121,5 +127,20 @@ check(await fails(svc.report({ ...base, designation: 'POSITIVE' }), 'VALIDATION_
 answer = { ...report, hasData: false, sections: [] };
 check(await fails(svc.pdf({ ...base, scope: 'DEPARTMENT', departmentId: D }), 'NOT_FOUND'), 'nothing visible (or nothing allowed) is a refusal, not an empty PDF');
 check(JSON.stringify(await svc.access()) === '{"hr":false}', 'before the migration is run there is simply nothing to open');
+
+// 20270526000100: a job role chosen for one employee, and the code before that migration is run
+answer = report;
+await svc.pdf({ ...base, scope: 'INDIVIDUAL', profileId: P, reportAs: 'SALES_EXECUTIVE' });
+check(JSON.stringify(asked.at(-1)) === JSON.stringify({ ...base, profileId: P, reportAs: 'SALES_EXECUTIVE' }), 'an individual PDF follows the job role chosen for the employee', asked.at(-1));
+check(await fails(svc.report({ ...base, departmentId: D, reportAs: 'TELECALLER' }), 'VALIDATION_ERROR'), 'a job role to report as needs the employee');
+answer = { ...report, hasData: false, sections: [], missingRole: true };
+check(await fails(svc.pdf({ ...base, scope: 'INDIVIDUAL', profileId: P }), 'VALIDATION_ERROR'), 'an employee with no job role: the PDF asks for the job role');
+answer = report;
+check((await svc.options()).employees[0]?.designation === null && oldCalls.length === 0, 'the Employee Name list comes from perf_options_all (everyone, a person without a designation too)');
+migrated = false;
+check((await svc.options()).employees.length === 0 && oldCalls.includes('options'), 'before the migration is run, the list is perf_options\'s, as before');
+await svc.report({ ...base, departmentId: D });
+check(oldCalls.includes('report'), 'before the migration is run, a report without a chosen job role is perf_report\'s, as before');
+check(await fails(svc.report({ ...base, profileId: P, reportAs: 'TELECALLER' }), 'SERVICE_UNAVAILABLE'), 'and a chosen job role says the database update is needed');
 
 console.log(`=== EMPLOYEE PERFORMANCE PDF TESTS PASSED (${passed}) ===`);

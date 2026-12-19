@@ -1,4 +1,5 @@
-// Browser test of HR > Employee Performance: the dependent filters (Department > Designation > Employee Name), View Report with the figures of each
+// Browser test of HR > Employee Performance: the filters (Employee Name > Job Role > Department; every employee listed, the three job roles always,
+// an employee's job role and department filled in, another job role chosen for one report), View Report with the figures of each
 // designation, N/A for a figure that is not available (never 0), the department's revenue counted once, and the three PDF downloads, each asking the
 // API for exactly what it names. At desktop and phone width. The API is a fake.
 import { createRequire } from 'node:module';
@@ -29,7 +30,9 @@ const PDF = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 
 const PEOPLE = [
   { id: 't1', name: 'Asha Telecaller', departmentId: WB, designation: 'TELECALLER' }, { id: 't2', name: 'Ravi Unmapped', departmentId: WB, designation: 'TELECALLER' },
   { id: 'b1', name: 'Bina Associate', departmentId: WB, designation: 'BUSINESS_ASSOCIATE' }, { id: 's1', name: 'Sunil Executive', departmentId: WB, designation: 'SALES_EXECUTIVE' },
-  { id: 't3', name: 'Tara Support', departmentId: SUP, designation: 'TELECALLER' }
+  { id: 't3', name: 'Tara Support', departmentId: SUP, designation: 'TELECALLER' },
+  // 20270526000100: someone with no designation and no department is still listed
+  { id: 'n1', name: 'Nina NoRole', departmentId: null, designation: null }
 ];
 const M = {
   TELECALLER: { calls: 120, callSeconds: 5400, hotLeads: 7, demosScheduled: 4, demosAttempted: 3 },
@@ -41,17 +44,21 @@ let calls = [];
 let state;
 const reset = () => { state = { empty: false, fail: false }; calls = []; };
 reset();
-const emp = p => ({ profileId: p.id, name: p.name, designation: p.designation, departmentId: p.departmentId, departmentName: DEPT[p.departmentId], teamName: 'Team One',
+const emp = p => ({ profileId: p.id, name: p.name, designation: p.designation, departmentId: p.departmentId, departmentName: DEPT[p.departmentId] ?? 'No department', teamName: 'Team One',
   metrics: p.id === 't2' ? { ...M.TELECALLER, calls: null, callSeconds: null, hotLeads: null } : M[p.designation] });
 function report(q) {
-  let list = PEOPLE.filter(p => (!q.get('departmentId') || p.departmentId === q.get('departmentId')) && (!q.get('designation') || p.designation === q.get('designation')) && (!q.get('profileId') || p.id === q.get('profileId')));
+  // one chosen employee is reported as reportAs (or their own designation); without an employee, the people of that designation
+  let list = PEOPLE.map(p => q.get('profileId') === p.id && q.get('reportAs') ? { ...p, designation: q.get('reportAs') } : p)
+    .filter(p => (!q.get('departmentId') || p.departmentId === q.get('departmentId')) && (!q.get('designation') || p.designation === q.get('designation')) && (!q.get('profileId') || p.id === q.get('profileId')));
+  const missingRole = list.some(p => !p.designation);
+  list = list.filter(p => p.designation);
   if (state.empty) list = [];
   const sections = ['TELECALLER', 'BUSINESS_ASSOCIATE', 'SALES_EXECUTIVE'].flatMap(d => [...new Set(list.map(p => p.departmentId))].map(dep => {
     const employees = list.filter(p => p.designation === d && p.departmentId === dep).map(emp);
     if (!employees.length) return null;
     const totals = {}, unavailable = {};
     for (const k of Object.keys(M[d])) { const vals = employees.map(e => e.metrics[k]).filter(v => v !== null); totals[k] = vals.length ? vals.reduce((a, b) => a + b, 0) : null; unavailable[k] = employees.length - vals.length; }
-    return { departmentId: dep, departmentName: DEPT[dep], designation: d, employeeCount: employees.length, employees, totals, unavailable };
+    return { departmentId: dep, departmentName: DEPT[dep] ?? 'No department', designation: d, employeeCount: employees.length, employees, totals, unavailable };
   })).filter(Boolean);
   return { from: q.get('from'), to: q.get('to'), timezone: 'Asia/Kolkata', generatedAt: now, filters: {}, caller: { id: 'hr', name: 'Hema HR' }, hasData: sections.length > 0, sections,
     departments: [{ departmentId: WB, departmentName: 'Wabastore', once: { proposalsSent: 8, amountProposed: 500000, amountReceived: 140000 } }] };
@@ -94,18 +101,18 @@ try {
     await page.getByTestId('perf-pick').waitFor();
     check(await page.getByRole('heading', { name: 'Employee Performance' }).isVisible(), `${label}: the page is "Employee Performance"`);
     check(JSON.stringify(await opts('Department')) === JSON.stringify(['Select department', 'Support Desk', 'Wabastore']), `${label}: the departments come from the API`, await opts('Department'));
-    check(await field('Designation').isDisabled() && await field('Employee Name').isDisabled() && await page.getByTestId('perf-view').isDisabled(), `${label}: nothing else is open until a department is chosen`);
-
+    const order = await page.getByRole('search', { name: 'Filter employees' }).getByRole('combobox').evaluateAll(els => els.map(e => e.closest('label')?.firstChild?.textContent?.trim()));
+    check(JSON.stringify(order) === JSON.stringify(['Employee Name', 'Job Role', 'Department']), `${label}: the filters are Employee Name, Job Role, Department, in that order`, order);
+    check(JSON.stringify(await opts('Job Role')) === JSON.stringify(['All Job Roles', 'Telecaller', 'Business Associate', 'Sales Executive']), `${label}: Job Role always has the three roles`, await opts('Job Role'));
+    check(JSON.stringify(await opts('Employee Name')) === JSON.stringify(['All Employees', 'Asha Telecaller (Telecaller)', 'Bina Associate (Business Associate)', 'Nina NoRole (No job role)', 'Ravi Unmapped (Telecaller)', 'Sunil Executive (Sales Executive)', 'Tara Support (Telecaller)']),
+      `${label}: Employee Name lists every employee, the one without a job role or department too`, await opts('Employee Name'));
+    check(await page.getByTestId('perf-view').isDisabled(), `${label}: View Report waits for an employee or a department`);
     await field('Department').selectOption({ label: 'Support Desk' });
-    check(JSON.stringify(await opts('Designation')) === JSON.stringify(['All Designations', 'Telecaller']), `${label}: Designation lists only what the department has`, await opts('Designation'));
-    check(JSON.stringify(await opts('Employee Name')) === JSON.stringify(['All Employees', 'Tara Support (Telecaller)']), `${label}: Employee Name lists only that department's people`, await opts('Employee Name'));
-    await field('Department').selectOption({ label: 'Wabastore' });
-    check(JSON.stringify(await opts('Designation')) === JSON.stringify(['All Designations', 'Telecaller', 'Business Associate', 'Sales Executive']), `${label}: Wabastore has all three designations`, await opts('Designation'));
-    await field('Designation').selectOption({ label: 'Telecaller' });
-    check(JSON.stringify(await opts('Employee Name')) === JSON.stringify(['All Employees', 'Asha Telecaller', 'Ravi Unmapped']), `${label}: Employee Name narrows to the designation`, await opts('Employee Name'));
-    await field('Employee Name').selectOption({ label: 'Asha Telecaller' });
-    await field('Department').selectOption({ label: 'Support Desk' });
-    check(await field('Employee Name').inputValue() === '' && await field('Designation').inputValue() === '', `${label}: changing the department drops the choices that no longer fit`);
+    check(JSON.stringify(await opts('Job Role')) === JSON.stringify(['All Job Roles', 'Telecaller', 'Business Associate', 'Sales Executive']), `${label}: a department does not hide a job role`, await opts('Job Role'));
+    await field('Employee Name').selectOption({ label: 'Sunil Executive (Sales Executive)' });
+    check(await field('Job Role').inputValue() === 'SALES_EXECUTIVE' && await field('Department').inputValue() === WB && await field('Department').isDisabled(), `${label}: choosing an employee fills in their job role and department`);
+    await field('Employee Name').selectOption({ label: 'All Employees' });
+    await field('Job Role').selectOption({ label: 'All Job Roles' });
     await field('Department').selectOption({ label: 'Wabastore' });
 
     // the complete department
@@ -132,19 +139,37 @@ try {
     check(await download('Download Complete Department PDF') === 'Employee-Performance-DEPARTMENT.pdf', `${label}: the complete department PDF downloads`);
     let q = lastCall('/employee-performance/pdf').query;
     check(q.scope === 'DEPARTMENT' && q.departmentId === WB && !q.designation && !q.profileId, `${label}: and names the department only`, q);
-    await field('Designation').selectOption({ label: 'Business Associate' });
+    await field('Job Role').selectOption({ label: 'Business Associate' });
     check(await download('Download Designation-wise PDF') === 'Employee-Performance-DESIGNATION.pdf', `${label}: the designation-wise PDF downloads`);
     q = lastCall('/employee-performance/pdf').query;
     check(q.scope === 'DESIGNATION' && q.departmentId === WB && q.designation === 'BUSINESS_ASSOCIATE' && !q.profileId, `${label}: and names the department and designation`, q);
-    await field('Employee Name').selectOption({ label: 'Bina Associate' });
+    await field('Employee Name').selectOption({ label: 'Bina Associate (Business Associate)' });
     check(await download('Download Individual PDF') === 'Employee-Performance-INDIVIDUAL.pdf', `${label}: the individual PDF downloads`);
     q = lastCall('/employee-performance/pdf').query;
-    check(q.scope === 'INDIVIDUAL' && q.profileId === 'b1' && !q.departmentId && !q.designation, `${label}: and names the employee only`, q);
+    check(q.scope === 'INDIVIDUAL' && q.profileId === 'b1' && !q.departmentId && !q.designation && !q.reportAs, `${label}: and names the employee only`, q);
 
     // one designation, one person
     await page.getByTestId('perf-view').click();
     await page.getByTestId('perf-report').waitFor();
     check(await page.getByTestId('perf-employee-row').count() === 1 && await page.getByTestId('perf-once').count() === 0, `${label}: View Report for one employee shows that employee`);
+
+    // an employee with no job role: listed, and reported as the job role HR chooses (for this report only)
+    await field('Employee Name').selectOption({ label: 'Nina NoRole (No job role)' });
+    check(await field('Job Role').inputValue() === '' && JSON.stringify(await opts('Department')) === JSON.stringify(['No department']) && await page.getByTestId('perf-view').isDisabled()
+      && /No job role is recorded/.test(await page.getByTestId('perf-chosen-note').innerText()), `${label}: no job role recorded: HR is asked to choose one`);
+    await field('Job Role').selectOption({ label: 'Telecaller' });
+    check(/Reported as Telecaller for this report only/.test(await page.getByTestId('perf-chosen-note').innerText()), `${label}: the chosen job role is for this report only`);
+    await page.getByTestId('perf-view').click();
+    await page.getByTestId('perf-report').waitFor();
+    q = lastCall('/employee-performance/report').query;
+    check(q.profileId === 'n1' && q.reportAs === 'TELECALLER' && !q.departmentId && !q.designation, `${label}: the report asks for the employee as that job role`, q);
+    check(await sec('telecaller').getByTestId('perf-employee-row').filter({ hasText: 'Nina NoRole' }).count() === 1 && /Total Hot Leads/.test(await sec('telecaller').textContent()), `${label}: with the Telecaller parameters`);
+    await download('Download Individual PDF');
+    q = lastCall('/employee-performance/pdf').query;
+    check(q.scope === 'INDIVIDUAL' && q.profileId === 'n1' && q.reportAs === 'TELECALLER', `${label}: the individual PDF follows the chosen job role`, q);
+    await field('Job Role').selectOption({ label: 'Sales Executive' });
+    await field('Employee Name').selectOption({ label: 'Asha Telecaller (Telecaller)' });
+    check(await field('Job Role').inputValue() === 'TELECALLER', `${label}: another employee brings their own job role back`);
 
     // the period is a real range
     await page.getByRole('button', { name: 'Custom', exact: true }).click();
@@ -155,7 +180,8 @@ try {
     // the other states
     await page.getByRole('button', { name: 'Weekly', exact: true }).click();
     await field('Employee Name').selectOption({ label: 'All Employees' });
-    await field('Designation').selectOption({ label: 'All Designations' });
+    await field('Job Role').selectOption({ label: 'All Job Roles' });
+    await field('Department').selectOption({ label: 'Wabastore' });
     state.empty = true;
     await page.getByTestId('perf-view').click();
     await page.getByTestId('perf-empty').waitFor();

@@ -9,7 +9,14 @@ export class PerformanceReportRepository {
   private async rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T> { return unwrap(await this.db.rpc(fn, args)) as T; }
   access() { return this.rpc<{ hr: boolean }>('perf_access'); }
   options() { return this.rpc<PerfOptions>('perf_options'); }
+  /** 20270526000100: every person the caller may see, whatever their designation */
+  optionsAll() { return this.rpc<PerfOptions>('perf_options_all'); }
   report(q: PerfReportQuery) {
     return this.rpc<PerfReport>('perf_report', { p_from: q.from, p_to: q.to, p_department: q.departmentId ?? null, p_designation: q.designation ?? null, p_profile: q.profileId ?? null });
+  }
+  /** 20270526000100: perf_report, with one chosen employee reported as the job role HR chose (or their own designation, or none) */
+  reportAs(q: PerfReportQuery) {
+    return this.rpc<PerfReport>('perf_report_as', { p_from: q.from, p_to: q.to, p_department: q.departmentId ?? null, p_designation: q.designation ?? null,
+      p_profile: q.profileId ?? null, p_as: q.reportAs ?? null });
   }
 }
