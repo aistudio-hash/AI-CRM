@@ -6492,3 +6492,42 @@ export const salesLeadsBulkImportsQuerySchema = z.object({
 export const salesLeadsBulkImportQuerySchema = z.object({ format: z.enum(['json', 'csv']).default('json') }).strict();
 export const salesLeadsBulkImportIdSchema = z.object({ importId: saUuid }).strict();
 export const salesAutomationLeadUploadToggleSchema = z.object({ allow: z.boolean() }).strict();
+
+// ---------------------------------------------------------------------------
+// Sales pipeline Phase 2 (20270528000100): service packages, service interests, pitch history
+// ---------------------------------------------------------------------------
+const spBilling = z.enum(['ONE_TIME', 'MONTHLY', 'QUARTERLY', 'HALF_YEARLY', 'YEARLY']);
+const spRupees = z.number({ invalid_type_error: 'Enter the price in whole rupees.' }).int('Enter the price in whole rupees.').min(0, 'Enter the price in whole rupees.').max(9999999999);
+export const serviceCodeParamSchema = z.string().regex(/^[A-Z][A-Z0-9_]{1,59}$/, 'Choose a service from the list.');
+export const servicePackageSaveSchema = z.object({
+  serviceCode: serviceCodeParamSchema.optional(),
+  name: z.string().trim().min(2, 'Give the package a name of 2 to 120 characters.').max(120, 'Give the package a name of 2 to 120 characters.').optional(),
+  description: z.string().trim().max(1000).nullable().optional(),
+  defaultPrice: spRupees.nullable().optional(),
+  billingFrequency: spBilling.nullable().optional(),
+  isActive: z.boolean().optional(),
+  sortOrder: z.number().int().min(0).max(100000).optional()
+}).strict();
+export const servicePackageCreateSchema = servicePackageSaveSchema.refine(v => !!v.serviceCode && !!v.name, { message: 'Choose the service and give the package a name.' });
+export const servicePackagesQuerySchema = z.object({ includeInactive: z.enum(['true', 'false']).default('false').transform(v => v === 'true') }).strict();
+/** Only the keys that are sent change; null clears an optional one. Purchased and Activated are never set by Sales. */
+export const leadInterestSaveSchema = z.object({
+  status: z.enum(['INTERESTED', 'QUOTED'], { errorMap: () => ({ message: 'Choose Interested or Quoted.' }) }).optional(),
+  packageId: uuidSchema.nullable().optional(),
+  packageName: z.string().trim().max(120, 'Keep the package name under 120 characters.').nullable().optional(),
+  price: spRupees.nullable().optional(),
+  billingFrequency: spBilling.nullable().optional(),
+  quantity: z.number({ invalid_type_error: 'Enter the quantity as a whole number.' }).int('Enter the quantity as a whole number.').min(1, 'The quantity must be between 1 and 100000.').max(100000, 'The quantity must be between 1 and 100000.').nullable().optional(),
+  remarks: z.string().trim().max(2000, 'Keep the remarks under 2000 characters.').nullable().optional()
+}).strict().refine(v => Object.keys(v).length > 0, { message: 'Send at least one detail to save.' });
+export const leadPitchAddSchema = z.object({
+  pitchedAt: z.string().datetime({ offset: true, message: 'Enter a valid date.' }).optional(),
+  serviceCode: serviceCodeParamSchema.nullable().optional(),
+  packageName: z.string().trim().max(120, 'Keep the package name under 120 characters.').nullable().optional(),
+  customerResponse: z.string().trim().max(2000, 'Keep the customer\'s response under 2000 characters.').nullable().optional(),
+  interestLevel: z.enum(['COLD', 'WARM', 'HOT']).nullable().optional(),
+  followUpAt: z.string().datetime({ offset: true, message: 'Enter a valid follow-up date.' }).nullable().optional(),
+  nextAction: z.string().trim().max(500, 'Keep the next action under 500 characters.').nullable().optional(),
+  quotationStatus: z.enum(['NOT_SENT', 'SENT', 'NEGOTIATING', 'ACCEPTED', 'REJECTED']).optional(),
+  demoStatus: z.enum(['NOT_REQUIRED', 'TO_BE_SCHEDULED', 'SCHEDULED', 'DONE', 'CANCELLED']).optional()
+}).strict().refine(v => !!(v.customerResponse && v.customerResponse.trim()) || !!(v.nextAction && v.nextAction.trim()), { message: 'Write what the customer said or what happens next.' });

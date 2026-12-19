@@ -834,6 +834,13 @@ export const pipelineController = {
     await svc(ctx).pipeline.updateConversation(ctx.params.id, ctx.req.body);
     return ok(null);
   }) as Handler,
+  servicePackages: (async ctx => ok(await svc(ctx).pipeline.servicePackages(ctx.req.query))) as Handler,
+  createServicePackage: (async ctx => ok(await svc(ctx).pipeline.createServicePackage(ctx.req.body), 201)) as Handler,
+  updateServicePackage: (async ctx => ok(await svc(ctx).pipeline.updateServicePackage(ctx.params.id, ctx.req.body))) as Handler,
+  leadInterests: (async ctx => ok(await svc(ctx).pipeline.leadInterests(ctx.params.id))) as Handler,
+  saveLeadInterest: (async ctx => ok(await svc(ctx).pipeline.saveLeadInterest(ctx.params.id, ctx.params.serviceCode, ctx.req.body))) as Handler,
+  leadPitches: (async ctx => ok(await svc(ctx).pipeline.leadPitches(ctx.params.id))) as Handler,
+  addLeadPitch: (async ctx => ok(await svc(ctx).pipeline.addLeadPitch(ctx.params.id, ctx.req.body), 201)) as Handler,
   sendToAccounts: (async ctx => ok(await svc(ctx).pipeline.sendToAccounts(ctx.params.id, ctx.req.body))) as Handler,
   paymentOverview: (async ctx => ok(await svc(ctx).pipeline.paymentOverview(ctx.params.id))) as Handler,
   paymentRequests: (async ctx => ok(await svc(ctx).pipeline.paymentRequests(ctx.req.query))) as Handler,

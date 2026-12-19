@@ -11250,3 +11250,63 @@ export interface SalesAutomationAuditEntry {
   request_id: string | null;
   ip: string | null;
 }
+
+// ---------------------------------------------------------------------------
+// Sales pipeline Phase 2 (20270528000100): service packages, what a lead is interested in, the pitch history
+// ---------------------------------------------------------------------------
+export const BILLING_FREQUENCIES = ['ONE_TIME', 'MONTHLY', 'QUARTERLY', 'HALF_YEARLY', 'YEARLY'] as const;
+export type BillingFrequency = (typeof BILLING_FREQUENCIES)[number];
+/** Sales sets Interested and Quoted; Purchased follows Accounts and Activated follows Support. */
+export const SERVICE_INTEREST_STATUSES = ['INTERESTED', 'QUOTED', 'PURCHASED', 'ACTIVATED'] as const;
+export type ServiceInterestStatus = (typeof SERVICE_INTEREST_STATUSES)[number];
+export const PITCH_INTEREST_LEVELS = ['COLD', 'WARM', 'HOT'] as const;
+export type PitchInterestLevel = (typeof PITCH_INTEREST_LEVELS)[number];
+export const PITCH_QUOTATION_STATUSES = ['NOT_SENT', 'SENT', 'NEGOTIATING', 'ACCEPTED', 'REJECTED'] as const;
+export type PitchQuotationStatus = (typeof PITCH_QUOTATION_STATUSES)[number];
+export const PITCH_DEMO_STATUSES = ['NOT_REQUIRED', 'TO_BE_SCHEDULED', 'SCHEDULED', 'DONE', 'CANCELLED'] as const;
+export type PitchDemoStatus = (typeof PITCH_DEMO_STATUSES)[number];
+
+export interface ServicePackage {
+  id: string;
+  serviceCode: string;
+  serviceName: string;
+  name: string;
+  description: string | null;
+  defaultPrice: number | null;
+  billingFrequency: BillingFrequency | null;
+  isActive: boolean;
+  sortOrder: number;
+}
+
+/** One service of the lead with what Sales has noted about it. The price is what was told to the customer: no invoice or payment reads it. */
+export interface LeadServiceInterest {
+  serviceCode: string;
+  serviceName: string;
+  category: string;
+  status: ServiceInterestStatus;
+  /** Who the status comes from: the lead form (nothing noted yet), Sales, Accounts (converted) or Support (activated). */
+  statusFrom: 'LEAD_FORM' | 'SALES' | 'ACCOUNTS' | 'SUPPORT';
+  packageId: string | null;
+  packageName: string | null;
+  price: number | null;
+  billingFrequency: BillingFrequency | null;
+  quantity: number | null;
+  remarks: string | null;
+  updatedAt: string | null;
+  updatedBy: { id: string; fullName: string } | null;
+}
+
+export interface LeadPitch {
+  id: string;
+  pitchedAt: string;
+  serviceCode: string | null;
+  serviceName: string | null;
+  packageName: string | null;
+  customerResponse: string | null;
+  interestLevel: PitchInterestLevel | null;
+  followUpAt: string | null;
+  nextAction: string | null;
+  quotationStatus: PitchQuotationStatus;
+  demoStatus: PitchDemoStatus;
+  author: { id: string; fullName: string } | null;
+}
