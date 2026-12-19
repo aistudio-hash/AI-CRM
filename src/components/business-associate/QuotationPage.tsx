@@ -5,6 +5,7 @@ import { catalogApi } from '../../lib/api/proposals';
 import { CatalogCart, planText, type CartLine } from '../quotations/CatalogCart';
 import { ProposalPanel } from '../quotations/ProposalPanel';
 import { ProposalLinkCard } from '../quotations/ProposalLinkCard';
+import { ResearchCard } from '../quotations/ResearchCard';
 import { publishProposal } from '../../lib/proposalFlow';
 import { errorMessage } from '../../lib/api/client';
 import { businessAssociateApi, quotationsApi, type BaQuotationBody } from '../../lib/api/endpoints';
@@ -87,11 +88,11 @@ function estimate(f: Form, catalog?: Map<string, CatalogPackage>) {
   return { per, subtotal: sub / 100, discount: disc / 100, taxable: taxable / 100, tax: tax / 100, total: (taxable + tax) / 100 };
 }
 
-export const QuotationPage: React.FC<{ go: BaNavigate; initialContactId?: string; initialQuotationId?: string }> = ({ initialContactId, initialQuotationId }) => {
+export const QuotationPage: React.FC<{ go: BaNavigate; initialContactId?: string; initialQuotationId?: string }> = ({ go, initialContactId, initialQuotationId }) => {
   const [view, setView] = useState<{ kind: 'list' } | { kind: 'edit'; id: string | null; contactId: string | null }>(
     initialQuotationId ? { kind: 'edit', id: initialQuotationId, contactId: null } : initialContactId ? { kind: 'edit', id: null, contactId: initialContactId } : { kind: 'list' }
   );
-  if (view.kind === 'edit') return <QuotationEditor source={baQuotationSource} id={view.id} contactId={view.contactId} onClose={() => setView({ kind: 'list' })} onOpen={id => setView({ kind: 'edit', id, contactId: null })} />;
+  if (view.kind === 'edit') return <QuotationEditor source={baQuotationSource} id={view.id} contactId={view.contactId} onResearch={id => go('research', { contactId: id })} onClose={() => setView({ kind: 'list' })} onOpen={id => setView({ kind: 'edit', id, contactId: null })} />;
   return <QuotationList onNew={() => setView({ kind: 'edit', id: null, contactId: null })} onOpen={id => setView({ kind: 'edit', id, contactId: null })} />;
 };
 
@@ -147,7 +148,7 @@ const Section: React.FC<{ title: string; hint?: string; children: React.ReactNod
 );
 
 /** The quotation editor of every role: the Business Associate's (its contacts) and the company's (leads and customers), by `source`. */
-export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | null; contactId: string | null; onClose: () => void; onOpen: (id: string) => void; closeLabel?: string }> = ({ source, id, contactId: startContact, onClose, onOpen, closeLabel }) => {
+export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | null; contactId: string | null; onClose: () => void; onOpen: (id: string) => void; closeLabel?: string; onResearch?: (contactId: string) => void }> = ({ source, id, contactId: startContact, onClose, onOpen, closeLabel, onResearch }) => {
   const [search, setSearch] = useState('');
   const contacts = source.useClients(search);
   const [prices, setPrices] = useState<ServicePrice[]>([]);
@@ -355,6 +356,7 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
             </dl>
           )}
         </div>
+        {source.proposalFirst && contactId && <ResearchCard key={contactId} contactId={contactId} onReview={onResearch ? () => onResearch(contactId) : undefined} />}
         {!q && contacts.items?.length === 0 && <p className="text-sm text-amber-700 mt-2">{source.searchable ? 'No lead or customer found.' : 'You have no contacts yet.'}</p>}
       </Section>
 

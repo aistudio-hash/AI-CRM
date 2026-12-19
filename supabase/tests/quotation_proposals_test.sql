@@ -197,6 +197,52 @@ select test.must_fail($$select proposal_whatsapp_request(test.qp('p1'), true)$$,
 select test.check((select (proposal_get(test.qp('p1')) -> 'preview' ->> 'version')::int = 3 and proposal_get(test.qp('p1')) -> 'preview' -> 'investment' is not null), 'the owner previews what publishing would show');
 reset role;
 
+\echo '   offers: research-recommended packages the client may add (20270527000100)'
+\i supabase/migrations/20270527000100_proposal_client_addons.sql
+\i supabase/migrations/20270527000100_proposal_client_addons.sql
+reset role;
+set session_replication_role = replica;
+update quotation_proposals set expires_at = now() + interval '5 days', response = 'NONE', response_version = null,
+       contact_id = coalesce(contact_id, (select id from ba_contacts order by created_at limit 1)) where id = test.qp('p1');
+set session_replication_role = origin;
+insert into catalog_packages (package_id, category, service_name, service_code, plan, plan_label, price, gst_rate, sort_order)
+values ('QPT-O1', 'AUTOMATION', 'Offer Bot', 'QPT_OFFER', 'MONTHLY', 'Monthly', 1000, 18, 1), ('QPT-O2', 'AUTOMATION', 'Offer Bot', 'QPT_OFFER', 'ANNUAL', 'Annual', 9000, 18, 2),
+       ('QPT-O3', 'AUTOMATION', 'Retired Bot', 'QPT_GONE', 'MONTHLY', 'Monthly', 500, 18, 1)
+on conflict (package_id) do update set price = excluded.price, is_active = true;
+insert into ba_research_reports (contact_id, report) select contact_id, '{"recommendations":[
+  {"serviceCode":"QPT_OFFER","serviceName":"Offer Bot","problem":"Missed customer enquiries","benefit":"Replies at once"},
+  {"serviceCode":"QPT_OFFER","serviceName":"Offer Bot","problem":"A second problem for the same service"},
+  {"serviceCode":"QPT_GONE","serviceName":"Retired Bot","problem":"Manual follow-ups","benefit":"Follow-ups go out by themselves"},
+  {"serviceCode":"QPT_NONE","serviceName":"Not in the catalogue","problem":"No approved package"}]}'::jsonb from quotation_proposals where id = test.qp('p1');
+select test.check((select jsonb_array_length(o) = 2 and o -> 0 ->> 'packageId' = 'QPT-O1' and (o -> 0 ->> 'price')::numeric = 1000 and o -> 0 ->> 'challenge' = 'Missed customer enquiries'
+                     and (o -> 0 ->> 'key')::int = 1 and o -> 1 ->> 'packageId' = 'QPT-O3'
+                   from (select private.proposal_offers(p, q) o from quotation_proposals p join ba_quotations q on q.id = p.published_quotation_id where p.id = test.qp('p1')) x),
+  'offers: one primary priced package per recommended service, never a service with no approved package');
+-- the published version carries the offers (as publishing would have written them)
+update quotation_proposal_versions v set snapshot = v.snapshot || jsonb_build_object('offers', private.proposal_offers(p, q))
+  from quotation_proposals p, ba_quotations q where v.proposal_id = p.id and p.id = test.qp('p1') and v.version = p.version and q.id = v.quotation_id;
+update catalog_packages set is_active = false where package_id = 'QPT-O3';
+select set_config('request.jwt.claims', '{"role":"service_role"}', false);
+set role service_role;
+select test.check((select jsonb_array_length(v -> 'offers') = 2 and not (v::text ~* 'serviceCode|packageId|QPT-O') from proposal_public_view(test.qptok(), false) v), 'the client sees the offers without package or service codes');
+select test.must_fail($$select proposal_public_answer(test.qptok(), 2, 'ACCEPTED', null, null, '{1,1}')$$, 'an extra service is chosen once', 'once');
+select test.must_fail($$select proposal_public_answer(test.qptok(), 2, 'ACCEPTED', null, null, '{9}')$$, 'an offer that does not exist is refused', 'no longer available');
+select test.must_fail($$select proposal_public_answer(test.qptok(), 2, 'ACCEPTED', null, null, '{2}')$$, 'a package withdrawn from the catalogue since publishing is refused', 'no longer available');
+select test.must_fail($$select proposal_public_answer(test.qptok(), 2, 'ACCEPTED', null, null, null, 5000)$$, 'an expected price goes with a negotiation only', 'expect');
+select test.check((proposal_public_answer(test.qptok(), 2, 'CHANGES_REQUESTED', 'Ravi', 'Can you do better?', '{1}', 5000) ->> 'response') = 'CHANGES_REQUESTED', 'the client negotiates with an extra service and an expected price');
+reset role;
+select test.check((select addons -> 0 ->> 'service' = 'Offer Bot' and addons_total = round(1000 * 1.18, 2) and expected_price = 5000 and note ~ 'Services added by the client: Offer Bot' and note ~ 'Expected price: Rs 5000.00'
+                   from quotation_proposal_responses where proposal_id = test.qp('p1') order by created_at desc limit 1), 'the choice, its server-priced total and the expected price are stored with the answer');
+select test.check((select response_note ~ 'Offer Bot' from quotation_proposals where id = test.qp('p1')), 'the Business Associate is told what was added (the existing answer and notification)');
+select set_config('request.jwt.claims', '{"role":"service_role"}', false);
+set role service_role;
+select test.check((proposal_public_answer(test.qptok(), 2, 'ACCEPTED', 'Ravi', null, '{1}') ->> 'addonsTotal')::numeric = 1180, 'the client accepts with the extra service');
+reset role;
+select test.check((select status = 'ACCEPTED' from ba_quotations where id = test.qp('q1r2')) and not exists (select 1 from information_schema.columns where table_name = 'quotation_proposal_responses' and column_name ~ 'paid'), 'acceptance is not a payment');
+set role anon;
+select test.must_fail($$select proposal_public_answer('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', 1, 'ACCEPTED')$$, 'the answer function is not open to anon', 'permission denied for function');
+reset role;
+
 \echo '   pincode: its own column, six digits only'
 select test.check(exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'customers' and column_name = 'pincode'), 'customers have a pincode');
 select test.must_fail($$update customers set pincode = '012345' where id = (select id from customers limit 1)$$, 'a pincode starting with 0 is refused', 'customers_pincode_format');

@@ -3,7 +3,7 @@ import { CheckCircle2, Copy, Eye, Globe2, MessageCircle, Palette, RefreshCw, Shi
 import type { ProposalDetail, ProposalInsightSection, ProposalInsights, ProposalState, QuotationDetail } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
 import { proposalLink, proposalsApi } from '../../lib/api/proposals';
-import { prepareProposalDraft } from '../../lib/proposalFlow';
+import { insightsFromResearch, prepareProposalDraft } from '../../lib/proposalFlow';
 import { Card, CardHead } from '../tasks/head/headParts';
 import { ErrorBanner, Spinner } from '../team-member/pipeline/shared';
 import { dateText, tcBtn, tcInput, tcSelect } from '../telecaller/ui';
@@ -76,6 +76,13 @@ export const ProposalPanel: React.FC<{ quotation: QuotationDetail }> = ({ quotat
   const onPrepare = () => act('prepare', async () => {
     take(await prepareProposalDraft(quotation.id));
     setNotice('Proposal draft prepared from the research. Check every insight, edit it and approve it.');
+  });
+  /** Redraft the insights from the saved research into the fields (the Business Associate reviews and saves them). */
+  const onReload = () => act('reload', async () => {
+    if (!p?.contactId) return;
+    const next = toText({ ...(await insightsFromResearch(p.contactId)), hidden: text.hidden });
+    setText(next); setDirty(true);
+    setNotice('Insights redrafted from the saved research. Review them, then save and publish.');
   });
   const onSaveInsights = () => act('insights', async () => { take(await proposalsApi.prepare(quotation.id, { insights: fromText(text) })); setNotice('Insights saved. Approve them before publishing.'); });
   const onApprove = () => act('approve', async () => {
@@ -163,6 +170,7 @@ export const ProposalPanel: React.FC<{ quotation: QuotationDetail }> = ({ quotat
                 })}
               </div>
               <div className="flex flex-wrap gap-2">
+                {p.contactId && <button type="button" className={tcBtn.secondary} onClick={() => void onReload()}><RefreshCw className="w-4 h-4" aria-hidden="true" /> {busy === 'reload' ? 'Reloading…' : 'Reload saved research'}</button>}
                 <button type="button" className={tcBtn.secondary} disabled={!dirty} onClick={() => void onSaveInsights()}>{busy === 'insights' ? 'Saving…' : 'Save insights'}</button>
                 <button type="button" className={tcBtn.secondary} disabled={p.insightsApproved && !dirty} onClick={() => void onApprove()}><CheckCircle2 className="w-4 h-4" aria-hidden="true" /> {busy === 'approve' ? 'Approving…' : 'Approve insights'}</button>
               </div>

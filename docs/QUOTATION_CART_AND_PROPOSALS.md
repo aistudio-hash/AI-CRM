@@ -176,3 +176,45 @@ audience, the verified weaknesses, confirmed competitors with their verified pre
 Before this change, insights were drafted only on the first prepare: a proposal prepared before the research finished stayed empty for good.
 `prepareProposalDraft` now drafts again whenever the stored insights are still empty, and the BA can still edit and republish them
 in the proposal panel.
+
+## Interactive proposal website (December 2026, migration 20270527000100)
+
+The client's page is now a single-scrolling sales website in this order:
+1. Introduction.
+2. Meet Amuwa Corporation.
+3. The business research: strengths, growth opportunities, competitor insights and recommendations.
+4. "Your challenges. Our solutions.": each research problem, an arrow, and the Amuwa service that solves it.
+5. Add to my quotation.
+6. The interactive price: the BA's quoted lines are fixed; a sticky summary on desktop, a bottom cart bar on a phone.
+7. Trusted brands: the Amuwa group's own logos from `/public/logos`.
+8. View your final offer.
+9. and 10. Accept or Negotiate, which notifies the Business Associate.
+
+**Offers** (`private.proposal_offers`, written into each published version as `offers`):
+- One offer per service the latest saved research recommends (`ba_research_reports`, `recommendations[].serviceCode`), at most 6.
+- A service already in the quotation is shown as "Already included".
+- Any other service is offered as its primary catalogue package (active, purchasable, with an approved price, not a recharge), at that price.
+- A service with no approved package is not offered.
+- No offers are shown when the BA hides "Recommended services".
+- The package and service codes stay internal: `proposal_public_view` removes them, and the client chooses by the offer's `key`.
+
+**Answers** (`public.proposal_public_answer`, called by `/public/proposals/:token/respond` only when the client added services or typed an expected price):
+- The chosen keys are checked against the published version: each one once, still active in the catalogue.
+- The server prices them (price plus GST when the quotation has GST); the browser's numbers are never used.
+- An expected price is accepted only with a negotiation.
+- Then the existing `proposal_public_respond` runs, with the same version, expiry, duplicate-acceptance and notification rules.
+- The note the BA receives lists the added services, their total and the expected price.
+- The structured choice is stored on `quotation_proposal_responses` (`addons`, `addons_total`, `expected_price`).
+- Acceptance is not a payment.
+- Before the migration is run, a plain accept or change request keeps working.
+
+**Research on the quotation page** (`ResearchCard`):
+- "Generate business research" is the only thing that starts the paid n8n research. Nothing starts it on create, open, save or finalise.
+- The database refuses a second run while one is waiting or running.
+- Saved research is reused. "Review research" opens the research workspace.
+- In the proposal panel, "Reload saved research" redrafts the insights from the saved report for the BA to review and publish.
+- A new paid run of an n8n report that already exists is still not offered (the owner's decision of 7 December 2026).
+
+**Not built (no approved data):**
+- Customer reviews: no approved testimonials or photos exist in the repository.
+- Limited-time offers: none exist, and none are invented. The final offer shows only the real discount and validity.
