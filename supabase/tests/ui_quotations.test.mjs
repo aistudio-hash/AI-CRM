@@ -195,6 +195,7 @@ try {
     expiresAt: null, expired: false, sentAt: null, viewCount: 0, lastViewedAt: null, response: 'NONE', responseVersion: null, responseNote: null, responseAt: null, state: 'DRAFT', client: null, total: 0, whatsapp: null, isMine: true,
     updatedAt: '2026-12-19T10:00:00Z', versions: [], responses: [], preview: null, ...over });
   let proposal = null;
+  let stale = true; // first attempt: a database without the price-edit migration hands the standard price back
   await page.route('**/api/v1/**', route => {
     const req = route.request(); const path = new URL(req.url()).pathname.replace('/api/v1', ''); const b = req.postDataJSON?.() ?? null;
     const ok = data => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data }) });
@@ -202,7 +203,7 @@ try {
     if (path === '/ba/contacts' && req.method() === 'GET') return ok({ items: [{ id: 'c1', name: 'BA Client', company: 'BA Co' }], total: 1, page: 1, pageSize: 100 });
     if (path === '/ba/contacts/c1') return ok({ id: 'c1', name: 'BA Client', company: 'BA Co', phone: '9820011111', email: null, address: null, profile: {}, demos: [], events: [], services: [], requirements: null });
     if (path === '/ba/contacts/c1/research-job') return route.fulfill({ status: 404, contentType: 'application/json', body: '{"success":false,"error":{"code":"NOT_FOUND","message":"none"}}' });
-    if (path === '/ba/quotations' && req.method() === 'POST') { store = { id: 'q-1', number: 'QT-2026-00099', revision: 1, status: 'DRAFT', approvalStatus: 'NONE', approvalRequired: false, approvedBy: null, sentAt: null, gstApplicable: false, validityDays: null, paymentTerms: null, timeline: null, notes: null, ...calc(b.items) }; return ok({ id: 'q-1' }); }
+    if (path === '/ba/quotations' && req.method() === 'POST') { store = { id: 'q-1', number: 'QT-2026-00099', revision: 1, status: 'DRAFT', approvalStatus: 'NONE', approvalRequired: false, approvedBy: null, sentAt: null, gstApplicable: false, validityDays: null, paymentTerms: null, timeline: null, notes: null, ...calc(b.items) }; if (stale) store.items = store.items.map(i => ({ ...i, unitPrice: 2000 })); return ok({ id: 'q-1' }); }
     if (path === '/ba/quotations/q-1/finalize') { store.status = 'FINAL'; return ok({ id: 'q-1' }); }
     if (path === '/quotations/q-1/proposal' && req.method() === 'GET') return ok(proposal);
     if (path === '/quotations/q-1/proposal' && req.method() === 'PATCH') { proposal = proposal ?? detail(); return ok(proposal); }
@@ -215,6 +216,11 @@ try {
   await page.getByLabel('Select client').selectOption('c1');
   await page.getByRole('button', { name: /Add WhatsApp API Panel Monthly to cart/ }).click();
   await page.locator('#quotation-cart').getByLabel('Selling price (₹)').fill('2500');
+  check(await page.getByLabel('Add GST').isVisible() && await page.getByText('GST applies to this quotation').count() === 0 && await page.getByTestId('quote-totals').count() === 0, 'BA: GST is chosen in the cart and there is no second totals block below it');
+  await page.getByRole('button', { name: 'Finalise Quotation' }).click();
+  await page.locator('#quotation-cart').getByRole('alert').filter({ hasText: 'selling price was not saved' }).waitFor();
+  check(await page.getByTestId('proposal-url').count() === 0, 'BA: a server that reprices an edited price says so next to the buttons and finalises nothing');
+  stale = false;
   await page.getByRole('button', { name: 'Finalise Quotation' }).click();
   await page.getByTestId('proposal-url').waitFor();
   check(/\/proposal\/T{40}$/.test(await page.getByTestId('proposal-url').innerText()), 'BA: Finalise Quotation shows the personalised proposal URL');
