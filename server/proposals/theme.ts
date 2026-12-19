@@ -6,13 +6,13 @@ import { proposalThemeSchema } from '../../shared/validation.js';
  * tokens, which are used only when they pass the schema and the contrast checks below. Nothing else about the page changes per client.
  */
 export const PROPOSAL_PRESETS: Record<string, ProposalTheme> = {
-  jewellery: { preset: 'jewellery', primary: '#6E1A2C', accent: '#B8892B', background: '#FBF7F0', surface: '#FFFFFF', text: '#2A1A14', muted: '#6B5A50', font: 'serif', mood: 'Premium gold and burgundy' },
-  restaurant: { preset: 'restaurant', primary: '#9A3412', accent: '#D97706', background: '#FFF8F1', surface: '#FFFFFF', text: '#2B1A10', muted: '#6E5848', font: 'sans', mood: 'Warm and inviting' },
-  healthcare: { preset: 'healthcare', primary: '#0B5CAD', accent: '#0E9F9A', background: '#F5F9FD', surface: '#FFFFFF', text: '#0F2236', muted: '#52657A', font: 'sans', mood: 'Professional blue and white' },
-  salon: { preset: 'salon', primary: '#8E4A6B', accent: '#C98BA8', background: '#FCF6F8', surface: '#FFFFFF', text: '#2E1D26', muted: '#6E5A65', font: 'serif', mood: 'Elegant pastel' },
+  jewellery: { preset: 'jewellery', primary: '#4A2C17', accent: '#B8892B', background: '#FBF6EC', surface: '#FFFDF8', text: '#2B1B10', muted: '#6B5544', font: 'serif', mood: 'Elegant ivory, gold and dark brown' },
+  restaurant: { preset: 'restaurant', primary: '#7A3E1D', accent: '#C2772E', background: '#FBF4E8', surface: '#FFFCF6', text: '#2B1A10', muted: '#6A5545', font: 'sans', mood: 'Warm cream and earthy' },
+  healthcare: { preset: 'healthcare', primary: '#0B5CAD', accent: '#0E9F9A', background: '#F4FAFB', surface: '#FFFFFF', text: '#0F2236', muted: '#52657A', font: 'sans', mood: 'Clean white, teal and blue' },
+  salon: { preset: 'salon', primary: '#7D4A5E', accent: '#C9A0B4', background: '#F8F1EA', surface: '#FFFCFA', text: '#2E1D26', muted: '#6B5A62', font: 'serif', mood: 'Soft beige and pastel' },
   retail: { preset: 'retail', primary: '#4338CA', accent: '#DB2777', background: '#F8F8FC', surface: '#FFFFFF', text: '#17162B', muted: '#5B5A73', font: 'sans', mood: 'Modern and vibrant' },
-  education: { preset: 'education', primary: '#1D4E89', accent: '#E0A100', background: '#F7F9FC', surface: '#FFFFFF', text: '#14213D', muted: '#56627A', font: 'sans', mood: 'Trustworthy and bright' },
-  realestate: { preset: 'realestate', primary: '#1F3A2E', accent: '#B08D57', background: '#F7F6F2', surface: '#FFFFFF', text: '#1B221E', muted: '#5D645F', font: 'serif', mood: 'Grounded and premium' },
+  education: { preset: 'education', primary: '#1D4E89', accent: '#D99A00', background: '#F6F5F1', surface: '#FFFFFF', text: '#14213D', muted: '#56627A', font: 'sans', mood: 'Professional blue and soft neutrals' },
+  realestate: { preset: 'realestate', primary: '#1B2A4A', accent: '#B08D57', background: '#F5F5F3', surface: '#FFFFFF', text: '#1F2328', muted: '#565C66', font: 'serif', mood: 'Premium navy, charcoal and gold' },
   fitness: { preset: 'fitness', primary: '#B91C1C', accent: '#111827', background: '#FAFAFA', surface: '#FFFFFF', text: '#111827', muted: '#555B66', font: 'sans', mood: 'Energetic and bold' },
   general: { preset: 'general', primary: '#1E3A8A', accent: '#0EA5E9', background: '#F8FAFC', surface: '#FFFFFF', text: '#0F172A', muted: '#526077', font: 'sans', mood: 'Clean and professional' }
 };

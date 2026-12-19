@@ -20,7 +20,7 @@ function check(ok: unknown, label: string, extra?: unknown) {
 }
 
 // ---------------------------------------------------------------- themes: two industries and the fallback
-check(presetFor('Jewellery', 'Ruby Jewellers').preset === 'jewellery', 'a jeweller gets the gold and burgundy preset');
+check(presetFor('Jewellery', 'Ruby Jewellers').preset === 'jewellery', 'a jeweller gets the ivory, gold and brown preset');
 check(presetFor('Restaurant', 'Spice Route').preset === 'restaurant', 'a restaurant gets the warm preset');
 check(presetFor(null, 'Glow Salon & Spa').preset === 'salon', 'the business name decides when the category is empty');
 check(presetFor('Something new', null).preset === 'general', 'an unknown industry falls back to the general preset');
@@ -53,6 +53,8 @@ check(validTheme({ ...PROPOSAL_PRESETS.restaurant, extra: 'x' }) === null, 'unkn
   check(d.opportunities?.length === 1 && d.opportunities[0] === 'No online booking', 'opportunities: sourced ones only', d.opportunities);
   check(JSON.stringify(d.requirements) === JSON.stringify(['Table booking on WhatsApp', 'Gold rate updates']), 'the client\'s requirements come from the contact, one per line', d.requirements);
   check(d.competitors?.length === 1 && d.competitors[0].startsWith('Gold Palace'), 'only confirmed competitors are named', d.competitors);
+  const gap = draftInsights({ ...report, competitors: { items: [{ name: 'Gold Palace', confidence: 'CONFIRMED', google: { rating: 4.2, reviews: 90 } }], advantages: [{ kind: 'gap', label: 'Online booking', competitors: ['Gold Palace'], serviceName: 'Booking Panel' }, { kind: 'ask', label: 'A question', competitors: [], serviceName: null }] } } as unknown as BaResearchReport);
+  check(gap.competitors?.[0] === 'Gold Palace: 4.2 on Google (90 reviews)' && gap.competitors.length === 2 && gap.competitors[1].includes('Gold Palace shows online booking') && gap.competitors[1].includes('Booking Panel'), 'competitors: verified presence, and a gap a confirmed competitor shows, never an open question', gap.competitors);
   const empty = draftInsights(null);
   check(!empty.overview && empty.strengths?.length === 0 && empty.weaknesses?.length === 0, 'no research: nothing is invented (no research is never a weakness)');
 }
