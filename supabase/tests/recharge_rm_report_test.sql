@@ -9,6 +9,9 @@
 reset role;
 \i supabase/migrations/20270522000100_recharge_rm_report.sql
 \i supabase/migrations/20270522000100_recharge_rm_report.sql
+-- the later migrations redefine some of these functions: run them again so the database ends in the state the migrations leave it in
+\i supabase/migrations/20270524000100_recharge_choose_rm.sql
+\i supabase/migrations/20270525000100_recharge_handled_by.sql
 
 alter table public.support_recharge_events disable trigger support_recharge_events_append_only;
 delete from support_recharge_events where recharge_id in (select id from support_recharges where customer_id in (select id from customers where phone like '90000009%'));
@@ -125,8 +128,8 @@ select test.must_fail($$select recharge_rm_report(pg_temp.d(), pg_temp.d())$$, '
 select test.login('dh_wbx');
 select test.check((select jsonb_array_length(recharge_rm_report(pg_temp.d(), pg_temp.d())) = 0), 'another department''s head sees none of the RMs');
 reset role;
-select test.check(not has_function_privilege('anon', 'public.recharge_rm_report(date, date, uuid, text, uuid, uuid, text)', 'execute')
-                  and has_function_privilege('authenticated', 'public.recharge_rm_report(date, date, uuid, text, uuid, uuid, text)', 'execute'), 'an anonymous caller cannot run the report');
+select test.check(not has_function_privilege('anon', 'public.recharge_rm_report(date, date, uuid, text, uuid, uuid, text, uuid)', 'execute')
+                  and has_function_privilege('authenticated', 'public.recharge_rm_report(date, date, uuid, text, uuid, uuid, text, uuid)', 'execute'), 'an anonymous caller cannot run the report');
 
 \echo '   history stays when the RM changes'
 set session_replication_role = replica;

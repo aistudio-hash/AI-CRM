@@ -40,10 +40,18 @@ export class SupportRechargeRepository {
   customerContext(id: string) { return this.rpc<RechargeCustomer>('recharge_customer_context', { p_customer: id }); }
   performance(q: { from?: string; to?: string; rm?: string }) { return this.rpc<RechargeRmPerformance[]>('recharge_rm_performance', { p_from: q.from || null, p_to: q.to || null, p_rm: q.rm || null }); }
   /** the new report; the extra filters are sent only when used, so the call matches the function as the migration defines it */
-  report(q: { from?: string; to?: string; rm?: string; kind?: string; customer?: string; department?: string; status?: string }) {
-    return this.rpc<RechargeRmReportRow[]>('recharge_rm_report', { p_from: q.from || null, p_to: q.to || null, p_rm: q.rm || null, p_kind: q.kind || null, p_customer: q.customer || null, p_department: q.department || null, p_status: q.status || null });
+  report(q: { from?: string; to?: string; rm?: string; kind?: string; customer?: string; department?: string; status?: string; assignedRm?: string }) {
+    return this.rpc<RechargeRmReportRow[]>('recharge_rm_report', { p_from: q.from || null, p_to: q.to || null, p_rm: q.rm || null, p_kind: q.kind || null, p_customer: q.customer || null, p_department: q.department || null, p_status: q.status || null,
+      // sent only when used, so the call also matches the function before the later migration
+      ...(q.assignedRm ? { p_assigned_rm: q.assignedRm } : {}) });
   }
-  rmChoices() { return this.rpc<RechargeRmChoice[]>('recharge_rm_choices', {}); }
+  /** for one customer (the people of its department); before the later migration only the department-wide list exists, so it is asked for again without the customer */
+  async rmChoices(customer?: string) {
+    if (!customer) return this.rpc<RechargeRmChoice[]>('recharge_rm_choices', {});
+    const { data, error } = await this.db.rpc('recharge_rm_choices', { p_customer: customer });
+    if (error && (error.code === 'PGRST202' || /could not find the function/i.test(error.message || ''))) return this.rpc<RechargeRmChoice[]>('recharge_rm_choices', {});
+    return unwrap({ data, error }) as RechargeRmChoice[];
+  }
   reportFilters() { return this.rpc<RechargeReportFilters>('recharge_report_filters', {}); }
   // ---- Accounts: the payment is verified (or not) there, the billing details corrected there
   verify(id: string, decision: string, note: string | null, receivedAmount?: number) {

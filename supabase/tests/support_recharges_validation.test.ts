@@ -2,7 +2,7 @@
 // money (amount + GST = total, never negative, 2 decimals), the date, Accounts' decisions, the payment proof's type and size, the list filters. The
 // Relationship Manager is never part of a request.
 import {
-  RECHARGE_MAX_FILE_BYTES, rechargeBodySchema, rechargeCorrectSchema, rechargeCreateSchema, rechargeListQuerySchema, rechargePerformanceQuerySchema, rechargeReportQuerySchema, rechargeUploadSchema, rechargeVerifySchema
+  RECHARGE_MAX_FILE_BYTES, rechargeBodySchema, rechargeCorrectSchema, rechargeCreateSchema, rechargeListQuerySchema, rechargePerformanceQuerySchema, rechargeReportQuerySchema, rechargeRmChoicesQuerySchema, rechargeUploadSchema, rechargeVerifySchema
 } from '../../shared/validation.js';
 
 let passed = 0;
@@ -79,4 +79,9 @@ check(rechargeReportQuerySchema.safeParse({}).success && rechargeReportQuerySche
 check(!rechargeReportQuerySchema.safeParse({ kind: 'OTHER' }).success && !rechargeReportQuerySchema.safeParse({ status: 'DONE' }).success && !rechargeReportQuerySchema.safeParse({ customer: 'x' }).success
   && !rechargeReportQuerySchema.safeParse({ from: '2026-03-01', to: '2026-02-01' }).success && !rechargeReportQuerySchema.safeParse({ rmId: ID }).success,
   'the report query: an unknown type or status, a bad id, a reversed range and an unknown field are refused');
+check(rechargeReportQuerySchema.safeParse({ assignedRm: ID }).success && rechargeReportQuerySchema.parse({ assignedRm: '' }).assignedRm === undefined && !rechargeReportQuerySchema.safeParse({ assignedRm: 'x' }).success,
+  'the report query: the customer\'s own Relationship Manager is an optional id, blank means "all"');
+check(rechargeRmChoicesQuerySchema.safeParse({}).success && rechargeRmChoicesQuerySchema.safeParse({ customer: ID }).success && rechargeRmChoicesQuerySchema.parse({ customer: '' }).customer === undefined
+  && !rechargeRmChoicesQuerySchema.safeParse({ customer: 'x' }).success && !rechargeRmChoicesQuerySchema.safeParse({ customer: ID, other: 1 }).success,
+  'the handler list query: an optional customer id, blank means none, anything else is refused');
 console.log(`=== ${passed} SUPPORT RECHARGE VALIDATION CHECKS PASSED ===`);
