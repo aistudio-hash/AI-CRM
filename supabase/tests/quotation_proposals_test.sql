@@ -15,6 +15,9 @@ reset role;
 \i supabase/migrations/20270521000100_quotation_cart_catalogue.sql
 \i supabase/migrations/20270522000100_standard_price_catalogue_seed.sql
 \i supabase/migrations/20270522000100_standard_price_catalogue_seed.sql
+-- the later migration redefines functions the two above set (proposal_publish, proposal_snapshot, ba_quote_calc): re-apply it last, twice
+\i supabase/migrations/20270526000100_ba_quotation_price_edit.sql
+\i supabase/migrations/20270526000100_ba_quotation_price_edit.sql
 grant execute on all functions in schema test to anon, authenticated, service_role;
 set session_replication_role = replica;
 delete from quotation_proposals where customer_id in (select id from customers where name like 'QP %');
