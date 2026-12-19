@@ -114,10 +114,9 @@ export const ProposalPanel: React.FC<{ quotation: QuotationDetail }> = ({ quotat
   const live = !!p && p.lifecycle === 'PUBLISHED';
   const stale = !!p && live && p.publishedQuotationId !== quotation.id;
   const wa = p?.whatsapp;
-  const canPublish = !!p && final && p.insightsApproved && !!p.theme && !dirty && (!live || stale || p.expired);
+  const canPublish = !!p && final && !!p.theme && !dirty;
   const why = !p ? '' : !final ? 'Generate the final quotation first (prices confirmed and any discount approved).'
-    : dirty ? 'Save or approve the edited insights first.' : !p.insightsApproved ? 'Approve the insights first.' : !p.theme ? 'Choose a theme first.'
-    : live && !stale && !p.expired ? 'This revision is already published.' : '';
+    : dirty ? 'Save the edited insights first.' : !p.theme ? 'Choose a theme first.' : '';
 
   return (
     <Card>
