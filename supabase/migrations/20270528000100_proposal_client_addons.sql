@@ -72,7 +72,7 @@ returns jsonb language sql stable security definer set search_path = '' as $$
       'subtotal', q.subtotal, 'discountTotal', q.discount_total, 'taxTotal', q.tax_total, 'total', q.total, 'gstApplicable', q.gst_applicable),
     'validUntil', q.valid_until, 'expiresAt', p_expires, 'paymentTerms', q.payment_terms, 'timeline', q.timeline,
     'associate', (select jsonb_build_object('name', b.full_name, 'phone', private.mobile10(b.phone), 'email', b.email) from public.profiles b where b.id = p.owner_id),
-    -- the research's problems and the matching Amuwa packages the client may add (20270527000100)
+    -- the research's problems and the matching Amuwa packages the client may add (20270528000100)
     'offers', private.proposal_offers(p, q))
 $$;
 revoke all on function private.proposal_snapshot(public.quotation_proposals, public.ba_quotations, integer, timestamptz) from public, anon, authenticated;

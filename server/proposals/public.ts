@@ -24,7 +24,7 @@ export async function answerProposal(token: string, body: unknown): Promise<Publ
   const a = parse(proposalRespondSchema, body);
   if (a.website) throw new AppError('VALIDATION_ERROR', 'Your answer could not be sent.'); // honeypot
   const base = { p_token: t, p_version: a.version, p_kind: a.kind, p_name: a.name ?? null, p_note: a.note ?? null };
-  // extra services and an expected price need migration 20270527000100; a plain answer keeps working without it
+  // extra services and an expected price need migration 20270528000100; a plain answer keeps working without it
   if (!a.addons?.length && a.expectedPrice === undefined) return rpc('proposal_public_respond', base);
   return rpc('proposal_public_answer', { ...base, p_addons: a.addons ?? [], p_expected: a.expectedPrice ?? null });
 }

@@ -6314,7 +6314,7 @@ export const proposalRespondSchema = z
     kind: z.enum(['ACCEPTED', 'CHANGES_REQUESTED']),
     name: z.string().trim().max(120).optional(),
     note: z.string().trim().max(2000).optional(),
-    /** the keys of the extra services the client chose (20270527000100); the database prices them from the published version */
+    /** the keys of the extra services the client chose (20270528000100); the database prices them from the published version */
     addons: z.array(z.coerce.number().int().min(1).max(6)).max(6).optional(),
     /** a negotiation's expected total, whole rupees */
     expectedPrice: z.coerce.number().positive().max(1000000000).optional(),

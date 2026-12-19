@@ -197,9 +197,9 @@ select test.must_fail($$select proposal_whatsapp_request(test.qp('p1'), true)$$,
 select test.check((select (proposal_get(test.qp('p1')) -> 'preview' ->> 'version')::int = 3 and proposal_get(test.qp('p1')) -> 'preview' -> 'investment' is not null), 'the owner previews what publishing would show');
 reset role;
 
-\echo '   offers: research-recommended packages the client may add (20270527000100)'
-\i supabase/migrations/20270527000100_proposal_client_addons.sql
-\i supabase/migrations/20270527000100_proposal_client_addons.sql
+\echo '   offers: research-recommended packages the client may add (20270528000100)'
+\i supabase/migrations/20270528000100_proposal_client_addons.sql
+\i supabase/migrations/20270528000100_proposal_client_addons.sql
 reset role;
 set session_replication_role = replica;
 update quotation_proposals set expires_at = now() + interval '5 days', response = 'NONE', response_version = null,

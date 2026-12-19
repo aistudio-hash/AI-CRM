@@ -177,7 +177,7 @@ Before this change, insights were drafted only on the first prepare: a proposal 
 `prepareProposalDraft` now drafts again whenever the stored insights are still empty, and the BA can still edit and republish them
 in the proposal panel.
 
-## Interactive proposal website (December 2026, migration 20270527000100)
+## Interactive proposal website (December 2026, migration 20270528000100)
 
 The client's page is now a single-scrolling sales website in this order:
 1. Introduction.

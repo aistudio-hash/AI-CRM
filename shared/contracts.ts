@@ -11147,7 +11147,7 @@ export interface PublicProposal {
   paymentTerms: string | null;
   timeline: string | null;
   associate: { name: string | null; phone: string | null; email: string | null } | null;
-  /** research problems with the recommended Amuwa service (20270527000100; absent before it): included, or an approved package to add */
+  /** research problems with the recommended Amuwa service (20270528000100; absent before it): included, or an approved package to add */
   offers?: ProposalOffer[];
   expired: false;
   response: ProposalResponse;
