@@ -11169,6 +11169,8 @@ import type { PerfDesignation } from './performanceMetrics.js';
 // ---- Employee Performance reports (migration 20270507000100) ----
 export interface PerfEmployee {
   profileId: string; name: string; designation: PerfDesignation; departmentId: string; departmentName: string; teamName: string | null;
+  /** 20270526000100: the designation the CRM records, when the report shows the person as another job role HR chose (null: none recorded) */
+  assignedDesignation?: PerfDesignation | null;
   /** key > number; null = not available (never zero); the keys of shared/performanceMetrics.ts */
   metrics: Record<string, number | null>;
 }
@@ -11181,12 +11183,15 @@ export interface PerfReport {
   from: string; to: string; timezone: string; generatedAt: string;
   filters: { departmentId: string | null; designation: PerfDesignation | null; profileId: string | null };
   caller: { id: string; name: string }; hasData: boolean; sections: PerfSection[];
+  /** 20270526000100: the chosen employee has no designation and no job role was chosen to report them as */
+  missingRole?: boolean;
   /** per department: proposals and money counted ONCE even when credited to both a Business Associate and a Sales Executive */
   departments: { departmentId: string; departmentName: string; once: { proposalsSent: number; amountProposed: number; amountReceived: number } }[];
 }
 export interface PerfOptions {
   departments: { id: string; name: string }[];
-  employees: { id: string; name: string; departmentId: string; designation: PerfDesignation }[];
+  /** 20270526000100 lists every person HR may see: their department and designation may be missing (null) */
+  employees: { id: string; name: string; departmentId: string | null; departmentName?: string | null; designation: PerfDesignation | null }[];
 }
 
 // ---- HR: Sync All Employee Data and Daily Reports (migration 20270509000100) ----

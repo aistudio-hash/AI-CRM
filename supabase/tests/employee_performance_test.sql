@@ -16,6 +16,8 @@ select set_config('request.jwt.claims', '', false);
 \i supabase/migrations/20270503000100_crocodial_hr_activity.sql
 \i supabase/migrations/20270507000100_employee_performance_reports.sql
 \i supabase/migrations/20270507000100_employee_performance_reports.sql
+\i supabase/migrations/20270526000100_employee_performance_any_role.sql
+\i supabase/migrations/20270526000100_employee_performance_any_role.sql
 
 create or replace function test.pf_user(p_name text, p_full text, p_role text, p_team text) returns void language plpgsql as $$
 begin
@@ -197,6 +199,44 @@ select test.must_fail($$select public.perf_report(null, null, null, 'CEO')$$, 'o
 set role anon;
 select test.must_fail($$select public.perf_report()$$, 'signed out: refused', 'permission denied');
 reset role;
+
+\echo '   every employee, and a job role chosen for one report (20270526000100)'
+set role authenticated;
+select test.login('hr_head');
+insert into pr select 'all_opts', public.perf_options_all();
+insert into pr select 'as_none', public.perf_report_as((select d - 6 from today), (select d from today), null, null, test.id('pf_sup'));
+insert into pr select 'as_tc', public.perf_report_as((select d - 6 from today), (select d from today), null, null, test.id('pf_sup'), 'TELECALLER');
+insert into pr select 'as_own', public.perf_report_as((select d - 6 from today), (select d from today), null, null, test.id('pf_ba'));
+insert into pr select 'as_dept', public.perf_report_as((select d - 6 from today), (select d from today), test.dept('mpillar'));
+select test.must_fail($$select public.perf_report_as(null, null, test.dept('mpillar'), null, null, 'TELECALLER')$$, 'a job role to report as needs the employee', 'Choose the employee');
+select test.must_fail($$select public.perf_report_as(null, null, null, null, test.id('pf_sup'), 'CEO')$$, 'only the three job roles', 'Telecaller, Business Associate or Sales Executive');
+select test.login('pf_dh');
+insert into pr select 'dh_opts', public.perf_options_all();
+insert into pr select 'dh_as', public.perf_report_as((select d - 6 from today), (select d from today), null, null, test.id('pf_sup'), 'TELECALLER');
+select test.login('dh_wab');
+insert into pr select 'other_as', public.perf_report_as((select d - 6 from today), (select d from today), null, null, test.id('pf_ba'), 'TELECALLER');
+set role anon;
+select test.must_fail($$select public.perf_options_all()$$, 'signed out: no employee list', 'permission denied');
+reset role;
+select test.check((select exists (select 1 from jsonb_array_elements(v -> 'employees') e where e ->> 'name' = 'PF Support Member' and e -> 'designation' = 'null'::jsonb)
+                          and exists (select 1 from jsonb_array_elements(v -> 'employees') e where e ->> 'name' = 'PF Seller' and e ->> 'designation' = 'SALES_EXECUTIVE')
+                     from pr where k = 'all_opts'), 'HR''s Employee Name list holds everyone, a person with no designation too (designation null)');
+select test.check((select (v ->> 'missingRole')::boolean and not (v ->> 'hasData')::boolean from pr where k = 'as_none'), 'an employee with no designation and no job role chosen: the report says so and shows nothing');
+select test.check((select jsonb_array_length(v -> 'sections') = 1 and v -> 'sections' -> 0 ->> 'designation' = 'TELECALLER' and pg_temp.emp(v, 'PF Support Member') -> 'assignedDesignation' = 'null'::jsonb
+                          and pg_temp.emp(v, 'PF Support Member') -> 'metrics' -> 'calls' = 'null'::jsonb and (pg_temp.emp(v, 'PF Support Member') -> 'metrics' ->> 'demosScheduled')::int = 0
+                     from pr where k = 'as_tc'), 'reported as a Telecaller: the Telecaller parameters, Crocodial N/A (no mapping), a real 0 for demos');
+select test.check((select sales_sub_role is null from profiles where id = test.id('pf_sup')), 'reporting as a job role changes nothing on the employee');
+select test.check((select pg_temp.emp(a.v, 'PF Associate') -> 'metrics' = pg_temp.emp(b.v, 'PF Associate') -> 'metrics' from pr a, pr b where a.k = 'as_own' and b.k = 'hr'),
+  'an employee with no job role chosen is reported as their own designation, with the same figures as before');
+select test.check((select (select jsonb_agg(s - 'employees') from jsonb_array_elements(a.v -> 'sections') s) = (select jsonb_agg(s - 'employees') from jsonb_array_elements(b.v -> 'sections') s)
+                          and a.v -> 'departments' = b.v -> 'departments'
+                     from pr a, pr b where a.k = 'as_dept' and b.k = 'hr'), 'without an employee, perf_report_as is perf_report (the same sections, totals and department figures)');
+select test.check((select not exists (select 1 from jsonb_array_elements(v -> 'employees') e where e ->> 'name' = 'PF Support Member')
+                          and exists (select 1 from jsonb_array_elements(v -> 'employees') e where e ->> 'name' = 'PF Seller') from pr where k = 'dh_opts'),
+  'a Department Head''s list is unchanged: the people with a designation, not the Support member');
+select test.check((select not (v ->> 'hasData')::boolean from pr where k = 'dh_as'), 'a Department Head cannot report someone without a designation as a job role');
+select test.check((select not (v ->> 'hasData')::boolean from pr where k = 'other_as'), 'another department''s head cannot report M Pillar''s people, whatever job role is asked');
+
 set session_replication_role = replica;
 delete from crocodial_connections where credential_ref = 'CROCODIAL_TOKEN_PFTEST';
 -- the cascade does not run without triggers: sweep what the connection owned (so the file can be run again)

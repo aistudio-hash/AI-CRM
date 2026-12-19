@@ -1,5 +1,5 @@
 import type { CrocReportFile, PerfOptions, PerfReport } from '../../shared/contracts.js';
-import { perfPdfQuerySchema, perfReportQuerySchema } from '../../shared/validation.js';
+import { perfPdfQuerySchema, perfReportQuerySchema, type PerfReportQuery } from '../../shared/validation.js';
 import { AppError } from '../http/errors.js';
 import { parse } from '../http/validate.js';
 import type { PerformanceReportRepository } from '../repositories/PerformanceReportRepository.js';
@@ -20,20 +20,38 @@ export class PerformanceReportService {
       throw e;
     }
   }
-  options(): Promise<PerfOptions> { return this.repo.options(); }
-  async report(query: unknown): Promise<PerfReport> { return this.repo.report(parse(perfReportQuerySchema, query)); }
+  /** Every employee the caller may see (20270526000100); before that migration is run, the people with a known designation, as before. */
+  async options(): Promise<PerfOptions> {
+    try { return await this.repo.optionsAll(); } catch (e) {
+      if (isMissing(e)) return this.repo.options();
+      throw e;
+    }
+  }
+  async report(query: unknown): Promise<PerfReport> { return this.read(parse(perfReportQuerySchema, query)); }
+
+  /** perf_report_as (20270526000100) when it exists; before it is run, perf_report, which is the same report unless a job role was chosen for an employee. */
+  private async read(q: PerfReportQuery): Promise<PerfReport> {
+    try { return await this.repo.reportAs(q); } catch (e) {
+      if (isMissing(e) && !q.reportAs) return this.repo.report(q);
+      throw e;
+    }
+  }
 
   /** One employee, one designation of a department, or the complete department (Telecaller, Business Associate and Sales Executive apart). */
   async pdf(query: unknown): Promise<CrocReportFile> {
     const { scope, ...q } = parse(perfPdfQuerySchema, query);
     // only what the scope names is asked for; the browser's other filters do not widen it
-    const filter = scope === 'INDIVIDUAL' ? { from: q.from, to: q.to, profileId: q.profileId }
+    const filter: PerfReportQuery = scope === 'INDIVIDUAL' ? { from: q.from, to: q.to, profileId: q.profileId, reportAs: q.reportAs }
       : scope === 'DESIGNATION' ? { from: q.from, to: q.to, departmentId: q.departmentId, designation: q.designation }
       : { from: q.from, to: q.to, departmentId: q.departmentId };
-    const report = await this.repo.report(filter);
+    const report = await this.read(filter);
+    if (report.missingRole) throw new AppError('VALIDATION_ERROR', 'This employee has no job role recorded. Choose the Job Role to report them as.');
     if (!report.hasData) throw new AppError('NOT_FOUND', 'There is no performance report to download for this selection.');
     const m = await pdf();
     const bytes = await m.renderPerformancePdf(report, scope);
     return { fileName: m.performanceFileName(report, scope), contentBase64: Buffer.from(bytes).toString('base64') };
   }
 }
+
+/** the database function is not there yet (its migration has not been run) */
+const isMissing = (e: unknown) => e instanceof AppError && e.code === 'SERVICE_UNAVAILABLE';

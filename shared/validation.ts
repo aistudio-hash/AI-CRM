@@ -6336,11 +6336,14 @@ export const PERF_DESIGNATION_VALUES = ['TELECALLER', 'BUSINESS_ASSOCIATE', 'SAL
 const perfFields = {
   from: isoDate, to: isoDate, departmentId: uuidSchema.optional(),
   designation: z.enum(PERF_DESIGNATION_VALUES, { message: 'Choose Telecaller, Business Associate or Sales Executive.' }).optional(),
-  profileId: uuidSchema.optional()
+  profileId: uuidSchema.optional(),
+  /** 20270526000100: the job role one chosen employee is reported as, for this report only (their designation is not changed) */
+  reportAs: z.enum(PERF_DESIGNATION_VALUES, { message: 'Choose Telecaller, Business Associate or Sales Executive.' }).optional()
 };
 export const perfReportQuerySchema = z.object(perfFields).strict()
   .refine(crocReportPeriodOk, { message: 'The start date is after the end date.', path: ['from'] })
-  .refine(crocReportPeriodShort, { message: `Choose at most ${CROC_REPORT_MAX_DAYS} days.`, path: ['to'] });
+  .refine(crocReportPeriodShort, { message: `Choose at most ${CROC_REPORT_MAX_DAYS} days.`, path: ['to'] })
+  .refine(v => !v.reportAs || !!v.profileId, { message: 'Choose the employee.', path: ['profileId'] });
 export type PerfReportQuery = z.infer<typeof perfReportQuerySchema>;
 /** A PDF: one employee, one designation of a department, or the complete department */
 export const perfPdfQuerySchema = z.object({ ...perfFields, scope: z.enum(['INDIVIDUAL', 'DESIGNATION', 'DEPARTMENT'], { message: 'Choose individual, designation-wise or department.' }) }).strict()
