@@ -41,7 +41,7 @@ async function publicCall<T>(method: 'GET' | 'POST', path: string, body?: unknow
 
 export const publicProposalApi = {
   view: (token: string, preview = false) => publicCall<PublicProposal | PublicProposalExpired>('GET', `/public/proposals/${encodeURIComponent(token)}${preview ? '?preview=1' : ''}`),
-  respond: (token: string, b: { version: number; kind: 'ACCEPTED' | 'CHANGES_REQUESTED'; name?: string; note?: string; website?: string }) =>
+  respond: (token: string, b: { version: number; kind: 'ACCEPTED' | 'CHANGES_REQUESTED'; name?: string; note?: string; website?: string; addons?: number[]; expectedPrice?: number }) =>
     publicCall<PublicProposalAnswer>('POST', `/public/proposals/${encodeURIComponent(token)}/respond`, b)
 };
 

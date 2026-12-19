@@ -15,10 +15,13 @@ export async function prepareProposalDraft(quotationId: string): Promise<Proposa
   const i = first.insights ?? {};
   const empty = !i.overview && !['strengths', 'weaknesses', 'opportunities', 'competitors', 'recommendations'].some(k => (i[k as keyof typeof i] as string[] | undefined)?.length);
   if (!first.contactId || !empty) return first;
-  const id = first.contactId;
-  const [research, contact] = await Promise.all([businessAssociateApi.researchStatus(id).catch(() => null), businessAssociateApi.contact(id).catch(() => null)]);
-  const insights: ProposalInsights | null = draftInsights(research?.report?.report, contact?.requirements);
-  return insights ? proposalsApi.prepare(quotationId, { insights }) : first;
+  return proposalsApi.prepare(quotationId, { insights: await insightsFromResearch(first.contactId) });
+}
+
+/** The insights drafted from the client's saved research and requirements (never starts a new, paid research run). */
+export async function insightsFromResearch(contactId: string): Promise<ProposalInsights> {
+  const [research, contact] = await Promise.all([businessAssociateApi.researchStatus(contactId).catch(() => null), businessAssociateApi.contact(contactId).catch(() => null)]);
+  return draftInsights(research?.report?.report, contact?.requirements);
 }
 
 /** The one-step "Finalise Quotation" ending: prepare the proposal from the research and publish it (the database approves the drafted insights). */
