@@ -73,7 +73,9 @@ export const RechargeForm: React.FC<{ kind: RechargeKind; existing?: SupportRech
   const [customer, setCustomer] = useState<RechargeCustomer | null>(null);
   /** who may be credited: null while loading, 'off' when the database cannot offer the choice yet (the customer's own RM is then used, as before) */
   const [choices, setChoices] = useState<RechargeRmChoice[] | 'off' | null>(null);
+  /** the Relationship Manager credited with this recharge: starts as the customer's own, may be any eligible employee of the customer's department */
   const [rmPick, setRmPick] = useState('');
+  const [rmSearch, setRmSearch] = useState('');
   const [billing, setBilling] = useState<RechargeBillingType>(existing?.billingType ?? 'NON_GST');
   const [rechargeDate, setRechargeDate] = useState(existing?.rechargeDate?.slice(0, 10) ?? todayIndia());
   const [amount, setAmount] = useState(existing ? String(existing.rechargeAmount) : '');
@@ -92,15 +94,27 @@ export const RechargeForm: React.FC<{ kind: RechargeKind; existing?: SupportRech
   const gstAmount = billing === 'GST' ? gst : '';
   const total = sumAmounts(amount, gstAmount);
 
+  const customerId = customer?.id;
   useEffect(() => {
-    if (existing) return;
+    setChoices(null);
+    if (existing || !customerId) return;
     let live = true;
-    rechargesApi.rmChoices().then(r => { if (live) setChoices(r); }).catch(() => { if (live) setChoices('off'); });
+    rechargesApi.rmChoices(customerId).then(r => { if (live) setChoices(r); }).catch(() => { if (live) setChoices('off'); });
     return () => { live = false; };
-  }, [existing]);
+  }, [existing, customerId]);
   const canChoose = !existing && Array.isArray(choices);
+  /** the department's eligible people; the customer's own Relationship Manager is always listed, even if the database did not return them */
+  const options: RechargeRmChoice[] = (() => {
+    if (!Array.isArray(choices) || !customer) return [];
+    const all = customer.rmId && !choices.some(c => c.id === customer.rmId) ? [{ id: customer.rmId, name: customer.rmName ?? 'Customer\'s Relationship Manager', role: 'TEAM_MEMBER', teamName: null }, ...choices] : choices;
+    const q = rmSearch.trim().toLowerCase();
+    return q ? all.filter(c => c.id === rmPick || c.name.toLowerCase().includes(q)) : all;
+  })();
+  const noMatch = Boolean(rmSearch.trim()) && !options.some(c => c.id !== rmPick && c.name.toLowerCase().includes(rmSearch.trim().toLowerCase())) && !options.some(c => c.id === rmPick && c.name.toLowerCase().includes(rmSearch.trim().toLowerCase()));
+  const picked = options.find(c => c.id === rmPick) ?? (Array.isArray(choices) ? choices.find(c => c.id === rmPick) : undefined);
+  const describe = (c: RechargeRmChoice) => [c.name, c.designation || (c.role === 'DEPARTMENT_HEAD' ? 'Department Head' : c.role === 'TEAM_HEAD' ? 'Team Lead' : 'Team Member'), c.teamName].filter(Boolean).join(' · ');
 
-  const choose = (c: RechargeCustomer | null) => { setCustomer(c); setRmPick(''); if (c?.gstin && !gstin) setGstin(c.gstin); setErrors(e => ({ ...e, customerId: '', rmId: '' })); };
+  const choose = (c: RechargeCustomer | null) => { setCustomer(c); setRmPick(c?.rmId ?? ''); setRmSearch(''); if (c?.gstin && !gstin) setGstin(c.gstin); setErrors(e => ({ ...e, customerId: '', rmId: '' })); };
 
   const upload = async (file: File | undefined) => {
     if (!file) return;
@@ -142,7 +156,8 @@ export const RechargeForm: React.FC<{ kind: RechargeKind; existing?: SupportRech
     const next: Record<string, string> = {};
     if (!parsed.success) for (const i of parsed.error.issues) { const k = i.path[0] === 'screenshotId' ? 'screenshot' : String(i.path[0] ?? 'form'); next[k] = next[k] ?? i.message; }
     if (!existing && !customer) next.customerId = 'Choose the customer.';
-    if (!existing && customer && !customer.rmId && !(canChoose && rmPick)) next[canChoose ? 'rmId' : 'customerId'] = canChoose ? 'Choose the Relationship Manager for this recharge.' : 'This customer has no Relationship Manager yet.';
+    if (!existing && customer && canChoose && !rmPick) next.rmId = 'Choose who handled this recharge (Relationship Manager).';
+    if (!existing && customer && !canChoose && !customer.rmId) next.customerId = 'This customer has no Relationship Manager yet.';
     if (billing === 'GST' && !/^[0-9]{2}[A-Z0-9]{10}[0-9A-Z]{3}$/.test(gstin.replace(/\s+/g, '').toUpperCase())) next.gstNumber = "Enter the customer's valid 15-character GST number.";
     if (!shot) next.screenshot = 'Upload the screenshot of the payment.';
     if (rechargeDate > todayIndia()) next.rechargeDate = 'The recharge date cannot be in the future.';
@@ -152,7 +167,7 @@ export const RechargeForm: React.FC<{ kind: RechargeKind; existing?: SupportRech
     try {
       const saved = existing
         ? await rechargesApi.update(existing.id, { ...parsed.data, screenshotId: newShot ? shot?.id : undefined })
-        : await rechargesApi.create(kind, customer!.id, parsed.data, requestId.current, canChoose && rmPick ? rmPick : undefined);
+        : await rechargesApi.create(kind, customer!.id, parsed.data, requestId.current, canChoose && rmPick && rmPick !== customer!.rmId ? rmPick : undefined);
       onSaved(saved);
     } catch (err) {
       setProblem(errorMessage(err));
@@ -177,15 +192,20 @@ export const RechargeForm: React.FC<{ kind: RechargeKind; existing?: SupportRech
         </div>
 
         {canChoose && customer && (
-          <Field label="Credit this recharge to (Relationship Manager)" htmlFor="rc-rm" required error={err('rmId')}>
-            <select id="rc-rm" className={`${selectCls} w-full`} value={rmPick} onChange={e => { setRmPick(e.target.value); setErrors(x => ({ ...x, rmId: '' })); }} aria-invalid={!!err('rmId')} data-testid="recharge-rm-select">
-              <option value="">{customer.rmId ? `${customer.rmName ?? 'Customer\'s Relationship Manager'} (customer\'s own)` : 'Choose the Relationship Manager'}</option>
-              {(choices as RechargeRmChoice[]).filter(c => c.id !== customer.rmId).map(c => <option key={c.id} value={c.id}>{c.name}{c.teamName ? ` · ${c.teamName}` : ''}</option>)}
-            </select>
-            <p className="mt-1 text-[11px] text-slate-500" data-testid="recharge-rm-hint">
-              {rmPick ? 'The recharge amount is added to this person in the RM-wise report. The customer\'s own Relationship Manager is not changed.' : 'The recharge amount is added to this Relationship Manager in the RM-wise report. Pick another Support member to credit them instead.'}
+          <div className="space-y-2" data-testid="recharge-handler">
+            <Field label="Recharge Handled By / Relationship Manager" htmlFor="rc-rm" required error={err('rmId')}>
+              <input id="rc-rm-search" className={`${inputCls} mb-1.5`} placeholder="Search the employee by name" aria-label="Search the employee by name" value={rmSearch} onChange={e => setRmSearch(e.target.value)} autoComplete="off" data-testid="recharge-rm-search" />
+              <select id="rc-rm" className={`${selectCls} w-full`} value={rmPick} onChange={e => { setRmPick(e.target.value); setErrors(x => ({ ...x, rmId: '' })); }} aria-invalid={!!err('rmId')} aria-required="true" data-testid="recharge-rm-select">
+                {!rmPick && <option value="">Choose the Relationship Manager</option>}
+                {options.map(c => <option key={c.id} value={c.id}>{describe(c)}{c.id === customer.rmId ? " (customer's own)" : ''}</option>)}
+              </select>
+              {noMatch && <p className="mt-1 text-[11px] text-slate-500">No employee of this customer's department matches.</p>}
+            </Field>
+            <p className="text-[11px] text-slate-600" data-testid="recharge-rm-hint">
+              {picked ? <>Handled by <b data-testid="recharge-handler-name">{picked.name}</b>: the recharge amount is added to this person in the RM-wise report. </> : null}
+              {customer.rmId ? <>The customer's own Relationship Manager{customer.rmName ? <> (<b>{customer.rmName}</b>)</> : null} is not changed.</> : 'This customer has no Relationship Manager yet.'}
             </p>
-          </Field>
+          </div>
         )}
 
         <fieldset className="space-y-2">

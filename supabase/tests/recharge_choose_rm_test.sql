@@ -10,6 +10,8 @@ reset role;
 \i supabase/migrations/20270522000100_recharge_rm_report.sql
 \i supabase/migrations/20270524000100_recharge_choose_rm.sql
 \i supabase/migrations/20270524000100_recharge_choose_rm.sql
+-- a later migration redefines recharge_create and the choices: run it again so the database ends in the state the migrations leave it in
+\i supabase/migrations/20270525000100_recharge_handled_by.sql
 
 alter table public.support_recharge_events disable trigger support_recharge_events_append_only;
 delete from support_recharge_events where recharge_id in (select id from support_recharges where customer_id in (select id from customers where phone like '90000010%'));
@@ -137,7 +139,7 @@ select test.check((select (x ->> 'pendingAmount')::numeric = 333 and x ->> 'pend
                   'and not to the customer''s own RM, whose three recharges are still pending');
 reset role;
 select test.must_fail(format($$update support_recharges set rm_id = '%s' where id = '%s'$$, test.id('sup_plain'), pg_temp.rid('pick')), 'the RM of a recharge still cannot be rewritten afterwards', 'cannot be changed');
-select test.check(not has_function_privilege('anon', 'public.recharge_rm_choices()', 'execute') and has_function_privilege('authenticated', 'public.recharge_rm_choices()', 'execute')
+select test.check(not has_function_privilege('anon', 'public.recharge_rm_choices(uuid)', 'execute') and has_function_privilege('authenticated', 'public.recharge_rm_choices(uuid)', 'execute')
                   and not has_function_privilege('authenticated', 'private.recharge_rm_ok(uuid, uuid)', 'execute'), 'the choices are for signed-in people only, and the check itself is private');
 
 delete from test.users where name = 'crm_rev';

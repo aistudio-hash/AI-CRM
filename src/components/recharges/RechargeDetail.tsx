@@ -142,7 +142,9 @@ export const RechargeDetail: React.FC<{ id: string; onClose: () => void; onEdit:
             <Row label="Payment verification"><PaymentPill status={r.paymentStatus} /></Row>
             <Row label="Invoice"><InvoicePill status={r.invoiceStatus} /></Row>
             <Row label="Customer">{r.customerName}</Row>
-            <Row label="Relationship Manager"><span data-testid="recharge-detail-rm">{r.rmName ?? 'Not recorded'}</span></Row>
+            <Row label="Handled by (Relationship Manager)"><span data-testid="recharge-detail-rm">{r.rmName ?? 'Not recorded'}</span></Row>
+            {r.assignedRmName && <Row label="Customer's own Relationship Manager"><span data-testid="recharge-detail-assigned-rm">{r.assignedRmName}{r.assignedRmId && r.assignedRmId !== r.rmId ? ' (not credited with this recharge)' : ''}</span></Row>}
+            {r.customerDepartmentName && <Row label="Customer's department"><span data-testid="recharge-detail-department">{r.customerDepartmentName}</span></Row>}
             <Row label="Customer contact">{[r.customerPhone, r.customerEmail].filter(Boolean).join(' · ') || '-'}</Row>
             <Row label="Billing address">{r.customerAddress || '-'}</Row>
             <Row label="Billing">{BILLING_LABEL[r.billingType]}{r.billingType === 'GST' && r.customerGstin ? ` · GST no. ${r.customerGstin}` : ''}</Row>

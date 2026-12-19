@@ -4598,11 +4598,15 @@ export const rechargeReportQuerySchema = z
   .object({
     from: isoDate.optional().or(z.literal('')), to: isoDate.optional().or(z.literal('')),
     rm: uuidSchema.optional().or(z.literal('').transform(() => undefined)), customer: uuidSchema.optional().or(z.literal('').transform(() => undefined)), department: uuidSchema.optional().or(z.literal('').transform(() => undefined)),
-    kind: z.enum(['PANEL', 'MESSAGE']).optional().or(z.literal('').transform(() => undefined)), status: z.enum(RECHARGE_REPORT_STATUSES).optional().or(z.literal('').transform(() => undefined))
+    kind: z.enum(['PANEL', 'MESSAGE']).optional().or(z.literal('').transform(() => undefined)), status: z.enum(RECHARGE_REPORT_STATUSES).optional().or(z.literal('').transform(() => undefined)),
+    /** the customer's own Relationship Manager (20270525000100) */
+    assignedRm: uuidSchema.optional().or(z.literal('').transform(() => undefined))
   })
   .strict()
   .refine(v => !v.from || !v.to || v.from <= v.to, { message: 'The "from" date must not be after the "to" date.', path: ['to'] });
 export const rechargeCustomerQuerySchema = z.object({ search: z.string().trim().max(100).optional() }).strict();
+/** the people who may be chosen as the handler: for one customer (its department), else the recorder's own department */
+export const rechargeRmChoicesQuerySchema = z.object({ customer: uuidSchema.optional().or(z.literal('').transform(() => undefined)) }).strict();
 /** The payment proof: an image or a PDF, at most 5 MB. */
 export const rechargeUploadSchema = z
   .object({

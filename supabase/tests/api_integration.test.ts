@@ -13903,6 +13903,17 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   const salesId = (await db.query(`select id from public.profiles where email = 'a@amuwa.com'`)).rows[0].id as string;
   r = await api('rcm', 'GET', '/support/recharge-rm-choices');
   check(r.status === 200 && !r.json.data.some((x: any) => x.id === salesId), 'recharges API: a Sales member is not offered', r);
+  // the handler is chosen from the customer's department, with designation (20270525000100)
+  r = await api('rcm', 'GET', `/support/recharge-rm-choices?customer=${c1}`);
+  check(r.status === 200 && Array.isArray(r.json.data) && r.json.data.some((x: any) => x.id === rcmId && typeof x.designation === 'string' && x.designation.length > 0) && !r.json.data.some((x: any) => x.id === salesId), 'recharges API: the handlers of the customer\'s department are listed with their designation', r);
+  r = await api('rcm', 'GET', '/support/recharge-rm-choices?customer=not-an-id');
+  check(r.status === 422, 'recharges API: a customer that is not an id is refused when listing the handlers', r);
+  r = await api('rcm', 'GET', `/support/recharge-rm-choices?customer=${crypto.randomUUID()}`);
+  check(r.status === 404, 'recharges API: the handlers of an unknown customer are not listed', r);
+  r = await api('rcm', 'GET', `/support/recharge-report?assignedRm=${crypto.randomUUID()}`);
+  check(r.status === 200 && Array.isArray(r.json.data) && r.json.data.length === 0, 'recharges API: the report can be filtered by the customer\'s own Relationship Manager', r);
+  r = await api('rcm', 'GET', '/support/recharge-report?assignedRm=not-an-id');
+  check(r.status === 422, 'recharges API: a report filter that is not an id is refused', r);
   const fchoice = await shot('rcm', 'choice.png');
   r = await api('rcm', 'POST', '/support/recharges', { ...form(c1), screenshotId: fchoice, rmId: salesId });
   check(r.status === 422, 'recharges API: a Sales member cannot be chosen as the Relationship Manager', r);

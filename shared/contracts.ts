@@ -8510,9 +8510,14 @@ export interface SupportRecharge {
   customerPhone: string | null;
   customerAddress: string | null;
   customerGstin: string | null;
-  /** the customer's Relationship Manager when the recharge was made: read from the database, frozen on the recharge */
+  /** the employee the recharge is attributed to ("handled by"): the customer's own Relationship Manager unless the recorder chose another Support member; frozen on the recharge */
   rmId: string | null;
   rmName: string | null;
+  /** the customer's own Relationship Manager when the recharge was made, kept apart from the handler (20270525000100; absent before that migration) */
+  assignedRmId?: string | null;
+  assignedRmName?: string | null;
+  customerDepartmentId?: string | null;
+  customerDepartmentName?: string | null;
   rechargeDate: string;
   billingType: RechargeBillingType;
   /** the amount before GST (for Non-GST, the whole amount) */
@@ -8582,10 +8587,12 @@ export interface RechargeRmReportRow extends RechargeRmPerformance {
   rechargeAmount: number; gstAmount: number;
   verifiedAmount: number; verifiedCount: number; completedAmount: number; completedCount: number;
   rejectedAmount: number; rejectedCount: number; notReceivedAmount: number; notReceivedCount: number;
+  /** the confirmed money (verified + completed) this person handled for customers whose own Relationship Manager is someone else (20270525000100) */
+  coveredAmount?: number; coveredCount?: number;
 }
 /** A Support member who may be chosen as the Relationship Manager of a recharge (20270524000100). */
-export interface RechargeRmChoice { id: string; name: string; role: string; teamName: string | null }
-export interface RechargeReportFilters { rms: { id: string; name: string }[]; customers: { id: string; name: string }[]; departments: { id: string; name: string }[] }
+export interface RechargeRmChoice { id: string; name: string; role: string; teamName: string | null; /** the HR designation, else the position, else the role (20270525000100) */ designation?: string | null }
+export interface RechargeReportFilters { rms: { id: string; name: string }[]; /** the customers' own Relationship Managers (20270525000100) */ assignedRms?: { id: string; name: string }[]; customers: { id: string; name: string }[]; departments: { id: string; name: string }[] }
 export interface RechargeUploadTicket {
   attachment: { id: string; name: string; mime: string; size: number };
   bucket: string;

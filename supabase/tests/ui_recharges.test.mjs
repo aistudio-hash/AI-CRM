@@ -36,14 +36,14 @@ const CUSTOMERS = [
   { id: 'cu-3', name: 'Rch Three', company: 'Gamma Foods', email: 'gamma@example.com', phone: '9000000713', address: null, gstin: null, rmId: null, rmName: null }
 ];
 const CHOICES = [
-  { id: 'rm-me', name: 'Meena Support', role: 'TEAM_MEMBER', teamName: 'Support A' },
-  { id: 'rm-other', name: 'Rohit Support', role: 'TEAM_MEMBER', teamName: 'Support A' },
-  { id: 'rm-lead', name: 'Lata Lead', role: 'TEAM_HEAD', teamName: 'Support A' }
+  { id: 'rm-me', name: 'Meena Support', role: 'TEAM_MEMBER', teamName: 'Support A', designation: 'Support Executive' },
+  { id: 'rm-other', name: 'Rohit Support', role: 'TEAM_MEMBER', teamName: 'Support A', designation: 'Senior Support Executive' },
+  { id: 'rm-lead', name: 'Lata Lead', role: 'TEAM_HEAD', teamName: 'Support A', designation: 'Support Team Lead' }
 ];
 const DEPT = { 'cu-1': { id: 'dep-support', name: 'Support' }, 'cu-2': { id: 'dep-sales', name: 'Sales' }, 'cu-3': { id: 'dep-support', name: 'Support' } };
 const mk = (i, kind, cust, amount, gst, pay, ago, by = 'Meena Support', byId = 'me') => ({
   id: `r-${kind}-${i}`, reference: `${kind === 'PANEL' ? 'PRC' : 'MRC'}-${String(i).padStart(5, '0')}`, kind, customerId: cust.id, customerName: cust.company, customerEmail: cust.email, customerPhone: cust.phone,
-  customerAddress: cust.address, customerGstin: gst > 0 ? GSTIN : null, rmId: cust.rmId, rmName: cust.rmName, rechargeDate: daysAgo(ago), billingType: gst > 0 ? 'GST' : 'NON_GST', rechargeAmount: amount, gstAmount: gst,
+  customerAddress: cust.address, customerGstin: gst > 0 ? GSTIN : null, rmId: cust.rmId, rmName: cust.rmName, assignedRmId: cust.rmId, assignedRmName: cust.rmName, customerDepartmentId: DEPT[cust.id].id, customerDepartmentName: DEPT[cust.id].name, rechargeDate: daysAgo(ago), billingType: gst > 0 ? 'GST' : 'NON_GST', rechargeAmount: amount, gstAmount: gst,
   totalAmount: Math.round((amount + gst) * 100) / 100, paymentReference: `UTR-${kind}-${i}`, remarks: null, supportStatus: 'SUBMITTED', submittedAt: new Date(Date.now() - ago * 86400000).toISOString(), paymentStatus: pay,
   paymentNote: null, paymentVerifiedAt: null, paymentVerifiedByName: null, invoiceStatus: 'NOT_GENERATED', createdById: byId, createdByName: by, teamName: 'Support A', createdAt: new Date(Date.now() - ago * 86400000).toISOString(),
   updatedAt: new Date().toISOString(), screenshot: { id: `f-${kind}-${i}`, name: `proof-${i}.png`, mime: 'image/png', size: 2048 }
@@ -55,6 +55,8 @@ const seed = () => {
   for (let i = 5; i <= 27; i++) rows.push(mk(i, 'PANEL', CUSTOMERS[0], 100 + i, 0, 'PENDING_VERIFICATION', 15 + i));
   rows.push(mk(1, 'MESSAGE', CUSTOMERS[0], 300, 0, 'PENDING_VERIFICATION', 2), mk(2, 'MESSAGE', CUSTOMERS[1], 200, 36, 'PAYMENT_RECEIVED', 6, 'Rohit Support', 'other'));
   rows[1].invoiceStatus = 'GENERATED';
+  // a recharge handled by a colleague of the customer's own RM (Rohit's customer, handled and credited to Lata)
+  Object.assign(rows.at(-1), { rmId: 'rm-lead', rmName: 'Lata Lead' });
   return rows;
 };
 const S = { role: 'MEMBER', rows: seed(), fail: false, noReport: false, noChoices: false, calls: [], uploads: {}, names: {}, nextRef: 900, invoices: {}, pdfFails: 0, nextInvoice: 14 };
@@ -125,23 +127,24 @@ const srv = createServer(async (req, res) => {
     if (S.noReport) return bad(res, 'Not found.', 404, 'NOT_FOUND');
     const seen = S.rows.filter(visible).filter(r => r.rmId);
     const uniq = (key, name) => [...new Map(seen.map(r => [key(r), { id: key(r), name: name(r) }])).values()];
-    return ok(res, { rms: uniq(r => r.rmId, r => r.rmName), customers: uniq(r => r.customerId, r => r.customerName), departments: uniq(r => DEPT[r.customerId].id, r => DEPT[r.customerId].name) });
+    return ok(res, { rms: uniq(r => r.rmId, r => r.rmName), assignedRms: uniq(r => r.assignedRmId, r => r.assignedRmName), customers: uniq(r => r.customerId, r => r.customerName), departments: uniq(r => DEPT[r.customerId].id, r => DEPT[r.customerId].name) });
   }
   if (route === '/support/recharge-report') {
     if (S.noReport) return bad(res, 'This feature needs a database update that has not been applied yet.', 503, 'SERVICE_UNAVAILABLE');
     const q = Object.fromEntries(url.searchParams);
     const bucket = r => r.paymentStatus === 'PENDING_VERIFICATION' ? 'PENDING' : r.paymentStatus === 'PAYMENT_RECEIVED' ? (r.invoiceStatus === 'NOT_GENERATED' ? 'VERIFIED' : 'COMPLETED') : r.paymentStatus === 'PAYMENT_NOT_RECEIVED' ? 'NOT_RECEIVED' : 'REJECTED';
     const rms = new Map();
-    for (const r of S.rows.filter(visible).filter(r => r.rmId && (!q.rm || r.rmId === q.rm) && (!q.kind || r.kind === q.kind) && (!q.customer || r.customerId === q.customer)
+    for (const r of S.rows.filter(visible).filter(r => r.rmId && (!q.rm || r.rmId === q.rm) && (!q.assignedRm || r.assignedRmId === q.assignedRm) && (!q.kind || r.kind === q.kind) && (!q.customer || r.customerId === q.customer)
       && (!q.department || DEPT[r.customerId].id === q.department) && (!q.status || bucket(r) === q.status) && (!q.from || r.rechargeDate >= q.from) && (!q.to || r.rechargeDate <= q.to))) {
       const x = rms.get(r.rmId) ?? { rmId: r.rmId, rmName: r.rmName, panelAmount: 0, messageAmount: 0, totalAmount: 0, rechargeAmount: 0, gstAmount: 0, panelCount: 0, messageCount: 0, totalCount: 0,
-        pendingAmount: 0, pendingCount: 0, verifiedAmount: 0, verifiedCount: 0, completedAmount: 0, completedCount: 0, rejectedAmount: 0, rejectedCount: 0, notReceivedAmount: 0, notReceivedCount: 0 };
+        pendingAmount: 0, pendingCount: 0, verifiedAmount: 0, verifiedCount: 0, completedAmount: 0, completedCount: 0, rejectedAmount: 0, rejectedCount: 0, notReceivedAmount: 0, notReceivedCount: 0, coveredAmount: 0, coveredCount: 0 };
       const b = bucket(r);
       const key = { PENDING: 'pending', VERIFIED: 'verified', COMPLETED: 'completed', REJECTED: 'rejected', NOT_RECEIVED: 'notReceived' }[b];
       x[`${key}Amount`] += r.totalAmount; x[`${key}Count`]++;
       if (b === 'VERIFIED' || b === 'COMPLETED') {
         x[r.kind === 'PANEL' ? 'panelAmount' : 'messageAmount'] += r.totalAmount; x[r.kind === 'PANEL' ? 'panelCount' : 'messageCount']++;
         x.totalAmount += r.totalAmount; x.rechargeAmount += r.rechargeAmount; x.gstAmount += r.gstAmount; x.totalCount++;
+        if (r.assignedRmId !== r.rmId) { x.coveredAmount += r.totalAmount; x.coveredCount++; }
       }
       rms.set(r.rmId, x);
     }
@@ -176,6 +179,7 @@ const srv = createServer(async (req, res) => {
     if (!b.screenshotId) return bad(res, 'Upload the screenshot of the payment.');
     const r = mk(S.nextRef++, b.kind, pick ? { ...c, rmId: pick.id, rmName: pick.name } : c, b.rechargeAmount, b.gstAmount, 'PENDING_VERIFICATION', 0);
     Object.assign(r, { billingType: b.billingType, customerGstin: b.billingType === 'GST' ? b.gstNumber : null, paymentReference: b.paymentReference, remarks: b.remarks, rechargeDate: b.rechargeDate, screenshot: { id: b.screenshotId, name: 'x.png', mime: 'image/png', size: 2048 } });
+    Object.assign(r, { assignedRmId: c.rmId, assignedRmName: c.rmName });
     S.rows.push(r);
     return ok(res, view(r), 201);
   }
@@ -443,6 +447,11 @@ try {
     await page.selectOption('#rp-department', 'dep-support'); await settle(page);
     check(reportCalls().at(-1).query.department === 'dep-support', `${label}: the department filter is sent`);
     await page.getByRole('button', { name: 'Clear filters' }).click(); await settle(page);
+    check(await page.locator('#rp-assigned option').count() >= 2, `${label}: the customer's own Relationship Manager is a filter`);
+    await page.selectOption('#rp-assigned', 'rm-me'); await settle(page);
+    check(reportCalls().at(-1).query.assignedRm === 'rm-me' && await page.getByTestId('rm-row').count() + await page.getByTestId('rm-card').count() > 0, `${label}: the original-RM filter is sent`);
+    check(/For colleagues' customers/.test(await text(page, '[data-testid="rm-table"], [data-testid="rm-card"]')) || await page.getByTestId('rm-covered').count() > 0, `${label}: what a person handled for colleagues' customers is shown`);
+    await page.getByRole('button', { name: 'Clear filters' }).click(); await settle(page);
     // before the migration is run the older report is shown, with the new filters switched off
     S.noReport = true; await page.fill('#rp-from', daysAgo(400)); await settle(page);
     check(await page.getByTestId('rm-legacy').count() === 1 && await page.locator('#rp-kind').isDisabled() && S.calls.some(c => c.route === '/support/recharge-performance'), `${label}: without the database update the older report is shown and says so`);
@@ -602,40 +611,48 @@ try {
     await pickCustomer('alpha', /Alpha Traders/);
     const sel = rmp.locator('#rc-rm');
     await sel.waitFor();
-    check(/Credit this recharge to/.test(await text(rmp, '[role="dialog"]')) && await sel.inputValue() === '', `${label}: a Relationship Manager selector appears, on the customer's own RM`);
+    check(S.calls.some(c => c.route === '/support/recharge-rm-choices' && c.query.customer === 'cu-1'), `${label}: the employees offered are asked for by customer (the customer's department)`);
+    check(/Recharge Handled By \/ Relationship Manager/.test(await text(rmp, '[role="dialog"]')) && await sel.getAttribute('aria-required') === 'true' && await sel.inputValue() === 'rm-me', `${label}: a required handler selector appears, on the customer's own RM`);
     const opts = await sel.locator('option').allInnerTexts();
-    check(/Meena Support.*customer's own/.test(opts[0]) && opts.some(o => /Rohit Support/.test(o)) && opts.some(o => /Lata Lead/.test(o)) && opts.filter(o => /Meena Support/.test(o)).length === 1, `${label}: it lists the Support members, the customer's own RM once and first`, opts);
-    check(/added to this Relationship Manager in the RM-wise report/.test(await text(rmp, '[data-testid="recharge-rm-hint"]')), `${label}: it says the amount is added to the Relationship Manager`);
-    check(/Customer's Relationship Manager/.test(await text(rmp, '[data-testid="recharge-customer"]')), `${label}: the customer's own RM is labelled as such`);
+    check(opts.length === 3 && !opts.some(o => o === '' || /^Choose/.test(o)) && /Meena Support · Support Executive · Support A \(customer's own\)/.test(opts[0]) && opts.some(o => /Rohit Support · Senior Support Executive/.test(o)) && opts.some(o => /Lata Lead · Support Team Lead/.test(o)), `${label}: it lists name, designation and team of each eligible employee, with no blank choice`, opts);
+    check(/Handled by Meena Support/.test(await text(rmp, '[data-testid="recharge-rm-hint"]')) && /Customer's Relationship Manager/.test(await text(rmp, '[data-testid="recharge-customer"]')), `${label}: the selected handler is shown, and the customer's own RM is labelled as such`);
+    // search by name
+    await rmp.getByTestId('recharge-rm-search').fill('rohi');
+    check((await sel.locator('option').allInnerTexts()).length === 2 && await sel.inputValue() === 'rm-me', `${label}: searching by name narrows the list and keeps the selected employee`);
+    await rmp.getByTestId('recharge-rm-search').fill('zzz');
+    check(/No employee of this customer's department matches/.test(await text(rmp, '[role="dialog"]')), `${label}: a search with no match says so`);
+    await rmp.getByTestId('recharge-rm-search').fill('');
     await sel.selectOption('rm-other');
-    check(/added to this person in the RM-wise report/.test(await text(rmp, '[data-testid="recharge-rm-hint"]')) && /not changed/.test(await text(rmp, '[data-testid="recharge-rm-hint"]')), `${label}: a choice says the customer's own RM is not changed`);
+    check(await text(rmp, '[data-testid="recharge-handler-name"]') === 'Rohit Support' && /added to this person in the RM-wise report/.test(await text(rmp, '[data-testid="recharge-rm-hint"]')) && /Meena Support.*is not changed/.test(await text(rmp, '[data-testid="recharge-rm-hint"]')), `${label}: a choice is shown clearly and says the customer's own RM is not changed`);
     await fillAndSubmit();
     await rmp.getByTestId('recharge-notice').waitFor();
-    check(posted().length === 1 && posted()[0].body.rmId === 'rm-other' && posted()[0].body.customerId === 'cu-1', `${label}: the chosen Relationship Manager is sent`, posted()[0]?.body);
-    check(S.rows.at(-1).rmId === 'rm-other' && S.rows.at(-1).rmName === 'Rohit Support', `${label}: the recharge is credited to the chosen RM`);
+    check(posted().length === 1 && posted()[0].body.rmId === 'rm-other' && posted()[0].body.customerId === 'cu-1', `${label}: another employee as handler is sent`, posted()[0]?.body);
+    check(S.rows.at(-1).rmId === 'rm-other' && S.rows.at(-1).rmName === 'Rohit Support' && S.rows.at(-1).assignedRmId === 'rm-me' && CUSTOMERS[0].rmId === 'rm-me', `${label}: the recharge is credited to the handler, the original RM is kept and the customer is unchanged`);
     await settle(rmp);
-    // the customer's own RM chosen again sends nothing (the default is used)
+    // the customer's own RM kept sends no choice (the default is used)
     await startForm(); await pickCustomer('alpha', /Alpha Traders/);
-    await rmp.locator('#rc-rm').selectOption('rm-other'); await rmp.locator('#rc-rm').selectOption('');
+    await rmp.locator('#rc-rm').selectOption('rm-other'); await rmp.locator('#rc-rm').selectOption('rm-me');
     await fillAndSubmit(); await rmp.getByTestId('recharge-notice').waitFor();
-    check(posted().length === 2 && !('rmId' in posted()[1].body), `${label}: leaving the customer's own RM sends no choice`, posted()[1]?.body);
+    check(posted().length === 2 && !('rmId' in posted()[1].body), `${label}: keeping the customer's own RM sends no choice`, posted()[1]?.body);
     await settle(rmp);
     // changing the customer starts again from that customer's own RM
     await startForm(); await pickCustomer('alpha', /Alpha Traders/);
     await rmp.locator('#rc-rm').selectOption('rm-lead');
     await rmp.getByRole('button', { name: 'Change' }).click();
     await pickCustomer('beta', /Beta Stores/);
-    check(await rmp.locator('#rc-rm').inputValue() === '' && /Rohit Support.*customer's own/.test((await rmp.locator('#rc-rm option').first().innerText())), `${label}: another customer goes back to its own RM`);
+    await rmp.locator('#rc-rm').waitFor();
+    check(await rmp.locator('#rc-rm').inputValue() === 'rm-other' && /Rohit Support.*customer's own/.test((await rmp.locator('#rc-rm option:checked').innerText())), `${label}: another customer goes back to its own RM`);
     // a customer with no Relationship Manager: one must be chosen
     await rmp.getByRole('button', { name: 'Change' }).click();
     await pickCustomer('gamma', /Gamma Foods/);
-    check(/Choose who is credited/.test(await text(rmp, '[data-testid="recharge-customer"]')) && /Choose the Relationship Manager/.test((await rmp.locator('#rc-rm option').first().innerText())), `${label}: a customer with no RM asks for one to be chosen`);
+    await rmp.locator('#rc-rm').waitFor();
+    check(/Choose who is credited/.test(await text(rmp, '[data-testid="recharge-customer"]')) && await rmp.locator('#rc-rm').inputValue() === '' && /Choose the Relationship Manager/.test((await rmp.locator('#rc-rm option').first().innerText())), `${label}: a customer with no RM starts with nobody selected`);
     const before = posted().length;
     await rmp.locator('#rc-amount').fill('50');
     await setFile(rmp, 'proof.png', 'image/png', PNG);
     await rmp.getByRole('button', { name: /Replace screenshot/ }).waitFor();
     await rmp.getByRole('button', { name: 'Submit to Accounts' }).click();
-    check(/Choose the Relationship Manager for this recharge/.test(await text(rmp, '[role="dialog"]')) && posted().length === before, `${label}: and cannot be submitted without one`);
+    check(/Choose who handled this recharge/.test(await text(rmp, '[role="dialog"]')) && posted().length === before, `${label}: and cannot be submitted without one`);
     await rmp.locator('#rc-rm').selectOption('rm-lead');
     await rmp.getByRole('button', { name: 'Submit to Accounts' }).click();
     await rmp.getByTestId('recharge-notice').waitFor();
@@ -648,6 +665,7 @@ try {
     check(await rmp.locator('#rc-rm').count() === 0 && !/Customer's Relationship Manager/.test(await text(rmp, '[data-testid="recharge-customer"]')), `${label}: without the database update no choice is offered and nothing changes`);
     await rmp.getByRole('button', { name: 'Change' }).click();
     await pickCustomer('gamma', /Gamma Foods/);
+    await settle(rmp);
     check(/Ask your Team Lead to assign one/.test(await text(rmp, '[data-testid="recharge-customer"]')), `${label}: and a customer with no RM still needs the Team Lead`);
     await noSideways(rmp, `${label}: the form with the choice`);
     check(rmErrors.length === 0, `${label}: no script errors (choosing the RM)`, rmErrors);
