@@ -200,5 +200,17 @@ owner, the Team Lead who sees that owner, the Department Head of the department,
 | Set Purchased or Activated by hand | no, never | no | no | no | no: Purchased follows Accounts, Activated follows Support |
 | Change anything once the lead is converted (onboarding or customer) | no | no | no | no | no (409) |
 | Create or change a service package | yes | no | no | no | no |
+
+### Sales stage and stage history on a lead (migration 20270529000100, docs/SALES_STAGE_HISTORY.md)
+
+Read and written through `lead_stage` and `lead_stage_set`, which check the lead with `can_access_customer`. The history table has no grant.
+
+| Capability | Managing Director | Department Head | Team Lead | Team Member (owner) | Anyone else (another member, Support, Accounts, clients) |
+| --- | --- | --- | --- | --- | --- |
+| Read the stage and its history | yes | own department | own team's leads | own leads | no (404) |
+| Move a lead between the open stages | yes | own department | own team's leads | own leads | no |
+| Mark a lead Lost (reason required) and reopen it (note required) | yes | own department | own team's leads | own leads | no |
+| Set Won by hand | no, never | no | no | no | no: Won follows Accounts |
+| Change the stage while Accounts has the lead, or after conversion | no | no | no | no | no (409) |
 | List the active packages | yes (also inactive) | yes | yes | yes | any signed-in employee |
 

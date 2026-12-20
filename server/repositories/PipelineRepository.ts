@@ -18,6 +18,7 @@ import type {
   Conversation,
   LeadPitch,
   LeadServiceInterest,
+  LeadStageInfo,
   ServicePackage,
   PartPaymentsPage,
   PaymentOverview,
@@ -844,6 +845,14 @@ export class PipelineRepository {
 
   async saveLeadInterest(customerId: string, serviceCode: string, fields: Record<string, unknown>): Promise<void> {
     unwrap(await this.db.rpc('lead_interest_save', { p_customer: customerId, p_service: serviceCode, p_fields: fields }));
+  }
+
+  async leadStage(customerId: string): Promise<LeadStageInfo> {
+    return unwrap(await this.db.rpc('lead_stage', { p_customer: customerId })) as LeadStageInfo;
+  }
+
+  async setLeadStage(customerId: string, stage: string, reasonCode: string | null, note: string | null): Promise<void> {
+    unwrap(await this.db.rpc('lead_stage_set', { p_customer: customerId, p_stage: stage, p_reason_code: reasonCode, p_note: note }));
   }
 
   async leadPitches(customerId: string): Promise<LeadPitch[]> {

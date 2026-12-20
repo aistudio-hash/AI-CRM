@@ -177,6 +177,7 @@ import type {
   Conversation,
   LeadPitch,
   LeadServiceInterest,
+  LeadStageInfo,
   ServicePackage,
   FollowUpOutcome,
   LeadAccountsFilter,
@@ -423,6 +424,10 @@ export const pipelineApi = {
   leadInterests: (customerId: string) => api.get<LeadServiceInterest[]>(`/pipeline/customers/${customerId}/interests`),
   saveLeadInterest: (customerId: string, serviceCode: string, body: Record<string, unknown>) =>
     api.patch<LeadServiceInterest[]>(`/pipeline/customers/${customerId}/interests/${serviceCode}`, body),
+  // (20270529000100) the sales stage, its history, the lost reasons
+  leadStage: (customerId: string) => api.get<LeadStageInfo>(`/pipeline/customers/${customerId}/stage`),
+  setLeadStage: (customerId: string, body: { stage: string; reasonCode?: string | null; note?: string | null }) =>
+    api.post<LeadStageInfo>(`/pipeline/customers/${customerId}/stage`, body),
   leadPitches: (customerId: string) => api.get<LeadPitch[]>(`/pipeline/customers/${customerId}/pitches`),
   addLeadPitch: (customerId: string, body: Record<string, unknown>) => api.post<LeadPitch[]>(`/pipeline/customers/${customerId}/pitches`, body),
   paymentProofs: (customerId: string) => api.get<PaymentProof[]>(`/pipeline/customers/${customerId}/payment-proofs`),

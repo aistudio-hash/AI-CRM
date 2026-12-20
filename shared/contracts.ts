@@ -11310,3 +11310,30 @@ export interface LeadPitch {
   demoStatus: PitchDemoStatus;
   author: { id: string; fullName: string } | null;
 }
+
+// ---------------------------------------------------------------------------
+// Sales pipeline Phase 3 (20270529000100): the sales stage of a lead, the history and the lost reasons
+// ---------------------------------------------------------------------------
+export const LEAD_STAGES = ['NEW_LEAD', 'ASSIGNED', 'CONTACTED', 'PITCH_IN_PROGRESS', 'INTERESTED', 'DEMO_SCHEDULED', 'DEMO_COMPLETED', 'QUOTATION_SENT', 'NEGOTIATION', 'WON', 'LOST'] as const;
+export type LeadStage = (typeof LEAD_STAGES)[number];
+export interface LeadStageHistoryEntry {
+  id: string;
+  fromStage: LeadStage | null;
+  toStage: LeadStage;
+  changedAt: string;
+  /** SALES: a person chose it. AUTO: it followed another change (an assignment, a status edit, Accounts). */
+  source: 'SALES' | 'AUTO';
+  reasonCode: string | null;
+  reasonLabel: string | null;
+  note: string | null;
+  author: { id: string; fullName: string } | null;
+}
+export interface LeadStageInfo {
+  stage: LeadStage;
+  lifecycleStage: string;
+  canChange: boolean;
+  /** The stages this lead may move to now (never Won). */
+  next: LeadStage[];
+  lostReasons: { code: string; label: string }[];
+  history: LeadStageHistoryEntry[];
+}

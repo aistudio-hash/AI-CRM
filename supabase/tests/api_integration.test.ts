@@ -20253,6 +20253,77 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   await db.query(`delete from public.service_packages where name like 'SPI Api %'`);
 }
 
+// Sales pipeline Phase 3 (20270529000100; docs/SALES_STAGE_HISTORY.md): the sales stage, its history, lost reasons
+{
+  let r = await api('a', 'POST', '/pipeline/leads', { name: 'SSH Api Lead', company: 'SSH Api Co', phone: '+91 98765 43320', leadSource: 'Instagram', services: ['AI_CRM'] });
+  check(r.status === 201, 'stage: a lead is made', r);
+  const leadId: string = r.json.data.id;
+  const base3 = `/pipeline/customers/${leadId}/stage`;
+
+  r = await api('a', 'GET', base3);
+  check(r.status === 200 && r.json.data.stage === 'ASSIGNED' && r.json.data.canChange === true && r.json.data.history.length === 1
+    && r.json.data.history[0].fromStage === null && r.json.data.lostReasons.length >= 8 && !r.json.data.next.includes('WON') && r.json.data.next.includes('LOST'), 'stage: a new lead of a member is Assigned, with one history row and the lost reasons', r);
+
+  r = await api('a', 'POST', base3, { stage: 'CONTACTED', note: 'called, will call back' });
+  check(r.status === 200 && r.json.data.stage === 'CONTACTED' && r.json.data.history[0].toStage === 'CONTACTED' && r.json.data.history[0].note === 'called, will call back'
+    && r.json.data.history[0].source === 'SALES', 'stage: Contacted is saved, and the answer carries the new history', r);
+  r = await api('a', 'POST', base3, { stage: 'CONTACTED' });
+  check(r.status === 422, 'stage: the same stage again (422)', r);
+  r = await api('a', 'POST', base3, { stage: 'WON' });
+  check(r.status === 422, 'stage: Won cannot be set (422)', r);
+  r = await api('a', 'POST', base3, { stage: 'FLYING' });
+  check(r.status === 422, 'stage: an unknown stage (422)', r);
+  r = await api('a', 'POST', base3, { stage: 'INTERESTED', owner: 'x' });
+  check(r.status === 422, 'stage: an unknown field (422)', r);
+  r = await api('a', 'POST', base3, { stage: 'LOST' });
+  check(r.status === 422, 'stage: lost needs a reason (422)', r);
+  r = await api('a', 'POST', base3, { stage: 'LOST', reasonCode: 'OTHER' });
+  check(r.status === 422, 'stage: Other needs a note (422)', r);
+
+  // who may see it
+  r = await api('b', 'GET', base3);
+  check(r.status === 404, 'stage: another member cannot read it (404)', r);
+  r = await api('b', 'POST', base3, { stage: 'INTERESTED' });
+  check(r.status === 404, 'stage: nor change it (404)', r);
+  r = await api('th', 'GET', base3);
+  check(r.status === 200, 'stage: the Team Lead reads it', r);
+  r = await api('dh', 'POST', base3, { stage: 'INTERESTED' });
+  check(r.status === 200 && r.json.data.stage === 'INTERESTED', 'stage: the Department Head changes it', r);
+  r = await api('cl1', 'GET', base3);
+  check(r.status >= 400 && r.status < 500, 'stage: a client has no access', r);
+
+  // lost and reopened
+  r = await api('a', 'POST', base3, { stage: 'LOST', reasonCode: 'NOT_NOW', note: 'budget next year' });
+  check(r.status === 200 && r.json.data.stage === 'LOST' && r.json.data.lifecycleStage === 'LOST' && r.json.data.history[0].reasonLabel && !r.json.data.next.includes('LOST'), 'stage: lost with a reason', r);
+  r = await api('a', 'POST', base3, { stage: 'CONTACTED' });
+  check(r.status === 422, 'stage: reopening needs a note (422)', r);
+  r = await api('a', 'POST', base3, { stage: 'CONTACTED', note: 'they called back' });
+  check(r.status === 200 && r.json.data.stage === 'CONTACTED' && r.json.data.lifecycleStage === 'LEAD', 'stage: reopened as a lead', r);
+  check(r.json.data.history.length === 5, 'stage: the history has every step (made, Contacted, Interested, Lost, reopened)', r.json.data.history.length);
+
+  // the lead form status edit is recorded as an automatic change
+  r = await api('a', 'PATCH', `/pipeline/leads/${leadId}`, { leadStatus: 'INTERESTED' });
+  r = await api('a', 'GET', base3);
+  check(r.status === 200 && r.json.data.stage === 'INTERESTED' && r.json.data.history[0].source === 'AUTO', 'stage: a status edit on the lead form is in the history as automatic', r);
+
+  // Accounts has the lead: nothing changes
+  await db.query(`update public.customers set payment_workflow = 'PENDING_PAYMENT_CONFIRMATION' where id = $1`, [leadId]);
+  r = await api('a', 'POST', base3, { stage: 'CONTACTED' });
+  check(r.status === 409, 'stage: with Accounts for payment confirmation (409)', r);
+  await db.query(`update public.customers set payment_workflow = 'NONE' where id = $1`, [leadId]);
+
+  r = await api('a', 'GET', `/pipeline/customers/not-a-uuid/stage`);
+  check(r.status === 422, 'stage: a bad id (422)', r);
+
+  // converted: Won, no change
+  await db.query(`update public.customers set lifecycle_stage = 'ONBOARDING' where id = $1`, [leadId]);
+  r = await api('a', 'GET', base3);
+  check(r.status === 200 && r.json.data.stage === 'WON' && r.json.data.canChange === false && r.json.data.next.length === 0, 'stage: once converted it reads as Won and cannot change', r);
+  r = await api('a', 'POST', base3, { stage: 'CONTACTED' });
+  check(r.status === 409, 'stage: and a change is refused (409)', r);
+  await db.query(`delete from public.customers where id = $1`, [leadId]);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();
