@@ -445,3 +445,18 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
 * **Testing an Apps Script without Google:** load the `.gs` text in `node:vm` with fakes for `SpreadsheetApp`, `UrlFetchApp`, `PropertiesService`,
   `LockService` and `Utilities` (`sales_leads_bulk_unit.test.ts`). It proves the logic, the request shapes and the retry; it does **not** prove
   Google's runtime, quotas or consent screen.
+
+### Sales pipeline Phase 2: interest and pitch next to workflows that already own the same facts (verified, 2026-12-19)
+
+* **Decision: derive a status that another workflow already owns, do not copy it.** The spec lists four states per service (interested, quoted,
+  purchased, activated). Purchased is "the lead passed Accounts" (`lifecycle_stage` ONBOARDING or CUSTOMER) and activated is
+  `customer_services.activation_confirmed_at`. `lead_interests` computes them on read, so no handover, payment or subscription function was
+  edited and the two can never disagree. Only INTERESTED and QUOTED are stored (a check constraint), and Sales cannot write the others.
+* **Trap: `customer_services` already carries plan, price and duration for the subscription** (`20261101000100`, `20261210000200`). The new
+  interest row holds only the pre-sale facts (package, price told, billing, quantity, remarks); it has no duration or activation columns.
+* **Pattern: a per-lead detail table read only through a function.** RLS on, no grant and no policy, the function calls
+  `private.can_access_customer` once, not per row (the policy-per-row shape is the known slow one, `DATABASE_GUIDE.md` §5).
+* **Trap: the test helper tables are not readable by `anon`.** A SQL test that switches to `set role anon` cannot read its own temp table of
+  ids; use a literal id there (the refusal comes before the function runs).
+* **Trap: invented fixtures collide in the full run.** A mobile number such as `9876541103` or a lead name prefix can exist in another suite's
+  data. Count only inside your own departments, and name a fixture lead so it does not match a `like 'Your prefix%'` count in the same test.

@@ -16,6 +16,9 @@ import type {
   ChecklistItem,
   ConsultantNote,
   Conversation,
+  LeadPitch,
+  LeadServiceInterest,
+  ServicePackage,
   PartPaymentsPage,
   PaymentOverview,
   PaymentRequestItem,
@@ -822,6 +825,33 @@ export class PipelineRepository {
 
   async updateConversation(id: string, note: string): Promise<void> {
     unwrap(await this.db.rpc('update_lead_conversation', { p_id: id, p_note: note }));
+  }
+
+  // -------------------------------------------------------------------------
+  // Service packages, what a lead is interested in, the pitch history (20270528000100)
+  // -------------------------------------------------------------------------
+  async servicePackages(includeInactive: boolean): Promise<ServicePackage[]> {
+    return (unwrap(await this.db.rpc('service_packages_list', { p_include_inactive: includeInactive })) as ServicePackage[] | null) ?? [];
+  }
+
+  async saveServicePackage(id: string | null, fields: Record<string, unknown>): Promise<string> {
+    return unwrap(await this.db.rpc('service_package_save', { p_id: id, p_fields: fields })) as string;
+  }
+
+  async leadInterests(customerId: string): Promise<LeadServiceInterest[]> {
+    return (unwrap(await this.db.rpc('lead_interests', { p_customer: customerId })) as LeadServiceInterest[] | null) ?? [];
+  }
+
+  async saveLeadInterest(customerId: string, serviceCode: string, fields: Record<string, unknown>): Promise<void> {
+    unwrap(await this.db.rpc('lead_interest_save', { p_customer: customerId, p_service: serviceCode, p_fields: fields }));
+  }
+
+  async leadPitches(customerId: string): Promise<LeadPitch[]> {
+    return (unwrap(await this.db.rpc('lead_pitches', { p_customer: customerId })) as LeadPitch[] | null) ?? [];
+  }
+
+  async addLeadPitch(customerId: string, fields: Record<string, unknown>): Promise<string> {
+    return unwrap(await this.db.rpc('lead_pitch_add', { p_customer: customerId, p_fields: fields })) as string;
   }
 
   // -------------------------------------------------------------------------

@@ -60,7 +60,8 @@ website column, a priority column, lead reports by service / package / lost reas
 | --- | --- |
 | Audit | done (section 1) |
 | 1. Sheets bulk upload | built; tests: SQL `sales_leads_bulk_upload_test.sql`, unit `sales_leads_bulk_unit.test.ts` (rules, CSV, the Apps Script against a fake sheet and CRM), API block in `api_integration.test.ts`, browser test of the screen switch. Not run: the real Google Apps Script runtime, a real Google Sheet, the live database. |
-| 2 to 5 | not started |
+| 2. Interest and pitch | built (see `SALES_SERVICE_INTEREST_PITCH.md`): packages, per-service interest, pitch history, two sections on the lead page. Tests: SQL `sales_service_interest_pitch_test.sql` (72 checks), API block in `api_integration.test.ts`, browser `ui_lead_interest_pitch.test.mjs`. Not built: a screen for the Managing Director to manage packages (API only), the sections on the Potential page, interests in the Sales Automation API and in reports (Phase 4). |
+| 3 to 5 | not started |
 
 ## 5. Open questions for the owner
 

@@ -175,6 +175,9 @@ import type {
   CustomerDocument,
   CustomerSummary,
   Conversation,
+  LeadPitch,
+  LeadServiceInterest,
+  ServicePackage,
   FollowUpOutcome,
   LeadAccountsFilter,
   PartPaymentItem,
@@ -413,6 +416,15 @@ export const pipelineApi = {
   conversations: (id: string) => api.get<Conversation[]>(`/pipeline/customers/${id}/conversations`),
   addConversation: (id: string, note: string) => api.post<Conversation[]>(`/pipeline/customers/${id}/conversations`, { note }),
   updateConversation: (conversationId: string, note: string) => api.patch<null>(`/pipeline/conversations/${conversationId}`, { note }),
+  // (20270528000100) packages, what a lead is interested in, the pitch history
+  servicePackages: (includeInactive = false) => api.get<ServicePackage[]>(`/pipeline/service-packages${includeInactive ? '?includeInactive=true' : ''}`),
+  createServicePackage: (body: Record<string, unknown>) => api.post<ServicePackage[]>('/pipeline/service-packages', body),
+  updateServicePackage: (id: string, body: Record<string, unknown>) => api.patch<ServicePackage[]>(`/pipeline/service-packages/${id}`, body),
+  leadInterests: (customerId: string) => api.get<LeadServiceInterest[]>(`/pipeline/customers/${customerId}/interests`),
+  saveLeadInterest: (customerId: string, serviceCode: string, body: Record<string, unknown>) =>
+    api.patch<LeadServiceInterest[]>(`/pipeline/customers/${customerId}/interests/${serviceCode}`, body),
+  leadPitches: (customerId: string) => api.get<LeadPitch[]>(`/pipeline/customers/${customerId}/pitches`),
+  addLeadPitch: (customerId: string, body: Record<string, unknown>) => api.post<LeadPitch[]>(`/pipeline/customers/${customerId}/pitches`, body),
   paymentProofs: (customerId: string) => api.get<PaymentProof[]>(`/pipeline/customers/${customerId}/payment-proofs`),
   beginPaymentProof: (customerId: string, body: { fileName: string; mimeType: string; sizeBytes: number; paymentId?: string | null }) =>
     api.post<PaymentProofUploadTicket>(`/pipeline/customers/${customerId}/payment-proofs`, body),

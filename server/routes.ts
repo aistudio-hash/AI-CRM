@@ -319,6 +319,14 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/pipeline/customers/:id/conversations', handler: pipeline.conversations },
   { method: 'POST', path: '/pipeline/customers/:id/conversations', handler: pipeline.addConversation },
   { method: 'PATCH', path: '/pipeline/conversations/:id', handler: pipeline.updateConversation },
+  // (20270528000100) the packages of a service, what a lead is interested in, the pitch history; the database decides who may read and write
+  { method: 'GET', path: '/pipeline/service-packages', handler: pipeline.servicePackages },
+  { method: 'POST', path: '/pipeline/service-packages', handler: pipeline.createServicePackage, options: S },
+  { method: 'PATCH', path: '/pipeline/service-packages/:id', handler: pipeline.updateServicePackage, options: S },
+  { method: 'GET', path: '/pipeline/customers/:id/interests', handler: pipeline.leadInterests },
+  { method: 'PATCH', path: '/pipeline/customers/:id/interests/:serviceCode', handler: pipeline.saveLeadInterest },
+  { method: 'GET', path: '/pipeline/customers/:id/pitches', handler: pipeline.leadPitches },
+  { method: 'POST', path: '/pipeline/customers/:id/pitches', handler: pipeline.addLeadPitch },
   { method: 'POST', path: '/pipeline/customers/:id/send-to-accounts', handler: pipeline.sendToAccounts, options: S },
   { method: 'GET', path: '/pipeline/customers/:id/payment-overview', handler: pipeline.paymentOverview },
   // The proof (screenshot / PDF) of the customer's payment: Sales adds it before sending, Accounts sees it and can add its own

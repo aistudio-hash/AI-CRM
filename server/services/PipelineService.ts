@@ -17,6 +17,9 @@ import type {
   ChecklistItem,
   ConsultantNote,
   Conversation,
+  LeadPitch,
+  LeadServiceInterest,
+  ServicePackage,
   PartPaymentsPage,
   PaymentOverview,
   PaymentRequestItem,
@@ -49,6 +52,12 @@ import {
   orderGstSchema,
   assignPaymentOwnerSchema,
   conversationSchema,
+  leadInterestSaveSchema,
+  leadPitchAddSchema,
+  serviceCodeParamSchema,
+  servicePackageCreateSchema,
+  servicePackageSaveSchema,
+  servicePackagesQuerySchema,
   partPaymentsQuerySchema,
   paymentDecisionSchema,
   paymentFollowUpSchema,
@@ -709,6 +718,43 @@ export class PipelineService {
 
   async updateConversation(id: string, body: unknown): Promise<void> {
     await this.repo.updateConversation(parse(uuidSchema, id), parse(conversationSchema, body).note);
+  }
+
+  // -------------------------------------------------------------------------
+  // Service packages, what a lead is interested in, the pitch history (20270528000100). The database decides who may read and write.
+  // -------------------------------------------------------------------------
+  servicePackages(query: unknown): Promise<ServicePackage[]> {
+    return this.repo.servicePackages(parse(servicePackagesQuerySchema, query ?? {}).includeInactive);
+  }
+
+  async createServicePackage(body: unknown): Promise<ServicePackage[]> {
+    await this.repo.saveServicePackage(null, parse(servicePackageCreateSchema, body));
+    return this.repo.servicePackages(true);
+  }
+
+  async updateServicePackage(id: string, body: unknown): Promise<ServicePackage[]> {
+    await this.repo.saveServicePackage(parse(uuidSchema, id), parse(servicePackageSaveSchema, body));
+    return this.repo.servicePackages(true);
+  }
+
+  leadInterests(id: string): Promise<LeadServiceInterest[]> {
+    return this.repo.leadInterests(parse(uuidSchema, id));
+  }
+
+  async saveLeadInterest(id: string, serviceCode: string, body: unknown): Promise<LeadServiceInterest[]> {
+    const customerId = parse(uuidSchema, id);
+    await this.repo.saveLeadInterest(customerId, parse(serviceCodeParamSchema, serviceCode), parse(leadInterestSaveSchema, body));
+    return this.repo.leadInterests(customerId);
+  }
+
+  leadPitches(id: string): Promise<LeadPitch[]> {
+    return this.repo.leadPitches(parse(uuidSchema, id));
+  }
+
+  async addLeadPitch(id: string, body: unknown): Promise<LeadPitch[]> {
+    const customerId = parse(uuidSchema, id);
+    await this.repo.addLeadPitch(customerId, parse(leadPitchAddSchema, body));
+    return this.repo.leadPitches(customerId);
   }
 
   // -------------------------------------------------------------------------

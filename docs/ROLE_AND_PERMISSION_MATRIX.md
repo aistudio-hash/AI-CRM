@@ -187,3 +187,18 @@ person who changed team stays on the tasks they already had. The task was visibl
 | Upload leads from a Google Sheet (`POST /leads/bulk`, docs/SALES_LEADS_SHEETS_UPLOAD.md) | no (uses Upload Leads) | no | no | no | only a key that has lead upload ON, only into its ticked departments; the lead goes to an active Sales employee of that department, else the Sales Department Head |
 | Read the import history and the failed rows of an upload | — | — | — | — | only the key that made the upload |
 
+### Customer interest and sales pitch on a lead (migration 20270528000100, docs/SALES_SERVICE_INTEREST_PITCH.md)
+
+All of it is read and written through database functions that check the lead with the same rule as the lead itself (`can_access_customer`): the
+owner, the Team Lead who sees that owner, the Department Head of the department, the Managing Director. Anyone else gets "not found".
+
+| Capability | Managing Director | Department Head | Team Lead | Team Member (owner) | Anyone else (another member, Support, Accounts, clients) |
+| --- | --- | --- | --- | --- | --- |
+| Read a lead's interests and pitches | yes | own department | own team's leads | own leads | no (404) |
+| Note package, price told, billing, quantity, remarks; set Interested / Quoted | yes | own department | own team's leads | own leads | no |
+| Record a pitch (append only, never edited or deleted) | yes | own department | own team's leads | own leads | no |
+| Set Purchased or Activated by hand | no, never | no | no | no | no: Purchased follows Accounts, Activated follows Support |
+| Change anything once the lead is converted (onboarding or customer) | no | no | no | no | no (409) |
+| Create or change a service package | yes | no | no | no | no |
+| List the active packages | yes (also inactive) | yes | yes | yes | any signed-in employee |
+

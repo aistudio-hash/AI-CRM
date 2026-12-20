@@ -20129,6 +20129,130 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 200 && a.status === 403, 'bulk upload: switched off, the key is refused at once (403)', a.json);
 }
 
+// Sales pipeline Phase 2 (20270528000100; docs/SALES_SERVICE_INTEREST_PITCH.md): packages, what a lead is interested in, the pitch history
+{
+  // a lead of member A with two services
+  let r = await api('a', 'POST', '/pipeline/leads', { name: 'SPI Api Lead', company: 'SPI Api Co', phone: '+91 98765 43310', leadSource: 'Instagram', services: ['AI_CRM', 'STARTER_PACKAGE'] });
+  check(r.status === 201, 'interest and pitch: a lead with two services is made', r);
+  const leadId: string = r.json.data.id;
+  const base1 = `/pipeline/customers/${leadId}`;
+
+  // packages: the Managing Director manages, everybody signed in reads
+  r = await api('sa', 'POST', '/pipeline/service-packages', { serviceCode: 'AI_CRM', name: 'SPI Api Basic', defaultPrice: 4999, billingFrequency: 'MONTHLY' });
+  check(r.status === 201 && r.json.data.some((p: any) => p.name === 'SPI Api Basic' && p.defaultPrice === 4999), 'packages: the Managing Director adds one', r);
+  const pkg = r.json.data.find((p: any) => p.name === 'SPI Api Basic');
+  r = await api('dh', 'POST', '/pipeline/service-packages', { serviceCode: 'AI_CRM', name: 'SPI Api Nope' });
+  check(r.status === 403, 'packages: a Department Head cannot add one (403)', r);
+  r = await api('sa', 'POST', '/pipeline/service-packages', { name: 'SPI Api No Service' });
+  check(r.status === 422, 'packages: the service is required (422)', r);
+  r = await api('sa', 'POST', '/pipeline/service-packages', { serviceCode: 'AI_CRM', name: 'SPI Api Basic' });
+  check(r.status === 409, 'packages: the same name twice for a service (409)', r);
+  r = await api('sa', 'POST', '/pipeline/service-packages', { serviceCode: 'AI_CRM', name: 'SPI Api Paise', defaultPrice: 10.5 });
+  check(r.status === 422, 'packages: a price with paise (422)', r);
+  r = await api('sa', 'POST', '/pipeline/service-packages', { serviceCode: 'AI_CRM', name: 'SPI Api Extra', owner: 'x' });
+  check(r.status === 422, 'packages: an unknown field (422)', r);
+  r = await api('a', 'GET', '/pipeline/service-packages');
+  check(r.status === 200 && r.json.data.some((p: any) => p.id === pkg.id), 'packages: a member lists them', r);
+  r = await api('sa', 'PATCH', `/pipeline/service-packages/${pkg.id}`, { isActive: false });
+  r = await api('a', 'GET', '/pipeline/service-packages?includeInactive=true');
+  check(r.status === 200 && !r.json.data.some((p: any) => p.id === pkg.id), 'packages: an inactive one is hidden from a member, even when asked for', r);
+  r = await api('sa', 'PATCH', `/pipeline/service-packages/${pkg.id}`, { isActive: true });
+  check(r.status === 200 && r.json.data.find((p: any) => p.id === pkg.id).isActive === true, 'packages: and the Managing Director turns it back on', r);
+
+  // interests
+  r = await api('a', 'GET', `${base1}/interests`);
+  check(r.status === 200 && r.json.data.length === 2 && r.json.data.every((i: any) => i.status === 'INTERESTED' && i.statusFrom === 'LEAD_FORM'), 'interest: a new lead lists its services as Interested', r);
+  r = await api('a', 'PATCH', `${base1}/interests/AI_CRM`, { status: 'QUOTED', packageId: pkg.id, remarks: 'wants a demo' });
+  const crm = r.json?.data?.find((i: any) => i.serviceCode === 'AI_CRM');
+  check(r.status === 200 && crm.status === 'QUOTED' && crm.packageName === 'SPI Api Basic' && crm.price === 4999 && crm.billingFrequency === 'MONTHLY' && crm.updatedBy?.fullName, 'interest: Quoted with a package fills the price and the billing frequency', r);
+  r = await api('a', 'PATCH', `${base1}/interests/AI_CRM`, { price: 3500, quantity: 2 });
+  check(r.status === 200 && r.json.data.find((i: any) => i.serviceCode === 'AI_CRM').price === 3500 && r.json.data.find((i: any) => i.serviceCode === 'AI_CRM').remarks === 'wants a demo', 'interest: a later save changes only what is sent', r);
+  r = await api('a', 'PATCH', `${base1}/interests/AI_CRM`, { status: 'PURCHASED' });
+  check(r.status === 422, 'interest: Sales cannot set Purchased (422)', r);
+  r = await api('a', 'PATCH', `${base1}/interests/AI_CRM`, { status: 'ACTIVATED' });
+  check(r.status === 422, 'interest: nor Activated (422)', r);
+  r = await api('a', 'PATCH', `${base1}/interests/AI_CRM`, {});
+  check(r.status === 422, 'interest: an empty save (422)', r);
+  r = await api('a', 'PATCH', `${base1}/interests/AI_CRM`, { price: 10.5 });
+  check(r.status === 422, 'interest: a price with paise (422)', r);
+  r = await api('a', 'PATCH', `${base1}/interests/AI_CRM`, { price: '3500' });
+  check(r.status === 422, 'interest: a price sent as text (422)', r);
+  r = await api('a', 'PATCH', `${base1}/interests/AI_CRM`, { quantity: 0 });
+  check(r.status === 422, 'interest: a quantity of zero (422)', r);
+  r = await api('a', 'PATCH', `${base1}/interests/AI_CRM`, { ownerId: memberA });
+  check(r.status === 422, 'interest: an owner cannot be sent (422)', r);
+  r = await api('a', 'PATCH', `${base1}/interests/ai_crm`, { remarks: 'x' });
+  check(r.status === 422, 'interest: a service code in the wrong form (422)', r);
+  r = await api('a', 'PATCH', `${base1}/interests/GBP_SETUP`, { remarks: 'x' });
+  check(r.status === 422 && /not on the lead/.test(r.json.error.message), 'interest: a service the lead does not have (422)', r);
+  r = await api('a', 'PATCH', `${base1}/interests/AI_CRM`, { packageId: '00000000-0000-4000-8000-000000000000' });
+  check(r.status === 422, 'interest: a package that does not exist (422)', r);
+  r = await api('a', 'PATCH', `/pipeline/customers/not-a-uuid/interests/AI_CRM`, { remarks: 'x' });
+  check(r.status === 422, 'interest: a bad customer id (422)', r);
+
+  // who may see and change them
+  r = await api('th', 'GET', `${base1}/interests`);
+  check(r.status === 200, 'interest: the Team Lead of the owner reads them', r);
+  r = await api('dh', 'PATCH', `${base1}/interests/STARTER_PACKAGE`, { packageName: 'Custom starter' });
+  check(r.status === 200 && r.json.data.find((i: any) => i.serviceCode === 'STARTER_PACKAGE').packageName === 'Custom starter', 'interest: the Department Head may note one', r);
+  for (const who of ['b', 'accm', 'tc']) {
+    r = await api(who, 'GET', `${base1}/interests`);
+    check(r.status === 404, `interest: ${who} is not on the lead: not found (404)`, r);
+    r = await api(who, 'PATCH', `${base1}/interests/AI_CRM`, { remarks: 'hijack' });
+    check(r.status === 404, `interest: ${who} cannot change them (404)`, r);
+    r = await api(who, 'GET', `${base1}/pitches`);
+    check(r.status === 404, `pitches: ${who} cannot read them (404)`, r);
+    r = await api(who, 'POST', `${base1}/pitches`, { nextAction: 'x' });
+    check(r.status === 404, `pitches: ${who} cannot add one (404)`, r);
+  }
+  r = await api('cl1', 'GET', `${base1}/interests`);
+  check(r.status === 401 || r.status === 403 || r.status === 404, 'interest: a client cannot read them', r);
+  r = await api(null, 'GET', `${base1}/interests`);
+  check(r.status === 401, 'interest: no sign-in (401)', r);
+
+  // the pitch history
+  const soon = new Date(Date.now() + 3 * 86400_000).toISOString();
+  r = await api('a', 'POST', `${base1}/pitches`, { serviceCode: 'AI_CRM', packageName: 'SPI Api Basic', customerResponse: 'Likes it, will ask the partner', interestLevel: 'WARM', nextAction: 'Call on Monday', followUpAt: soon, quotationStatus: 'SENT', demoStatus: 'TO_BE_SCHEDULED', pitchedAt: new Date(Date.now() - 2 * 86400_000).toISOString() });
+  check(r.status === 201 && r.json.data.length === 1 && r.json.data[0].interestLevel === 'WARM' && r.json.data[0].serviceName === 'AI CRM' && r.json.data[0].author?.fullName, 'pitches: a pitch is recorded with the author', r);
+  r = await api('a', 'POST', `${base1}/pitches`, { nextAction: 'Send the brochure' });
+  check(r.status === 201 && r.json.data.length === 2 && r.json.data[0].nextAction === 'Send the brochure' && r.json.data[0].quotationStatus === 'NOT_SENT' && r.json.data[0].demoStatus === 'NOT_REQUIRED', 'pitches: the newest is first and the statuses default', r);
+  r = await api('a', 'POST', `${base1}/pitches`, {});
+  check(r.status === 422, 'pitches: a pitch needs a response or a next action (422)', r);
+  r = await api('a', 'POST', `${base1}/pitches`, { nextAction: 'x', interestLevel: 'BOILING' });
+  check(r.status === 422, 'pitches: an interest level outside the list (422)', r);
+  r = await api('a', 'POST', `${base1}/pitches`, { nextAction: 'x', pitchedAt: 'yesterday' });
+  check(r.status === 422, 'pitches: a date that is not a date (422)', r);
+  r = await api('a', 'POST', `${base1}/pitches`, { nextAction: 'x', pitchedAt: new Date(Date.now() + 3 * 86400_000).toISOString() });
+  check(r.status === 422 && /future/.test(r.json.error.message), 'pitches: a pitch in the future (422)', r);
+  r = await api('a', 'POST', `${base1}/pitches`, { nextAction: 'x', followUpAt: new Date(Date.now() - 3 * 86400_000).toISOString() });
+  check(r.status === 422, 'pitches: a follow-up in the past (422)', r);
+  r = await api('a', 'POST', `${base1}/pitches`, { nextAction: 'x', createdBy: memberA });
+  check(r.status === 422, 'pitches: the author cannot be sent (422)', r);
+  r = await api('a', 'POST', `${base1}/pitches`, { nextAction: 'x'.repeat(501) });
+  check(r.status === 422, 'pitches: a next action that is too long (422)', r);
+  r = await api('dh', 'GET', `${base1}/pitches`);
+  check(r.status === 200 && r.json.data.length === 2, 'pitches: the Department Head reads them', r);
+  const { rows: [fu] } = await db.query(`select next_follow_up_at from public.customers where id = $1`, [leadId]);
+  check(fu.next_follow_up_at && Math.abs(new Date(fu.next_follow_up_at).getTime() - new Date(soon).getTime()) < 60_000, 'pitches: a follow-up in a pitch becomes the lead\'s follow-up date');
+  r = await api('a', 'PATCH', `${base1}/pitches/${r.json.data[0].id}`, { nextAction: 'edited' });
+  check(r.status === 404, 'pitches: there is no way to edit one (404)', r);
+  const { rows: [acts] } = await db.query(`select count(*)::int n from public.customer_activities where customer_id = $1 and type in ('INTEREST_SAVED', 'PITCH_RECORDED')`, [leadId]);
+  check(acts.n === 5, 'the lead\'s activity shows the three saved interests and the two pitches', acts);
+  const { rows: [svcs] } = await db.query(`select count(*)::int n from public.customer_services where customer_id = $1`, [leadId]);
+  check(svcs.n === 2, 'the lead\'s own list of services is not changed', svcs);
+
+  // after the conversion the status follows Accounts and Support
+  await db.query(`update public.customers set lifecycle_stage = 'ONBOARDING' where id = $1`, [leadId]);
+  r = await api('a', 'GET', `${base1}/interests`);
+  check(r.status === 200 && r.json.data.every((i: any) => i.status === 'PURCHASED' && i.statusFrom === 'ACCOUNTS'), 'interest: once converted its services read as Purchased', r);
+  r = await api('a', 'PATCH', `${base1}/interests/AI_CRM`, { status: 'INTERESTED' });
+  check(r.status === 409, 'interest: and Sales can no longer change the status (409)', r);
+  r = await api('a', 'POST', `${base1}/pitches`, { nextAction: 'x' });
+  check(r.status === 409, 'pitches: nor add a pitch (409)', r);
+  await db.query(`delete from public.customers where id = $1`, [leadId]);
+  await db.query(`delete from public.service_packages where name like 'SPI Api %'`);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();
