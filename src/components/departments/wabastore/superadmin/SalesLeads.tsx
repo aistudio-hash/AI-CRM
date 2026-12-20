@@ -4,6 +4,7 @@ import { PotentialView } from '../../../team-member/pipeline/PotentialView';
 import { OnboardingListView } from '../../../team-member/pipeline/OnboardingViews';
 import { PartPaymentsView } from '../../../payments/PartPaymentsView';
 import { CustomerQuickView } from '../../../team-member/pipeline/CustomerQuickView';
+import { StageBoard } from '../../../team-member/pipeline/StageBoard';
 import { useSalesOverview } from './useSalesOverview';
 
 /**
@@ -15,10 +16,17 @@ import { useSalesOverview } from './useSalesOverview';
 export const SalesLeads: React.FC<{ departmentId: string | undefined; initialOwnerId?: string }> = ({ departmentId, initialOwnerId }) => {
   const { data } = useSalesOverview(departmentId);
   const [openId, setOpenId] = useState<string | null>(null);
+  // the list, or the stage board over the same department's leads (20270530000100)
+  const [boardOn, setBoardOn] = useState(false);
   if (!departmentId) return null;
+  const tab = (on: boolean) => `px-3 py-1.5 rounded-lg text-xs font-semibold ${on ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`;
   return (
     <>
-      <LeadsView
+      <div role="tablist" aria-label="Leads view" className="mb-4 inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5">
+        <button type="button" role="tab" aria-selected={!boardOn} className={tab(!boardOn)} onClick={() => setBoardOn(false)}>Leads list</button>
+        <button type="button" role="tab" aria-selected={boardOn} className={tab(boardOn)} onClick={() => setBoardOn(true)}>Pipeline board</button>
+      </div>
+      {boardOn ? <StageBoard departmentId={departmentId} onOpen={setOpenId} /> : <LeadsView
         key={initialOwnerId || 'all'}
         counts={data?.leads ? { leads: data.leads } : null}
         showInbound={false}
@@ -32,7 +40,7 @@ export const SalesLeads: React.FC<{ departmentId: string | undefined; initialOwn
           title: 'Leads',
           subtitle: 'Every lead added by the Wabastore Sales team. Open one to see its details; the team members keep working them.'
         }}
-      />
+      />}
       {openId && <CustomerQuickView id={openId} title="Lead details" onClose={() => setOpenId(null)} />}
     </>
   );

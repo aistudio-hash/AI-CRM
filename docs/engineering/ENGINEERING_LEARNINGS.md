@@ -470,3 +470,13 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
   trigger reads the signed-in person. Switch to `authenticated` and `test.login` the head who would do it.
 * **Pattern: pass a reason to a trigger with `set_config('crm.x', v, true)`** (transaction-local) from the function that updates, and read it with
   `current_setting('crm.x', true)` in the trigger; reset it afterwards so a later statement in the same transaction is not tagged.
+* **Pattern: a scoped row source for a read model.** `private.sales_pipeline_rows(filters jsonb)` (security definer, no grant) holds the caller's scope
+  written on the row (the role, department, team and id looked up once as initplans, as `customer_pipeline_counts` does) and the filters; the public
+  functions only aggregate or page over it. One place decides who sees what, and the board cannot disagree with the lead page.
+* **Trap: per-group sub-selects over a CTE are quadratic.** The first overview scanned `rows` once per employee (five sub-selects each); one grouped
+  pass (`group by owner, department, stage`, then re-grouped) took it from about 320 to 170 ms at 30,000 leads and does not grow with the number of employees.
+* **Trap: customers Support imported are `CUSTOMER` rows too.** A "Won" count over `lifecycle_stage in ('ONBOARDING','CUSTOMER')` counts them; restrict to
+  `coalesce(acquisition_division, 'SALES') = 'SALES'`. In a SQL test, make one with `app.attribution_edit = '1'` (a Support member cannot own a customer).
+* **Trap: a superuser SQL test inherits the last `test.login`.** After `reset role` the JWT claims remain, so an `insert into customers` is checked as that
+  person ("You cannot assign customers to this user"). Clear `request.jwt.claims`, or set it to the owner, before the insert.
+* **Trap: a browser test of a filter bar has to open the phone fold first.** `PhoneFold` hides the filters below 768 px; click its toggle before `selectOption`.

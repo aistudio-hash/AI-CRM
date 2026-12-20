@@ -20324,6 +20324,64 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   await db.query(`delete from public.customers where id = $1`, [leadId]);
 }
 
+// Sales pipeline Phase 4a (20270530000100; docs/SALES_PIPELINE_BOARD.md): the pipeline overview and the stage board
+{
+  const mk = async (who: string, name: string, phone: string, source: string, services: string[]) => {
+    const r = await api(who, 'POST', '/pipeline/leads', { name, company: `${name} Co`, phone, leadSource: source, services });
+    check(r.status === 201, `board: lead ${name} is made`, r);
+    return r.json.data.id as string;
+  };
+  const b1 = await mk('a', 'SPB Api One', '+91 98765 43330', 'Instagram', ['AI_CRM']);
+  const b2 = await mk('a', 'SPB Api Two', '+91 98765 43331', 'Referral', ['AI_CRM', 'STARTER_PACKAGE']);
+  const b3 = await mk('a', 'SPB Api Three', '+91 98765 43332', 'Instagram', ['STARTER_PACKAGE']);
+  await mk('b', 'SPB Api Four', '+91 98765 43333', 'Instagram', ['AI_CRM']);
+  let r = await api('a', 'POST', `/pipeline/customers/${b2}/stage`, { stage: 'CONTACTED' });
+  r = await api('a', 'POST', `/pipeline/customers/${b3}/stage`, { stage: 'LOST', reasonCode: 'NOT_NOW' });
+  check(r.status === 200, 'board: a lead is marked lost', r);
+  const own = `source=Instagram`;
+
+  // the member sees only their own leads, with the counts per stage
+  r = await api('a', 'GET', '/pipeline/board/overview');
+  check(r.status === 200 && typeof r.json.data.total === 'number' && r.json.data.stages.LOST >= 1 && r.json.data.stages.CONTACTED >= 1
+    && Array.isArray(r.json.data.byEmployee) && r.json.data.byEmployee.length === 1 && Array.isArray(r.json.data.byDepartment), 'board: a member reads the overview of their own leads (one employee row)', r);
+  const memberTotal: number = r.json.data.total;
+  check(memberTotal === Object.values(r.json.data.stages as Record<string, number>).reduce((x, y) => x + y, 0), 'board: the stage counts add up to the total');
+  r = await api('b', 'GET', '/pipeline/board/overview');
+  check(r.status === 200 && r.json.data.total < memberTotal + 1 && r.json.data.byEmployee.length === 1, 'board: another member sees their own, not member A\'s', r);
+  r = await api('dh', 'GET', '/pipeline/board/overview');
+  check(r.status === 200 && r.json.data.total >= memberTotal && r.json.data.byEmployee.length >= 2, 'board: the Department Head sees the department (several employees)', r);
+  r = await api('sa', 'GET', '/pipeline/board/overview');
+  check(r.status === 200 && r.json.data.total >= memberTotal && r.json.data.byDepartment.length >= 1, 'board: the Managing Director sees every department', r);
+
+  // the list
+  r = await api('a', 'GET', `/pipeline/board/leads?stage=LOST&${own}`);
+  check(r.status === 200 && r.json.data.items.some((i: any) => i.name === 'SPB Api Three' && i.stage === 'LOST') && r.json.data.items.every((i: any) => i.stage === 'LOST'), 'board: a stage column holds only its leads', r);
+  r = await api('a', 'GET', '/pipeline/board/leads?serviceCode=STARTER_PACKAGE&pageSize=1');
+  check(r.status === 200 && r.json.data.items.length === 1 && r.json.data.total >= 2 && r.json.data.pageSize === 1, 'board: a filter by service, a page of one', r);
+  r = await api('a', 'GET', '/pipeline/board/leads?saleStatus=OPEN&source=Instagram');
+  check(r.status === 200 && r.json.data.items.every((i: any) => i.source === 'Instagram' && i.stage !== 'LOST' && i.stage !== 'WON'), 'board: open leads from one source', r);
+  r = await api('b', 'GET', `/pipeline/board/leads?source=Instagram`);
+  check(r.status === 200 && !r.json.data.items.some((i: any) => i.name === 'SPB Api One'), 'board: another member does not get member A\'s leads', r);
+
+  // validation
+  r = await api('a', 'GET', '/pipeline/board/overview?stage=FLYING');
+  check(r.status === 422, 'board: an unknown stage (422)', r);
+  r = await api('a', 'GET', '/pipeline/board/overview?ownerId=not-a-uuid');
+  check(r.status === 422, 'board: a bad employee id (422)', r);
+  r = await api('a', 'GET', '/pipeline/board/overview?createdFrom=yesterday');
+  check(r.status === 422, 'board: a bad date (422)', r);
+  r = await api('a', 'GET', '/pipeline/board/leads?pageSize=1000');
+  check(r.status === 422, 'board: a page of 1000 (422)', r);
+  r = await api('a', 'GET', '/pipeline/board/leads?owner=x');
+  check(r.status === 422, 'board: an unknown filter (422)', r);
+  r = await api('cl1', 'GET', '/pipeline/board/overview');
+  check(r.status >= 400 && r.status < 500, 'board: a client has no access', r);
+  r = await api('accm', 'GET', '/pipeline/board/overview');
+  check(r.status === 200 && r.json.data.total === 0, 'board: an Accounts member sees no lead', r);
+
+  await db.query(`delete from public.customers where name like 'SPB Api %'`);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();
