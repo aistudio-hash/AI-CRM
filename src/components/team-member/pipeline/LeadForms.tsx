@@ -15,6 +15,7 @@ import { fmtDate, PaymentHistory, rupees, WorkflowBadge } from '../../payments/P
 import { SendToAccountsDialog } from './SendToAccountsDialog';
 import { ConversationSection } from './LeadConversations';
 import { LeadInterestPitchSection } from './LeadInterestPitch';
+import { LeadStageSection } from './LeadStage';
 import { CrocodialLeadActivityCard } from '../../crocodial/CrocodialLeadActivityCard';
 import { LeadWhatsAppStatus } from '../../leads/LeadWhatsApp';
 import {
@@ -1182,6 +1183,9 @@ export const EditLeadView: React.FC<{
 
       {/* 4 + 5 · Last conversation and the conversation history */}
       <ConversationSection customerId={id} conversations={conversations} onChange={setConversations} onSaved={refreshActivities} />
+
+      {/* the sales stage of the lead and its history (20270529000100) */}
+      <LeadStageSection customerId={id} onSaved={refreshActivities} />
 
       {/* what the lead is interested in (package, price told, billing) and the pitch history (20270528000100) */}
       <LeadInterestPitchSection customerId={id} onSaved={refreshActivities} />

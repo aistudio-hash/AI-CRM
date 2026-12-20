@@ -460,3 +460,13 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
   ids; use a literal id there (the refusal comes before the function runs).
 * **Trap: invented fixtures collide in the full run.** A mobile number such as `9876541103` or a lead name prefix can exist in another suite's
   data. Count only inside your own departments, and name a fixture lead so it does not match a `like 'Your prefix%'` count in the same test.
+* **Decision: compute a status that other workflows already move, do not store a second copy.** The 11 sales stages are `private.sales_stage_of(...)`
+  over `lifecycle_stage`, `lead_status`, the owner's role and one nullable `customers.sales_stage`; a stored stage counts only while it agrees with
+  `lead_status`. The lead form, assignment, the sheet upload and Accounts keep working and are all recorded by one AFTER trigger that compares the
+  computed stage before and after, so no existing function was edited.
+* **Trap: nothing in the app set `lifecycle_stage = 'LOST'` before Phase 3.** The value existed (screens map it) but no function wrote it.
+  `private.tg_customers_lifecycle_guard` lets `lead_status` change only while the customer is a lead, and on insert only LEAD or CUSTOMER.
+* **Trap: a plain `update customers set owner_id` in a SQL test as superuser fails** ("You cannot assign customers to this user"): the ownership
+  trigger reads the signed-in person. Switch to `authenticated` and `test.login` the head who would do it.
+* **Pattern: pass a reason to a trigger with `set_config('crm.x', v, true)`** (transaction-local) from the function that updates, and read it with
+  `current_setting('crm.x', true)` in the trigger; reset it afterwards so a later statement in the same transaction is not tagged.

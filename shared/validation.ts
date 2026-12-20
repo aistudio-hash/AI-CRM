@@ -6531,3 +6531,14 @@ export const leadPitchAddSchema = z.object({
   quotationStatus: z.enum(['NOT_SENT', 'SENT', 'NEGOTIATING', 'ACCEPTED', 'REJECTED']).optional(),
   demoStatus: z.enum(['NOT_REQUIRED', 'TO_BE_SCHEDULED', 'SCHEDULED', 'DONE', 'CANCELLED']).optional()
 }).strict().refine(v => !!(v.customerResponse && v.customerResponse.trim()) || !!(v.nextAction && v.nextAction.trim()), { message: 'Write what the customer said or what happens next.' });
+
+// ---------------------------------------------------------------------------
+// Sales pipeline Phase 3 (20270529000100): the sales stage of a lead, the history and the lost reasons
+// ---------------------------------------------------------------------------
+/** Won is never set by hand: it follows Accounts and Support. */
+export const leadStageSetSchema = z.object({
+  stage: z.enum(['NEW_LEAD', 'ASSIGNED', 'CONTACTED', 'PITCH_IN_PROGRESS', 'INTERESTED', 'DEMO_SCHEDULED', 'DEMO_COMPLETED', 'QUOTATION_SENT', 'NEGOTIATION', 'LOST'],
+    { errorMap: () => ({ message: 'Choose a stage from the list.' }) }),
+  reasonCode: z.string().trim().regex(/^[A-Z][A-Z0-9_]{1,39}$/, 'Choose why the lead was lost.').nullable().optional(),
+  note: z.string().trim().max(1000, 'Keep the note under 1000 characters.').nullable().optional()
+}).strict();

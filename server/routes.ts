@@ -325,6 +325,9 @@ export const routes: RouteDef[] = [
   { method: 'PATCH', path: '/pipeline/service-packages/:id', handler: pipeline.updateServicePackage, options: S },
   { method: 'GET', path: '/pipeline/customers/:id/interests', handler: pipeline.leadInterests },
   { method: 'PATCH', path: '/pipeline/customers/:id/interests/:serviceCode', handler: pipeline.saveLeadInterest },
+  // (20270529000100) the sales stage, its history, the lost reasons
+  { method: 'GET', path: '/pipeline/customers/:id/stage', handler: pipeline.leadStage },
+  { method: 'POST', path: '/pipeline/customers/:id/stage', handler: pipeline.setLeadStage, options: S },
   { method: 'GET', path: '/pipeline/customers/:id/pitches', handler: pipeline.leadPitches },
   { method: 'POST', path: '/pipeline/customers/:id/pitches', handler: pipeline.addLeadPitch },
   { method: 'POST', path: '/pipeline/customers/:id/send-to-accounts', handler: pipeline.sendToAccounts, options: S },

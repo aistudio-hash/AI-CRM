@@ -19,6 +19,7 @@ import type {
   Conversation,
   LeadPitch,
   LeadServiceInterest,
+  LeadStageInfo,
   ServicePackage,
   PartPaymentsPage,
   PaymentOverview,
@@ -54,6 +55,7 @@ import {
   conversationSchema,
   leadInterestSaveSchema,
   leadPitchAddSchema,
+  leadStageSetSchema,
   serviceCodeParamSchema,
   servicePackageCreateSchema,
   servicePackageSaveSchema,
@@ -745,6 +747,18 @@ export class PipelineService {
     const customerId = parse(uuidSchema, id);
     await this.repo.saveLeadInterest(customerId, parse(serviceCodeParamSchema, serviceCode), parse(leadInterestSaveSchema, body));
     return this.repo.leadInterests(customerId);
+  }
+
+  // The sales stage and its history (20270529000100). The database decides who may read and change it.
+  leadStage(id: string): Promise<LeadStageInfo> {
+    return this.repo.leadStage(parse(uuidSchema, id));
+  }
+
+  async setLeadStage(id: string, body: unknown): Promise<LeadStageInfo> {
+    const customerId = parse(uuidSchema, id);
+    const v = parse(leadStageSetSchema, body);
+    await this.repo.setLeadStage(customerId, v.stage, v.reasonCode ?? null, v.note ?? null);
+    return this.repo.leadStage(customerId);
   }
 
   leadPitches(id: string): Promise<LeadPitch[]> {
