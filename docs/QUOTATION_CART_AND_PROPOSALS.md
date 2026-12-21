@@ -322,3 +322,24 @@ who shares the payment details. There is no online payment on this page, and acc
 * The final offer band reads **Your personalised quotation · Quotation amount** and opens the checkout-style offer screen (a real discount only,
   otherwise the quotation's own validity date).
 * Acceptance screenshots (salon example, 390 px): `docs/screenshots/proposal-acceptance/`.
+
+## Recommendations are new services only; Add to Cart moves them into the quotation (migration 20270601000100)
+
+* **The logic:** the complete catalogue → minus every service already in the quotation → matched with the research's problems → new,
+  priced services. `private.proposal_offers` excludes a quoted service by its **service code**, or by the **service itself** (its name
+  without the plan or duration), never only by its package: a quotation with WhatsApp API Panel Monthly is never offered the Semi-Annual or
+  Annual panel, and one with CRM Integration is never offered CRM Integration. A research problem whose service is already quoted is no
+  longer returned (before, it came back marked "included"). The quotation's own lines are never a source of recommendations, in the
+  database or on the page.
+* **Business problems. Our solutions.** Each recommendation is a row: the identified problem (from the research) → the recommended
+  service, its benefit, its authorised price and **+ Add to Cart**. A catalogue service matched by a rule instead of a research problem says
+  "Why we suggest it" with its reason; it is never labelled as a problem.
+* **Add to Cart** moves the service into **Your Final Quotation** (below the Business Associate's "Original quotation item" lines), removes
+  it from the recommendations, and updates the totals. ✕ in the quotation puts it back among the recommendations.
+* **View your final offer** opens the checkout-style screen: the selected services, the original quotation value, the additional services,
+  the approved discount (only when the quotation carries one), GST, the final payable amount, the quotation's own deadline ("This
+  discounted offer is valid until …" / "This quotation is valid until …"), **Accept & Proceed to Payment** and **Negotiate**.
+* **Payment:** there is no online payment integration for proposals. Accepting records the answer with the chosen services and notifies
+  the Business Associate (the existing `proposal_public_respond`), who raises the invoice with the payment details through Accounts as before;
+  the page says so and never marks anything paid.
+* Acceptance screenshots (CRM Integration as the original product, 390 px): `docs/screenshots/proposal-acceptance/`.

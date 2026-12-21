@@ -1,7 +1,8 @@
-// Browser test of the client's proposal website (src/components/quotations/PublicProposalPage.tsx) against a fake public API: the ten parts in
-// order, a #section link scrolling after load, research shown only when there is some, a research problem with its Amuwa service, "Already included" for a quoted service, Add to my
-// quotation updating the total, the final offer, a negotiation carrying the chosen services and the expected price, the mobile cart bar, and
-// nothing scrolling sideways at 390 px. The database prices the chosen services again (supabase/tests/quotation_proposals_test.sql).
+// Browser test of the client's proposal website (src/components/quotations/PublicProposalPage.tsx) against a fake public API: the four parts in
+// order, a #section link scrolling after load, research shown only when there is some, each identified problem with a NEW service (never one
+// already quoted), Add to Cart moving it into the quotation and out of the recommendations with the total updating, the final offer screen,
+// a negotiation carrying the chosen services and the expected price, the mobile cart bar, and nothing scrolling sideways at 390 px. The
+// database decides which services are new and prices the chosen ones again (supabase/tests/quotation_proposals_test.sql).
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -58,39 +59,46 @@ try {
   await page.goto(`${base}/?t=${'T'.repeat(40)}`);
   await page.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();
   const heads = await page.locator('h1, section h2').allInnerTexts();
-  const want = ['Ruby Jewellers', "You're in the right place", 'What we found about Ruby Jewellers', 'Recommended for your business', 'Your smarter business starts here'];
+  const want = ['Ruby Jewellers', "You're in the right place", 'What we found about Ruby Jewellers', 'Your Final Quotation', 'Your smarter business starts here'];
   check(want.map(w => heads.findIndex(h => h.includes(w))).every((x, i, a) => x >= 0 && (i === 0 || x > a[i - 1])), 'the parts come in the approved order: introduction, business analysis, your package, final offer', heads);
   const inAnalysis = await page.locator('#research').evaluate(r => !!r.querySelector('#solutions'));
   const inPackage = await page.locator('#pricing').evaluate(r => !!r.querySelector('#brands'));
   check(inAnalysis && inPackage, 'challenges and solutions sit in the business analysis; the brands in the package');
   check(await page.getByText('Rated 4.6 on Google from 120 reviews').isVisible() && await page.getByText('Gold Palace').first().isVisible(), 'the research shows strengths and competitors');
-  check(await page.getByText('Missed customer enquiries').isVisible() && await page.locator('#solutions').getByText('Customers cannot message you on WhatsApp').count() === 0
-        && (await page.getByTestId('covered-note').innerText()).includes('WhatsApp API Panel'), 'Problem -> Solution offers only services outside the quotation; a quoted one is named once as already in the quotation');
+  const recs = page.getByTestId('recommendations');
+  check(await recs.getByText('Missed customer enquiries').isVisible() && await recs.getByText('WhatsApp Chatbot').isVisible()
+        && await recs.getByText('Customers cannot message you on WhatsApp').count() === 0 && await recs.getByText('WhatsApp API Panel').count() === 0,
+    'Problem -> Solution: an identified problem with a NEW service; the quoted WhatsApp API Panel is never recommended (even an old "included" offer)');
+  check(await recs.getByText('Template Approval').isVisible() && await recs.getByText('Why we suggest it').isVisible(), 'a catalogue service without a research problem is recommended with its reason, never labelled as a problem');
   const total = () => page.getByTestId('quote-total').innerText();
   // the total counts to its new value in about 200 ms
   const totalBecomes = async x => { for (let i = 0; i < 20 && !(await total()).includes(x); i++) await page.waitForTimeout(50); return (await total()).includes(x); };
   check((await total()).includes('2,360'), 'the total starts at the Business Associate\'s quotation');
-  await page.getByRole('button', { name: 'Add to Cart' }).click();
-  check(await totalBecomes('3,540') && await page.getByRole('button', { name: 'Added' }).getAttribute('aria-pressed') === 'true', 'adding the chatbot (₹1,000 + GST) updates the total to ₹3,540');
-  await page.getByRole('button', { name: 'Undo' }).click();
-  check(await totalBecomes('2,360') && await page.getByRole('button', { name: 'Add WhatsApp Chatbot' }).getAttribute('aria-pressed') === 'false', 'Undo takes the added service out again (the cart follows)');
-  await page.getByRole('button', { name: 'Add to Cart' }).click();
+  await page.getByRole('button', { name: 'Add WhatsApp Chatbot' }).click();
+  check(await totalBecomes('3,540') && await recs.getByText('WhatsApp Chatbot').count() === 0 && await page.getByTestId('quote-cart').getByText('WhatsApp Chatbot').isVisible(),
+    '+ Add to Cart: the chatbot (₹1,000 + GST) moves into the quotation, leaves the recommendations, and the total becomes ₹3,540');
+  await page.getByRole('button', { name: 'Remove WhatsApp Chatbot' }).click();
+  check(await totalBecomes('2,360') && await recs.getByText('WhatsApp Chatbot').isVisible() && await page.getByTestId('quote-cart').getByText('WhatsApp Chatbot').count() === 0, 'removing it from the quotation puts it back among the recommendations');
+  await page.getByRole('button', { name: 'Add WhatsApp Chatbot' }).click();
   check(await totalBecomes('3,540'), 'adding it again updates the total once more');
   check(await page.getByRole('button', { name: /View your final offer/ }).count() === 1, '"View your final offer" appears once on a wide screen (the final offer section)');
   check(await page.getByRole('link', { name: 'WhatsApp' }).isVisible() && await page.getByRole('link', { name: 'Call' }).isVisible(), 'the associate can be reached on WhatsApp and by phone when a number exists');
-  check(await page.getByText(/Tap \+ to add a service/).isVisible(), 'the pricing hint shows when there is something to add');
-  check(await page.locator('#solutions').getByText('Template Approval').count() === 0 && await page.getByTestId('quote-cart').getByText('Simplify campaign template setup').isVisible(), 'a catalogue recommendation without a research challenge is offered in the cart, with its reason');
-  check(await page.getByTestId('quote-cart').getByText('Original quotation item').count() === 1 && await page.getByTestId('quote-cart').getByText('Your Quotation Cart').isVisible(), 'the Business Associate\'s line stays in the cart as the original quotation item');
+  check(await page.getByText(/plus each service you add above/).isVisible(), 'the pricing hint shows when there is something to add');
+  check(await page.getByTestId('quote-cart').getByText('Template Approval').count() === 0, 'a recommendation not added is not in the quotation');
+  check(await page.getByTestId('quote-cart').getByText('Original quotation item').count() === 1, 'the Business Associate\'s line stays in the quotation as the original quotation item');
   check(await page.getByText('Your personalised quotation').isVisible(), 'the final offer band names the personalised quotation and its amount');
   await page.getByRole('button', { name: 'Add Template Approval' }).click();
   check(await totalBecomes('4,720') && (await page.getByTestId('quote-pretax').innerText()).includes('4,000') && await page.getByTestId('quote-cart').getByText('3 selected services').isVisible(), '+ adds the service: the total, the amount before GST and the count update');
+  check(await page.getByText(/Every recommended service is in your quotation now/).isVisible(), 'with everything added, the recommendations say so');
   await page.getByRole('button', { name: 'Remove Template Approval' }).click();
-  check(await totalBecomes('3,540'), 'the selected state removes it again');
-  check(await page.getByRole('button', { name: 'Remove WhatsApp Chatbot' }).getAttribute('aria-pressed') === 'true', 'a service added from the challenges shows as selected in the cart');
+  check(await totalBecomes('3,540'), 'removing it brings the total back');
   check(await page.locator('input').evaluateAll(els => els.filter(e => e.type !== 'hidden' && !e.className.includes('hidden')).length) === 0, 'the client cannot type a price into the quotation');
   await page.getByRole('button', { name: /View your final offer/ }).click();
   const dlg = page.getByRole('dialog', { name: 'Your final offer' });
   check(await dlg.getByText('WhatsApp Chatbot').isVisible() && (await dlg.innerText()).includes('3,540') && (await dlg.innerText()).includes('3 January 2027'), 'the final offer lists the chosen services, the total and the validity');
+  const bd = await dlg.getByTestId('offer-breakdown').innerText();
+  check(/Original quotation value\s*₹2,000/.test(bd) && /Additional services \(1\)\s*\+ ₹1,000/.test(bd) && !/discount/i.test(bd) && await dlg.getByRole('button', { name: 'Accept & Proceed to Payment' }).isVisible(),
+    'the offer screen: original value, additional charges, no discount unless approved, and Accept & Proceed to Payment', bd);
   check(!/%\s*off|countdown|hurry|limited time/i.test(await dlg.innerText()), 'no invented discount, deadline or countdown');
   await dlg.getByRole('button', { name: 'Negotiate' }).click();
   await page.getByLabel(/price you expect/).fill('3000');
@@ -115,7 +123,7 @@ try {
   await phone.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();
   check(await phone.getByText(/being prepared/).isVisible() && await phone.getByText('Add to Cart').count() === 0, 'no research: a short message, nothing invented and nothing to add');
   check(await phone.getByText(/Tap \+ to add a service/).count() === 0, 'the pricing hint is hidden when nothing can be added');
-  check(await phone.getByText('Included in your plan').isVisible(), 'a quoted service without a research challenge is shown as included in the plan');
+  check(await phone.getByTestId('recommendations').count() === 0, 'without offers nothing is recommended, and the quotation\'s own services are never shown as recommendations');
   // research the Business Associate approved no written insights for: the challenges the saved research found still show (never "being prepared")
   await phone.route('**/api/v1/public/proposals/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: snapshot({ insights: {} }) }) }));
   await phone.goto(`${base}/?t=${'R'.repeat(40)}`);
