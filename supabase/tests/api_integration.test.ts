@@ -19949,6 +19949,19 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check((await sak(KEY, '/leads')).status === 401 && (await sak(KEY2, '/leads')).status === 200, 'sales automation API: the old key stops at once, the new one works');
 }
 
+// Recommended services the Business Associate prices (20270602000100): a session, a valid body, and a proposal the caller may see
+{
+  const id = '00000000-0000-4000-8000-0000000000a1';
+  let r = await api(null, 'GET', `/proposals/${id}/recommendations`);
+  check(r.status === 401, 'recommendation prices API: needs a session (401)', r);
+  r = await api('a', 'PATCH', `/proposals/${id}/recommendations`, { items: [{ ref: 'AI_WEBSITE', price: -5 }] });
+  check(r.status === 422, 'recommendation prices API: a selling price of 0 or less is refused (422)', r);
+  r = await api('a', 'PATCH', `/proposals/${id}/recommendations`, { items: [{ ref: 'AI_WEBSITE', price: 15000, total: 1 }] });
+  check(r.status === 422, 'recommendation prices API: no field beyond the reference, the choice and the selling price (422)', r);
+  r = await api('a', 'GET', `/proposals/${id}/recommendations`);
+  check(r.status === 404, 'recommendation prices API: an unknown proposal is not found (404)', r);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

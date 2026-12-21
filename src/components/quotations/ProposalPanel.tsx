@@ -9,6 +9,7 @@ import { Card, CardHead } from '../tasks/head/headParts';
 import { ErrorBanner, Spinner } from '../team-member/pipeline/shared';
 import { dateText, tcBtn, tcInput, tcSelect } from '../telecaller/ui';
 import { ProposalView } from './PublicProposalPage';
+import { ProposalRecommendations } from './ProposalRecommendations';
 import { confirmAction } from '../feedback/AppFeedback';
 
 const PRESETS = ['jewellery', 'restaurant', 'healthcare', 'salon', 'retail', 'education', 'realestate', 'fitness', 'general'];
@@ -201,6 +202,8 @@ export const ProposalPanel: React.FC<{ quotation: QuotationDetail }> = ({ quotat
                 <button type="button" className={tcBtn.secondary} disabled={p.insightsApproved && !dirty} onClick={() => void onApprove()}><CheckCircle2 className="w-4 h-4" aria-hidden="true" /> {busy === 'approve' ? 'Approving…' : 'Approve insights'}</button>
               </div>
             </fieldset>
+
+            <ProposalRecommendations proposalId={p.id} editable={p.isMine} onSaved={load} />
 
             <div className="flex flex-col sm:flex-row sm:items-end gap-2">
               <div className="flex items-center gap-2 flex-1">

@@ -133,6 +133,43 @@ try {
   await phone.goto(`${base}/?t=${'O'.repeat(40)}`);
   await phone.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();
   check(await phone.getByText(/being prepared/).count() === 0 && await phone.getByText(/A family jeweller in Pune/).first().isVisible(), 'a research overview alone is shown, not "being prepared"');
+  // 20270602000100: the four states, never "Your quotation already covers what we found"
+  check(await phone.getByText(/We found no additional services you need/).isVisible() && await phone.getByText(/already covers/).count() === 0, 'research with nothing new to add says so plainly');
+  await phone.route('**/api/v1/public/proposals/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: snapshot({ insights: {}, offers: [] }) }) }));
+  await phone.goto(`${base}/?t=${'N'.repeat(40)}`);
+  await phone.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();
+  check(await phone.getByText(/research is not completed yet/).isVisible(), 'no research: the recommendations say the research is not completed');
+  const posted = [];
+  const unpricedOffers = [
+    { key: 1, challenge: 'Customers who search for you find no page of your own', benefit: 'A place to see services and send an inquiry', service: 'AI Website', included: false, plan: null, description: null, price: null, gstRate: 18, status: 'REQUEST_PRICE' },
+    { key: 2, challenge: 'A problem Amuwa has no product for', benefit: null, service: 'Not sold by Amuwa', included: false, plan: null, description: null, price: null, gstRate: 18, status: 'NO_PRODUCT' }
+  ];
+  await phone.route('**/api/v1/public/proposals/**', route => {
+    const req = route.request();
+    if (req.method() === 'POST') { posted.push(req.postDataJSON()); return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: { response: 'CHANGES_REQUESTED', version: 1, respondedAt: '2026-12-19T10:00:00Z' } }) }); }
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: snapshot({ offers: unpricedOffers }) }) });
+  });
+  await phone.goto(`${base}/?t=${'U'.repeat(40)}`);
+  await phone.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();
+  const urecs = phone.getByTestId('recommendations');
+  check(await urecs.getByText('Customers who search for you find no page of your own').isVisible() && await urecs.getByText('Price on request').isVisible()
+    && await urecs.getByRole('button', { name: 'Request price for AI Website' }).isVisible() && await urecs.getByText('Add to Cart').count() === 0,
+    'a research problem whose service has no price is shown with Request Price, never hidden and never addable');
+  check(await urecs.getByText('A problem Amuwa has no product for').isVisible() && await urecs.getByText(/will advise you on this/).isVisible(), 'a problem with no Amuwa product is still shown');
+  check(await phone.getByText(/Use Request Price/).isVisible(), 'the recommendations explain that the price is on request');
+  await urecs.getByRole('button', { name: 'Request price for AI Website' }).click();
+  check((await phone.locator('textarea').inputValue()).includes('Please share the price for AI Website.'), 'Request Price opens the message to the Business Associate with the service named');
+  await phone.getByRole('button', { name: /Send to Asha Patil/ }).click();
+  await phone.waitForTimeout(300);
+  check(posted.length === 1 && posted[0].kind === 'CHANGES_REQUESTED' && posted[0].note.includes('AI Website') && (posted[0].addons ?? []).length === 0, 'the price request reaches the Business Associate as a request, with nothing added', posted);
+  // the Business Associate's selling price: the same service is added to the cart and the total updates
+  await phone.route('**/api/v1/public/proposals/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: snapshot({ offers: [{ ...unpricedOffers[0], price: 15000, status: 'PRICED' }] }) }) }));
+  await phone.goto(`${base}/?t=${'P'.repeat(40)}`);
+  await phone.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();
+  await phone.getByRole('button', { name: 'Add AI Website' }).click();
+  await phone.waitForFunction(() => document.querySelector('[data-testid="quote-total"]')?.textContent?.includes('20,060'), null, { timeout: 4000 }).catch(() => {});
+  check(await phone.getByTestId('quote-cart').getByText('AI Website').isVisible() && (await phone.getByTestId('quote-total').innerText()).includes('20,060'),
+    'a service priced by the Business Associate is added to the quotation and the total updates (₹2,360 + ₹15,000 + GST)');
   await phone.close();
 } finally {
   await browser.close();

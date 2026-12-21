@@ -1,5 +1,5 @@
 import type {
-  CatalogImportResult, CatalogList, CatalogPackage, ProposalDetail, ProposalInsights, ProposalList, ProposalSummary, ProposalTheme, ProposalWhatsAppRequest,
+  CatalogImportResult, CatalogList, CatalogPackage, ProposalDetail, ProposalInsights, ProposalRecommendation, ProposalList, ProposalSummary, ProposalTheme, ProposalWhatsAppRequest,
   PublicProposal, PublicProposalAnswer, PublicProposalExpired
 } from '../../../shared/contracts';
 import { api } from './client';
@@ -20,6 +20,9 @@ export const proposalsApi = {
   prepare: (quotationId: string, b: { insights?: ProposalInsights; theme?: ProposalTheme; themeSource?: 'AI' | 'PRESET' }) =>
     api.patch<ProposalDetail>(`/quotations/${quotationId}/proposal`, b),
   theme: (quotationId: string, mode: 'AI' | 'PRESET', preset?: string) => api.post<ProposalDetail>(`/quotations/${quotationId}/proposal/theme`, { mode, preset }),
+  recommendations: (id: string) => api.get<ProposalRecommendation[]>(`/proposals/${id}/recommendations`),
+  setRecommendations: (id: string, items: { ref: string; include: boolean; requestPrice: boolean; price: number | null }[]) =>
+    api.patch<ProposalRecommendation[]>(`/proposals/${id}/recommendations`, { items }),
   approveInsights: (id: string) => api.post<ProposalDetail>(`/proposals/${id}/approve-insights`),
   publish: (id: string) => api.post<ProposalDetail>(`/proposals/${id}/publish`),
   shared: (id: string) => api.post<ProposalSummary>(`/proposals/${id}/shared`),

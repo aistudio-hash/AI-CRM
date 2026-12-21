@@ -343,3 +343,38 @@ who shares the payment details. There is no online payment on this page, and acc
   the Business Associate (the existing `proposal_public_respond`), who raises the invoice with the payment details through Accounts as before;
   the page says so and never marks anything paid.
 * Acceptance screenshots (CRM Integration as the original product, 390 px): `docs/screenshots/proposal-acceptance/`.
+
+## Recommended services the Business Associate prices (migration 20270602000100)
+
+**Why (verified on a scratch database with the seeded catalogue).** The seeded catalogue has a standard price only for the WhatsApp API Panel; no
+package carries a `service_code`, and the research recommends `crm_services` codes (AI_WEBSITE, APPOINTO, WHATSAPP_API, AI_CALLING,
+GBP_MANAGEMENT, SOCIAL_MEDIA_MANAGEMENT, META_ADS_MANAGEMENT) whose names differ from the package names. So before this change no research problem
+ever found a priced package, every offer was dropped, and the page said "Your quotation already covers what we found." That sentence was wrong.
+
+**The mapping (`public.research_service_map`, one central table for every Business Associate).** A research service code → the catalogue
+package service it is sold as. Seeded only with what the code and data verify:
+
+| Research service | Catalogue package | Status |
+| --- | --- | --- |
+| WHATSAPP_API (WhatsApp API) | WhatsApp API Panel | Verified: the same WhatsApp Business API channel (20261120000100: the service carries the message package; the catalogue sells the channel as the panel, with its recharges) |
+| APPOINTO (Appointo) | none | Not mapped: Appointo is a booking app with its own e-mail account (onboarding item APPOINTO_EMAIL_ACCESS); Booking Automation is a WhatsApp automation. Similar purpose, not the same product |
+| AI_CALLING (AI Calling) | none | Not mapped: two different packages match (AI Calling Package (recharges, panel & set-up), AI Calling Automation). The owner decides which |
+| AI_WEBSITE, GBP_MANAGEMENT, SOCIAL_MEDIA_MANAGEMENT, META_ADS_MANAGEMENT | none | No catalogue package exists |
+
+A research service with no mapped package is offered **as itself**: `crm_services` is the quotation's other catalogue (a service line at the
+BA's typed price in `ba_quote_calc`). To add a verified pair later:
+`insert into public.research_service_map (research_code, catalog_service, note) values ('AI_CALLING', 'AI Calling Automation', 'Confirmed by …') on conflict do nothing;`
+
+**The Business Associate's prices (proposal panel → "Additional Recommended Services").** Each row shows the identified problem (or "Why we
+suggest it" for a catalogue suggestion), the recommended solution, the standard price or "Standard package price unavailable", an optional selling
+price, "Include as optional recommendation" and "Client must request pricing". Saved with `PATCH /proposals/:id/recommendations` →
+`public.proposal_set_recommendations` (the proposal's owner, a Business Associate; stored in `quotation_proposals.recommendation_prices`; audited
+as PROPOSAL_RECOMMENDATIONS_PRICED). The rule is the BA quotation's (20270526000100): any price above 0 where there is no standard price, at or
+above the standard price where there is one, no Department Head step. The catalogue is never changed. The recommendations are never added to the
+quotation and are not needed to finalise it. They reach the client on the next **Publish**.
+
+**What the client sees (`offers[].status`).** PRICED: price and **+ Add to Cart** (moves into the quotation; the server prices it again from
+the published version, whether package or service). REQUEST_PRICE: "Price on request" and **Request Price**, which opens the negotiation form with
+"Please share the price for …" (the existing answer and notification to the BA). NO_PRODUCT: the problem with "{BA} will advise you on this". The
+lead line distinguishes: services to add / services with price on request / problems with no Amuwa product yet / no additional services /
+research not completed. A research problem is never hidden for want of a price. Versions published before this keep their offers (always priced).
