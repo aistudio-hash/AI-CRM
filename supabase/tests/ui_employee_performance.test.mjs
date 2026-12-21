@@ -179,6 +179,20 @@ try {
     await page.getByLabel('To date').fill('2026-12-01');
     check(await page.getByRole('alert').filter({ hasText: '93 days' }).isVisible() && await page.getByTestId('perf-view').isDisabled(), `${label}: a period over 93 days is refused on screen`);
 
+    // opt-in pictures (PERF_SHOT_DIR): the Daily report of one employee of each job role, from the fake API's sample employees
+    if (process.env.PERF_SHOT_DIR && label === 'desktop') {
+      state.empty = false; state.fail = false;
+      await page.getByRole('button', { name: 'Daily', exact: true }).click();
+      for (const [who, file] of [['Asha Telecaller (Telecaller)', 'telecaller'], ['Bina Associate (Business Associate)', 'business-associate'], ['Sunil Executive (Sales Executive)', 'sales-executive']]) {
+        await field('Employee Name').selectOption({ label: who });
+        await page.getByTestId('perf-view').click();
+        await page.getByTestId('perf-report').waitFor();
+        await page.waitForTimeout(150);
+        await page.getByTestId('hr-employee-performance').screenshot({ path: path.join(process.env.PERF_SHOT_DIR, `daily-${file}.png`) });
+      }
+      await page.getByRole('button', { name: 'Weekly', exact: true }).click();
+    }
+
     // the other states
     await page.getByRole('button', { name: 'Weekly', exact: true }).click();
     await field('Employee Name').selectOption({ label: 'All Employees' });
