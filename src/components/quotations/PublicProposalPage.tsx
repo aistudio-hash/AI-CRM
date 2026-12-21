@@ -108,12 +108,12 @@ const Wrap: React.FC<{ children: React.ReactNode; className?: string }> = ({ chi
 const Part: React.FC<{ theme: ProposalTheme; id: string; kicker: string; title: string; lead?: string; children: React.ReactNode; tint?: boolean }> = ({ theme: t, id, kicker, title, lead, children, tint }) => {
   const look = lookOf(t);
   return (
-    <section id={id} aria-label={title} className="scroll-mt-4 py-12 lg:py-20" style={tint ? { backgroundColor: t.background, backgroundImage: `linear-gradient(${t.primary}0b, ${t.primary}0b)` } : undefined}>
+    <section id={id} aria-label={title} className="scroll-mt-2 py-8 lg:py-12" style={tint ? { backgroundColor: t.background, backgroundImage: `linear-gradient(${t.primary}0b, ${t.primary}0b)` } : undefined}>
       <Wrap className="pp-reveal">
         <p className="text-xs font-bold uppercase tracking-[0.22em]" style={{ color: ink(t.accent, t.background, t.primary) }}>{kicker}</p>
-        <h2 className="mt-2 text-[28px] sm:text-4xl leading-tight" style={{ color: t.primary, fontFamily: stack(look.display, t.font === 'serif'), fontWeight: look.weight }}>{title}</h2>
-        {lead && <p className="mt-3 max-w-2xl text-[15px] sm:text-base" style={{ color: t.muted }}>{lead}</p>}
-        <div className="mt-8 sm:mt-10">{children}</div>
+        <h2 className="mt-1 text-[22px] sm:text-[28px] leading-tight" style={{ color: t.primary, fontFamily: stack(look.display, t.font === 'serif'), fontWeight: look.weight }}>{title}</h2>
+        {lead && <p className="mt-1.5 max-w-2xl text-sm sm:text-[15px] line-clamp-2" style={{ color: t.muted }}>{lead}</p>}
+        <div className="mt-4 sm:mt-6">{children}</div>
       </Wrap>
     </section>
   );
@@ -250,22 +250,22 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
   const ghostBtn = 'inline-flex items-center justify-center gap-2 min-h-[48px] px-6 rounded-xl font-bold border-2 transition-colors disabled:opacity-60';
   const chip = 'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold';
   const validText = day(data.validUntil ?? data.expiresAt);
-  const tile = (C: typeof Gem) => <span className="inline-flex w-11 h-11 shrink-0 items-center justify-center rounded-xl" style={{ background: `${t.accent}26`, color: t.primary }}><C className="w-5 h-5" aria-hidden="true" /></span>;
+  const tile = (C: typeof Gem) => <span className="inline-flex w-9 h-9 shrink-0 items-center justify-center rounded-xl" style={{ background: `${t.accent}26`, color: t.primary }}><C className="w-[18px] h-[18px]" aria-hidden="true" /></span>;
   /** Research evidence with its numbers in bold ("222 Google reviews"). */
   const evidence = (x: string) => x.split(NUMBER).map((p, i) => (i % 2 ? <b key={i} className="font-bold" style={{ color: t.text }}>{p}</b> : p));
 
   const Summary = (
-    <div className={`${cardCls} p-5 sm:p-6`} style={card} data-testid="quote-summary">
+    <div className={`${cardCls} p-4 sm:p-5`} style={card} data-testid="quote-summary">
       <p className="text-xs font-bold uppercase tracking-[0.18em]" style={{ color: eyebrow }}>Your quotation summary</p>
-      <dl className="mt-4 space-y-2 text-[15px]">
+      <dl className="mt-3 space-y-1.5 text-sm">
         <div className="flex justify-between gap-3"><dt style={{ color: t.muted }}>Subtotal</dt><dd>{money(inv.subtotal)}</dd></div>
         {inv.discountTotal > 0 && <div className="flex justify-between gap-3"><dt style={{ color: t.muted }}>Discounts</dt><dd>- {money(inv.discountTotal)}</dd></div>}
         {added.length > 0 && <div className="flex justify-between gap-3"><dt style={{ color: t.muted }}>Added by you ({added.length})</dt><dd>{money(addNet)}</dd></div>}
         <div className="flex justify-between gap-3"><dt style={{ color: t.muted }}>GST</dt><dd>{inv.gstApplicable ? money(inv.taxTotal + addTax) : 'Not applicable'}</dd></div>
       </dl>
-      <div className="mt-5 rounded-2xl p-5 text-white" style={{ background: t.primary, backgroundImage: pattern(look.motif) }}>
+      <div className="mt-3 rounded-2xl p-4 text-white" style={{ background: t.primary, backgroundImage: pattern(look.motif) }}>
         <p className="text-xs font-semibold uppercase tracking-wider opacity-90">Final quotation value</p>
-        <p className="mt-1 text-3xl sm:text-[34px] font-extrabold tabular-nums" data-testid="quote-total">{money(shownTotal)}</p>
+        <p className="mt-0.5 text-[28px] font-extrabold tabular-nums" data-testid="quote-total">{money(shownTotal)}</p>
       </div>
       <p className="sr-only" aria-live="polite">Final quotation value {money(total)}</p>
       <p className="mt-3 flex items-center gap-1.5 text-sm" style={{ color: t.muted }}><Clock3 className="w-4 h-4" aria-hidden="true" /> Valid until {validText}</p>
@@ -286,34 +286,34 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
         {/* 1. Amuwa branding and the client's business */}
         <header className="relative overflow-hidden text-white" style={{ backgroundColor: t.primary, backgroundImage: `radial-gradient(ellipse at 85% 30%, ${t.accent}40, transparent 55%), ${pattern(look.motif)}` }}>
           <Wrap>
-            <div className="flex flex-wrap items-center gap-3 py-4 border-b border-white/15">
-              <span className="w-12 h-12 rounded-xl bg-white p-1.5 shrink-0"><img src="/amuwa-logo.png" alt="Amuwa Corporation" width={48} height={48} className="w-full h-full object-contain" /></span>
+            <div className="flex flex-wrap items-center gap-3 py-3 border-b border-white/15">
+              <span className="w-10 h-10 rounded-xl bg-white p-1 shrink-0"><img src="/amuwa-logo.png" alt="Amuwa Corporation" width={48} height={48} className="w-full h-full object-contain" /></span>
               <div className="flex-1 min-w-[9rem]"><p className="font-extrabold leading-tight">Amuwa Corporation</p><p className="text-xs opacity-80">We Help The World To Find You</p></div>
               <p className="text-xs opacity-85 text-right">{data.quotationNo}{data.revision > 1 ? ` · rev. ${data.revision}` : ''}{preview ? ' · preview' : ''}{data.quotationDate ? <><br />{day(data.quotationDate)}</> : null}</p>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-[1fr_auto] items-center gap-8 py-14 sm:py-20 lg:py-24">
+            <div className="grid grid-cols-1 md:grid-cols-[1fr_auto] items-center gap-6 py-7 sm:py-10 lg:py-12">
               <div className="max-w-2xl">
                 <p className="text-xs font-semibold uppercase tracking-[0.24em] opacity-85">A growth plan prepared for</p>
-                <h1 className="mt-3 text-[40px] sm:text-5xl lg:text-[56px] leading-[1.05] break-words" style={display}>{biz.name}</h1>
-                {(biz.category || biz.city) && <div className="mt-4 flex flex-wrap gap-2">
+                <h1 className="mt-2 text-[30px] sm:text-[40px] lg:text-[48px] leading-[1.05] break-words" style={display}>{biz.name}</h1>
+                {(biz.category || biz.city) && <div className="mt-3 flex flex-wrap gap-2">
                   {[biz.category, biz.city].filter(Boolean).map(x => <span key={x} className={`${chip} bg-white/15`}>{x}</span>)}
                 </div>}
-                <p className="mt-5 text-base sm:text-lg opacity-95 leading-relaxed">
+                <p className="mt-3 text-[15px] sm:text-base opacity-95 leading-relaxed line-clamp-3">
                   {person ? `${person}, ` : ''}{ins.overview || `${person ? 'here' : 'Here'} is how ${biz.name} can win more customers, answer every enquiry on time and grow with smart automation.`}
                 </p>
-                <div className="mt-8 flex flex-wrap gap-3">
-                  <a href="#solutions" onClick={goTo('solutions')} className="inline-flex items-center gap-2 min-h-[48px] px-6 rounded-xl bg-white font-bold" style={{ color: t.primary }}>See your plan <ArrowRight className="w-4 h-4" aria-hidden="true" /></a>
-                  <span className="inline-flex items-center gap-1.5 min-h-[48px] px-4 rounded-xl bg-white/15 text-sm font-semibold"><Clock3 className="w-4 h-4" aria-hidden="true" /> Valid until {validText}</span>
+                <div className="mt-5 flex flex-wrap gap-2">
+                  <a href="#solutions" onClick={goTo('solutions')} className="inline-flex items-center gap-2 min-h-[44px] px-5 rounded-xl bg-white font-bold" style={{ color: t.primary }}>See your plan <ArrowRight className="w-4 h-4" aria-hidden="true" /></a>
+                  <span className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl bg-white/15 text-sm font-semibold"><Clock3 className="w-4 h-4" aria-hidden="true" /> Valid until {validText}</span>
                 </div>
               </div>
               {/* industry artwork: the theme's icon in rings drawn with the accent colour */}
-              <div aria-hidden="true" className="relative hidden md:flex items-center justify-center w-56 h-56 lg:w-72 lg:h-72">
+              <div aria-hidden="true" className="relative hidden md:flex items-center justify-center w-36 h-36 lg:w-44 lg:h-44">
                 <svg viewBox="0 0 240 240" className="absolute inset-0 w-full h-full">
                   <circle cx="120" cy="120" r="116" fill="none" stroke={t.accent} strokeOpacity="0.55" strokeWidth="1.5" />
                   <circle cx="120" cy="120" r="92" fill="none" stroke="#fff" strokeOpacity="0.2" strokeDasharray="2 8" />
                   <circle cx="120" cy="120" r="66" fill="#fff" fillOpacity="0.08" />
                 </svg>
-                <Icon className="relative w-20 h-20 lg:w-24 lg:h-24" color="#fff" strokeWidth={1.25} />
+                <Icon className="relative w-12 h-12 lg:w-16 lg:h-16" color="#fff" strokeWidth={1.25} />
               </div>
             </div>
           </Wrap>
@@ -321,14 +321,14 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
 
         {/* 2. Meet Amuwa Corporation: short, so the client's own research comes quickly */}
         <Part theme={t} id="amuwa" kicker="Meet Amuwa Corporation" title="You're in the right place. Let's make your business smarter."
-          lead="Amuwa helps businesses answer every customer instantly, follow up automatically and grow online, all from one simple platform.">
-          <ul className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          lead="Answer every customer instantly, follow up automatically and grow online, from one simple platform.">
+          <ul className="grid grid-cols-3 gap-2 sm:gap-3">
             {[{ icon: Bot, title: 'Automation', body: 'Replies, reminders and follow-ups that run themselves.' },
               { icon: MessageCircle, title: 'Engagement', body: 'Reach customers on the channels they already use.' },
               { icon: TrendingUp, title: 'Digital growth', body: 'Be found online and turn enquiries into sales.' }].map(x => (
-              <li key={x.title} className={`${cardCls} pp-lift p-5 flex items-start gap-3`} style={card}>
+              <li key={x.title} className={`${cardCls} pp-lift p-3 sm:p-4 flex flex-col sm:flex-row items-center sm:items-start gap-2 sm:gap-3 text-center sm:text-left`} style={card}>
                 {tile(x.icon)}
-                <div><p className="font-bold" style={{ color: t.primary }}>{x.title}</p><p className="mt-0.5 text-sm" style={{ color: t.muted }}>{x.body}</p></div>
+                <div><p className="text-sm sm:text-base font-bold" style={{ color: t.primary }}>{x.title}</p><p className="hidden sm:block mt-0.5 text-sm" style={{ color: t.muted }}>{x.body}</p></div>
               </li>
             ))}
           </ul>
@@ -338,14 +338,14 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
         <Part theme={t} id="research" kicker="Your business research" title={`What we found about ${biz.name}`} tint
           lead={hasResearch ? 'A short review of your business online, from the research we ran for you.' : undefined}>
           {hasResearch ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {researchCards.map(c => (
-                <div key={c.title} className={`${cardCls} pp-lift p-5 sm:p-6`} style={card}>
-                  <div className="flex items-center gap-3">{tile(c.icon)}<h3 className="text-lg font-bold" style={{ color: t.primary }}>{c.title}</h3></div>
-                  <ul className="mt-4 space-y-3">{c.items.slice(0, 5).map((x, i) => { const p = split(x); return (
+                <div key={c.title} className={`${cardCls} pp-lift p-4`} style={card}>
+                  <div className="flex items-center gap-2.5">{tile(c.icon)}<h3 className="text-base font-bold" style={{ color: t.primary }}>{c.title}</h3></div>
+                  <ul className="mt-3 space-y-2">{c.items.slice(0, 3).map((x, i) => { const p = split(x); return (
                     <li key={i} className="flex gap-2.5"><CheckCircle2 className="w-4 h-4 shrink-0 mt-1" aria-hidden="true" style={{ color: t.accent }} />
                       <div className="min-w-0">
-                        {p.title && <p className="font-bold text-[15px]" style={{ color: t.text }}>{p.title}</p>}
+                        {p.title && <p className="font-bold text-sm" style={{ color: t.text }}>{p.title}</p>}
                         <p className="text-sm line-clamp-2" title={p.body} style={{ color: t.muted }}>{evidence(p.body)}</p>
                       </div></li>); })}</ul>
                 </div>
@@ -357,25 +357,25 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
         {/* 4. The centrepiece: each research challenge, an arrow, and the Amuwa solution (included, or an approved package to add) */}
         <Part theme={t} id="solutions" kicker="Your challenges. Our solutions." title="How Amuwa solves what is holding you back"
           lead={rows.some(r => r.challenge) ? 'Each challenge comes from your research, with the Amuwa service that fixes it.' : 'The services in your plan and what each one does for you.'}>
-          <ul className="space-y-5">
-            {rows.map(o => {
+          <ul className="space-y-3">
+            {(rows.some(r => r.challenge) ? rows.filter(r => r.challenge) : rows).map(o => {
               const on = picked.includes(o.key);
               const line = o.included ? lineOf(o.service) : undefined;
               return (
-                <li key={o.key} className={`grid grid-cols-1 ${o.challenge ? 'md:grid-cols-[1fr_auto_1.25fr]' : ''} gap-3 md:items-stretch`}>
-                  {o.challenge && <div className={`${cardCls} p-5 sm:p-6`} style={{ background: t.background, borderColor: `${t.muted}33` }}>
+                <li key={o.key} className={`grid grid-cols-1 ${o.challenge ? 'md:grid-cols-[1fr_auto_1.25fr]' : ''} gap-2 md:gap-3 md:items-stretch`}>
+                  {o.challenge && <div className={`${cardCls} p-4`} style={{ background: t.background, borderColor: `${t.muted}33` }}>
                     <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: t.muted }}>Your challenge</p>
-                    {(() => { const c = split(o.challenge); return <><p className="mt-2 text-[17px] font-semibold leading-snug">{c.title || c.body}</p>{c.title && <p className="mt-1 text-[15px]" style={{ color: t.muted }}>{c.body}</p>}</>; })()}
+                    {(() => { const c = split(o.challenge); return <><p className="mt-1 text-[15px] font-semibold leading-snug">{c.title || c.body}</p>{c.title && <p className="mt-0.5 text-sm line-clamp-2" style={{ color: t.muted }}>{c.body}</p>}</>; })()}
                   </div>}
-                  {o.challenge && <div className="flex items-center justify-center" aria-hidden="true"><span className="w-11 h-11 rounded-full flex items-center justify-center text-white rotate-90 md:rotate-0 shadow-sm" style={{ background: t.primary }}><ArrowRight className="w-5 h-5" /></span></div>}
-                  <div className={`${cardCls} pp-lift p-5 sm:p-6 flex flex-col`} style={{ ...card, borderTopWidth: 4, borderTopColor: t.accent }}>
+                  {o.challenge && <div className="flex items-center justify-center" aria-hidden="true"><span className="w-8 h-8 rounded-full flex items-center justify-center text-white rotate-90 md:rotate-0 shadow-sm" style={{ background: t.primary }}><ArrowRight className="w-4 h-4" /></span></div>}
+                  <div className={`${cardCls} pp-lift p-4 flex flex-col`} style={{ ...card, borderTopWidth: 3, borderTopColor: t.accent }}>
                     <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: eyebrow }}>{o.challenge ? 'Our solution' : 'Included in your plan'}</p>
-                    <h3 className="mt-1.5 text-xl font-bold leading-snug" style={{ color: t.primary }}>{o.service}</h3>
+                    <h3 className="mt-1 text-lg font-bold leading-snug" style={{ color: t.primary }}>{o.service}</h3>
                     {(o.plan || line || o.price !== null) && <p className="mt-1 text-sm" style={{ color: t.muted }}>
                       {[o.plan, line ? money(line.total - line.gst) : o.price !== null ? `${money(o.price)}${inv.gstApplicable ? ' + GST' : ''}` : ''].filter(Boolean).join(' · ')}
                     </p>}
-                    {o.benefit && <p className="mt-2 text-[15px]" style={{ color: t.text }}>{o.benefit}</p>}
-                    <div className="mt-4 flex flex-wrap items-center gap-2 md:mt-auto md:pt-4">
+                    {o.benefit && <p className="mt-1 text-sm line-clamp-2" style={{ color: t.text }}>{o.benefit}</p>}
+                    <div className="mt-3 flex flex-wrap items-center gap-2 md:mt-auto md:pt-3">
                       {o.included ? <span className={chip} style={{ background: `${t.primary}12`, color: t.primary }}><CheckCircle2 className="w-4 h-4" aria-hidden="true" /> Already included</span>
                         : o.price === null ? null
                         : <>
@@ -392,50 +392,58 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
             })}
           </ul>
           {(ins.requirements ?? []).length > 0 && (
-            <div className={`${cardCls} mt-6 p-5 sm:p-6`} style={card}>
+            <div className={`${cardCls} mt-3 p-4`} style={card}>
               <p className="flex items-center gap-2 font-bold" style={{ color: t.primary }}><ListChecks className="w-5 h-5" aria-hidden="true" style={{ color: t.accent }} /> What you told us you need</p>
-              <ul className="mt-2 space-y-1 text-[15px] list-disc pl-5" style={{ color: t.muted }}>{ins.requirements!.map((x, i) => <li key={i}>{x}</li>)}</ul>
+              <ul className="mt-1.5 space-y-0.5 text-sm list-disc pl-5" style={{ color: t.muted }}>{ins.requirements!.map((x, i) => <li key={i}>{x}</li>)}</ul>
             </div>
           )}
         </Part>
 
-        {/* 5 and 6. The interactive price: the Business Associate's quotation is fixed; the client's additions update the total */}
-        <Part theme={t} id="pricing" kicker="Your quotation" title="Your plan and price" tint
-          lead={addable.length && !answered ? 'Your quoted services are fixed. Add a recommended service above and the total updates here.' : 'Your quoted services and the final price.'}>
-          <div className="grid grid-cols-1 lg:grid-cols-[1fr_22rem] gap-6 items-start">
-            <div className={`${cardCls} p-5 sm:p-6`} style={card}>
-              <p className="text-xs font-bold uppercase tracking-[0.18em]" style={{ color: eyebrow }}>In your quotation</p>
-              <ul className="mt-2 divide-y" style={{ borderColor: `${t.muted}22` }}>
+        {/* 5 and 6. The interactive price: the Business Associate's lines are fixed ("Included"); each extra service the database recommends
+            (research, companions of quoted services, the industry; priced from the catalogue) is added with + and the total updates */}
+        <Part theme={t} id="pricing" kicker="Your quotation" title="Recommended for your business" tint
+          lead={addable.length && !answered ? 'Your quoted services are fixed. Tap + to add a service; the total updates instantly.' : 'Your quoted services and the final price.'}>
+          <div className="grid grid-cols-1 lg:grid-cols-[1fr_22rem] gap-4 lg:gap-6 items-start">
+            <div className={`${cardCls} p-3 sm:p-4`} style={card} data-testid="quote-cart">
+              <ul className="space-y-2">
                 {inv.lines.map((l, i) => (
-                  <li key={i} className="py-4 flex items-start gap-3">
-                    <Lock className="w-4 h-4 mt-1 shrink-0" aria-label="Fixed price" style={{ color: t.muted }} />
+                  <li key={`l${i}`} className="flex items-center gap-3 rounded-xl border p-3" style={{ borderColor: `${t.muted}26`, background: t.background }}>
                     <div className="min-w-0 flex-1">
-                      <p className="font-semibold">{l.name}</p>
-                      <p className="text-sm" style={{ color: t.muted }}>{[l.plan, `Qty ${l.quantity}`, l.quantity > 1 ? `${money(l.unitPrice)} each` : ''].filter(Boolean).join(' · ')}</p>
-                      {l.discount > 0 && <p className="text-sm font-semibold" style={{ color: ink(t.accent, t.surface, t.primary) }}>{l.discountPct}% off: you save {money(l.discount)}</p>}
+                      <p className="font-semibold text-[15px] leading-snug">{l.name}</p>
+                      <p className="text-sm" style={{ color: t.muted }}>{[l.plan, l.quantity > 1 ? `Qty ${l.quantity}` : '', money(l.total - l.gst)].filter(Boolean).join(' · ')}</p>
+                      {l.discount > 0 && <p className="text-xs font-semibold" style={{ color: ink(t.accent, t.background, t.primary) }}>{l.discountPct}% off: you save {money(l.discount)}</p>}
                     </div>
-                    <p className="font-bold whitespace-nowrap tabular-nums">{money(l.total - l.gst)}</p>
+                    <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold shrink-0" style={{ background: `${t.primary}12`, color: t.primary }}><Lock className="w-3.5 h-3.5" aria-hidden="true" /> Included</span>
                   </li>
                 ))}
-              </ul>
-              {added.length > 0 && <>
-                <p className="mt-4 text-xs font-bold uppercase tracking-[0.18em]" style={{ color: eyebrow }}>Added by you</p>
-                <ul className="mt-2 divide-y" style={{ borderColor: `${t.muted}22` }}>
-                  {added.map(o => (
-                    <li key={o.key} className="py-4 flex items-start gap-3">
-                      <Plus className="w-4 h-4 mt-1 shrink-0" aria-hidden="true" style={{ color: t.primary }} />
-                      <div className="min-w-0 flex-1"><p className="font-semibold">{o.service}</p><p className="text-sm" style={{ color: t.muted }}>{[o.plan, 'Qty 1'].filter(Boolean).join(' · ')}</p></div>
-                      <p className="font-bold whitespace-nowrap tabular-nums">{money(o.price ?? 0)}</p>
-                      {!answered && <button type="button" onClick={() => toggle(o.key)} className="-my-2 w-11 h-11 inline-flex items-center justify-center rounded-lg" style={{ color: t.muted }} aria-label={`Remove ${o.service}`}><X className="w-4 h-4" /></button>}
+                {addable.map(o => {
+                  const on = picked.includes(o.key);
+                  return (
+                    <li key={`o${o.key}`} className="flex items-center gap-3 rounded-xl border p-3 transition-colors" style={{ borderColor: on ? t.primary : `${t.muted}26`, background: t.surface }}>
+                      <div className="min-w-0 flex-1">
+                        <p className="font-semibold text-[15px] leading-snug">{o.service}</p>
+                        {o.benefit && <p className="text-sm line-clamp-2" style={{ color: t.muted }}>{o.benefit}</p>}
+                        <p className="text-sm font-bold tabular-nums">{money(o.price ?? 0)}<span className="font-normal" style={{ color: t.muted }}>{o.plan ? ` · ${o.plan}` : ''}{inv.gstApplicable ? ' + GST' : ''}</span></p>
+                      </div>
+                      <button type="button" disabled={answered} aria-pressed={on} aria-label={on ? `Remove ${o.service}` : `Add ${o.service}`} onClick={() => toggle(o.key)}
+                        className="w-11 h-11 shrink-0 inline-flex items-center justify-center rounded-full border-2 transition-colors disabled:opacity-60"
+                        style={on ? { background: t.primary, borderColor: t.primary, color: '#fff' } : { borderColor: t.primary, color: t.primary }}>
+                        {on ? <Check className="w-5 h-5" aria-hidden="true" /> : <Plus className="w-5 h-5" aria-hidden="true" />}
+                      </button>
                     </li>
-                  ))}
-                </ul>
-              </>}
-              {(data.paymentTerms || data.timeline) && <div className="mt-4 space-y-1 text-sm" style={{ color: t.muted }}>
+                  );
+                })}
+              </ul>
+              <div className="mt-3 flex items-end justify-between gap-3 rounded-xl px-3 py-2.5" style={{ background: `${t.primary}0d` }}>
+                <div><p className="text-xs font-semibold uppercase tracking-wider" style={{ color: t.muted }}>Quotation total</p>
+                  <p className="text-xs" style={{ color: t.muted }}>{inv.lines.length + added.length} selected services · Before applicable GST</p></div>
+                <p className="text-xl font-extrabold tabular-nums" style={{ color: t.primary }} data-testid="quote-pretax">{money(inv.total - inv.taxTotal + addNet)}</p>
+              </div>
+              {(data.paymentTerms || data.timeline) && <div className="mt-3 space-y-0.5 text-sm" style={{ color: t.muted }}>
                 {data.paymentTerms && <p><b style={{ color: t.text }}>Payment terms:</b> {data.paymentTerms}</p>}
                 {data.timeline && <p><b style={{ color: t.text }}>Timeline:</b> {data.timeline}</p>}
               </div>}
-              <p className="mt-4 text-sm" style={{ color: t.muted }}>Prices are fixed here. Want a different price? Use Negotiate below and {ba} will get back to you.</p>
+              <p className="mt-2 text-xs" style={{ color: t.muted }}>Prices are fixed. Want a different price? Use Negotiate below and {ba} will get back to you.</p>
             </div>
             <div className={preview ? '' : 'lg:sticky lg:top-4'}>{Summary}</div>
           </div>
@@ -443,11 +451,11 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
 
         {/* 7. The Amuwa group's brands, large enough to read */}
         <Part theme={t} id="brands" kicker="Trusted brands" title="Part of the Amuwa group" lead="The brands behind the solutions in your plan.">
-          <ul className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+          <ul className="grid grid-cols-4 lg:grid-cols-8 gap-2 sm:gap-3">
             {GROUP_BRANDS.map(([f, n]) => (
-              <li key={f} className={`${cardCls} pp-lift bg-white flex flex-col items-center justify-center gap-2 p-4 h-36 sm:h-40`} style={{ borderColor: `${t.muted}22` }}>
-                <img src={`/logos/${f}.png`} alt={n} loading="lazy" className="h-20 sm:h-24 w-auto max-w-full object-contain" />
-                <span className="text-xs font-semibold text-slate-700">{n}</span>
+              <li key={f} className={`${cardCls} pp-lift bg-white flex flex-col items-center justify-center gap-1 p-2 h-24 sm:h-28`} style={{ borderColor: `${t.muted}22` }}>
+                <img src={`/logos/${f}.png`} alt={n} loading="lazy" className="h-12 sm:h-16 w-auto max-w-full object-contain" />
+                <span className="text-[10px] sm:text-xs font-semibold text-slate-700 text-center leading-tight">{n}</span>
               </li>
             ))}
           </ul>
@@ -468,8 +476,8 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
               <>
                 {data.response === 'CHANGES_REQUESTED' && <p className="mb-4 text-[15px]" style={{ color: t.muted }}>Thank you, we received your request. {a?.name ?? 'Your associate'} will send you an updated proposal on this same link.</p>}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <button type="button" disabled={!onAnswer} onClick={() => open('accept')} className={`${primaryBtn} min-h-[56px] text-lg`} style={{ background: t.primary }}><CheckCircle2 className="w-5 h-5" aria-hidden="true" /> Accept quotation</button>
-                  <button type="button" disabled={!onAnswer} onClick={() => open('changes')} className={`${ghostBtn} min-h-[56px] text-lg`} style={{ borderColor: t.primary, color: t.primary, background: t.surface }}><Handshake className="w-5 h-5" aria-hidden="true" /> Negotiate quotation</button>
+                  <button type="button" disabled={!onAnswer} onClick={() => open('accept')} className={`${primaryBtn} min-h-[52px] text-base`} style={{ background: t.primary }}><CheckCircle2 className="w-5 h-5" aria-hidden="true" /> Accept quotation</button>
+                  <button type="button" disabled={!onAnswer} onClick={() => open('changes')} className={`${ghostBtn} min-h-[52px] text-base`} style={{ borderColor: t.primary, color: t.primary, background: t.surface }}><Handshake className="w-5 h-5" aria-hidden="true" /> Negotiate quotation</button>
                 </div>
               </>
             ) : (
@@ -494,7 +502,7 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
               </form>
             )}
             {a && (a.name || phone || a.email) && (
-              <div className="mt-8 pt-6 border-t" style={{ borderColor: `${t.muted}33` }}>
+              <div className="mt-5 pt-4 border-t" style={{ borderColor: `${t.muted}33` }}>
                 <p className="font-semibold">Questions? Talk to {ba}{phone ? ` · +91 ${phone}` : ''}</p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   {phone && <a className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl border font-semibold" style={{ borderColor: `${t.primary}55`, color: t.primary, background: t.surface }} href={`https://wa.me/91${phone}`} target="_blank" rel="noopener noreferrer"><MessageCircle className="w-4 h-4" aria-hidden="true" /> WhatsApp</a>}
@@ -505,7 +513,7 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
             )}
           </div>
         </Part>
-        <footer className="py-10 flex items-center justify-center gap-2 text-sm" style={{ color: t.muted }}>
+        <footer className="py-6 flex items-center justify-center gap-2 text-sm" style={{ color: t.muted }}>
           <img src="/amuwa-logo.png" alt="" width={20} height={20} className="w-5 h-5 object-contain" /> Prepared by Amuwa Corporation for {biz.name}
         </footer>
       </div>
