@@ -1,6 +1,7 @@
 import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFImage, type PDFPage, type RGB } from 'pdf-lib';
 import type { CrocHrEmployeeActivity, CrocHrEmployeeByDay, CrocReport, CrocReportPerson, CrocReportSection, CrocReportTotals } from '../../shared/contracts.js';
 import { CROC_CALL_TYPE, crocCallStatus } from '../../shared/crocodialCallLabels.js';
+import { supportFigures, SUPPORT_FIGURES_NOTE } from '../../shared/crocodialSupport.js';
 import { INVOICE_IMAGES } from '../invoices/assets.js';
 import { pdfSafe, wrapText } from '../reports/weeklyPdf.js';
 
@@ -186,6 +187,24 @@ function cardsFor(t: CrocReportTotals) {
   };
 }
 
+// ---- Support (20270603000100): the standard figures plus the Support parameters, from shared/crocodialSupport.ts (the screen reads the same list) ----
+type Calls = NonNullable<CrocReportPerson['calls']>;
+const totalsAsCalls = (t: CrocReportTotals): Calls => ({ ...t });
+const totalsFollowups = (t: CrocReportTotals): CrocReportPerson['followups'] => ({ scheduled: t.followupsScheduled, completed: t.followupsCompleted, pending: t.followupsPending, overdue: t.followupsOverdue, completionRate: null });
+/** Two rows of five cards: the ten Support figures. */
+function supportCards(w: Writer, c: Calls, f: CrocReportPerson['followups']) {
+  const items = supportFigures(c, f).map(x => ({ label: x.label.toUpperCase(), value: x.value, hint: x.hint, color: x.value === 'N/A' ? AMBER : INK }));
+  w.cards(items.slice(0, 5));
+  w.cards(items.slice(5));
+}
+/** The columns of a Support table: a first column, then the ten figures. */
+function supportCols(first: { label: string; width: number }[]) {
+  const fixed = first.reduce((n, x) => n + x.width, 0), each = (W - fixed) / 10;
+  return [...first, ...supportFigures({ made: 0, connected: 0, notConnected: 0, unknownStatus: 0, connectRate: null, talkSeconds: 0, uniqueNumbers: 0, incoming: 0, missed: 0 }, null)
+    .map(x => ({ label: x.label, width: each, align: 'r' as const }))];
+}
+const supportCells = (c: Calls, f: CrocReportPerson['followups']) => supportFigures(c, f).map(x => x.value);
+
 const personRow = (p: CrocReportPerson, i: number) => {
   const c = p.calls, f = p.followups;
   const detail = p.roleDetail && p.roleDetail !== p.designation ? ` / ${p.roleDetail}` : '';
@@ -225,8 +244,12 @@ function drawSection(w: Writer, r: CrocReport, s: CrocReportSection) {
 
   w.heading('Overall department activity summary');
   const c = cardsFor(s.totals);
-  w.cards(c.calls);
-  w.cards(c.followups);
+  if (s.division === 'SUPPORT') {
+    supportCards(w, totalsAsCalls(s.totals), totalsFollowups(s.totals));
+  } else {
+    w.cards(c.calls);
+    w.cards(c.followups);
+  }
   if (s.totals.unknownStatus > 0) w.text(`${s.totals.unknownStatus} outgoing call${s.totals.unknownStatus === 1 ? ' has' : 's have'} no connected / not-connected status in Crocodial: counted in total outgoing calls, in neither of the other two.`, { size: 8.5, color: GREY });
 
   w.heading('Employee-wise activity breakdown');
@@ -246,10 +269,21 @@ function drawSection(w: Writer, r: CrocReport, s: CrocReportSection) {
       String(t.uniqueNumbers), crocDuration(t.talkSeconds), String(t.followupsScheduled), String(t.followupsCompleted), String(t.followupsPending)],
     bold: true
   });
-  w.table(cols, rows);
+  if (s.division === 'SUPPORT') {
+    const first = [{ label: '#', width: 16 }, { label: 'Employee', width: 124 }, { label: 'Designation', width: 62 }];
+    const srows: Parameters<Writer['table']>[1] = s.people.map((p, i) => {
+      const base = [String(i + 1), `${p.name}${p.available && p.stale ? ' *' : ''}`, role(p.designation)];
+      return !p.available || !p.calls
+        ? { cells: base, span: { from: 3, text: 'Not available: Crocodial data has not been read for this employee yet (not counted in the totals).' }, sub: [undefined, p.teamName ?? undefined] }
+        : { cells: [...base, ...supportCells(p.calls, p.followups)], sub: [undefined, p.teamName ?? undefined] };
+    });
+    srows.push({ cells: ['', `Department total (${DIVISION[s.division]})`, `${withData} with data`, ...supportCells(totalsAsCalls(t), totalsFollowups(t))], bold: true });
+    w.table(supportCols(first), srows);
+  } else w.table(cols, rows);
   w.ensure(72);   // the heading and its notes stay together
   w.text('How to read this report', { size: 9, font: w.bold, color: GREY });
-  for (const note of [
+  for (const note of s.division === 'SUPPORT' ? [SUPPORT_FIGURES_NOTE.replace('Weekly totals are counted over the whole period, not added up from the days. ', 'In the total a customer or number two employees reached counts once. '),
+    'Source: Crocodial (read-only), as last synchronised into the CRM. Sales and Support are reported separately and never added together.'] : [
     'Outgoing calls are the calls the employee made; connected / not connected are as Crocodial marked them. Connection % = connected / outgoing. Talk time is the duration of connected outgoing calls.',
     'Unique numbers counts each phone number once (last 10 digits); in the total a number two employees called counts once. Follow-ups are counted by scheduled date inside the period; overdue ones are not done and past their date when the report was generated.',
     'Source: Crocodial (read-only), as last synchronised into the CRM. Sales and Support are reported separately and never added together.'
@@ -370,8 +404,11 @@ export async function renderCrocodialEmployeePdf(d: CrocHrEmployeeActivity): Pro
     const totals: CrocReportTotals = { ...p.calls, followupsScheduled: f?.scheduled ?? 0, followupsCompleted: f?.completed ?? 0, followupsPending: f?.pending ?? 0, followupsOverdue: f?.overdue ?? 0 };
     w.heading('Activity summary');
     const c = cardsFor(totals);
-    w.cards(c.calls);
-    w.cards(c.followups);
+    if (p.division === 'SUPPORT') supportCards(w, p.calls, p.followups);
+    else {
+      w.cards(c.calls);
+      w.cards(c.followups);
+    }
     if (p.calls.unknownStatus > 0) w.text(`${p.calls.unknownStatus} outgoing call${p.calls.unknownStatus === 1 ? ' has' : 's have'} no connected / not-connected status in Crocodial: counted in total outgoing calls, in neither of the other two.`, { size: 8.5, color: GREY });
 
     w.heading(`Call activity (${d.calls.total} call${d.calls.total === 1 ? '' : 's'}, newest first)`);
@@ -476,6 +513,18 @@ export async function renderCrocodialEmployeeDailyPdf(d: CrocHrEmployeeByDay): P
     w.notice('Crocodial data has not been read for this employee yet, so there is no activity to show. Nothing is counted as zero.', AMBER, AMBER_BG);
   } else {
     if (p.stale) w.notice('This data is more than 24 hours old. The figures show Crocodial as of its last synchronisation, not live.', AMBER, AMBER_BG);
+    if (p.division === 'SUPPORT') {
+      // Support: ONE landscape A4 page, a row for each date and the period's own totals (counted over the period, not added up from the days)
+      w.heading('Date by date');
+      const rows: Parameters<Writer['table']>[1] = d.days.map(x => (x.calls
+        ? { cells: [crocDayText(x.date), ...supportCells(x.calls, x.followups)] }
+        : { cells: [crocDayText(x.date)], span: { from: 1, text: 'No data for this date.' } }));
+      rows.push({ cells: ['Weekly Total', ...supportCells(p.calls, p.followups)], bold: true });
+      w.table(supportCols([{ label: 'Date', width: 82 }]), rows);
+      w.text(SUPPORT_FIGURES_NOTE, { size: 7.5, color: GREY, lead: 10 });
+      addFooters(w.pages, regular, bold, `Generated by ${d.caller.name} (${role(d.caller.designationName)}) on ${crocIstText(d.generatedAt)}  |  Source: Crocodial (read-only)  |  Confidential: for HR and management`);
+      return doc.save();
+    }
     w.heading('Weekly summary');
     const t = crocDayCards(p.calls, p.followups);
     w.cards(t.first);

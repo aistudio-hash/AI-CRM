@@ -163,7 +163,8 @@ check(na.includes('has not been read for this employee yet') && !na.includes('Ca
   const f = { scheduled: 6, completed: 4, pending: 2, overdue: 0, completionRate: 66.7 };
   const days = ['2026-12-18', '2026-12-19', '2026-12-20'];
   const w: CrocHrEmployeeByDay = {
-    person: person(7, 'Wabastore', 'd3', 'SUPPORT', { name: 'Khushi', designation: 'Team Lead', role: 'TEAM_HEAD', roleDetail: null, calls: c(177, { uniqueNumbers: 140 }), followups: f }),
+    // a Sales employee without a job role keeps the card-per-date layout; Support has its own one-page table (below)
+    person: person(7, 'Wabastore', 'd3', 'SALES', { name: 'Khushi', designation: 'Team Lead', role: 'TEAM_HEAD', roleDetail: null, calls: c(177, { uniqueNumbers: 140 }), followups: f }),
     from: '2026-12-14', to: '2026-12-20', timezone: 'Asia/Kolkata', generatedAt: '2026-12-21T05:00:00.000Z', caller: { id: 'h', name: 'Hema HR', designation: 'HR', designationName: 'HR' },
     days: [{ date: days[0], calls: c(92), followups: f }, { date: days[1], calls: c(85), followups: f }, { date: days[2], calls: c(0), followups: { ...f, scheduled: 0, completed: 0, pending: 0 } }]
   };
@@ -196,6 +197,47 @@ check(na.includes('has not been read for this employee yet') && !na.includes('Ca
   check(/Designation/.test(sup) && sup.includes('Team Member'), 'a Support table keeps the Designation column');
   const one = (await pagesText(await renderCrocodialEmployeePdf(emp(2, 2, { person: person(7, 'M Pillar Corporation', 'd1', 'SALES', { name: 'Sushant Jadhav', designation: 'Team Lead', role: 'TEAM_HEAD', jobRole: 'SALES_EXECUTIVE' }) })))).join('\n');
   check(/Job Role\s+Sales Executive/.test(one.replace(/\n/g, ' ')) && one.includes('Team Lead'), "an individual PDF prints the Job Role and keeps the hierarchy Designation");
+}
+
+// Support (20270603000100): the standard figures plus the Support parameters, in every PDF ---------------------------------------------------------------
+{
+  const LABELS = ['Total Outgoing Calls', 'Total Incoming Calls', 'Connected Calls', 'Not Connected Calls', 'Connection %', 'Total Call Duration', 'Unique Numbers', 'Customers Approached', 'Follow-ups', 'Missed Calls'];
+  const flat = (t: string[]) => t.join('\n').replace(/\n/g, ' ').toLowerCase();
+  const has = (t: string, l: string) => t.includes(l.toLowerCase());
+  const sc = (made: number, cust: number | null | undefined) => ({ made, connected: Math.max(made - 1, 0), notConnected: made ? 1 : 0, unknownStatus: 0, connectRate: made ? 50 : null, talkSeconds: made * 60, uniqueNumbers: made + 30, incoming: 4, missed: 3, customersApproached: cust });
+  const f = { scheduled: 5, completed: 2, pending: 3, overdue: 1, completionRate: 40 };
+  const p1 = person(1, 'Wabastore', 'd3', 'SUPPORT', { name: 'Deepa Nair', calls: sc(12, 7), followups: f });
+  const p2 = person(2, 'Wabastore', 'd3', 'SUPPORT', { name: 'Farah Khan', calls: sc(9, 5), followups: f });
+  // the department: every parameter for each employee and the total (customers counted once across them: 10, not 12)
+  const dept = report([section('Wabastore', 'd3', 'SUPPORT', [p1, p2], { made: 21, incoming: 8, missed: 6, customersApproached: 10 })]);
+  const dt = await pagesText(await renderCrocodialReportPdf(dept));
+  const dflat = flat(dt);
+  for (const l of LABELS) check(has(dflat, l), `the Support department PDF prints ${l}`);
+  check(dt.length === 1, 'a short Support department report is one page', dt.length);
+  check(dflat.includes('deepa nair') && dflat.includes('farah khan') && dflat.includes('department total (support)'), 'with each Support employee and the department total');
+  check(/\n10\n/.test(dt.join('\n')) && /\n7\n/.test(dt.join('\n')) && /\n5\n/.test(dt.join('\n')), 'customers approached per employee (7, 5) and the department\'s own total (10)');
+  // the individual period PDF: the ten figures, and the detailed call history stays
+  const one = flat(await pagesText(await renderCrocodialEmployeePdf(emp(3, 3, { person: p1 }))));
+  for (const l of LABELS) check(has(one, l), `the Support individual PDF prints ${l}`);
+  check(one.includes('call activity (3 calls'), 'and keeps the detailed call history');
+  // the weekly PDF: ONE landscape A4 page, a row for each date and the week's own totals
+  const days = ['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20'];
+  const wk: CrocHrEmployeeByDay = { person: p1, from: days[0], to: days[6], timezone: 'Asia/Kolkata', generatedAt: '2026-12-21T05:00:00.000Z', caller: { id: 'h', name: 'Hema HR', designation: 'HR', designationName: 'HR' },
+    days: days.map((date, i) => ({ date, calls: i === 6 ? null : sc(i, i % 2), followups: f })) };
+  const wb = await renderCrocodialEmployeeDailyPdf(wk);
+  const doc = await PDFDocument.load(wb);
+  const [pw, ph] = [doc.getPage(0).getWidth(), doc.getPage(0).getHeight()];
+  check(doc.getPageCount() === 1 && Math.round(pw) === 842 && Math.round(ph) === 595, 'the Support weekly PDF is a single landscape A4 page', [doc.getPageCount(), pw, ph]);
+  const wt = flat(await pagesText(wb));
+  for (const l of LABELS) check(has(wt, l), `the Support weekly PDF prints ${l}`);
+  check(days.slice(0, 6).every(d => wt.includes(crocDayText(d).toLowerCase())) && wt.includes('weekly total') && wt.includes('no data for this date'), 'one row for each date, a date without data says so, and the weekly total');
+  check(!/XXXXXX\d{4}/.test(wt), 'the weekly report lists no individual call');
+  // never zero for unavailable data: before the migration (no figure) and for a day whose figure is null
+  const before = flat(await pagesText(await renderCrocodialEmployeePdf(emp(0, 0, { person: { ...p1, calls: sc(12, undefined) } }))));
+  check(/customers approached n\/a/.test(before), 'Customers Approached is N/A, never 0, while the database does not send it', before.slice(0, 600));
+  // Sales is untouched: a Sales section keeps its own columns and has no Customers Approached
+  const sales = flat(await pagesText(await renderCrocodialReportPdf(report([section('Wabastore', 'd3', 'SALES', [person(1, 'Wabastore', 'd3', 'SALES')])]))));
+  check(!sales.includes('customers approached') && sales.includes('follow-ups scheduled'), 'a Sales department PDF is unchanged (no Support parameters)');
 }
 
 console.log(`=== CROCODIAL REPORT PDF TESTS PASSED (${passed}) ===`);

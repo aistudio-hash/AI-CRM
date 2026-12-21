@@ -10,6 +10,7 @@ import { errorMessage } from '../../../lib/api/client';
 import { toast } from '../../feedback/AppFeedback';
 import { DIVISION_LABEL, dayText, istDateTime, percent, periodText, roleLabel, talkTime } from './format';
 import { PerfRoleView } from './PerfRoleReport';
+import { SupportCards, SupportWeekTable } from './SupportFigures';
 import { ui } from '../ui';
 
 /**
@@ -88,6 +89,15 @@ export const HrEmployeeActivityPanel: React.FC<{ profileId: string; name: string
               ) : (
                 <>
                   {p.stale ? <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800" role="status">This data is more than 24 hours old; it shows Crocodial as of its last synchronisation.</p> : null}
+                  {p.division === 'SUPPORT' ? (
+                    <>
+                      {/* Support: the standard figures plus the Support parameters, date by date in one table with the period's own totals */}
+                      <h3 className="text-xs font-bold text-slate-800">Weekly summary</h3>
+                      <SupportCards calls={p.calls} followups={p.followups} testId="hr-week-summary" />
+                      <h3 className="text-xs font-bold text-slate-800">Date by date</h3>
+                      <SupportWeekTable days={week.days} calls={p.calls} followups={p.followups} />
+                    </>
+                  ) : <>
                   <h3 className="text-xs font-bold text-slate-800">Weekly summary</h3>
                   <Figures calls={p.calls} followups={p.followups} testId="hr-week-summary" />
                   <p className="text-[11px] text-slate-500">Connection % and unique numbers are counted over the whole period, not added up from the days.</p>
@@ -99,6 +109,7 @@ export const HrEmployeeActivityPanel: React.FC<{ profileId: string; name: string
                       </div>
                     ))}
                   </div>
+                  </>}
                 </>
               )}
             </>
@@ -111,7 +122,8 @@ export const HrEmployeeActivityPanel: React.FC<{ profileId: string; name: string
               ) : (
                 <>
                   {p.stale ? <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800" role="status">This data is more than 24 hours old; it shows Crocodial as of its last synchronisation.</p> : null}
-                  {!jobRole ? <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-8" data-testid="hr-employee-stats">
+                  {!jobRole && p.division === 'SUPPORT' ? <SupportCards calls={p.calls} followups={p.followups} /> : null}
+                  {!jobRole && p.division !== 'SUPPORT' ? <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-8" data-testid="hr-employee-stats">
                     <Stat label="Outgoing calls" value={p.calls.made} /><Stat label="Connected" value={p.calls.connected} /><Stat label="Not connected" value={p.calls.notConnected} />
                     <Stat label="Connection %" value={percent(p.calls.connectRate)} /><Stat label="Talk time" value={talkTime(p.calls.talkSeconds)} /><Stat label="Unique numbers" value={p.calls.uniqueNumbers} />
                     <Stat label="Follow-ups" value={p.followups ? `${p.followups.completed} / ${p.followups.scheduled}` : 'N/A'} /><Stat label="Incoming / missed" value={`${p.calls.incoming} / ${p.calls.missed}`} />
