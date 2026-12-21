@@ -269,6 +269,33 @@ update ba_research_reports set report = jsonb_set(report, '{recommendations}', r
 select test.check((select count(*) = 1 and bool_and(t ->> 'challenge' = 'Slow template approvals' and t ->> 'packageId' = 'QPT-T1')
                    from test.qpt_offers('[{"name":"Offer Bot"}]') o, jsonb_array_elements(o) t where t ->> 'service' ~ '^Template Approval'),
   'offers: a research challenge gets its catalogue package by name, once (not again as a companion)');
+
+\echo '   offers: new services only, never one already quoted, by service and not by package (20270601000100)'
+\i supabase/migrations/20270601000100_proposal_new_services_only.sql
+\i supabase/migrations/20270601000100_proposal_new_services_only.sql
+reset role;
+insert into catalog_packages (package_id, category, service_name, plan, plan_label, price, gst_rate, sort_order)
+values ('QPT-C1', 'ADDON', 'CRM Integration', 'ONE_TIME', 'One-time', 50000, 18, -3), ('QPT-P1', 'CHANNEL', 'WhatsApp API Panel', 'MONTHLY', 'Monthly', 2000, 18, -5),
+       ('QPT-P2', 'CHANNEL', 'WhatsApp API Panel', 'ANNUAL', 'Annual (Yearly)', 12000, 18, -4)
+on conflict (package_id) do update set price = excluded.price, is_active = true, purchasable = true;
+update ba_research_reports set report = jsonb_set(report, '{recommendations}', report -> 'recommendations' || '[{"serviceCode":"QPT_CRM","serviceName":"CRM Integration","problem":"Client details kept in notebooks","benefit":"Every client in one place"},{"serviceCode":"QPT_PANEL","serviceName":"WhatsApp API Panel","problem":"Missed customer enquiries","benefit":"Answer every enquiry on WhatsApp"}]'::jsonb)
+ where id = (select id from ba_research_reports where contact_id = (select contact_id from quotation_proposals where id = test.qp('p1')) order by created_at desc limit 1);
+select test.check((select count(*) filter (where t ->> 'service' = 'CRM Integration') = 0
+                      and count(*) filter (where t ->> 'service' = 'WhatsApp API Panel' and t ->> 'challenge' = 'Missed customer enquiries' and (t ->> 'price')::numeric = 2000) = 1
+                   from test.qpt_offers('[{"packageId":"QPT-C1","name":"CRM Integration","serviceCode":null}]') o, jsonb_array_elements(o) t),
+  'offers: a quotation with CRM Integration is never offered CRM Integration again; the research problem gets a new service (WhatsApp API Panel, priced)');
+select test.check((select count(*) filter (where t ->> 'service' = 'CRM Integration' and t ->> 'challenge' = 'Client details kept in notebooks') = 1
+                   from test.qpt_offers('[{"name":"Offer Bot"}]') o, jsonb_array_elements(o) t),
+  'offers: CRM Integration is offered for its research problem when the quotation does not have it');
+select test.check((select count(*) filter (where t ->> 'service' ~* '^whatsapp api panel') = 0
+                   from test.qpt_offers('[{"packageId":"QPT-P1","name":"WhatsApp API Panel"}]') o, jsonb_array_elements(o) t),
+  'offers: a quoted WhatsApp API Panel (Monthly) is never offered again in another duration (Annual), from the research or the catalogue');
+select test.check((select count(*) filter (where t ->> 'service' ~* '^whatsapp api panel') = 0
+                   from test.qpt_offers('[{"name":"WhatsApp API Panel – Semi-Annual"}]') o, jsonb_array_elements(o) t),
+  'offers: a quoted line without a package is matched by its service name too');
+select test.check((select coalesce(bool_and((t ->> 'included')::boolean = false and t ->> 'price' is not null), true)
+                   from test.qpt_offers('[{"packageId":"QPT-C1","name":"CRM Integration"}]') o, jsonb_array_elements(o) t),
+  'offers: every offer is a new, priced service (nothing from the quotation itself, nothing marked included)');
 drop function test.qpt_offers(jsonb);
 
 select test.check((select contact_id is not null from quotation_proposals where id = test.qp('p1')), 'the proposal has its contact');
