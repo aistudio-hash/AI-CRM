@@ -165,7 +165,9 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
   const strengths = ins.strengths ?? [];
   const growth = [...(ins.weaknesses ?? []), ...(ins.opportunities ?? [])];
   const research = (ins.recommendations ?? []).map(split);
-  const hasResearch = strengths.length + growth.length + (ins.competitors ?? []).length + research.length > 0;
+  // the challenges the saved research found (from the published offers), shown even when the Business Associate approved no written insights
+  const found = [...new Set((data.offers ?? []).filter(o => o.challenge).map(o => o.challenge))];
+  const hasResearch = strengths.length + growth.length + (ins.competitors ?? []).length + research.length + found.length > 0 || !!ins.overview;
   const lineOf = (name: string) => inv.lines.find(l => l.name.toLowerCase() === name.toLowerCase());
   const valueOf = (s: PublicProposal['solutions'][number]) => s.benefit ?? CATEGORY_VALUE[s.category ?? ''] ?? null;
 
@@ -183,9 +185,14 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
       .map((s, i) => ({ key: -i - 1, challenge: challengeFor(s.name), service: s.name, benefit: valueOf(s), plan: s.plan, price: null, gstRate: null, included: true }))
   ];
   const addable = rows.filter(r => !r.included && r.price !== null);
+  // Problem -> Solution: the research challenges solved by a service the quotation does not have yet; a challenge the quotation already
+  // solves is only named in one line. Without new solutions, the challenges solved by the plan; without research, the plan's services.
+  const fresh = rows.filter(r => r.challenge && !r.included);
+  const shownRows = fresh.length ? fresh : rows.some(r => r.challenge) ? rows.filter(r => r.challenge) : rows;
+  const coveredNote = fresh.length ? [...new Set(rows.filter(r => r.challenge && r.included).map(r => r.service))] : [];
   const competitors = ins.competitors ?? [];
-  // the Business Associate's own recommendation is a fact too: without research recommendations, the quoted services and what they do
-  const recommendations = (ins.recommendations ?? []).length ? ins.recommendations! : hasResearch ? data.solutions.map(s => `${s.name}: ${valueOf(s) ?? 'Part of your plan.'}`) : [];
+  // research recommendations only for services the quotation does not have yet (what is quoted is in the cart already)
+  const recommendations = (ins.recommendations ?? []).filter(x => { const n = split(x).title; const m = n.toLowerCase(); return !m || !inv.lines.some(l => l.name.toLowerCase().includes(m) || m.includes(l.name.toLowerCase())); });
   const answered = data.response === 'ACCEPTED';
 
   const [picked, setPicked] = useState<number[]>([]);
@@ -283,7 +290,7 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
 
   const researchCards = [
     { title: 'Strengths', icon: Trophy, items: strengths },
-    { title: 'Growth opportunities', icon: TrendingUp, items: growth },
+    { title: 'Growth opportunities', icon: TrendingUp, items: growth.length ? growth : found },
     { title: 'Competitor insights', icon: Users, items: competitors },
     { title: 'Recommendations', icon: Lightbulb, items: recommendations }
   ].filter(c => c.items.length > 0);
@@ -350,7 +357,8 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
         {/* 3. The research: only what it verified; a card only when the research supports it */}
         <Part theme={t} id="research" kicker="Business analysis" title={`What we found about ${biz.name}`} tint
           lead={hasResearch ? 'From the research we ran on your business online.' : undefined}>
-          {hasResearch ? (
+          {hasResearch ? (<>
+            {ins.overview && researchCards.length === 0 && <p className="mb-3 text-[15px] leading-relaxed" style={{ color: t.text }} data-testid="research-overview">{ins.overview}</p>}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {researchCards.map(c => (
                 <div key={c.title} className={`${cardCls} pp-lift p-4`} style={card}>
@@ -370,13 +378,13 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
                 </div>
               ))}
             </div>
-          ) : <p className={`${cardCls} p-5 text-[15px]`} style={{ ...card, color: t.muted }}>Your detailed business review is being prepared. {a?.name ?? 'Your Business Associate'} will walk you through it on your next call.</p>}
+          </>) : <p className={`${cardCls} p-5 text-[15px]`} style={{ ...card, color: t.muted }}>Your detailed business review is being prepared. {a?.name ?? 'Your Business Associate'} will walk you through it on your next call.</p>}
           {/* the centrepiece: each research challenge, an arrow, and the Amuwa solution (included, or an approved package to add) */}
           <div id="solutions" className="scroll-mt-2 mt-6">
             <h3 className="text-lg sm:text-xl" style={{ color: t.primary, ...display }}>Your challenges. Our solutions.</h3>
             <p className="mt-0.5 mb-3 text-sm" style={{ color: t.muted }}>{rows.some(r => r.challenge) ? 'Each challenge comes from your research, with the Amuwa service that fixes it.' : 'The services in your plan and what each one does for you.'}</p>
           <ul className="space-y-3">
-            {(rows.some(r => r.challenge) ? rows.filter(r => r.challenge) : rows).map(o => {
+            {shownRows.map(o => {
               const on = picked.includes(o.key);
               const line = o.included ? lineOf(o.service) : undefined;
               return (
@@ -399,7 +407,7 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
                         : <>
                           <button type="button" disabled={answered} aria-pressed={on} onClick={() => toggle(o.key)} className={`${on ? 'pp-pop ' : ''}inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl text-sm font-bold border-2 transition-colors disabled:opacity-60`}
                             style={on ? { background: t.primary, borderColor: t.primary, color: '#fff' } : { borderColor: t.primary, color: t.primary }}>
-                            {on ? <><Check className="w-4 h-4" aria-hidden="true" /> Added</> : <><Plus className="w-4 h-4" aria-hidden="true" /> Add to My Quotation</>}
+                            {on ? <><Check className="w-4 h-4" aria-hidden="true" /> Added</> : <><Plus className="w-4 h-4" aria-hidden="true" /> Add to Cart</>}
                           </button>
                           {on && !answered && <button type="button" onClick={() => toggle(o.key)} className="min-h-[44px] px-3 text-sm font-semibold underline underline-offset-2" style={{ color: t.muted }}>Undo</button>}
                         </>}
@@ -409,6 +417,8 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
               );
             })}
           </ul>
+          {coveredNote.length > 0 && <p className="mt-2 flex items-start gap-1.5 text-sm" style={{ color: t.muted }} data-testid="covered-note"><CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" style={{ color: t.accent }} />
+            <span>Already in your quotation: {coveredNote.join(', ')}.</span></p>}
           {(ins.requirements ?? []).length > 0 && (
             <div className={`${cardCls} mt-3 p-4`} style={card}>
               <p className="flex items-center gap-2 font-bold" style={{ color: t.primary }}><ListChecks className="w-5 h-5" aria-hidden="true" style={{ color: t.accent }} /> What you told us you need</p>
@@ -425,6 +435,7 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
           lead={addable.length && !answered ? 'Your quoted services are fixed. Tap + to add a service; the total updates instantly.' : 'Your quoted services and the final price.'}>
           <div className="grid grid-cols-1 lg:grid-cols-[1fr_22rem] gap-4 lg:gap-6 items-start">
             <div className={`${cardCls} p-3 sm:p-4`} style={card} data-testid="quote-cart">
+              <p className="mb-2 px-1 text-sm font-bold" style={{ color: t.primary }}>Your Quotation Cart</p>
               <ul className="space-y-2">
                 {inv.lines.map((l, i) => (
                   <li key={`l${i}`} className="flex items-center gap-3 rounded-xl border p-3" style={{ borderColor: `${t.muted}26`, background: t.background }}>
@@ -433,7 +444,7 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
                       <p className="text-sm" style={{ color: t.muted }}>{[l.plan, l.quantity > 1 ? `Qty ${l.quantity}` : '', money(l.total - l.gst)].filter(Boolean).join(' · ')}</p>
                       {l.discount > 0 && <p className="text-xs font-semibold" style={{ color: ink(t.accent, t.background, t.primary) }}>{l.discountPct}% off: you save {money(l.discount)}</p>}
                     </div>
-                    <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold shrink-0" style={{ background: `${t.primary}12`, color: t.primary }}><Lock className="w-3.5 h-3.5" aria-hidden="true" /> Included</span>
+                    <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold shrink-0" style={{ background: `${t.primary}12`, color: t.primary }}><Lock className="w-3.5 h-3.5" aria-hidden="true" /> Original quotation item</span>
                   </li>
                 ))}
                 {addable.map(o => {
@@ -498,7 +509,7 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
               <>
                 {data.response === 'CHANGES_REQUESTED' && <p className="mb-4 text-[15px]" style={{ color: t.muted }}>Thank you, we received your request. {a?.name ?? 'Your associate'} will send you an updated proposal on this same link.</p>}
                 <div className="mb-3 rounded-2xl p-4 sm:p-5 text-white flex flex-wrap items-center gap-4" style={{ background: t.primary, backgroundImage: `radial-gradient(ellipse at 90% 0%, ${t.accent}55, transparent 60%), ${pattern(look.motif)}` }}>
-                  <div className="flex-1 min-w-[10rem]"><p className="text-xs font-semibold uppercase tracking-wider opacity-90">Final payable amount</p>
+                  <div className="flex-1 min-w-[10rem]"><p className="text-sm font-bold">Your personalised quotation</p><p className="mt-1 text-xs font-semibold uppercase tracking-wider opacity-90">Quotation amount</p>
                     <p className="text-[28px] font-extrabold tabular-nums leading-tight">{money(shownTotal)}</p>
                     <p className="text-xs opacity-90">{inv.discountTotal > 0 ? `Includes your discount of ${money(inv.discountTotal)} · ` : ''}Valid until {validText}</p></div>
                   <button type="button" onClick={() => setOfferOpen(true)} className="inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-xl bg-white font-bold" style={{ color: t.primary }}><Gift className="w-4 h-4" aria-hidden="true" /> View your final offer</button>
