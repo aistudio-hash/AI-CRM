@@ -180,4 +180,22 @@ check(na.includes('has not been read for this employee yet') && !na.includes('Ca
   check(na2.includes('has not been read for this employee yet') && !na2.includes('Friday, 18 December'), 'an employee never synced says so in the weekly PDF too (no zero days)');
 }
 
+// the Sales job role (20270602000100): Sales is listed by job role, not by Department Head / Team Lead / Team Member ------------------------------------
+{
+  const sales = report([section('M Pillar Corporation', 'd1', 'SALES', [
+    person(1, 'M Pillar Corporation', 'd1', 'SALES', { name: 'Sushant Jadhav', designation: 'Team Lead', role: 'TEAM_HEAD', jobRole: 'SALES_EXECUTIVE' }),
+    person(2, 'M Pillar Corporation', 'd1', 'SALES', { name: 'Dipali Gupta', designation: 'Team Member', role: 'TEAM_MEMBER', jobRole: 'BUSINESS_ASSOCIATE' }),
+    person(3, 'M Pillar Corporation', 'd1', 'SALES', { name: 'Mayuri Patil', designation: 'Team Member', role: 'TEAM_MEMBER', jobRole: 'TELECALLER' })])],
+    { filters: { departmentId: null, division: 'SALES', designation: null, profileId: null, jobRole: 'TELECALLER' } });
+  const st = (await pagesText(await renderCrocodialReportPdf(sales))).join('\n');
+  check(/Job Role/.test(st) && !/Designation\s+Outgoing/.test(st.replace(/\n/g, ' ')), 'a Sales table has a Job Role column, not Designation');
+  for (const n of ['Telecaller', 'Business Associate', 'Sales Executive']) check(st.includes(n), `the Sales table lists the job role ${n}`);
+  check(!st.includes('Team Lead') && !st.includes('Team Member'), 'and no hierarchy designation (a Team Lead who is a Sales Executive is a Sales Executive)');
+  check(st.includes('Job Role: Telecaller'), 'the filter applied is printed as a Job Role');
+  const sup = (await pagesText(await renderCrocodialReportPdf(report([section('Wabastore', 'd3', 'SUPPORT', [person(1, 'Wabastore', 'd3', 'SUPPORT', { name: 'Deepa Nair', designation: 'Team Member', role: 'TEAM_MEMBER', jobRole: null })])])))).join('\n');
+  check(/Designation/.test(sup) && sup.includes('Team Member'), 'a Support table keeps the Designation column');
+  const one = (await pagesText(await renderCrocodialEmployeePdf(emp(2, 2, { person: person(7, 'M Pillar Corporation', 'd1', 'SALES', { name: 'Sushant Jadhav', designation: 'Team Lead', role: 'TEAM_HEAD', jobRole: 'SALES_EXECUTIVE' }) })))).join('\n');
+  check(/Job Role\s+Sales Executive/.test(one.replace(/\n/g, ' ')) && one.includes('Team Lead'), "an individual PDF prints the Job Role and keeps the hierarchy Designation");
+}
+
 console.log(`=== CROCODIAL REPORT PDF TESTS PASSED (${passed}) ===`);

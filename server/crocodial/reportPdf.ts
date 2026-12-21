@@ -41,6 +41,8 @@ const pct = (v: number | null | undefined) => (v === null || v === undefined ? '
 const DIVISION = { SALES: 'Sales', SUPPORT: 'Support' } as const;
 /** The Operations Head is shown as "CEO" in this CRM (shared/roleNames.ts); both names are printed so nobody has to guess. */
 const role = (d: string) => (d === 'Operations Head' ? 'Operations Head (CEO)' : d);
+/** The Sales job role (20270602000100): what a Sales person is reported as, apart from the hierarchy designation. */
+const JOB_ROLE = { TELECALLER: 'Telecaller', BUSINESS_ASSOCIATE: 'Business Associate', SALES_EXECUTIVE: 'Sales Executive' } as const;
 const DESIGNATION_FILTER = { DEPARTMENT_HEAD: 'Department Head', TEAM_HEAD: 'Team Lead', TEAM_MEMBER: 'Team Member' } as const;
 
 export class Writer {
@@ -187,7 +189,9 @@ function cardsFor(t: CrocReportTotals) {
 const personRow = (p: CrocReportPerson, i: number) => {
   const c = p.calls, f = p.followups;
   const detail = p.roleDetail && p.roleDetail !== p.designation ? ` / ${p.roleDetail}` : '';
-  const base = [String(i + 1), `${p.name}${p.available && p.stale ? ' *' : ''}`, `${role(p.designation)}${detail}`];
+  // Sales is listed by job role (Telecaller / Business Associate / Sales Executive), never by Department Head / Team Lead / Team Member
+  const roleCell = p.division === 'SALES' && p.jobRole ? JOB_ROLE[p.jobRole] : `${role(p.designation)}${detail}`;
+  const base = [String(i + 1), `${p.name}${p.available && p.stale ? ' *' : ''}`, roleCell];
   if (!p.available || !c) return { cells: base, span: { from: 3, text: 'Not available: Crocodial data has not been read for this employee yet (not counted in the totals).' }, sub: [undefined, p.teamName ?? undefined] };
   return {
     cells: [...base, String(c.made), String(c.connected), String(c.notConnected), pct(c.connectRate), String(c.uniqueNumbers), crocDuration(c.talkSeconds),
@@ -201,7 +205,7 @@ function drawSection(w: Writer, r: CrocReport, s: CrocReportSection) {
   w.text(`${s.departmentName}: ${DIVISION[s.division]} activity`, { size: 17, font: w.bold });
   w.gap(5);
   const f = r.filters;
-  const filters = [f.designation ? `Designation: ${DESIGNATION_FILTER[f.designation]}` : null, f.profileId && s.people.length === 1 ? `Employee: ${s.people[0].name}` : null]
+  const filters = [f.designation ? `Designation: ${DESIGNATION_FILTER[f.designation]}` : null, f.jobRole ? `Job Role: ${JOB_ROLE[f.jobRole]}` : null, f.profileId && s.people.length === 1 ? `Employee: ${s.people[0].name}` : null]
     .filter(Boolean).join('; ');
   const shown = s.people.length, withData = shown - s.unavailable;
   w.facts([
@@ -227,7 +231,7 @@ function drawSection(w: Writer, r: CrocReport, s: CrocReportSection) {
 
   w.heading('Employee-wise activity breakdown');
   const cols = [
-    { label: '#', width: 22 }, { label: 'Employee', width: 150 }, { label: 'Designation', width: 112 },
+    { label: '#', width: 22 }, { label: 'Employee', width: 150 }, { label: s.division === 'SALES' ? 'Job Role' : 'Designation', width: 112 },
     { label: 'Outgoing calls', width: 54, align: 'r' as const }, { label: 'Connected', width: 56, align: 'r' as const }, { label: 'Not connected', width: 58, align: 'r' as const },
     { label: 'Connection %', width: 66, align: 'r' as const }, { label: 'Unique numbers', width: 58, align: 'r' as const }, { label: 'Talk time', width: 72, align: 'r' as const },
     { label: 'Follow-ups scheduled', width: 58, align: 'r' as const }, { label: 'Follow-ups completed', width: 58, align: 'r' as const }, { label: 'Follow-ups pending', width: 56, align: 'r' as const }
@@ -346,6 +350,7 @@ export async function renderCrocodialEmployeePdf(d: CrocHrEmployeeActivity): Pro
   const detail = p.roleDetail && p.roleDetail !== p.designation ? ` / ${p.roleDetail}` : '';
   w.facts([
     ['Employee', p.name],
+    ...(p.jobRole ? [['Job Role', JOB_ROLE[p.jobRole]] as [string, string]] : []),
     ['Designation', `${role(p.designation)}${detail}`],
     ['Department', p.departmentName],
     ['Division', DIVISION[p.division]],
@@ -456,6 +461,7 @@ export async function renderCrocodialEmployeeDailyPdf(d: CrocHrEmployeeByDay): P
   const detail = p.roleDetail && p.roleDetail !== p.designation ? ` / ${p.roleDetail}` : '';
   w.facts([
     ['Employee', p.name],
+    ...(p.jobRole ? [['Job Role', JOB_ROLE[p.jobRole]] as [string, string]] : []),
     ['Designation', `${role(p.designation)}${detail}`],
     ['Department', p.departmentName],
     ['Division', DIVISION[p.division]],

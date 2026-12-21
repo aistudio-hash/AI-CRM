@@ -10777,8 +10777,12 @@ export interface CrocReportCalls {
   connectRate: number | null; talkSeconds: number; uniqueNumbers: number; incoming: number; missed: number;
 }
 export interface CrocReportFollowups { scheduled: number; completed: number; pending: number; overdue: number; completionRate: number | null }
+/** The operational Sales job role (20270602000100), kept apart from the hierarchy designation (Department Head / Team Lead / Team Member). */
+export type CrocReportJobRole = 'TELECALLER' | 'BUSINESS_ASSOCIATE' | 'SALES_EXECUTIVE';
 export interface CrocReportPerson {
   profileId: string; name: string; role: CrocReportDesignationFilter; designation: string; roleDetail: string | null; teamName: string | null; timezone: string;
+  /** the Sales job role; null for Support people and for a Team Lead / Department Head who has none (older databases do not send it) */
+  jobRole?: CrocReportJobRole | null;
   departmentId: string; departmentName: string; division: CrocReportDivision;
   /** false: Crocodial data has not been read for this person yet: no figures (never zeros) */
   available: boolean; stale: boolean; lastSyncAt: string | null;
@@ -10802,7 +10806,7 @@ export interface CrocReportSection {
 }
 export interface CrocReport {
   from: string; to: string; timezone: string; generatedAt: string;
-  filters: { departmentId: string | null; division: CrocReportDivision | null; designation: CrocReportDesignationFilter | null; profileId: string | null };
+  filters: { departmentId: string | null; division: CrocReportDivision | null; designation: CrocReportDesignationFilter | null; profileId: string | null; jobRole?: CrocReportJobRole | null };
   caller: { id: string; name: string; designation: 'OH' | 'DH' | 'HR'; designationName: string };
   hasData: boolean; sections: CrocReportSection[];
 }

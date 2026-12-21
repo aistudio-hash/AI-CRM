@@ -51,9 +51,12 @@ const total = (ps) => { const ok = ps.filter(p => p.available); const s = f => o
 function reportFor(q) {
   const division = q.get('division'), designation = q.get('designation'), profile = q.get('profileId');
   if (state.empty) return { from: q.get('from'), to: q.get('to'), timezone: 'Asia/Kolkata', generatedAt: now, filters: {}, caller: { id: 'h', name: 'Ravi Mehta', designation: 'DH', designationName: 'Department Head' }, hasData: false, sections: [] };
-  let salesPeople = [person('p1', 'Anita Shah', 'Team Lead', 'TEAM_HEAD', 1), person('p2', 'Bharat Joshi', 'Team Member', 'TEAM_MEMBER', 2),
-    person('p3', 'Chetan Rao', 'Team Member', 'TEAM_MEMBER', 0, { available: false, calls: null, followups: null, lastSyncAt: null, stale: true }), person('p4', 'Old Data', 'Team Member', 'TEAM_MEMBER', 1, { stale: true })];
-  let supportPeople = [person('p5', 'Deepa Nair', 'Team Member', 'TEAM_MEMBER', 3, { division: 'SUPPORT' })];
+  // the Sales job role is kept apart from the hierarchy: the Team Lead is a Sales Executive, the members are a Business Associate and a Telecaller (20270602000100)
+  const jobRole = q.get('jobRole');
+  let salesPeople = [person('p1', 'Anita Shah', 'Team Lead', 'TEAM_HEAD', 1, { jobRole: 'SALES_EXECUTIVE' }), person('p2', 'Bharat Joshi', 'Team Member', 'TEAM_MEMBER', 2, { jobRole: 'BUSINESS_ASSOCIATE' }),
+    person('p3', 'Chetan Rao', 'Team Member', 'TEAM_MEMBER', 0, { jobRole: 'TELECALLER', available: false, calls: null, followups: null, lastSyncAt: null, stale: true }), person('p4', 'Old Data', 'Team Member', 'TEAM_MEMBER', 1, { jobRole: 'BUSINESS_ASSOCIATE', stale: true })];
+  let supportPeople = [person('p5', 'Deepa Nair', 'Team Member', 'TEAM_MEMBER', 3, { division: 'SUPPORT', jobRole: null })];
+  if (jobRole) { salesPeople = salesPeople.filter(p => p.jobRole === jobRole); supportPeople = supportPeople.filter(p => p.jobRole === jobRole); }
   if (designation) { salesPeople = salesPeople.filter(p => p.role === designation); supportPeople = supportPeople.filter(p => p.role === designation); }
   if (profile) { salesPeople = salesPeople.filter(p => p.profileId === profile); supportPeople = supportPeople.filter(p => p.profileId === profile); }
   const sec = (name, id, div, people, hash) => ({ departmentId: id, departmentName: name, division: div, connectedEmployees: people.length, unavailable: people.filter(p => !p.available).length,
@@ -252,9 +255,15 @@ try {
     check(hrq().from === today && hrq().to === today && await page.getByTestId('hr-side-support').isVisible(), `${label}: HR sees employees directly (today), Sales and Support in separate sections`);
     const hrSales = page.getByTestId('hr-side-sales');
     check(await hrSales.getByRole('heading', { name: /M Pillar Corporation/ }).isVisible(), `${label}: department by department`);
-    check((await hrSales.locator('thead th').allTextContents()).slice(0, 5).join('|') === 'Employee Name|Department|Designation|Activity Date|Actions', `${label}: the columns are Employee Name, Department, Designation, Activity Date, Actions`);
+    check((await hrSales.locator('thead th').allTextContents()).slice(0, 5).join('|') === 'Employee Name|Department|Job Role|Activity Date|Actions', `${label}: the columns are Employee Name, Department, Job Role, Activity Date, Actions`);
     const anita = hrSales.getByTestId('hr-employee-row').filter({ hasText: 'Anita Shah' });
-    check(/M Pillar Corporation/.test(await anita.innerText()) && /Team Lead/.test(await anita.innerText()) && /12 Dec 2026/.test(await anita.innerText()), `${label}: name, department, designation and the activity date (India date)`, await anita.innerText());
+    check(/M Pillar Corporation/.test(await anita.innerText()) && /Sales Executive/.test(await anita.getByTestId('hr-job-role').innerText()) && /12 Dec 2026/.test(await anita.innerText()), `${label}: name, department, JOB ROLE (a Team Lead who is a Sales Executive) and the activity date (India date)`, await anita.innerText());
+    const roleOf = async n => (await hrSales.getByTestId('hr-employee-row').filter({ hasText: n }).getByTestId('hr-job-role').innerText()).split('\n')[0].trim();
+    check(await roleOf('Anita Shah') === 'Sales Executive' && await roleOf('Bharat Joshi') === 'Business Associate' && await roleOf('Chetan Rao') === 'Telecaller', `${label}: the table lists the operational job role of each Sales employee`);
+    check(await page.getByRole('combobox', { name: /^Designation/ }).count() === 0, `${label}: there is no hierarchy Designation dropdown for Sales`);
+    const jobSel = page.getByRole('combobox', { name: /^Job Role/ });
+    const jobOpts = await jobSel.evaluate(el => [...el.querySelectorAll('option')].map(o => o.textContent));
+    check(jobOpts.join('|') === 'All Job Roles|Telecaller|Business Associate|Sales Executive' && !jobOpts.some(o => /Department Head|Team Lead|Team Member/.test(o)), `${label}: the Job Role dropdown: All Job Roles, Telecaller, Business Associate, Sales Executive (no Department Head / Team Lead / Team Member)`, jobOpts);
     check(/Not synced yet/.test(await hrSales.getByTestId('hr-employee-row').filter({ hasText: 'Chetan Rao' }).innerText()), `${label}: someone never synced is "Not synced yet", not a made-up date`);
     check(await anita.getByRole('button', { name: /View activity of Anita Shah/ }).isVisible() && await anita.getByRole('button', { name: /Download PDF of Anita Shah/ }).isVisible(), `${label}: View Activity and Download PDF against each employee`);
     // periods: weekly / monthly / previous / custom
@@ -287,9 +296,27 @@ try {
     const [dlDept] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download Department Report' }).click()]);
     const dpq = last('GET', '/crocodial/hr/pdf').query;
     check(/Sales/.test(dlDept.suggestedFilename()) && dpq.departmentId === MP && dpq.division === 'SALES' && !dpq.profileId, `${label}: Download Department Report is that department's complete report`, dpq);
-    await page.getByRole('combobox', { name: /^Designation/ }).selectOption('TEAM_HEAD');
+    await page.getByRole('combobox', { name: /^Job Role/ }).selectOption('SALES_EXECUTIVE');
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="hr-employee-row"]').length === 1);
+    check(hrq().jobRole === 'SALES_EXECUTIVE' && !hrq().designation && /Anita Shah/.test(await page.getByTestId('hr-employee-row').first().innerText()), `${label}: the Job Role filter asks for that job role (not a designation) and lists the Team Lead who is a Sales Executive`, hrq());
+    await page.getByRole('combobox', { name: /^Job Role/ }).selectOption('');
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="hr-employee-row"]').length > 1);
+    check(!hrq().jobRole, `${label}: All Job Roles sends no job-role filter`, hrq());
+    // opt-in screenshots (CROC_SHOT_DIR=<dir>): the filter bar with the Job Role dropdown open, and the table; synthetic names and figures only
+    if (process.env.CROC_SHOT_DIR && label.startsWith('desktop')) {
+      const { mkdirSync } = await import('node:fs');
+      mkdirSync(process.env.CROC_SHOT_DIR, { recursive: true });
+      await page.locator('label:has-text("Job Role") select').evaluate(el => { el.size = 4; el.style.height = '92px'; el.style.position = 'relative'; el.style.zIndex = '5'; });
+      await page.getByTestId('hr-employee-activity').screenshot({ path: `${process.env.CROC_SHOT_DIR}/crocodial-activity-job-role.png` });
+      await page.locator('label:has-text("Job Role") select').evaluate(el => { el.removeAttribute('size'); el.style.height = ''; });
+    }
+    // Support keeps the designation filter
+    await deptSel.selectOption(`${MP}|SUPPORT`);
+    await page.getByRole('combobox', { name: /^Designation/ }).waitFor();
+    check(await page.getByRole('combobox', { name: /^Job Role/ }).count() === 0, `${label}: a Support department is filtered by designation, not by job role`);
+    await page.getByRole('combobox', { name: /^Designation/ }).selectOption('TEAM_MEMBER');
     await page.waitForTimeout(400);
-    check(hrq().designation === 'TEAM_HEAD', `${label}: the designation filter`);
+    check(hrq().designation === 'TEAM_MEMBER' && !hrq().jobRole, `${label}: the Support designation filter`, hrq());
     await page.getByRole('combobox', { name: /^Designation/ }).selectOption('');
     await deptSel.selectOption('');
     await page.waitForTimeout(400);
