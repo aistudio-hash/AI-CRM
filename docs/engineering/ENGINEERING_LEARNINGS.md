@@ -135,6 +135,16 @@ Each entry: **Problem** / **Where** / **Cause** / **What did not work** (if anyt
 - **Prevention:** a read function that many roles call should not depend on the caller's table and column grants. When a refusal has no
   reason text, look for a missing grant first.
 
+## Sales job role is not the hierarchy role
+
+* **Trap (verified, 2026-12):** `profiles.sales_sub_role` exists only for a Team Member of a Sales team: the profiles trigger clears it for everyone else. So a Team Lead
+  could not be a Sales Executive, and a report filtered by `profiles.role` (Department Head / Team Lead / Team Member) listed Sales by the wrong thing. The operational
+  job role is `private.job_role_of(...)` (Team Member: from `sales_sub_role`; Team Lead / Department Head: `profiles.job_role`, migration `20270602000100`).
+  Never filter or label a Sales report by `profiles.role`; see `docs/SALES_TEAM_JOB_ROLES.md`.
+* **Pattern: SQL tests that re-run an older migration restore its function bodies and can leave the old overload next to a new one** (a new default argument is a
+  new signature). The newer migration drops the old signature, so test files that `\i` an old migration (`crocodial_activity_reports_test`, `employee_performance_test`,
+  `hr_sync_daily_reports_test`) re-run the newer one after it.
+
 ## Process and tooling
 
 ### L-17 The unit suite was not in CI, and CI can be silently off

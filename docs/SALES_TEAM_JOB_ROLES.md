@@ -1,54 +1,68 @@
-# Sales team job roles (Telecaller / Sales Executive / Business Associate)
+# Sales job roles (Telecaller / Sales Executive / Business Associate), kept apart from the hierarchy
 
-*Verified from the code and tested on a scratch database; not run on the testing or the live database.*
+*Verified from the code and tested on a scratch database (SQL, unit and browser tests); not run on the testing or the live database.*
 
-## What the job role is
+## Two different things
 
-A Sales Team Member's job role is **`profiles.sales_sub_role`** and nothing else. The designation text shown in a screen is not the role.
+| | Stored in | Values | Decides |
+| --- | --- | --- | --- |
+| **Hierarchy role** (organisation) | `profiles.role` | Super Admin, Department Head, Team Lead (`TEAM_HEAD`), Team Member | management, permissions, who sees whom |
+| **Operational job role** (Sales) | `profiles.sales_sub_role` for a Team Member; **`profiles.job_role`** (migration `20270602000100`) for a Team Lead or Department Head | Telecaller, Business Associate, Sales Executive | which figures a Sales person is reported on |
 
-| Job role | `sales_sub_role` | Dashboard (`default_dashboard`, set by the profiles trigger) |
-| --- | --- | --- |
-| Telecaller | `TELECALLER` | `telecaller` |
-| Business Associate | `BUSINESS_ASSOCIATE` | `business-associate` |
-| Sales Executive | `null` (a Team Member of a Sales team with no Sales role) | `sales-member` |
+A Team Lead can be a Sales Executive: `job_role` is separate, so nobody is demoted or turned into a Team Member to get a job role.
+The Crocodial Activity and Employee Performance screens, their filters and their PDFs list **Sales by job role**, never by Department Head / Team Lead / Team Member.
+Support keeps the Designation filter (a Support person has no job role).
 
-Everything reads this column: the dashboards, Crocodial / Appointo / Field Visit routing, and HR > Employee Performance (`private.perf_designation`,
-`private.perf_roster`). Changing it is the whole mapping; the report's filters (Employee Name, Job Role, Department) and its three parameter sets
-(`shared/performanceMetrics.ts`) already follow it. Reporting history is not edited: past calls, demos, leads, visits, proposals and payments stay with
-the person who earned them.
+`private.job_role_of(role, sales_sub_role, team_division, job_role)` is the one rule both reports read:
 
-## The update: `private.apply_sales_team_job_roles(telecaller_email, executive_email, confirm_team)`
+* not in a Sales team: none;
+* a Team Member of a Sales team: derived from `sales_sub_role` exactly as before (`TELECALLER`, `BUSINESS_ASSOCIATE`, or Sales Executive when it is empty; Influencer, Visit Sales and Business Partner have none). That column still drives the dashboards (`telecaller`, `business-associate`, `sales-member`) and the Crocodial / Appointo / Field Visit routing, so it stays the source for members and can never disagree with the report;
+* a Team Lead or Department Head in a Sales team: `profiles.job_role`.
 
-Migration `20270601000100_sales_team_job_roles.sql` only **adds** this function (no data changes). It is for the Supabase SQL editor (service role); the app
-cannot call it. It refuses, changing nothing, unless both people exist, are ACTIVE Team Members of a SALES team and are in **the same team**; then:
+Reporting history is not edited: past calls, demos, leads, visits, proposals and payments stay with the person who earned them.
 
-* the first email becomes a Telecaller, the second a Sales Executive;
-* every other ACTIVE **Team Member of that same team** becomes a Business Associate (one holding Influencer, Visit Sales or Business Partner is skipped and listed);
-* Team Leads, Department Heads, other teams and departments, status, manager and every permission are never touched;
-* each change writes an audit record `SALES_SUB_ROLE_SET` with the previous value; running it again changes nothing.
+## The update: `private.apply_sales_job_roles(telecaller_email, executive_email, department_id, expected_changes, also_business_associate_emails)`
 
-### Step 1: preview (changes nothing). Confirm the team and the people
+Migration `20270602000100_sales_job_roles.sql` adds the column and this function (it changes **no data** when run; it replaces `apply_sales_team_job_roles` of `20270601000100`, which refused Team Leads).
+It is for the Supabase SQL editor (service role); the app cannot call it. It refuses, changing nothing, unless both people exist, are ACTIVE, are a Team Member or Team Lead of a SALES team and are in **the same department**. Then:
 
-```sql
-select jsonb_pretty(private.apply_sales_team_job_roles('26mayuripatil@gmail.com', 'sushant.amuwa@gmail.com'));
-```
+* the first email becomes a **Telecaller**, the second a **Sales Executive**;
+* every other ACTIVE **Team Member** of that department's Sales teams becomes a **Business Associate** (one holding Influencer, Visit Sales or Business Partner is skipped and listed);
+* a Team Lead or Department Head is **never made a Team Member, never demoted, keeps every permission**: only `job_role` is written for them. The other Team Leads are listed (`notChanged`) and become Business Associates only if their email is passed in the optional last argument;
+* Team Members also get the matching `sales_sub_role` (so the dashboards follow); a Team Lead's dashboard does not change;
+* role, status, team, department and manager are never written; each change writes an audit record `SALES_SUB_ROLE_SET` (previous job role and sales role included); running it again changes nothing.
 
-Read `team` (name, department, id) and `businessAssociates`. Check that it is the right team and the right people.
-
-### Step 2: apply, only after confirming, passing the team id from the preview
+### Step 1: preview (changes nothing). Confirm the department and the exact people
 
 ```sql
-select jsonb_pretty(private.apply_sales_team_job_roles('26mayuripatil@gmail.com', 'sushant.amuwa@gmail.com', '<team id from the preview>'));
+select jsonb_pretty(private.apply_sales_job_roles('26mayuripatil@gmail.com', 'sushant.amuwa@gmail.com'));
 ```
 
-A team id that is not the two people's team is refused. Run on the testing database first, then the live one, each time with its own preview.
+Read `department` (name and id), `people` (each person: hierarchy role, team, current job role, the job role they would get, whether it changes), `notChanged`
+(Team Leads and others the update does not touch), `skipped`, and `changes`. Check that it is the Whatsbox Sales department and the people you expect.
+If a person you want as a Business Associate (for example Dipali Gupta) is listed under `notChanged` because she is a Team Lead, pass her email as the fifth argument in both steps.
+
+### Step 2: apply, only after confirming. Pass the department id and the number of changes the preview showed
+
+```sql
+select jsonb_pretty(private.apply_sales_job_roles('26mayuripatil@gmail.com', 'sushant.amuwa@gmail.com', '<department id from the preview>', <changes from the preview>));
+-- with a Team Lead added as a Business Associate:
+-- select jsonb_pretty(private.apply_sales_job_roles('26mayuripatil@gmail.com', 'sushant.amuwa@gmail.com', '<department id>', <changes>, array['dipali@example.com']));
+```
+
+A department id that is not the two people's department, or a count that no longer matches (somebody changed in between), is refused. Run it on the testing database first, then the live one, each time with its own preview.
+
+## Screens and filters
+
+* **HR > Crocodial Activity:** the filter is **Job Role** (All Job Roles, Telecaller, Business Associate, Sales Executive) for Sales and for "All departments"; a Support department shows **Designation**. The Sales table is Employee Name | Department | Job Role (the hierarchy designation is the small grey line under it). A Team Lead with no job role shows "Not assigned". The API takes `jobRole` (sent only when chosen); the department and employee PDFs print the Job Role column and the "Job Role:" filter.
+* **HR > Employee Performance:** unchanged screen; its roster (`private.perf_roster`, `private.perf_people`) now reads the same `job_role_of`, so a Team Lead who is a Sales Executive appears under Sales Executive.
+* Before the migration is run the screens work as before (the job-role filter is sent only when chosen, and people without `jobRole` in the answer are shown as before).
 
 ## Not decided here (open questions)
 
 * "Total Proposals Sent / Amount Proposed" count the latest **sent** revision of each quotation (`sent_at` set), not a quotation that is only FINAL
   and unsent. Say so if finalised-but-unsent quotations should count.
-* The existing Telecaller or other Business Associates of the team are overwritten only between TELECALLER and BUSINESS_ASSOCIATE; the other Sales
-  roles are kept.
+* A Team Member who already holds Influencer, Visit Sales or Business Partner is skipped, not overwritten.
 
 ## Call summary in the Daily report (Telecaller and Business Associate)
 

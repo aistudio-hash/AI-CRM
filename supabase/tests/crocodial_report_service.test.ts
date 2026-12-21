@@ -205,4 +205,20 @@ check(await fails(mk(report([])).svc.exportPdf({ from: '2026-12-06', to: '2026-1
   check(pdf.fileName === 'Crocodial-Weekly-Activity-Person-1-2026-12-14-to-2026-12-20.pdf' && Buffer.from(pdf.contentBase64, 'base64').subarray(0, 5).toString('latin1') === '%PDF-', 'the weekly PDF is made from the same day-by-day read and named as a weekly report');
 }
 
+// the Sales job role filter (20270602000100) --------------------------------------------------------------------------------------------------------------
+{
+  const { crocReportQuerySchema, crocReportSubmitSchema } = await import('../../shared/validation.js');
+  const { CrocodialReportRepository: Repo } = await import('../../server/repositories/CrocodialReportRepository.js');
+  const base = { from: '2026-12-06', to: '2026-12-12' };
+  check(crocReportQuerySchema.safeParse({ ...base, jobRole: 'SALES_EXECUTIVE' }).success, 'the job-role filter accepts Telecaller, Business Associate and Sales Executive');
+  check(!crocReportQuerySchema.safeParse({ ...base, jobRole: 'TEAM_HEAD' }).success && !crocReportQuerySchema.safeParse({ ...base, jobRole: 'Telecaller ' }).success, 'a hierarchy role is not a job role');
+  check(!crocReportSubmitSchema.safeParse({ ...base, jobRole: 'TELECALLER', requestId: '2b1a0c9e-5a0d-4b1e-8d52-6a1f6f0b1b11', departmentId: '2b1a0c9e-5a0d-4b1e-8d52-6a1f6f0b1b12', division: 'SALES' }).success, 'sending a report to HR does not take a job role');
+  const seen: Record<string, unknown>[] = [];
+  const db = { rpc: async (_fn: string, args: Record<string, unknown>) => { seen.push(args); return { data: {}, error: null }; } };
+  const repo = new Repo(db as never);
+  await repo.hrActivity({ ...base });
+  await repo.hrActivity({ ...base, jobRole: 'TELECALLER' });
+  check(!('p_job_role' in seen[0]) && seen[1].p_job_role === 'TELECALLER', 'the database is asked for a job role only when one is chosen (the report still works before the migration is run)');
+}
+
 console.log(`=== CROCODIAL REPORT SERVICE TESTS PASSED (${passed}) ===`);

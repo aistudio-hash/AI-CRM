@@ -6103,7 +6103,12 @@ const crocReportFields = {
 };
 const crocReportPeriodOk = (v: { from: string; to: string }) => v.from <= v.to;
 const crocReportPeriodShort = (v: { from: string; to: string }) => (Date.parse(v.to) - Date.parse(v.from)) / 86_400_000 < CROC_REPORT_MAX_DAYS;
-export const crocReportQuerySchema = z.object(crocReportFields).strict()
+/** 20270602000100: the Sales job role filter of HR's Crocodial Activity (kept apart from the hierarchy designation) */
+export const CROC_REPORT_JOB_ROLES = ['TELECALLER', 'BUSINESS_ASSOCIATE', 'SALES_EXECUTIVE'] as const;
+export const crocReportQuerySchema = z.object({
+  ...crocReportFields,
+  jobRole: z.enum(CROC_REPORT_JOB_ROLES, { message: 'Choose Telecaller, Business Associate or Sales Executive.' }).optional()
+}).strict()
   .refine(crocReportPeriodOk, { message: 'The start date is after the end date.', path: ['from'] })
   .refine(crocReportPeriodShort, { message: `Choose at most ${CROC_REPORT_MAX_DAYS} days.`, path: ['to'] });
 export type CrocReportQuery = z.infer<typeof crocReportQuerySchema>;
