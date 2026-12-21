@@ -6315,7 +6315,7 @@ export const proposalRespondSchema = z
     name: z.string().trim().max(120).optional(),
     note: z.string().trim().max(2000).optional(),
     /** the keys of the extra services the client chose (20270528000100); the database prices them from the published version */
-    addons: z.array(z.coerce.number().int().min(1).max(6)).max(6).optional(),
+    addons: z.array(z.coerce.number().int().min(1).max(20)).max(6).optional(),
     /** a negotiation's expected total, whole rupees */
     expectedPrice: z.coerce.number().positive().max(1000000000).optional(),
     /** honeypot: a person never fills it */
@@ -6323,6 +6323,17 @@ export const proposalRespondSchema = z
   })
   .strict()
   .refine(r => r.kind === 'ACCEPTED' || (r.note ?? '').length >= 3, { message: 'Tell us what you would like changed.', path: ['note'] });
+// ---- Recommended services the Business Associate prices (migration 20270602000100) ----
+export const proposalRecommendationsSchema = z
+  .object({
+    items: z.array(z.object({
+      ref: z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9._/ -]{0,79}$/, 'Unknown recommendation.'),
+      include: z.boolean().default(true),
+      requestPrice: z.boolean().default(false),
+      price: z.preprocess(v => (v === '' || v === undefined ? null : v), z.coerce.number().positive('Enter a selling price above 0.').max(1000000000).nullable()).default(null)
+    }).strict()).max(20)
+  })
+  .strict();
 // ---- Employee Performance reports (migration 20270507000100) ----
 export const PERF_DESIGNATION_VALUES = ['TELECALLER', 'BUSINESS_ASSOCIATE', 'SALES_EXECUTIVE'] as const;
 const perfFields = {

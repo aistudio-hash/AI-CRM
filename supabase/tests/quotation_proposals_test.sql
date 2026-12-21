@@ -298,6 +298,93 @@ select test.check((select coalesce(bool_and((t ->> 'included')::boolean = false 
   'offers: every offer is a new, priced service (nothing from the quotation itself, nothing marked included)');
 drop function test.qpt_offers(jsonb);
 
+\echo '   offers: research problems the Business Associate prices, on the seeded catalogue (20270602000100)'
+\i supabase/migrations/20270602000100_proposal_recommendation_pricing.sql
+\i supabase/migrations/20270602000100_proposal_recommendation_pricing.sql
+reset role;
+-- the seeded catalogue as it is on the servers: only the WhatsApp API Panel has a standard price; no test package is left
+update catalog_packages set is_active = false where package_id like 'QPT-%';
+update catalog_packages set price = null where package_id not in ('WP-API-A01', 'WP-API-A02', 'WP-API-A03') and category <> 'RECHARGE';
+update catalog_packages set price = 2000 where package_id = 'WP-API-A01';
+-- real research codes from server/ba/researchRecommend.ts, and one the service catalogue does not carry
+update ba_research_reports set report = jsonb_build_object('recommendations', '[
+  {"serviceCode":"AI_WEBSITE","serviceName":"AI Website","problem":"Customers who search for the business find no page of its own","benefit":"A place to see services and send an inquiry"},
+  {"serviceCode":"WHATSAPP_API","serviceName":"WhatsApp API","problem":"No WhatsApp contact option on the website","benefit":"Inquiries on a channel customers already open"},
+  {"serviceCode":"AI_CALLING","serviceName":"AI Calling","problem":"Questions outside working hours wait for a reply"},
+  {"serviceCode":"QPT_NONE","serviceName":"Not sold by Amuwa","problem":"A problem with no catalogue product"}]'::jsonb)
+ where id = (select id from ba_research_reports where contact_id = (select contact_id from quotation_proposals where id = test.qp('p1')) order by created_at desc limit 1);
+create or replace function test.qpt_offers(p_items jsonb) returns jsonb language sql as $f$
+  select private.proposal_offers(p, jsonb_populate_record(q, jsonb_build_object('items', p_items)))
+    from quotation_proposals p join ba_quotations q on q.id = p.quotation_id where p.id = test.qp('p1') $f$;
+select test.check((select count(*) filter (where t ->> 'service' = 'AI Website' and t ->> 'status' = 'REQUEST_PRICE' and t ->> 'price' is null
+                                                 and t ->> 'challenge' ~ 'no page of its own') = 1
+                      and count(*) filter (where t ->> 'service' ~* '^whatsapp api( panel)?$') = 0
+                      and count(*) filter (where t ->> 'challenge' = 'A problem with no catalogue product' and t ->> 'status' = 'NO_PRODUCT') = 1
+                   from test.qpt_offers('[{"packageId":"WP-API-A01","name":"WhatsApp API Panel"}]') o, jsonb_array_elements(o) t),
+  'offers: an unpriced research service is shown as Request Price, a problem with no product is still shown, the quoted panel is never offered');
+select test.check((select count(*) filter (where t ->> 'service' = 'WhatsApp API Panel' and t ->> 'status' = 'PRICED' and (t ->> 'price')::numeric = 2000
+                                                 and t ->> 'challenge' = 'No WhatsApp contact option on the website') = 1
+                   from test.qpt_offers('[{"name":"AI QR"}]') o, jsonb_array_elements(o) t),
+  'offers: the central map sells the research''s WhatsApp API as the WhatsApp API Panel at its standard price');
+select test.check((select count(*) filter (where t ->> 'service' ~* 'booking|appointo') = 0 from test.qpt_offers('[{"name":"AI QR"}]') o, jsonb_array_elements(o) t),
+  'offers: nothing is invented: no booking service for a business the research and industry do not point to');
+select test.login('sq_ba');
+select test.check((select jsonb_array_length(proposal_recommendations(test.qp('p1'))) > 0), 'the Business Associate reads the recommendations of the proposal');
+select test.must_fail($$select proposal_set_recommendations(test.qp('p1'), '[{"ref":"AI_WEBSITE","price":-5}]')$$, 'a selling price must be above 0', 'selling price');
+select test.must_fail($$select proposal_set_recommendations(test.qp('p1'), '[{"ref":"QPT_NONE","price":500}]')$$, 'a problem with no product cannot be priced', 'no catalogue product');
+select test.must_fail($$select proposal_set_recommendations(test.qp('p1'), '[{"ref":"NOT_SUGGESTED","price":500}]')$$, 'only a suggested recommendation is priced', 'no longer suggested');
+select test.check((select x ->> 'status' = 'PRICED' and (x ->> 'price')::numeric = 15000 and x ->> 'priceSource' = 'ASSOCIATE'
+                   from jsonb_array_elements(proposal_set_recommendations(test.qp('p1'), '[{"ref":"AI_WEBSITE","include":true,"price":15000},{"ref":"AI_CALLING","include":false}]')) x
+                   where x ->> 'ref' = 'AI_WEBSITE'), 'the Business Associate sets the selling price of a service without a standard price, with no approval step');
+reset role;
+select test.check((select exists (select 1 from audit_logs where action = 'PROPOSAL_RECOMMENDATIONS_PRICED')), 'the selling price is audited');
+select test.check((select not exists (select 1 from catalog_packages where price is not null and package_id not in ('WP-API-A01', 'WP-API-A02', 'WP-API-A03') and category <> 'RECHARGE')),
+  'the catalogue itself is never changed by a recommendation price');
+select test.check((select count(*) filter (where t ->> 'service' = 'AI Website' and t ->> 'status' = 'PRICED' and (t ->> 'price')::numeric = 15000) = 1
+                      and count(*) filter (where t ->> 'service' = 'AI Calling') = 0
+                   from test.qpt_offers('[{"packageId":"WP-API-A01","name":"WhatsApp API Panel"}]') o, jsonb_array_elements(o) t),
+  'offers: the client gets the BA''s selling price; a recommendation the BA leaves out is not shown');
+select test.login('sq_tm');
+select test.must_fail($$select proposal_set_recommendations(test.qp('p1'), '[{"ref":"AI_WEBSITE","price":1}]')$$, 'nobody else sets the selling price', 'NOT_FOUND|FORBIDDEN');
+reset role;
+-- publish for real: the BA's priced recommendation reaches the client, who adds it to the quotation
+set session_replication_role = replica;
+update ba_quotations set status = 'FINAL', valid_until = (now() at time zone 'Asia/Kolkata')::date + 10,
+       items = '[{"position":1,"packageId":"WP-API-A01","name":"WhatsApp API Panel","serviceCode":"PKG_WP_API_A01","quantity":1,"unitPrice":2000,"discountPct":0,"gstRate":18,"amount":2000,"discount":0,"taxable":2000,"gst":360,"total":2360}]'::jsonb
+ where id = (select quotation_id from quotation_proposals where id = test.qp('p1'));
+update quotation_proposals set response = 'NONE', response_version = null where id = test.qp('p1');
+set session_replication_role = origin;
+select test.login('sq_ba');
+select test.check((select (x ->> 'version')::int > 0 from proposal_publish(test.qp('p1')) x), 'the Business Associate publishes the proposal with the priced recommendation');
+reset role;
+select set_config('request.jwt.claims', '{"role":"service_role"}', false);
+set role service_role;
+select test.check((select count(*) filter (where o ->> 'service' = 'AI Website' and o ->> 'status' = 'PRICED' and (o ->> 'price')::numeric = 15000) = 1
+                      and count(*) filter (where o ->> 'status' = 'NO_PRODUCT') = 1 and bool_and(not (v::text ~ 'serviceCode|packageId'))
+                   from proposal_public_view(test.qptok(), false) v, jsonb_array_elements(v -> 'offers') o),
+  'the client sees the priced recommendation and the unpriced problem, without internal codes');
+select test.must_fail(format($$select proposal_public_answer(test.qptok(), %s, 'ACCEPTED', null, null, array[%s])$$,
+                      (select version from quotation_proposals where id = test.qp('p1')),
+                      (select o ->> 'key' from quotation_proposal_versions v join quotation_proposals p on p.id = v.proposal_id and v.version = p.version, jsonb_array_elements(v.snapshot -> 'offers') o
+                        where p.id = test.qp('p1') and o ->> 'status' = 'NO_PRODUCT')),
+  'a recommendation without a price cannot be added to the cart', 'no longer available');
+select test.check((select (proposal_public_answer(test.qptok(), p.version, 'ACCEPTED', 'Ravi', null,
+                     array[(select (o ->> 'key')::int from quotation_proposal_versions v, jsonb_array_elements(v.snapshot -> 'offers') o
+                             where v.proposal_id = p.id and v.version = p.version and o ->> 'service' = 'AI Website')]) ->> 'addonsTotal')::numeric = 17700
+                   from quotation_proposals p where p.id = test.qp('p1')),
+  'the client adds the BA-priced service and accepts (Rs 15,000 + 18 % GST, priced by the server)');
+reset role;
+select test.check((select addons -> 0 ->> 'service' = 'AI Website' and addons -> 0 ->> 'serviceCode' = 'AI_WEBSITE' and note ~ 'Services added by the client: AI Website'
+                   from quotation_proposal_responses where proposal_id = test.qp('p1') order by created_at desc limit 1), 'the Business Associate is told which service the client added');
+update catalog_packages set price = 1000 where package_id = (select package_id from catalog_packages where service_name like 'Template Approval%' and is_active order by sort_order limit 1);
+select test.login('sq_ba');
+select test.must_fail(format($$select proposal_set_recommendations(test.qp('p1'), '[{"ref":"%s","price":999}]')$$,
+                      (select x ->> 'ref' from jsonb_array_elements(proposal_recommendations(test.qp('p1'))) x where x ->> 'service' like 'Template Approval%')),
+  'a selling price below the standard price is refused (a discount has its own approval)', 'below its standard price');
+reset role;
+update catalog_packages set price = null where service_name like 'Template Approval%';
+drop function test.qpt_offers(jsonb);
+
 select test.check((select contact_id is not null from quotation_proposals where id = test.qp('p1')), 'the proposal has its contact');
 update quotation_proposals set contact_id = null where id = test.qp('p1');
 select test.check((select contact_id = (select c.id from ba_contacts c where c.lead_id = p.customer_id) from quotation_proposals p where p.id = test.qp('p1'))

@@ -11163,6 +11163,32 @@ export interface ProposalOffer {
   description: string | null;
   price: number | null;
   gstRate: number | null;
+  /** 20270602000100 (absent before it: an offer then always has a price): PRICED can be added; REQUEST_PRICE the client asks for the price;
+   *  NO_PRODUCT the research problem has no Amuwa product yet */
+  status?: ProposalOfferStatus;
+}
+// ---- Recommended services the Business Associate prices (migration 20270602000100) ----
+export type ProposalOfferStatus = 'PRICED' | 'REQUEST_PRICE' | 'NO_PRODUCT';
+/** One recommendation on the Business Associate's list: the research problem (or catalogue reason), the service and its price state. */
+export interface ProposalRecommendation {
+  ref: string;
+  source: 'RESEARCH' | 'CATALOGUE';
+  challenge: string;
+  benefit: string | null;
+  service: string | null;
+  plan: string | null;
+  description: string | null;
+  /** PACKAGE = a catalogue package; SERVICE = the service itself (crm_services); NONE = nothing Amuwa sells for it */
+  product: 'PACKAGE' | 'SERVICE' | 'NONE';
+  standardPrice: number | null;
+  gstRate: number;
+  include: boolean;
+  requestPrice: boolean;
+  associatePrice: number | null;
+  /** the price the client would see (null: Request Price) */
+  price: number | null;
+  status: ProposalOfferStatus;
+  priceSource: 'STANDARD' | 'ASSOCIATE' | null;
 }
 export interface PublicProposalExpired {
   expired: true;

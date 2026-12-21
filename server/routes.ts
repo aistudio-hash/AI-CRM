@@ -1358,6 +1358,8 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/proposals', handler: proposals.list },
   { method: 'GET', path: '/proposals/:id', handler: proposals.get },
   { method: 'POST', path: '/proposals/:id/approve-insights', handler: proposals.approveInsights },
+  { method: 'GET', path: '/proposals/:id/recommendations', handler: proposals.recommendations },
+  { method: 'PATCH', path: '/proposals/:id/recommendations', handler: proposals.setRecommendations },
   { method: 'POST', path: '/proposals/:id/publish', handler: proposals.publish },
   { method: 'POST', path: '/proposals/:id/shared', handler: proposals.shared },
   { method: 'POST', path: '/proposals/:id/whatsapp', handler: proposals.whatsapp, options: S },

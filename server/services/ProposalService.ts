@@ -1,6 +1,6 @@
-import type { CatalogImportResult, CatalogList, CatalogPackage, ProposalDetail, ProposalList, ProposalSummary, ProposalTheme, PublicProposal, ProposalWhatsAppRequest } from '../../shared/contracts.js';
+import type { CatalogImportResult, CatalogList, CatalogPackage, ProposalDetail, ProposalList, ProposalRecommendation, ProposalSummary, ProposalTheme, PublicProposal, ProposalWhatsAppRequest } from '../../shared/contracts.js';
 import {
-  catalogImportSchema, catalogPackageIdSchema, catalogPriceSchema, proposalListQuerySchema, proposalPrepareSchema, proposalThemeRequestSchema, proposalWhatsAppSchema, uuidSchema
+  catalogImportSchema, catalogPackageIdSchema, catalogPriceSchema, proposalListQuerySchema, proposalPrepareSchema, proposalRecommendationsSchema, proposalThemeRequestSchema, proposalWhatsAppSchema, uuidSchema
 } from '../../shared/validation.js';
 import { baAiSettings, callAiJson } from '../ba/ai.js';
 import { parse } from '../http/validate.js';
@@ -77,6 +77,11 @@ export class ProposalService {
     return this.detail(p.id);
   }
 
+  /** The recommended services and the BA's selling prices; the database checks the owner and the price rule (20270602000100). */
+  recommendations(id: unknown): Promise<ProposalRecommendation[]> { return this.repo.recommendations(parse(uuidSchema, id)); }
+  setRecommendations(id: unknown, body: unknown): Promise<ProposalRecommendation[]> {
+    return this.repo.setRecommendations(parse(uuidSchema, id), parse(proposalRecommendationsSchema, body).items);
+  }
   async approveInsights(id: unknown): Promise<ProposalDetail> { const p = await this.repo.approveInsights(parse(uuidSchema, id)); return this.detail(p.id); }
   async publish(id: unknown): Promise<ProposalDetail> { const p = await this.repo.publish(parse(uuidSchema, id)); return this.detail(p.id); }
   async markShared(id: unknown): Promise<ProposalSummary> { return this.repo.markShared(parse(uuidSchema, id)); }
