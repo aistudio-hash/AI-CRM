@@ -3,6 +3,7 @@ import { proposalRespondSchema, proposalTokenSchema } from '../../shared/validat
 import { getServiceClient } from '../db/supabase.js';
 import { AppError, fromDatabaseError } from '../http/errors.js';
 import { parse } from '../http/validate.js';
+import { industryTheme } from './theme.js';
 
 /**
  * The client's proposal page (/proposal/<token>): no CRM login. Every call goes through the server with the service role after the API's
@@ -15,8 +16,10 @@ async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
   return data as T;
 }
 
-export function viewProposal(token: string, count = true): Promise<PublicProposal | PublicProposalExpired> {
-  return rpc('proposal_public_view', { p_token: parse(proposalTokenSchema, token), p_count: count });
+export async function viewProposal(token: string, count = true): Promise<PublicProposal | PublicProposalExpired> {
+  const v = await rpc<PublicProposal | PublicProposalExpired>('proposal_public_view', { p_token: parse(proposalTokenSchema, token), p_count: count });
+  // the look follows the business category (industryTheme), also for versions published with an older or default preset
+  return { ...v, theme: industryTheme(v.theme, v.business) };
 }
 
 export async function answerProposal(token: string, body: unknown): Promise<PublicProposalAnswer> {

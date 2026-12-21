@@ -1,10 +1,10 @@
-import type { CatalogImportResult, CatalogList, CatalogPackage, ProposalDetail, ProposalList, ProposalSummary, ProposalTheme, ProposalWhatsAppRequest } from '../../shared/contracts.js';
+import type { CatalogImportResult, CatalogList, CatalogPackage, ProposalDetail, ProposalList, ProposalSummary, ProposalTheme, PublicProposal, ProposalWhatsAppRequest } from '../../shared/contracts.js';
 import {
   catalogImportSchema, catalogPackageIdSchema, catalogPriceSchema, proposalListQuerySchema, proposalPrepareSchema, proposalThemeRequestSchema, proposalWhatsAppSchema, uuidSchema
 } from '../../shared/validation.js';
 import { baAiSettings, callAiJson } from '../ba/ai.js';
 import { parse } from '../http/validate.js';
-import { PROPOSAL_PRESETS, presetFor, THEME_SYSTEM, validTheme } from '../proposals/theme.js';
+import { industryTheme, PROPOSAL_PRESETS, presetFor, THEME_SYSTEM, validTheme } from '../proposals/theme.js';
 import { proposalWhatsAppDelivery, runProposalWhatsApp } from '../proposals/whatsapp.js';
 import type { ProposalRepository } from '../repositories/ProposalRepository.js';
 import type { QuotationRepository } from '../repositories/QuotationRepository.js';
@@ -33,8 +33,14 @@ export class ProposalService {
     const q = parse(proposalListQuerySchema, query ?? {});
     return this.repo.list(q.mine === 'true', (q.page - 1) * q.pageSize, q.pageSize);
   }
-  get(id: unknown): Promise<ProposalDetail> { return this.repo.get(parse(uuidSchema, id)); }
-  forQuotation(quotationId: unknown): Promise<ProposalDetail | null> { return this.repo.forQuotation(parse(uuidSchema, quotationId)); }
+  /** The detail with its preview and snapshot in the theme the client's page shows (industryTheme), so the Business Associate sees the same page. */
+  private themed(d: ProposalDetail): ProposalDetail {
+    const page = (v: PublicProposal | null) => v && { ...v, theme: industryTheme(v.theme, v.business) };
+    return { ...d, snapshot: page(d.snapshot), preview: page(d.preview) };
+  }
+  private async detail(id: string): Promise<ProposalDetail> { return this.themed(await this.repo.get(id)); }
+  get(id: unknown): Promise<ProposalDetail> { return this.detail(parse(uuidSchema, id)); }
+  async forQuotation(quotationId: unknown): Promise<ProposalDetail | null> { const d = await this.repo.forQuotation(parse(uuidSchema, quotationId)); return d && this.themed(d); }
 
   /** Saves the draft insights and/or theme. The first save picks the industry's predefined theme so a proposal always has one. */
   async prepare(quotationId: unknown, body: unknown): Promise<ProposalDetail> {
@@ -49,7 +55,7 @@ export class ProposalService {
       source = 'PRESET';
     }
     const p = await this.repo.prepare(id, b.insights ?? null, theme, theme ? source : null);
-    return this.repo.get(p.id);
+    return this.detail(p.id);
   }
 
   /** "Generate theme": AI tokens when the AI is set up and its answer passes the checks, otherwise the industry's predefined theme. */
@@ -68,11 +74,11 @@ export class ProposalService {
       } catch { /* the predefined theme stays */ }
     }
     const p = await this.repo.prepare(id, null, theme, source);
-    return this.repo.get(p.id);
+    return this.detail(p.id);
   }
 
-  async approveInsights(id: unknown): Promise<ProposalDetail> { const p = await this.repo.approveInsights(parse(uuidSchema, id)); return this.repo.get(p.id); }
-  async publish(id: unknown): Promise<ProposalDetail> { const p = await this.repo.publish(parse(uuidSchema, id)); return this.repo.get(p.id); }
+  async approveInsights(id: unknown): Promise<ProposalDetail> { const p = await this.repo.approveInsights(parse(uuidSchema, id)); return this.detail(p.id); }
+  async publish(id: unknown): Promise<ProposalDetail> { const p = await this.repo.publish(parse(uuidSchema, id)); return this.detail(p.id); }
   async markShared(id: unknown): Promise<ProposalSummary> { return this.repo.markShared(parse(uuidSchema, id)); }
 
   /** Queues the message (one per version and number) and tries it at once; the scheduled run retries a busy provider. */

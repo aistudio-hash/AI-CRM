@@ -218,3 +218,40 @@ The client's page is now a single-scrolling sales website in this order:
 **Not built (no approved data):**
 - Customer reviews: no approved testimonials or photos exist in the repository.
 - Limited-time offers: none exist, and none are invented. The final offer shows only the real discount and validity.
+
+## Premium proposal design (December 2026, no migration)
+
+The client page (`PublicProposalPage.tsx`) keeps its data, APIs, prices, tracking, expiry, revisions and WhatsApp delivery. Only the look
+and a few behaviours changed.
+
+**Theme per industry, decided on the server** (`server/proposals/theme.ts` `industryTheme`, applied in `server/proposals/public.ts` and to
+the CRM preview in `ProposalService`):
+- The business category picks the theme when it names an industry, also for versions published earlier. A stored industry preset is shown
+  with today's colours. An AI theme stays only when the category names no industry. Otherwise the neutral default (ink, stone and brass).
+- Palettes: jewellery gold, ivory and deep charcoal; fashion (new: fashion, boutique, couture, apparel, saree, tailor…) blush, champagne
+  and black; restaurant terracotta, cream and olive; healthcare white, blue and teal; beauty/salon soft rose, nude and plum; real estate navy,
+  slate and brass; retail vibrant orange with neutrals. "Fashion studio" used to fall under retail (indigo).
+- Every preset passes the existing check: body text 4.5:1 on the page and cards, white 4.5:1 on the primary colour. The accent is
+  decorative. The page uses it as text only where it reaches 4.5:1.
+- Consequence: "Generate theme" in the CRM no longer changes the page when the category names an industry.
+
+**Typography and motif** (in the component, per preset): at most two families from Google Fonts (Cormorant Garamond, Playfair Display,
+Lora, Nunito, Poppins, with Manrope as the default). The page sets `--font-heading` / `--font-body` on its root, because `src/index.css`
+sets every element's font from those variables (headings with `!important`). Inline `fontFamily` alone has no effect there. Each industry
+has a faint SVG pattern and an icon in the hero. There are no photos.
+
+**Behaviour:**
+- Section links (`#solutions`…) scroll once the content has rendered.
+- Challenges and solutions: the research offers first, then every quoted service no offer covers, as "Included in your plan". It is
+  paired with a matching growth point when there is one.
+- One package per service can be added ("Added" with Undo).
+- The pricing hint about adding services shows only when something can be added.
+- "View your final offer" appears only in the summary card and the mobile bar.
+- The total counts up over 200 ms and is announced through `aria-live`.
+- The Recommendations card falls back to the quoted services and what they do, but only when research exists.
+- Logos are larger, with their names.
+- Sections reveal on scroll. Reveal and hover lift are off under `prefers-reduced-motion`.
+- The page has a loading skeleton and a themed expired page.
+
+**Still not shown (no approved data):** customer reviews (the section is left out), competitors when the research confirmed none, and
+WhatsApp / Call for an associate whose CRM profile has no valid mobile number. The snapshot takes `profiles.phone`, so add it to the profile.

@@ -6,26 +6,29 @@ import { proposalThemeSchema } from '../../shared/validation.js';
  * tokens, which are used only when they pass the schema and the contrast checks below. Nothing else about the page changes per client.
  */
 export const PROPOSAL_PRESETS: Record<string, ProposalTheme> = {
-  jewellery: { preset: 'jewellery', primary: '#4A2C17', accent: '#B8892B', background: '#FBF6EC', surface: '#FFFDF8', text: '#2B1B10', muted: '#6B5544', font: 'serif', mood: 'Elegant ivory, gold and dark brown' },
-  restaurant: { preset: 'restaurant', primary: '#7A3E1D', accent: '#C2772E', background: '#FBF4E8', surface: '#FFFCF6', text: '#2B1A10', muted: '#6A5545', font: 'sans', mood: 'Warm cream and earthy' },
+  jewellery: { preset: 'jewellery', primary: '#2B2622', accent: '#B8892B', background: '#FBF7EE', surface: '#FFFDF8', text: '#221C17', muted: '#5F554B', font: 'serif', mood: 'Gold, ivory and deep charcoal' },
+  fashion: { preset: 'fashion', primary: '#161214', accent: '#C9A27E', background: '#FBF4F1', surface: '#FFFFFF', text: '#1A1416', muted: '#64575B', font: 'serif', mood: 'Blush, champagne and black' },
+  restaurant: { preset: 'restaurant', primary: '#9A3F22', accent: '#6B7A3A', background: '#FBF5EB', surface: '#FFFCF6', text: '#2B1A10', muted: '#665446', font: 'sans', mood: 'Warm terracotta, cream and olive' },
   healthcare: { preset: 'healthcare', primary: '#0B5CAD', accent: '#0E9F9A', background: '#F4FAFB', surface: '#FFFFFF', text: '#0F2236', muted: '#52657A', font: 'sans', mood: 'Clean white, teal and blue' },
-  salon: { preset: 'salon', primary: '#7D4A5E', accent: '#C9A0B4', background: '#F8F1EA', surface: '#FFFCFA', text: '#2E1D26', muted: '#6B5A62', font: 'serif', mood: 'Soft beige and pastel' },
-  retail: { preset: 'retail', primary: '#4338CA', accent: '#DB2777', background: '#F8F8FC', surface: '#FFFFFF', text: '#17162B', muted: '#5B5A73', font: 'sans', mood: 'Modern and vibrant' },
+  salon: { preset: 'salon', primary: '#5E2B4A', accent: '#D59AA6', background: '#FBF3F0', surface: '#FFFCFB', text: '#2E1D26', muted: '#6B5A62', font: 'serif', mood: 'Soft rose, nude and plum' },
+  retail: { preset: 'retail', primary: '#C2410C', accent: '#2563EB', background: '#F8F8F6', surface: '#FFFFFF', text: '#18181B', muted: '#5B5B66', font: 'sans', mood: 'Vibrant orange with neutrals' },
   education: { preset: 'education', primary: '#1D4E89', accent: '#D99A00', background: '#F6F5F1', surface: '#FFFFFF', text: '#14213D', muted: '#56627A', font: 'sans', mood: 'Professional blue and soft neutrals' },
-  realestate: { preset: 'realestate', primary: '#1B2A4A', accent: '#B08D57', background: '#F5F5F3', surface: '#FFFFFF', text: '#1F2328', muted: '#565C66', font: 'serif', mood: 'Premium navy, charcoal and gold' },
+  realestate: { preset: 'realestate', primary: '#1B2A4A', accent: '#A8834F', background: '#F4F5F7', surface: '#FFFFFF', text: '#1F2328', muted: '#535B68', font: 'sans', mood: 'Premium navy, slate and brass' },
   fitness: { preset: 'fitness', primary: '#B91C1C', accent: '#111827', background: '#FAFAFA', surface: '#FFFFFF', text: '#111827', muted: '#555B66', font: 'sans', mood: 'Energetic and bold' },
-  general: { preset: 'general', primary: '#1E3A8A', accent: '#0EA5E9', background: '#F8FAFC', surface: '#FFFFFF', text: '#0F172A', muted: '#526077', font: 'sans', mood: 'Clean and professional' }
+  general: { preset: 'general', primary: '#1F2A44', accent: '#B08D57', background: '#F7F6F3', surface: '#FFFFFF', text: '#1A1D24', muted: '#575E6B', font: 'sans', mood: 'Neutral premium: ink, stone and brass' }
 };
 
+// order matters: fashion before retail ("fashion studio" is fashion, not a shop), then the rest as before
 const RULES: [RegExp, string][] = [
   [/jewel|gold|diamond|ornament|silver/i, 'jewellery'],
+  [/fashion|boutique|couture|apparel|garment|cloth|saree|lehenga|ethnic wear|bridal wear|tailor|textile/i, 'fashion'],
   [/restaurant|caf[eé]|food|bakery|sweet|hotel|dhaba|cater|kitchen|bar\b/i, 'restaurant'],
   [/clinic|hospital|dental|dentist|doctor|health|pharma|diagnos|physio|medical|ayur/i, 'healthcare'],
-  [/salon|spa|beauty|parlou?r|makeup|grooming|nail|skin/i, 'salon'],
+  [/salon|spa\b|beauty|parlou?r|makeup|grooming|nail|skin|cosmet|aesthetic/i, 'salon'],
   [/school|coaching|academy|tuition|education|institute|college|training/i, 'education'],
   [/real ?estate|property|builder|construction|interior|architect/i, 'realestate'],
   [/gym|fitness|yoga|sport/i, 'fitness'],
-  [/shop|store|retail|boutique|garment|cloth|fashion|electronic|mart|footwear|saree|textile/i, 'retail']
+  [/shop|store|retail|electronic|mart|footwear|supermarket|showroom/i, 'retail']
 ];
 
 /** The predefined theme for a business category (the fallback, and the start when there is no AI). */
@@ -52,6 +55,18 @@ export function validTheme(raw: unknown): ProposalTheme | null {
   const t = r.data as ProposalTheme;
   const ok = contrast(t.text, t.background) >= 4.5 && contrast(t.text, t.surface) >= 4.5 && contrast('#FFFFFF', t.primary) >= 4.5 && contrast(t.muted, t.surface) >= 3;
   return ok ? t : null;
+}
+
+/**
+ * The theme the client's page shows. The business category decides when it names an industry (so a "fashion studio" stored with an older
+ * preset, or with the plain default, still gets the fashion look, in today's tokens); a stored industry preset is refreshed to today's
+ * tokens; an AI theme stays only when the category names no industry; otherwise the neutral default.
+ */
+export function industryTheme(stored: ProposalTheme | null | undefined, business: { category?: string | null; name?: string | null } | null | undefined): ProposalTheme {
+  const derived = presetFor(business?.category, business?.name);
+  if (derived.preset !== 'general') return derived;
+  if (stored && PROPOSAL_PRESETS[stored.preset]) return { ...PROPOSAL_PRESETS[stored.preset] };
+  return (stored && validTheme(stored)) || derived;
 }
 
 export const THEME_SYSTEM = `You choose the colour tokens of a one-page business proposal for an Indian small business. Use only the business name and category given.

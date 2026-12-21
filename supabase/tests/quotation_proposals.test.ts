@@ -3,7 +3,7 @@
  * and the readability check on AI themes, the research insights drafted for the Business Associate (verified items only), the pricing
  * workbook reader, and the WhatsApp message (dry run by default, the link not a PDF, test recipients only). Nothing real is sent.
  */
-import { contrast, presetFor, PROPOSAL_PRESETS, validTheme } from '../../server/proposals/theme.js';
+import { contrast, industryTheme, presetFor, PROPOSAL_PRESETS, validTheme } from '../../server/proposals/theme.js';
 import { proposalWebhookPayload, proposalWhatsAppDelivery, proposalWhatsAppMode, ProposalWebhookSender, type ProposalWhatsAppJob } from '../../server/proposals/whatsapp.js';
 import { draftInsights } from '../../src/lib/proposalInsights.js';
 import { categoryOf, parseCatalogWorkbook, planOf } from '../../src/lib/catalogWorkbook.js';
@@ -24,6 +24,13 @@ check(presetFor('Jewellery', 'Ruby Jewellers').preset === 'jewellery', 'a jewell
 check(presetFor('Restaurant', 'Spice Route').preset === 'restaurant', 'a restaurant gets the warm preset');
 check(presetFor(null, 'Glow Salon & Spa').preset === 'salon', 'the business name decides when the category is empty');
 check(presetFor('Something new', null).preset === 'general', 'an unknown industry falls back to the general preset');
+check(presetFor('Fashion Studio', null).preset === 'fashion' && presetFor('Boutique', null).preset === 'fashion', 'a fashion studio or boutique gets the fashion preset, not a shop');
+check(presetFor('Interior designer', null).preset === 'realestate' && presetFor('Skin clinic', null).preset === 'healthcare', 'designers and clinics keep their earlier industries');
+check(industryTheme(PROPOSAL_PRESETS.retail, { category: 'fashion studio', name: 'QT client' }).preset === 'fashion', 'a version published with the old shop preset shows the fashion theme (the category decides)');
+check(industryTheme({ ...PROPOSAL_PRESETS.jewellery, primary: '#4A2C17' }, { category: null, name: 'Acme' }).primary === PROPOSAL_PRESETS.jewellery.primary, 'a stored industry preset is shown in today\'s tokens');
+const ai = { ...PROPOSAL_PRESETS.general, preset: 'bespoke', primary: '#244C3A' };
+check(industryTheme(ai, { category: 'Consulting', name: 'Acme' }).primary === '#244C3A', 'an AI theme stays when the category names no industry');
+check(industryTheme(null, null).preset === 'general', 'no theme and no business: the neutral default');
 for (const [k, t] of Object.entries(PROPOSAL_PRESETS)) {
   check(validTheme(t) !== null, `the ${k} preset passes its own readability check`);
 }
