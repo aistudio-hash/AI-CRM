@@ -284,3 +284,25 @@ WhatsApp / Call for an associate whose CRM profile has no valid mobile number. T
   Associate's lines marked Included, then each extra service with its reason, price and a + button (selected: ✓, tap again to remove),
   then the quotation total before GST and the number of selected services. The summary card and the mobile bar keep the total with GST
   and "View your final offer".
+
+**Research reaching the proposal (same migration):**
+- A research recommendation names its service by code, while catalogue packages often carry no code. The offer now also finds its
+  package by service name, so a research challenge gets its priced Amuwa solution. Before, only quoted services matched, which is why
+  the page showed only the Business Associate's products.
+- A quotation made from a customer left the proposal without a contact, so the saved research was never found. That produced the "Your
+  detailed business review is being prepared" message. A trigger now fills the contact from the customer (one contact per lead), and
+  the migration fills it once for existing proposals.
+- After running the migration, open the quotation's proposal, click "Reload saved research", review it, then publish again. The client
+  link then shows the research and the challenge → solution rows.
+
+**Four sections:**
+1. Introduction: the hero and a compact Amuwa strip.
+2. Business analysis: the research cards (two points each, "Show more" for the rest) and the challenge → solution rows.
+3. Your package: the cart, the summary and the brands.
+4. Final offer: the payable amount and "View your final offer".
+
+The final offer is a checkout-style sheet with the services, the original amount and discount (only when the quotation has one), GST,
+the final payable amount and the real validity date. It offers "Accept quotation" and "Negotiate with {BA}". Accepting notifies the BA,
+who shares the payment details. There is no online payment on this page, and acceptance never marks anything paid.
+
+**Animations:** section reveal, an arrow nudge, a pop on add, and the sheet sliding up. All are off under reduced motion.

@@ -261,7 +261,19 @@ select test.check((select count(*) = 1 and bool_and(t ->> 'packageId' = 'QPT-T1'
 select test.check((select not (o::text ~ 'Template Approval|WhatsApp API Registration') from test.qpt_offers('[{"name":"WhatsApp API + Template Approval"}]') o),
   'offers: never a service already in the quotation, nor one without a confirmed price');
 select test.check((select not (o::text ~ 'Template Approval') from test.qpt_offers('[{"name":"Offer Bot"}]') o), 'offers: no WhatsApp companion without a quoted WhatsApp service');
+-- a research recommendation whose code the catalogue does not carry still finds its priced package by service name
+update ba_research_reports set report = jsonb_set(report, '{recommendations}', report -> 'recommendations' || '[{"serviceCode":"QPT_NAMED","serviceName":"Template Approval","problem":"Slow template approvals","benefit":"Approved faster"}]'::jsonb)
+ where id = (select id from ba_research_reports where contact_id = (select contact_id from quotation_proposals where id = test.qp('p1')) order by created_at desc limit 1);
+select test.check((select count(*) = 1 and bool_and(t ->> 'challenge' = 'Slow template approvals' and t ->> 'packageId' = 'QPT-T1')
+                   from test.qpt_offers('[{"name":"Offer Bot"}]') o, jsonb_array_elements(o) t where t ->> 'service' ~ '^Template Approval'),
+  'offers: a research challenge gets its catalogue package by name, once (not again as a companion)');
 drop function test.qpt_offers(jsonb);
+
+select test.check((select contact_id is not null from quotation_proposals where id = test.qp('p1')), 'the proposal has its contact');
+update quotation_proposals set contact_id = null where id = test.qp('p1');
+select test.check((select contact_id = (select c.id from ba_contacts c where c.lead_id = p.customer_id) from quotation_proposals p where p.id = test.qp('p1'))
+                  or not exists (select 1 from ba_contacts c join quotation_proposals p on c.lead_id = p.customer_id where p.id = test.qp('p1')),
+  'a proposal without a contact takes its customer''s contact, so the saved research is found');
 
 \echo '   pincode: its own column, six digits only'
 select test.check(exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'customers' and column_name = 'pincode'), 'customers have a pincode');
