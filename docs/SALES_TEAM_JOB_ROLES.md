@@ -49,3 +49,14 @@ A team id that is not the two people's team is refused. Run on the testing datab
   and unsent. Say so if finalised-but-unsent quotations should count.
 * The existing Telecaller or other Business Associates of the team are overwritten only between TELECALLER and BUSINESS_ASSOCIATE; the other Sales
   roles are kept.
+
+## Call summary in the Daily report (Telecaller and Business Associate)
+
+*Decision (no migration).* Under one Telecaller's or Business Associate's report, HR > Employee Performance shows **Total Calls, Call Duration, Incoming, Outgoing,
+Customers Approached** for the period on screen (so for Daily, the day), and the individual PDF prints the same. It is read from the existing HR Crocodial
+activity (`croc_hr_employee_activity`), so it uses the same call rules and the same HR permission as the Crocodial Activity page; a reader who may not read
+that gets the report without the block, and an employee whose Crocodial data has not been read says so (never zeros). A Sales Executive has none.
+
+*Definitions (a proposal, to be confirmed):* Total Calls = outgoing + incoming + missed (the role table's own "Total Calls" stays outgoing only); Customers
+Approached = different phone numbers called, so ten calls to one number are one customer; Call Duration = talk time of connected calls.
+*Known limit:* the department and designation-wise views and PDFs do not carry it (one employee at a time).

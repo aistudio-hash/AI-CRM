@@ -42,7 +42,7 @@ const M = {
 const DEPT = { [WB]: 'Wabastore', [SUP]: 'Support Desk' };
 let calls = [];
 let state;
-const reset = () => { state = { empty: false, fail: false }; calls = []; };
+const reset = () => { state = { empty: false, fail: false, crocFail: false }; calls = []; };
 reset();
 const emp = p => ({ profileId: p.id, name: p.name, designation: p.designation, departmentId: p.departmentId, departmentName: DEPT[p.departmentId] ?? 'No department', teamName: 'Team One',
   metrics: p.id === 't2' ? { ...M.TELECALLER, calls: null, callSeconds: null, hotLeads: null } : M[p.designation] });
@@ -71,6 +71,10 @@ const srv = createServer((req, res) => {
     calls.push({ path: p, query: Object.fromEntries(u.searchParams) });
     if (p === '/employee-performance/options') return ok(res, { departments: [{ id: SUP, name: 'Support Desk' }, { id: WB, name: 'Wabastore' }], employees: PEOPLE });
     if (p === '/employee-performance/report') { if (state.fail) { res.writeHead(403, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ success: false, error: { code: 'FORBIDDEN', message: 'You cannot open this report.' } })); } return ok(res, report(u.searchParams)); }
+    if (p === '/crocodial/hr/employee') {
+      if (state.crocFail) { res.writeHead(403, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ success: false, error: { code: 'FORBIDDEN', message: 'no' } })); }
+      return ok(res, { person: { profileId: u.searchParams.get('profileId'), calls: { made: 40, connected: 30, notConnected: 10, unknownStatus: 0, connectRate: 75, talkSeconds: 7260, uniqueNumbers: 33, incoming: 3, missed: 2 } } });
+    }
     if (p === '/employee-performance/pdf') return ok(res, { fileName: `Employee-Performance-${u.searchParams.get('scope')}.pdf`, contentBase64: PDF.toString('base64') });
     res.writeHead(404, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ success: false, error: { code: 'NOT_FOUND', message: 'no fake' } }));
   }
@@ -154,6 +158,25 @@ try {
     await page.getByTestId('perf-view').click();
     await page.getByTestId('perf-report').waitFor();
     check(await page.getByTestId('perf-employee-row').count() === 1 && await page.getByTestId('perf-once').count() === 0, `${label}: View Report for one employee shows that employee`);
+
+    // the call summary of the daily report: Business Associate and Telecaller have it, a Sales Executive does not, and a reader who may not read Crocodial gets none
+    const cs = page.getByTestId('perf-call-summary');
+    await cs.getByText('Customers Approached', { exact: true }).waitFor();
+    const csText = (await cs.innerText()).replace(/\s+/g, ' ');
+    check(/Total Calls 45/i.test(csText) && /Call Duration 2h 01m/i.test(csText) && /Incoming 3/i.test(csText) && /Outgoing 40/i.test(csText) && /Customers Approached 33/i.test(csText), `${label}: a Business Associate's call summary: Total Calls, Call Duration, Incoming, Outgoing, Customers Approached`, csText);
+    check(lastCall('/crocodial/hr/employee').query.profileId === 'b1' && lastCall('/crocodial/hr/employee').query.from === lastCall('/employee-performance/report').query.from, `${label}: read for that employee and the period on screen`);
+    await field('Employee Name').selectOption({ label: 'Sunil Executive (Sales Executive)' });
+    await page.getByTestId('perf-view').click();
+    await page.getByTestId('perf-report').waitFor();
+    await page.getByText('Total Unique Visits').first().waitFor();
+    check(await page.getByTestId('perf-call-summary').count() === 0, `${label}: a Sales Executive has no call summary`);
+    state.crocFail = true;
+    await field('Employee Name').selectOption({ label: 'Asha Telecaller (Telecaller)' });
+    await page.getByTestId('perf-view').click();
+    await page.getByTestId('perf-report').waitFor();
+    await page.waitForTimeout(300);
+    check(await page.getByTestId('perf-call-summary').count() === 0 && await page.getByTestId('perf-employee-row').count() === 1, `${label}: a reader who may not read Crocodial activity gets the report without the call summary`);
+    state.crocFail = false;
 
     // an employee with no job role: listed, and reported as the job role HR chooses (for this report only)
     await field('Employee Name').selectOption({ label: 'Nina NoRole (No job role)' });

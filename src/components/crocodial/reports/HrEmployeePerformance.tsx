@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, FileDown } from 'lucide-react';
-import type { PerfOptions, PerfReport, PerfSection } from '../../../../shared/contracts';
-import { formatPerf, PERF_DESIGNATION_LABEL, PERF_DESIGNATIONS, PERF_METRICS, type PerfDesignation } from '../../../../shared/performanceMetrics';
+import type { CrocReportCalls, PerfOptions, PerfReport, PerfSection } from '../../../../shared/contracts';
+import { callSummaryItems, CALL_SUMMARY_NOTE, formatPerf, PERF_CALL_SUMMARY_ROLES, PERF_DESIGNATION_LABEL, PERF_DESIGNATIONS, PERF_METRICS, type PerfDesignation } from '../../../../shared/performanceMetrics';
+import { crocReportApi } from '../../../lib/api/crocodialReports';
 import { perfApi, type PerfFilter, type PerfPdfScope } from '../../../lib/api/employeePerformance';
 import { savePdf } from '../../../lib/api/designStudioWeekly';
 import { errorMessage } from '../../../lib/api/client';
@@ -46,6 +47,39 @@ const SectionTable: React.FC<{ s: PerfSection }> = ({ s }) => {
         </table>
       </div>
       {gaps.length ? <p className="text-[11px] text-amber-700">N/A: the figure could not be read. Totals leave those people out: {gaps.map(m => `${m.label} (${s.unavailable[m.key]} of ${s.employeeCount})`).join(', ')}.</p> : null}
+    </section>
+  );
+};
+
+/**
+ * The call summary under one Telecaller's or Business Associate's report: Total Calls, Call Duration, Incoming, Outgoing and Customers Approached, read from
+ * the same HR Crocodial activity as the Crocodial Activity page. Whoever may not read Crocodial activity simply does not get this block.
+ */
+const CallSummary: React.FC<{ profileId: string; from: string; to: string }> = ({ profileId, from, to }) => {
+  const [state, setState] = useState<{ calls: CrocReportCalls | null } | 'hidden' | null>(null);
+  useEffect(() => {
+    let live = true;
+    setState(null);
+    crocReportApi.hrEmployee(profileId, from, to, 1, 1).then(d => { if (live) setState({ calls: d.person.calls }); }).catch(() => { if (live) setState('hidden'); });
+    return () => { live = false; };
+  }, [profileId, from, to]);
+  if (state === 'hidden') return null;
+  return (
+    <section className="space-y-1" aria-label="Call summary" data-testid="perf-call-summary">
+      <h3 className="text-sm font-bold text-slate-800">Call summary</h3>
+      {state === null ? <p className="text-xs text-slate-500" role="status">Loading…</p>
+        : state.calls === null ? <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">Crocodial data has not been read for this employee yet, so there is no call summary (nothing is counted as zero).</p>
+        : (
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+            {callSummaryItems(state.calls).map(i => (
+              <div key={i.label} className="rounded-lg border border-slate-200 bg-white px-2.5 py-2">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">{i.label}</p>
+                <p className="mt-0.5 text-base font-extrabold tabular-nums text-slate-900">{i.value}</p>
+              </div>
+            ))}
+          </div>
+        )}
+      <p className="text-[11px] text-slate-500">{CALL_SUMMARY_NOTE}</p>
     </section>
   );
 };
@@ -189,6 +223,7 @@ export const HrEmployeePerformance: React.FC = () => {
         <div className="space-y-4" data-testid="perf-report">
           <p className="text-xs text-slate-500">{periodText(report.from, report.to)} · generated {istDateTime(report.generatedAt)}</p>
           {report.sections.map(s => <SectionTable key={`${s.departmentId}|${s.designation}`} s={s} />)}
+          {chosen && report.sections.length === 1 && PERF_CALL_SUMMARY_ROLES.includes(report.sections[0].designation) ? <CallSummary profileId={chosen.id} from={report.from} to={report.to} /> : null}
           {once && hasBoth && !jobRole && !chosen ? (
             <p className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700" data-testid="perf-once">
               Department total, counted once: <b>{once.proposalsSent}</b> proposals sent · <b>{formatPerf('amount', once.amountProposed)}</b> proposed · <b>{formatPerf('amount', once.amountReceived)}</b> received (Accounts-verified).

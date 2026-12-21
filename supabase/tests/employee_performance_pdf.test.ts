@@ -8,6 +8,7 @@ import { PDFDocument, PDFRawStream, decodePDFRawStream } from 'pdf-lib';
 import type { PerfEmployee, PerfReport, PerfSection } from '../../shared/contracts.js';
 import type { PerfDesignation } from '../../shared/performanceMetrics.js';
 import { AppError } from '../../server/http/errors.js';
+import type { CrocodialReportRepository } from '../../server/repositories/CrocodialReportRepository.js';
 import { performanceFileName, renderPerformancePdf } from '../../server/performance/reportPdf.js';
 import type { PerformanceReportRepository } from '../../server/repositories/PerformanceReportRepository.js';
 import { PerformanceReportService } from '../../server/services/PerformanceReportService.js';
@@ -142,5 +143,30 @@ check((await svc.options()).employees.length === 0 && oldCalls.includes('options
 await svc.report({ ...base, departmentId: D });
 check(oldCalls.includes('report'), 'before the migration is run, a report without a chosen job role is perf_report\'s, as before');
 check(await fails(svc.report({ ...base, profileId: P, reportAs: 'TELECALLER' }), 'SERVICE_UNAVAILABLE'), 'and a chosen job role says the database update is needed');
+
+// ---- the call summary (daily report): Total Calls, Call Duration, Incoming, Outgoing, Customers Approached ---------------------------------------------
+{
+  const calls = { made: 92, connected: 65, notConnected: 27, unknownStatus: 0, connectRate: 70.7, talkSeconds: 12005, uniqueNumbers: 76, incoming: 4, missed: 2 };
+  const one = (e: PerfEmployee, c?: typeof calls | null) => renderPerformancePdf({ ...report, sections: [{ ...report.sections[0], employees: [e] }], departments: [] }, 'INDIVIDUAL', c === undefined ? {} : { [e.profileId]: c });
+  const withCalls = await textOf(await one(tc[0], calls));
+  for (const [want, label] of [['Call summary', 'the heading'], ['TOTAL CALLS', 'total calls'], ['98', 'total calls = outgoing + incoming + missed (92 + 4 + 2)'], ['CALL DURATION', 'duration'], ['3h 20m', 'the duration'],
+    ['INCOMING', 'incoming'], ['OUTGOING', 'outgoing'], ['CUSTOMERS APPROACHED', 'customers approached'], ['76', 'the customers']] as const) check(withCalls.flat.includes(want), `the call summary prints ${label}`);
+  check(!(await textOf(await one(tc[0]))).flat.includes('Call summary'), 'without call data (not asked for or not readable) there is no call summary');
+  check((await textOf(await one(tc[0], null))).flat.includes('has not been read for this employee yet'), 'an employee whose Crocodial data is not read yet says so, not zeros');
+  check(!ind.flat.includes('Call summary'), 'a Sales Executive has no call summary');
+
+  // the service: the individual PDF of a Telecaller / Business Associate reads the same Crocodial activity as the screen; everything else does not
+  const readFor: string[] = [];
+  const croc = { hrEmployee: async (id: string) => { readFor.push(id); return { person: { calls } }; } } as unknown as CrocodialReportRepository;
+  const withSvc = new PerformanceReportService({ reportAs: async () => ({ ...report, sections: [{ ...report.sections[0], employees: [tc[0]] }], departments: [] }) } as unknown as PerformanceReportRepository, croc);
+  const pdfOf = async (scope: string) => textOf(Buffer.from((await withSvc.pdf({ from: '2026-12-06', to: '2026-12-12', scope, profileId: '22222222-2222-4222-8222-222222222222', departmentId: '11111111-1111-4111-8111-111111111111', designation: 'TELECALLER' })).contentBase64, 'base64'));
+  check((await pdfOf('INDIVIDUAL')).flat.includes('Call summary') && readFor.length === 1 && readFor[0] === tc[0].profileId, 'the service adds the call summary to an individual PDF');
+  await pdfOf('DESIGNATION');
+  check(readFor.length === 1, 'and does not read Crocodial for a designation or department PDF');
+  const denied = new PerformanceReportService({ reportAs: async () => ({ ...report, sections: [{ ...report.sections[0], employees: [tc[0]] }], departments: [] }) } as unknown as PerformanceReportRepository,
+    { hrEmployee: async () => { throw new AppError('FORBIDDEN', 'no'); } } as unknown as CrocodialReportRepository);
+  const f = await denied.pdf({ from: '2026-12-06', to: '2026-12-12', scope: 'INDIVIDUAL', profileId: '22222222-2222-4222-8222-222222222222' });
+  check(!(await textOf(Buffer.from(f.contentBase64, 'base64'))).flat.includes('Call summary'), 'a reader who may not read Crocodial activity still gets the PDF, without the call summary');
+}
 
 console.log(`=== EMPLOYEE PERFORMANCE PDF TESTS PASSED (${passed}) ===`);

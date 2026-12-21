@@ -1,6 +1,6 @@
 import { PDFDocument, StandardFonts, type RGB } from 'pdf-lib';
-import type { PerfEmployee, PerfReport, PerfSection } from '../../shared/contracts.js';
-import { formatPerf, PERF_DESIGNATION_LABEL, PERF_METRICS, type PerfDesignation, type PerfMetricDef } from '../../shared/performanceMetrics.js';
+import type { CrocReportCalls, PerfEmployee, PerfReport, PerfSection } from '../../shared/contracts.js';
+import { callSummaryItems, CALL_SUMMARY_NOTE, formatPerf, PERF_DESIGNATION_LABEL, PERF_METRICS, type PerfDesignation, type PerfMetricDef } from '../../shared/performanceMetrics.js';
 import { addFooters, AMBER, AMBER_BG, BAND, BRAND, crocDayText, crocIstText, GREEN, GREY, INK, M, W, Writer } from '../crocodial/reportPdf.js';
 import { INVOICE_IMAGES } from '../invoices/assets.js';
 import { pdfSafe } from '../reports/weeklyPdf.js';
@@ -56,7 +56,7 @@ function individualCharts(w: Writer, e: PerfEmployee) {
   }
 }
 
-function individualPage(w: Writer, r: PerfReport, e: PerfEmployee) {
+function individualPage(w: Writer, r: PerfReport, e: PerfEmployee, calls?: CrocReportCalls | null) {
   const d = e.designation;
   w.newPage(`${e.name}  |  ${label(d)}`);
   w.text('Employee Performance Report', { size: 17, font: w.bold });
@@ -74,6 +74,17 @@ function individualPage(w: Writer, r: PerfReport, e: PerfEmployee) {
     // a short last row keeps its cards the width of the others
     w.cards([...chunk.map(m => ({ label: m.label.toUpperCase(), value: val(m, e.metrics[m.key]), color: e.metrics[m.key] == null ? AMBER : INK })),
       ...Array.from({ length: per - chunk.length }, () => ({ label: '', value: '' }))].slice(0, per));
+  }
+  // the call summary of a Telecaller / Business Associate (calls === undefined: not asked for or not readable by this reader)
+  if (calls !== undefined) {
+    w.heading('Call summary', 10.5);
+    if (calls === null) w.notice('Crocodial data has not been read for this employee yet, so there is no call summary (nothing is counted as zero).', AMBER, AMBER_BG);
+    else {
+      const items = callSummaryItems(calls).map(i => ({ label: i.label.toUpperCase(), value: i.value }));
+      w.cards(items.slice(0, 4));
+      w.cards([...items.slice(4), ...Array.from({ length: 3 }, () => ({ label: '', value: '' }))]);
+      w.text(CALL_SUMMARY_NOTE, { size: 8, color: GREY, lead: 11 });
+    }
   }
   individualCharts(w, e);
   const missing = defs.filter(m => e.metrics[m.key] == null);
@@ -123,7 +134,7 @@ function sectionBlock(w: Writer, r: PerfReport, s: PerfSection, withCharts: bool
   if (s.designation === 'SALES_EXECUTIVE') w.text(SE_NOTE, { size: 8, color: GREY, lead: 11 });
 }
 
-export async function renderPerformancePdf(r: PerfReport, scope: PerfPdfScope): Promise<Uint8Array> {
+export async function renderPerformancePdf(r: PerfReport, scope: PerfPdfScope, callSummary: Record<string, CrocReportCalls | null> = {}): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   const when = new Date(r.generatedAt);
   doc.setTitle(`Employee Performance Report - ${crocDayText(r.from)} to ${crocDayText(r.to)}`);
@@ -140,7 +151,7 @@ export async function renderPerformancePdf(r: PerfReport, scope: PerfPdfScope): 
   w.title = 'Employee Performance Report';
 
   if (scope === 'INDIVIDUAL') {
-    r.sections.flatMap(s => s.employees).forEach(e => individualPage(w, r, e));
+    r.sections.flatMap(s => s.employees).forEach(e => individualPage(w, r, e, callSummary[e.profileId]));
   } else {
     const depts = [...new Set(r.sections.map(s => s.departmentId))];
     for (const dep of depts) {
