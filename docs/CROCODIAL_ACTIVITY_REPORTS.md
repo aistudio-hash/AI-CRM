@@ -134,3 +134,11 @@ week is Monday to Sunday) and **Individual Employee PDF / Team Lead PDF / Comple
 The PDFs are made in the browser from the same list and detail calls as the screen (`src/components/ai-studio/reportDownloads.ts`), so the database still decides
 which reports the caller reads: the submitted Work Completed, Work Pending and Additional Notes word for word, the submission date and status, the employee,
 designation, team and Team Lead, the period and the task completion details. Drafts never appear. No migration.
+
+## The employee PDF: HR's format, no call list (December 2026; no migration)
+
+HR asked for the downloaded report to carry the figures only. The one-employee Crocodial PDF (`renderCrocodialEmployeePdf`, used for Support staff, people with no
+Sales job role and Operations Heads; a Sales employee with a job role already gets the Employee Performance PDF) now prints **Total Calls, Call Duration, Incoming,
+Outgoing, Customers Approached** (`callSummaryItems`, the same definitions as the Employee Performance call summary) and the four follow-up counts. It no longer prints
+the call log (date, contact, masked phone number, lead status) or the follow-up list. **The screen is unchanged:** the call log and follow-ups stay in the employee view
+for review. The weekly PDF already listed no call. Tests: `supabase/tests/crocodial_report_pdf.test.ts`.

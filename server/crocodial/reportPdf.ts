@@ -1,8 +1,8 @@
 import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFImage, type PDFPage, type RGB } from 'pdf-lib';
 import type { CrocHrEmployeeActivity, CrocHrEmployeeByDay, CrocReport, CrocReportPerson, CrocReportSection, CrocReportTotals } from '../../shared/contracts.js';
-import { CROC_CALL_TYPE, crocCallStatus } from '../../shared/crocodialCallLabels.js';
 import { INVOICE_IMAGES } from '../invoices/assets.js';
 import { pdfSafe, wrapText } from '../reports/weeklyPdf.js';
+import { CALL_SUMMARY_NOTE, callSummaryItems } from '../../shared/performanceMetrics.js';
 
 /**
  * The PDF of a Crocodial activity report (migration 20270502000100). Everything printed comes from the CrocReport the database built (the same
@@ -327,7 +327,7 @@ export function crocReportFileName(r: Pick<CrocReport, 'from' | 'to'>, s?: Pick<
 }
 
 // ---- One employee (HR's "Download PDF" against an employee, 20270503000100) ----------------------------------------------------------------------
-/** The PDF of one employee: details, the figures of the period, every call listed (type, duration, status), and the follow-ups. */
+/** The PDF of one employee: details and the figures of the period (call summary, follow-up counts). No call list and no phone numbers. */
 export async function renderCrocodialEmployeePdf(d: CrocHrEmployeeActivity): Promise<Uint8Array> {
   const p = d.person;
   const doc = await PDFDocument.create();
@@ -368,38 +368,13 @@ export async function renderCrocodialEmployeePdf(d: CrocHrEmployeeActivity): Pro
     if (p.stale) w.notice('This data is more than 24 hours old. The figures show Crocodial as of its last synchronisation, not live.', AMBER, AMBER_BG);
     const f = p.followups;
     const totals: CrocReportTotals = { ...p.calls, followupsScheduled: f?.scheduled ?? 0, followupsCompleted: f?.completed ?? 0, followupsPending: f?.pending ?? 0, followupsOverdue: f?.overdue ?? 0 };
+    // HR's format: the call summary and the follow-up counts only. The call log (contacts, phone numbers) and the follow-up list stay on screen for review, never in the PDF.
     w.heading('Activity summary');
-    const c = cardsFor(totals);
-    w.cards(c.calls);
-    w.cards(c.followups);
-    if (p.calls.unknownStatus > 0) w.text(`${p.calls.unknownStatus} outgoing call${p.calls.unknownStatus === 1 ? ' has' : 's have'} no connected / not-connected status in Crocodial: counted in total outgoing calls, in neither of the other two.`, { size: 8.5, color: GREY });
-
-    w.heading(`Call activity (${d.calls.total} call${d.calls.total === 1 ? '' : 's'}, newest first)`);
-    if (d.calls.total > d.calls.items.length) w.notice(`Showing the newest ${d.calls.items.length} of ${d.calls.total} calls in this period.`, AMBER, AMBER_BG);
-    if (d.calls.items.length === 0) {
-      w.text('No calls in this period.', { color: GREY });
-    } else {
-      const cols = [{ label: '#', width: 30 }, { label: 'Date and time (IST)', width: 130 }, { label: 'Type', width: 62 }, { label: 'Contact', width: 150 }, { label: 'Phone', width: 84 },
-        { label: 'Lead status', width: 96 }, { label: 'Duration', width: 70, align: 'r' as const }, { label: 'Status', width: 90 }];
-      const sc = W / cols.reduce((n, x) => n + x.width, 0);
-      cols.forEach(x => { x.width *= sc; });
-      w.table(cols, d.calls.items.map((x, i) => ({
-        cells: [String(d.calls.offset + i + 1), crocIstText(x.callAt), CROC_CALL_TYPE[x.type] ?? x.type, x.contactName ?? '-', x.phone ?? '-', x.leadStatus ?? '-',
-          x.durationSeconds === null ? '-' : crocDuration(x.durationSeconds), crocCallStatus(x)]
-      })));
-    }
-    w.heading(`Follow-ups scheduled in this period (${d.followups.total})`);
-    if (d.followups.items.length === 0) {
-      w.text('No follow-ups were scheduled in this period.', { color: GREY });
-    } else {
-      const cols = [{ label: 'Scheduled for (IST)', width: 130 }, { label: 'Lead', width: 170 }, { label: 'Note', width: 350 }, { label: 'Status', width: 90 }];
-      const sc = W / cols.reduce((n, x) => n + x.width, 0);
-      cols.forEach(x => { x.width *= sc; });
-      w.table(cols, d.followups.items.map(x => ({ cells: [crocIstText(x.scheduledAt), x.leadName ?? '-', x.note ?? '-', x.done ? 'Completed' : x.overdue ? 'Overdue' : 'Pending'] })));
-      if (d.followups.total > d.followups.items.length) w.text(`Showing the newest ${d.followups.items.length} of ${d.followups.total} follow-ups.`, { size: 8.5, color: GREY });
-    }
+    w.cards(callSummaryItems(p.calls).map(i => ({ label: i.label.toUpperCase(), value: i.value })));
+    w.cards(cardsFor(totals).followups.slice(0, 4));
+    w.text(CALL_SUMMARY_NOTE, { size: 8.5, color: GREY });
   }
-  w.text('Source: Crocodial (read-only), as last synchronised into the CRM. Phone numbers show their last four digits only. Times are India time.', { size: 8, color: GREY, lead: 11 });
+  w.text('Source: Crocodial (read-only), as last synchronised into the CRM. Individual calls are not listed in this report. Times are India time.', { size: 8, color: GREY, lead: 11 });
   addFooters(w.pages, regular, bold, `Generated by ${d.caller.name} (${role(d.caller.designationName)}) on ${crocIstText(d.generatedAt)}  |  Source: Crocodial (read-only)  |  Confidential: for HR and management`);
   return doc.save();
 }

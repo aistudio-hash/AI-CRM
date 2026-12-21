@@ -144,18 +144,18 @@ const emp = (n: number, total = n, o: Partial<CrocHrEmployeeActivity> = {}): Cro
 const e1 = await renderCrocodialEmployeePdf(emp(4));
 const et = (await pagesText(e1)).join('\n');
 for (const [want, label] of [['Anita Shah: Crocodial activity', 'the employee'], ['Team Lead / Telecaller', 'the designation'], ['Wabastore', 'the department'], ['Support', 'the division'],
-  ['06 Dec 2026 to 12 Dec 2026 (Asia/Kolkata)', 'the period'], ['Hema HR (HR)', 'who generated it'], ['12 Dec 2026, 14:05 IST', 'the latest activity time (India time)'], ['Call activity (4 calls, newest first)', 'the call log heading'],
-  ['XXXXXX1000', 'a masked phone number'], ['1m 06s', 'a call duration'], ['Not connected', 'a call status'], ['Connected', 'another call status'], ['Contact 1', 'a contact'], ['Interested', 'the lead status'],
-  ['Follow-ups scheduled in this period (1)', 'the follow-ups'], ['Call back about the price', 'a follow-up note'], ['Overdue', 'a follow-up status'], ['Page 1 of 1', 'the page number']] as const) check(et.includes(want), `the employee PDF prints ${label}`, want);
-check(!/\+91|9811/.test(et), 'and never a full phone number');
+  ['06 Dec 2026 to 12 Dec 2026 (Asia/Kolkata)', 'the period'], ['Hema HR (HR)', 'who generated it'], ['12 Dec 2026, 14:05 IST', 'the latest activity time (India time)'],
+  ['TOTAL CALLS', 'the total calls'], ['CALL DURATION', 'the call duration'], ['INCOMING', 'the incoming calls'], ['OUTGOING', 'the outgoing calls'],
+  ['CUSTOMERS APPROACHED', 'the customers approached'], ['FOLLOW-UPS SCHEDULED', 'the follow-up counts'], ['Page 1 of 1', 'the page number']] as const) check(et.includes(want), `the employee PDF prints ${label}`, want);
+// HR's format: the call log stays on screen for review; the PDF lists no call, no contact, no phone number and no follow-up note
+for (const [gone, label] of [['Call activity', 'the call log'], ['XXXXXX1000', 'a masked phone number'], ['Contact 1', 'a contact'], ['Call back about the price', 'a follow-up note'],
+  ['UNIQUE NUMBERS', 'the old unique-numbers card']] as const) check(!et.includes(gone), `the employee PDF no longer prints ${label}`, gone);
+check(!/\+91|9811|XXXXXX\d{4}/.test(et), 'and never a phone number');
 check(crocEmployeeFileName({ from: '2026-12-06', to: '2026-12-12', person: { name: 'Anita Shah' } }) === 'Crocodial-Activity-Anita-Shah-2026-12-06-to-2026-12-12.pdf', 'the employee file is named after the employee and the period');
-const longPdf = await renderCrocodialEmployeePdf(emp(120));
-const longText = await pagesText(longPdf);
-check(longText.length >= 3 && longText.every((p, i) => p.includes(`Page ${i + 1} of ${longText.length}`)), `a 120-call log runs over several numbered pages (${longText.length})`);
-check(new Set([...longText.join('\n').matchAll(/Contact (\d+)\n/g)].map(m => m[1])).size === 120, 'every one of the 120 calls is on exactly one page');
-check((await pagesText(await renderCrocodialEmployeePdf(emp(2, 9)))).join('\n').includes('Showing the newest 2 of 9 calls in this period'), 'a log cut short says how many calls there were');
+const longText = await pagesText(await renderCrocodialEmployeePdf(emp(120)));
+check(longText.length === 1 && !/Contact \d+/.test(longText.join('\n')), `a 120-call period is still one page with no call listed (${longText.length})`);
 const na = (await pagesText(await renderCrocodialEmployeePdf(emp(0, 0, { person: person(7, 'Wabastore', 'd3', 'SUPPORT', { name: 'Never Synced', available: false, calls: null, followups: null, lastSyncAt: null, lastActivityAt: null }) })))).join('\n');
-check(na.includes('has not been read for this employee yet') && !na.includes('Call activity'), 'an employee never synced says so and shows no call log (not zeros)');
+check(na.includes('has not been read for this employee yet') && !na.includes('TOTAL CALLS'), 'an employee never synced says so and shows no figures (not zeros)');
 
 // HR's Weekly report PDF: a block per date, no individual call ---------------------------------------------------------------------------------------
 {
