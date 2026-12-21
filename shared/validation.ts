@@ -6103,7 +6103,12 @@ const crocReportFields = {
 };
 const crocReportPeriodOk = (v: { from: string; to: string }) => v.from <= v.to;
 const crocReportPeriodShort = (v: { from: string; to: string }) => (Date.parse(v.to) - Date.parse(v.from)) / 86_400_000 < CROC_REPORT_MAX_DAYS;
-export const crocReportQuerySchema = z.object(crocReportFields).strict()
+/** 20270602000100: the Sales job role filter of HR's Crocodial Activity (kept apart from the hierarchy designation) */
+export const CROC_REPORT_JOB_ROLES = ['TELECALLER', 'BUSINESS_ASSOCIATE', 'SALES_EXECUTIVE'] as const;
+export const crocReportQuerySchema = z.object({
+  ...crocReportFields,
+  jobRole: z.enum(CROC_REPORT_JOB_ROLES, { message: 'Choose Telecaller, Business Associate or Sales Executive.' }).optional()
+}).strict()
   .refine(crocReportPeriodOk, { message: 'The start date is after the end date.', path: ['from'] })
   .refine(crocReportPeriodShort, { message: `Choose at most ${CROC_REPORT_MAX_DAYS} days.`, path: ['to'] });
 export type CrocReportQuery = z.infer<typeof crocReportQuerySchema>;
@@ -6355,13 +6360,20 @@ export const perfReportQuerySchema = z.object(perfFields).strict()
   .refine(crocReportPeriodShort, { message: `Choose at most ${CROC_REPORT_MAX_DAYS} days.`, path: ['to'] })
   .refine(v => !v.reportAs || !!v.profileId, { message: 'Choose the employee.', path: ['profileId'] });
 export type PerfReportQuery = z.infer<typeof perfReportQuerySchema>;
+/** One employee date by date (the Weekly report): at most 31 days, one database read per day */
+export const PERF_DAILY_MAX_DAYS = 31;
+export const perfDailyQuerySchema = z.object({ from: isoDate, to: isoDate, profileId: uuidSchema, reportAs: perfFields.reportAs }).strict()
+  .refine(crocReportPeriodOk, { message: 'The start date is after the end date.', path: ['from'] })
+  .refine(v => (Date.parse(v.to) - Date.parse(v.from)) / 86_400_000 < PERF_DAILY_MAX_DAYS, { message: `Choose at most ${PERF_DAILY_MAX_DAYS} days.`, path: ['to'] });
+export type PerfDailyQuery = z.infer<typeof perfDailyQuerySchema>;
 /** A PDF: one employee, one designation of a department, or the complete department */
-export const perfPdfQuerySchema = z.object({ ...perfFields, scope: z.enum(['INDIVIDUAL', 'DESIGNATION', 'DEPARTMENT'], { message: 'Choose individual, designation-wise or department.' }) }).strict()
+export const perfPdfQuerySchema = z.object({ ...perfFields, /** 'weekly': one employee date by date on a single landscape page */ layout: z.literal('weekly').optional(), scope: z.enum(['INDIVIDUAL', 'DESIGNATION', 'DEPARTMENT'], { message: 'Choose individual, designation-wise or department.' }) }).strict()
   .refine(crocReportPeriodOk, { message: 'The start date is after the end date.', path: ['from'] })
   .refine(crocReportPeriodShort, { message: `Choose at most ${CROC_REPORT_MAX_DAYS} days.`, path: ['to'] })
   .refine(v => v.scope !== 'INDIVIDUAL' || !!v.profileId, { message: 'Choose the employee.', path: ['profileId'] })
   .refine(v => v.scope === 'INDIVIDUAL' || !!v.departmentId, { message: 'Choose the department.', path: ['departmentId'] })
-  .refine(v => v.scope !== 'DESIGNATION' || !!v.designation, { message: 'Choose the designation.', path: ['designation'] });
+  .refine(v => v.scope !== 'DESIGNATION' || !!v.designation, { message: 'Choose the designation.', path: ['designation'] })
+  .refine(v => !v.layout || (v.scope === 'INDIVIDUAL' && (Date.parse(v.to) - Date.parse(v.from)) / 86_400_000 < PERF_DAILY_MAX_DAYS), { message: 'The date-by-date layout is for one employee and at most 31 days.', path: ['layout'] });
 export type PerfPdfQuery = z.infer<typeof perfPdfQuerySchema>;
 
 // ---- HR > Daily Reports (migration 20270509000100) ----

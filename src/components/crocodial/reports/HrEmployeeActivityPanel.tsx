@@ -1,12 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Download, X } from 'lucide-react';
-import type { CrocHrEmployeeActivity, CrocHrEmployeeByDay, CrocReportCalls, CrocReportFollowups } from '../../../../shared/contracts';
+import type { CrocHrEmployeeActivity, CrocHrEmployeeByDay, CrocReportCalls, CrocReportFollowups, CrocReportJobRole } from '../../../../shared/contracts';
+import { PERF_DESIGNATION_LABEL } from '../../../../shared/performanceMetrics';
+import { perfApi } from '../../../lib/api/employeePerformance';
 import { CROC_CALL_TYPE, crocCallStatus } from '../../../../shared/crocodialCallLabels';
 import { crocReportApi } from '../../../lib/api/crocodialReports';
 import { savePdf } from '../../../lib/api/designStudioWeekly';
 import { errorMessage } from '../../../lib/api/client';
 import { toast } from '../../feedback/AppFeedback';
 import { DIVISION_LABEL, dayText, istDateTime, percent, periodText, roleLabel, talkTime } from './format';
+import { PerfRoleView } from './PerfRoleReport';
 import { ui } from '../ui';
 
 /**
@@ -37,7 +40,7 @@ const dayHeading = (ymd: string): string => { const [y, m, d] = ymd.split('-').m
  * `byDay` is HR's Weekly report: one consolidated card for each date of the period and the figures of the whole period (counted over the period, not added up from
  * the days), with no individual call listed. Without it the panel is the Daily / Monthly / Custom view with every call.
  */
-export const HrEmployeeActivityPanel: React.FC<{ profileId: string; name: string; from: string; to: string; onClose: () => void; byDay?: boolean }> = ({ profileId, name, from, to, onClose, byDay }) => {
+export const HrEmployeeActivityPanel: React.FC<{ profileId: string; name: string; from: string; to: string; onClose: () => void; byDay?: boolean; jobRole?: CrocReportJobRole | null }> = ({ profileId, name, from, to, onClose, byDay, jobRole }) => {
   const [week, setWeek] = useState<CrocHrEmployeeByDay | null>(null);
   const [data, setData] = useState<CrocHrEmployeeActivity | null>(null);
   const [page, setPage] = useState(1);
@@ -45,13 +48,19 @@ export const HrEmployeeActivityPanel: React.FC<{ profileId: string; name: string
   const [busy, setBusy] = useState(false);
   const load = useCallback(() => {
     setError('');
+    // A Sales employee with a job role is reported on the parameters of that role (PerfRoleView, from the Employee Performance report), not on the generic
+    // Crocodial figures. Only the call log below (Daily / Monthly / Custom) of a Telecaller or Business Associate still reads Crocodial, and its absence is not an error.
+    if (jobRole) {
+      if (!byDay && jobRole !== 'SALES_EXECUTIVE') crocReportApi.hrEmployee(profileId, from, to, page, PAGE).then(setData).catch(() => setData(null));
+      return;
+    }
     if (byDay) crocReportApi.hrEmployeeDaily(profileId, from, to).then(setWeek).catch(e => setError(errorMessage(e)));
     else crocReportApi.hrEmployee(profileId, from, to, page, PAGE).then(setData).catch(e => setError(errorMessage(e)));
-  }, [profileId, from, to, page, byDay]);
+  }, [profileId, from, to, page, byDay, jobRole]);
   useEffect(load, [load]);
   const download = async () => {
     setBusy(true);
-    try { savePdf(await crocReportApi.hrEmployeePdf(profileId, from, to, byDay ? 'daily' : undefined)); } catch (e) { toast.error(errorMessage(e)); } finally { setBusy(false); }
+    try { savePdf(jobRole ? await perfApi.pdf('INDIVIDUAL', { from, to, profileId }, byDay ? 'weekly' : undefined) : await crocReportApi.hrEmployeePdf(profileId, from, to, byDay ? 'daily' : undefined)); } catch (e) { toast.error(errorMessage(e)); } finally { setBusy(false); }
   };
   const p = (byDay ? week : data)?.person;
   const pages = data ? Math.max(1, Math.ceil(data.calls.total / PAGE)) : 1;
@@ -60,7 +69,7 @@ export const HrEmployeeActivityPanel: React.FC<{ profileId: string; name: string
         <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-4 py-3">
           <div className="min-w-0">
             <h2 className="truncate text-sm font-bold text-slate-900">{name}</h2>
-            <p className="text-xs text-slate-500">{p ? `${roleLabel(p.designation)} · ${p.departmentName} · ${DIVISION_LABEL[p.division]} · ` : ''}{periodText(from, to)}</p>
+            <p className="text-xs text-slate-500">{jobRole ? `${PERF_DESIGNATION_LABEL[jobRole]}${p ? ` · ${p.departmentName} · ${DIVISION_LABEL[p.division]}` : ''} · ` : p ? `${roleLabel(p.designation)} · ${p.departmentName} · ${DIVISION_LABEL[p.division]} · ` : ''}{periodText(from, to)}</p>
           </div>
           <div className="flex items-center gap-2">
             <button type="button" className={ui.btn.secondarySm} onClick={download} disabled={busy || !!error} data-testid="hr-employee-pdf"><Download className="h-3.5 w-3.5" aria-hidden /> {busy ? 'Preparing…' : byDay ? 'Weekly PDF' : 'Download PDF'}</button>
@@ -69,8 +78,9 @@ export const HrEmployeeActivityPanel: React.FC<{ profileId: string; name: string
         </div>
         <div className="space-y-3 p-4">
           {error ? <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800" role="alert">{error} <button type="button" className="underline" onClick={load}>Try again</button></p> : null}
-          {!(byDay ? week : data) && !error ? <p className="text-xs text-slate-500" role="status">Loading…</p> : null}
-          {byDay && week && p ? (
+          {!jobRole && !(byDay ? week : data) && !error ? <p className="text-xs text-slate-500" role="status">Loading…</p> : null}
+          {jobRole ? <PerfRoleView profileId={profileId} from={from} to={to} byDay={!!byDay} /> : null}
+          {!jobRole && byDay && week && p ? (
             <>
               <p className="text-[11px] text-slate-500">Last synchronised {p.lastSyncAt ? istDateTime(p.lastSyncAt) : 'not available'} · Latest activity {p.lastActivityAt ? istDateTime(p.lastActivityAt) : 'none in this period'} · Source: Crocodial (read-only)</p>
               {!p.available || !p.calls ? (
@@ -101,11 +111,11 @@ export const HrEmployeeActivityPanel: React.FC<{ profileId: string; name: string
               ) : (
                 <>
                   {p.stale ? <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800" role="status">This data is more than 24 hours old; it shows Crocodial as of its last synchronisation.</p> : null}
-                  <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-8" data-testid="hr-employee-stats">
+                  {!jobRole ? <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-8" data-testid="hr-employee-stats">
                     <Stat label="Outgoing calls" value={p.calls.made} /><Stat label="Connected" value={p.calls.connected} /><Stat label="Not connected" value={p.calls.notConnected} />
                     <Stat label="Connection %" value={percent(p.calls.connectRate)} /><Stat label="Talk time" value={talkTime(p.calls.talkSeconds)} /><Stat label="Unique numbers" value={p.calls.uniqueNumbers} />
                     <Stat label="Follow-ups" value={p.followups ? `${p.followups.completed} / ${p.followups.scheduled}` : 'N/A'} /><Stat label="Incoming / missed" value={`${p.calls.incoming} / ${p.calls.missed}`} />
-                  </div>
+                  </div> : null}
                   <h3 className="text-xs font-bold text-slate-800">Calls ({data.calls.total})</h3>
                   {data.calls.items.length === 0 ? <p className="text-xs text-slate-500">No calls in this period.</p> : (
                     <div className="overflow-x-auto rounded-lg border border-slate-200">

@@ -1,5 +1,5 @@
 import type {
-  CrocHrEmployeeActivity, CrocHrEmployeeByDay, CrocHrOptions, CrocReport, CrocReportAccess, CrocReportDesignationFilter, CrocReportDivision, CrocReportFile, CrocReportFilterChoices, CrocReportOptions, CrocReportSubmitResult,
+  CrocHrEmployeeActivity, CrocHrEmployeeByDay, CrocHrOptions, CrocReport, CrocReportAccess, CrocReportDesignationFilter, CrocReportDivision, CrocReportJobRole, CrocReportFile, CrocReportFilterChoices, CrocReportOptions, CrocReportSubmitResult,
   CrocSubmittedReport, CrocSubmittedReportPage
 } from '../../../shared/contracts';
 import { api } from './client';
@@ -8,6 +8,8 @@ import { api } from './client';
 export interface CrocReportFilter {
   from: string; to: string;
   departmentId?: string; division?: CrocReportDivision; designation?: CrocReportDesignationFilter; profileId?: string;
+  /** HR's Crocodial Activity: the Sales job role (20270602000100) */
+  jobRole?: CrocReportJobRole;
 }
 export interface CrocReportsListFilter {
   departmentId?: string; division?: CrocReportDivision; submittedBy?: string; from?: string; to?: string; q?: string; mine?: boolean; page?: number; pageSize?: number;

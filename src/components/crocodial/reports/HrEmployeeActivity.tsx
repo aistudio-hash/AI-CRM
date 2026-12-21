@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, FileDown, Search } from 'lucide-react';
-import type { CrocHrOptions, CrocReport, CrocReportDesignationFilter, CrocReportDivision, CrocReportPerson, CrocReportSection } from '../../../../shared/contracts';
+import type { CrocHrOptions, CrocReport, CrocReportDesignationFilter, CrocReportDivision, CrocReportJobRole, CrocReportPerson, CrocReportSection } from '../../../../shared/contracts';
 import { crocReportApi, type CrocReportFilter } from '../../../lib/api/crocodialReports';
+import { perfApi } from '../../../lib/api/employeePerformance';
 import { savePdf } from '../../../lib/api/designStudioWeekly';
 import { errorMessage } from '../../../lib/api/client';
 import { useLatestRequest } from '../../../lib/latestRequest';
@@ -14,13 +15,22 @@ import { ui } from '../ui';
 
 /**
  * HR > Crocodial Activity > Employee activity (migration 20270503000100): HR reads the Crocodial activity of the people in its scope directly: nobody has to
- * export or send anything. Employees are listed department by department, Sales and Support apart; HR filters by department, designation and name and by
+ * export or send anything. Employees are listed department by department, Sales and Support apart; HR filters by department, job role (Sales) or designation (Support) and name and by
  * period (daily, weekly, monthly with Previous / Next for history, or a custom range); opens one employee's activity, and downloads that employee's PDF or a
  * consolidated department PDF. Which people HR may see is decided by the database (central HR: every department; a Department HR: their own).
  */
 const DESIGNATIONS: { value: CrocReportDesignationFilter; label: string }[] = [
   { value: 'DEPARTMENT_HEAD', label: 'Department Head' }, { value: 'TEAM_HEAD', label: 'Team Lead' }, { value: 'TEAM_MEMBER', label: 'Team Member' }
 ];
+/**
+ * Sales people are filtered and listed by their operational JOB ROLE (migration 20270602000100), never by the hierarchy designation (Department Head /
+ * Team Lead / Team Member): a Team Lead can be a Sales Executive. These choices are fixed, so they are there whether or not anyone has data.
+ * Support keeps the designation filter.
+ */
+export const JOB_ROLES: { value: CrocReportJobRole; label: string }[] = [
+  { value: 'TELECALLER', label: 'Telecaller' }, { value: 'BUSINESS_ASSOCIATE', label: 'Business Associate' }, { value: 'SALES_EXECUTIVE', label: 'Sales Executive' }
+];
+const JOB_ROLE_LABEL: Record<CrocReportJobRole, string> = { TELECALLER: 'Telecaller', BUSINESS_ASSOCIATE: 'Business Associate', SALES_EXECUTIVE: 'Sales Executive' };
 const MODES: { id: PeriodMode; label: string }[] = [{ id: 'day', label: 'Daily' }, { id: 'week', label: 'Weekly' }, { id: 'month', label: 'Monthly' }, { id: 'custom', label: 'Custom' }];
 /** "12 Dec 2026" of an instant, in India. */
 const activityDay = (iso: string) => dayText(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso)));
@@ -58,6 +68,7 @@ export const HrEmployeeActivity: React.FC = () => {
   // the department choice is a department and a side, e.g. "<id>|SALES" (Sales and Support are listed separately)
   const [scope, setScope] = useState('');
   const [designation, setDesignation] = useState<'' | CrocReportDesignationFilter>('');
+  const [jobRole, setJobRole] = useState<'' | CrocReportJobRole>('');
   const [employee, setEmployee] = useState<{ id: string; name: string } | null>(null);
   const [options, setOptions] = useState<CrocHrOptions | null>(null);
   const [report, setReport] = useState<CrocReport | null>(null);
@@ -68,7 +79,10 @@ export const HrEmployeeActivity: React.FC = () => {
   const [from, to] = mode === 'custom' ? [customFrom, customTo] : rangeOf(mode, anchor);
   const rangeOk = !!from && !!to && from <= to && (Date.parse(to) - Date.parse(from)) / 86_400_000 < 93;
   const [scopeDept, scopeDiv] = scope ? (scope.split('|') as [string, CrocReportDivision]) : [undefined, undefined];
-  const filter: CrocReportFilter = useMemo(() => ({ from, to, departmentId: scopeDept, division: scopeDiv, designation: designation || undefined }), [from, to, scopeDept, scopeDiv, designation]);
+  // a Support department is filtered by designation; Sales (and "All departments") by job role
+  const bySupport = scopeDiv === 'SUPPORT';
+  const filter: CrocReportFilter = useMemo(() => ({ from, to, departmentId: scopeDept, division: scopeDiv, designation: bySupport ? designation || undefined : undefined, jobRole: bySupport ? undefined : jobRole || undefined }),
+    [from, to, scopeDept, scopeDiv, designation, jobRole, bySupport]);
 
   useEffect(() => { crocReportApi.hrOptions().then(setOptions).catch(() => setOptions({ departments: [] })); }, []);
   const load = useCallback(() => {
@@ -85,9 +99,12 @@ export const HrEmployeeActivity: React.FC = () => {
     try { savePdf(await job()); } catch (e) { toast.error(errorMessage(e)); } finally { setBusy(null); }
   };
   const sections = report?.sections ?? [];
+  // a Sales department's PDF is the role-wise one (Telecaller, Business Associate and Sales Executive apart; one role when the Job Role filter is set); Support keeps the Crocodial one
+  const salesPdf = (departmentId: string) => perfApi.pdf(jobRole ? 'DESIGNATION' : 'DEPARTMENT', { from, to, departmentId, designation: jobRole || undefined });
   const everyone = useMemo(() => [...new Map(sections.flatMap(s => s.people).map(p => [p.profileId, { id: p.profileId, name: p.name }])).values()].sort((a, b) => a.name.localeCompare(b.name)), [sections]);
   // a chosen employee who is not in the new department / period list is dropped
   useEffect(() => { if (report && employee && !everyone.some(p => p.id === employee.id)) setEmployee(null); }, [report, employee, everyone]);
+  const employeeRole = (() => { const x = employee ? sections.flatMap(sec => sec.people.map(pp => ({ ...pp, division: sec.division }))).find(pp => pp.profileId === employee.id) : undefined; return x?.division === 'SALES' ? x.jobRole ?? null : null; })();
   // Sales first, then Support; within a side, by department
   const sides = (['SALES', 'SUPPORT'] as CrocReportDivision[]).map(d => ({
     division: d,
@@ -101,14 +118,22 @@ export const HrEmployeeActivity: React.FC = () => {
     <tr key={p.profileId} data-testid="hr-employee-row">
       <td className="px-3 py-2 font-semibold text-slate-800">{p.name}</td>
       <td className="px-3 py-2">{p.departmentName}</td>
-      <td className="px-3 py-2">{roleLabel(p.designation)}{p.roleDetail ? <span className="block text-[11px] text-slate-500">{p.roleDetail}</span> : null}</td>
+      {s.division === 'SALES' && p.jobRole !== undefined ? (
+        // the operational job role; the hierarchy designation (Team Lead ...) stays visible but is not what Sales is listed or filtered by
+        <td className="px-3 py-2" data-testid="hr-job-role">{p.jobRole ? JOB_ROLE_LABEL[p.jobRole] : <span className="text-amber-700">Not assigned</span>}<span className="block text-[11px] text-slate-500">{roleLabel(p.designation)}</span></td>
+      ) : (
+        <td className="px-3 py-2">{roleLabel(p.designation)}{p.roleDetail ? <span className="block text-[11px] text-slate-500">{p.roleDetail}</span> : null}</td>
+      )}
       <td className="whitespace-nowrap px-3 py-2">
         {!p.available ? <span className="text-amber-700">Not synced yet</span> : p.lastActivityAt ? activityDay(p.lastActivityAt) : <span className="text-slate-500">No activity</span>}
       </td>
       <td className="px-3 py-2">
         <div className="flex gap-1.5">
           <button type="button" className={ui.btn.secondarySm} onClick={() => setEmployee({ id: p.profileId, name: p.name })} aria-label={`View activity of ${p.name}`}>View Activity</button>
-          <button type="button" className={ui.btn.secondarySm} disabled={busy === p.profileId} onClick={() => run(p.profileId, () => crocReportApi.hrEmployeePdf(p.profileId, from, to, mode === 'week' ? 'daily' : undefined))} aria-label={`Download PDF of ${p.name}`}>
+          <button type="button" className={ui.btn.secondarySm} disabled={busy === p.profileId} onClick={() => run(p.profileId, () => p.jobRole && s.division === 'SALES'
+            // a Sales employee with a job role gets the report of that role (the Employee Performance one), date by date for a week; Support keeps the Crocodial one
+            ? perfApi.pdf('INDIVIDUAL', { from, to, profileId: p.profileId }, mode === 'week' ? 'weekly' : undefined)
+            : crocReportApi.hrEmployeePdf(p.profileId, from, to, mode === 'week' ? 'daily' : undefined))} aria-label={`Download PDF of ${p.name}`}>
             <FileDown className="h-3.5 w-3.5" aria-hidden /> {busy === p.profileId ? 'Preparing…' : 'Download PDF'}
           </button>
         </div>
@@ -143,7 +168,7 @@ export const HrEmployeeActivity: React.FC = () => {
 
       <div className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-white p-3 sm:grid-cols-3" role="search" aria-label="Filter employees">
         <label className="text-[11px] font-semibold text-slate-500">Department
-          <select className={`${ui.select} mt-0.5`} value={scope} onChange={e => { setScope(e.target.value); setEmployee(null); }}>
+          <select className={`${ui.select} mt-0.5`} value={scope} onChange={e => { setScope(e.target.value); setEmployee(null); setDesignation(''); setJobRole(''); }}>
             <option value="">All departments</option>
             {(['SALES', 'SUPPORT'] as CrocReportDivision[]).map(d => {
               const list = (options?.departments ?? []).filter(x => x.divisions.includes(d));
@@ -151,12 +176,21 @@ export const HrEmployeeActivity: React.FC = () => {
             })}
           </select>
         </label>
-        <label className="text-[11px] font-semibold text-slate-500">Designation
-          <select className={`${ui.select} mt-0.5`} value={designation} onChange={e => setDesignation(e.target.value as '' | CrocReportDesignationFilter)}>
-            <option value="">All designations</option>
-            {DESIGNATIONS.map(d => <option key={d.value} value={d.value}>{d.label}</option>)}
-          </select>
-        </label>
+        {bySupport ? (
+          <label className="text-[11px] font-semibold text-slate-500">Designation
+            <select className={`${ui.select} mt-0.5`} value={designation} onChange={e => setDesignation(e.target.value as '' | CrocReportDesignationFilter)}>
+              <option value="">All designations</option>
+              {DESIGNATIONS.map(d => <option key={d.value} value={d.value}>{d.label}</option>)}
+            </select>
+          </label>
+        ) : (
+          <label className="text-[11px] font-semibold text-slate-500">Job Role
+            <select className={`${ui.select} mt-0.5`} value={jobRole} onChange={e => setJobRole(e.target.value as '' | CrocReportJobRole)}>
+              <option value="">All Job Roles</option>
+              {JOB_ROLES.map(d => <option key={d.value} value={d.value}>{d.label}</option>)}
+            </select>
+          </label>
+        )}
         <div className="text-[11px] font-semibold text-slate-500">Employee Name
           <EmployeePicker people={everyone} value={employee} onChange={setEmployee} />
         </div>
@@ -169,12 +203,12 @@ export const HrEmployeeActivity: React.FC = () => {
       {report?.hasData ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs text-slate-500">Source: Crocodial (read-only){sections.some(s => s.lastSyncAt) ? ` · oldest synchronisation in view: ${new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(sections.map(s => s.lastSyncAt).filter(Boolean).sort()[0]!))} IST` : ''}</p>
-          <button type="button" className={ui.btn.secondarySm} disabled={busy === 'all'} onClick={() => run('all', () => crocReportApi.hrPdf(filter))} data-testid="hr-consolidated-pdf">
+          <button type="button" className={ui.btn.secondarySm} disabled={busy === 'all'} onClick={() => run('all', () => scopeDiv === 'SALES' && scopeDept ? salesPdf(scopeDept) : crocReportApi.hrPdf(filter))} data-testid="hr-consolidated-pdf">
             <FileDown className="h-3.5 w-3.5" aria-hidden /> {busy === 'all' ? 'Preparing…' : scope ? 'Download Department Report' : 'Download All Departments Report'}
           </button>
         </div>
       ) : null}
-      {employee ? <HrEmployeeActivityPanel key={`${employee.id}|${from}|${to}|${mode === 'week'}`} profileId={employee.id} name={employee.name} from={from} to={to} byDay={mode === 'week'} onClose={() => setEmployee(null)} /> : null}
+      {employee ? <HrEmployeeActivityPanel key={`${employee.id}|${from}|${to}|${mode === 'week'}`} profileId={employee.id} name={employee.name} from={from} to={to} byDay={mode === 'week'} jobRole={employeeRole} onClose={() => setEmployee(null)} /> : null}
       {sides.map(side => (
         <section key={side.division} className="space-y-2" aria-label={`${DIVISION_LABEL[side.division]} employees`} data-testid={`hr-side-${side.division.toLowerCase()}`}>
           <h2 className="text-sm font-bold text-slate-800">{DIVISION_LABEL[side.division]}</h2>
@@ -183,13 +217,13 @@ export const HrEmployeeActivity: React.FC = () => {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-xs font-semibold text-slate-600">{s.departmentName} <span className="font-normal text-slate-500">· {people.length} employee{people.length === 1 ? '' : 's'}</span></h3>
                 {!scope ? <button type="button" className={ui.btn.ghostSm} disabled={busy === `${s.departmentId}:${s.division}`} aria-label={`Download the ${s.departmentName} ${DIVISION_LABEL[s.division]} department PDF`}
-                  onClick={() => run(`${s.departmentId}:${s.division}`, () => crocReportApi.hrPdf({ ...filter, departmentId: s.departmentId, division: s.division }))}>
+                  onClick={() => run(`${s.departmentId}:${s.division}`, () => s.division === 'SALES' ? salesPdf(s.departmentId) : crocReportApi.hrPdf({ ...filter, departmentId: s.departmentId, division: s.division }))}>
                   <FileDown className="h-3.5 w-3.5" aria-hidden /> Department PDF
                 </button> : null}
               </div>
               <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
                 <table className="w-full text-left text-xs" aria-label={`${s.departmentName} ${DIVISION_LABEL[s.division]} employees`}>
-                  <thead className="bg-slate-50 text-[11px] uppercase text-slate-500"><tr>{['Employee Name', 'Department', 'Designation', 'Activity Date', 'Actions'].map(h => <th key={h} scope="col" className="whitespace-nowrap px-3 py-2 font-semibold">{h}</th>)}</tr></thead>
+                  <thead className="bg-slate-50 text-[11px] uppercase text-slate-500"><tr>{['Employee Name', 'Department', s.division === 'SALES' ? 'Job Role' : 'Designation', 'Activity Date', 'Actions'].map(h => <th key={h} scope="col" className="whitespace-nowrap px-3 py-2 font-semibold">{h}</th>)}</tr></thead>
                   <tbody className="divide-y divide-slate-100">{people.map(p => row(p, s))}</tbody>
                 </table>
               </div>

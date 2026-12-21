@@ -218,7 +218,7 @@ export function createServices(db: SupabaseClient) {
     // HR > Daily Reports (20270509000100)
     hrDailyReports: new HrDailyReportService(new HrDailyReportRepository(db)),
     // Employee Performance reports (20270507000100)
-    performanceReports: new PerformanceReportService(new PerformanceReportRepository(db)),
+    performanceReports: new PerformanceReportService(new PerformanceReportRepository(db), new CrocodialReportRepository(db)),
     crocodialReports: new CrocodialReportService(new CrocodialReportRepository(db), new StorageRepository()),
     // Developers > Bugs: Export PDF / Send to HR, and HR > Bugs (20270504000100)
     bugReports: new BugReportService(new BugRepository(db), new StorageRepository()),

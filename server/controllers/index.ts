@@ -1383,6 +1383,7 @@ export const performanceReportController = {
   access: (async ctx => ok(await svc(ctx).performanceReports.access())) as Handler,
   options: (async ctx => ok(await svc(ctx).performanceReports.options())) as Handler,
   report: (async ctx => ok(await svc(ctx).performanceReports.report(ctx.req.query))) as Handler,
+  daily: (async ctx => ok(await svc(ctx).performanceReports.daily(ctx.req.query))) as Handler,
   pdf: (async ctx => ok(await svc(ctx).performanceReports.pdf(ctx.req.query))) as Handler
 };
 

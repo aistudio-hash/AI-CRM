@@ -18,6 +18,9 @@ reset role;
 -- HR's direct access (20270503000100) moves the report builder into a shared core: the heads' answers below must not change
 \i supabase/migrations/20270503000100_crocodial_hr_activity.sql
 \i supabase/migrations/20270503000100_crocodial_hr_activity.sql
+-- the job role (20270602000100) goes on top of the older definitions re-applied above
+\i supabase/migrations/20270602000100_sales_job_roles.sql
+\i supabase/migrations/20270602000100_sales_job_roles.sql
 
 delete from crocodial_connections where credential_ref like 'CROCODIAL_TOKEN_RRTEST%';
 delete from croc_activity_reports;

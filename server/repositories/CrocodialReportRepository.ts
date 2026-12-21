@@ -21,7 +21,9 @@ export class CrocodialReportRepository {
   // HR's direct access (20270503000100): the same report for the people HR may see, and one employee's call log
   hrActivity(q: CrocReportQuery) {
     return this.rpc<CrocReport>('croc_hr_activity', {
-      p_from: q.from, p_to: q.to, p_department: q.departmentId ?? null, p_division: q.division ?? null, p_designation: q.designation ?? null, p_profile: q.profileId ?? null
+      p_from: q.from, p_to: q.to, p_department: q.departmentId ?? null, p_division: q.division ?? null, p_designation: q.designation ?? null, p_profile: q.profileId ?? null,
+      // sent only when chosen: the argument exists once 20270602000100 is run, and the report works without it before
+      ...(q.jobRole ? { p_job_role: q.jobRole } : {})
     });
   }
   hrOptions() { return this.rpc<CrocHrOptions>('croc_hr_options'); }
