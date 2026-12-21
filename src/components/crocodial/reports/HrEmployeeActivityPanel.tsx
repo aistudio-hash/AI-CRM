@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Download, X } from 'lucide-react';
-import type { CrocHrEmployeeActivity } from '../../../../shared/contracts';
+import type { CrocHrEmployeeActivity, CrocHrEmployeeByDay, CrocReportCalls, CrocReportFollowups } from '../../../../shared/contracts';
 import { CROC_CALL_TYPE, crocCallStatus } from '../../../../shared/crocodialCallLabels';
 import { crocReportApi } from '../../../lib/api/crocodialReports';
 import { savePdf } from '../../../lib/api/designStudioWeekly';
 import { errorMessage } from '../../../lib/api/client';
 import { toast } from '../../feedback/AppFeedback';
-import { DIVISION_LABEL, istDateTime, percent, periodText, roleLabel, talkTime } from './format';
+import { DIVISION_LABEL, dayText, istDateTime, percent, periodText, roleLabel, talkTime } from './format';
 import { ui } from '../ui';
 
 /**
@@ -22,21 +22,38 @@ const Stat: React.FC<{ label: string; value: React.ReactNode }> = ({ label, valu
   </div>
 );
 
-export const HrEmployeeActivityPanel: React.FC<{ profileId: string; name: string; from: string; to: string; onClose: () => void }> = ({ profileId, name, from, to, onClose }) => {
+/** The eight figures of the Crocodial Activity card: for one date, or for the whole period. */
+const Figures: React.FC<{ calls: CrocReportCalls; followups: CrocReportFollowups | null; testId?: string }> = ({ calls, followups, testId }) => (
+  <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-8" data-testid={testId}>
+    <Stat label="Outgoing calls" value={calls.made} /><Stat label="Connected" value={calls.connected} /><Stat label="Not connected" value={calls.notConnected} />
+    <Stat label="Connection %" value={percent(calls.connectRate)} /><Stat label="Talk time" value={talkTime(calls.talkSeconds)} /><Stat label="Unique numbers" value={calls.uniqueNumbers} />
+    <Stat label="Follow-ups" value={followups ? `${followups.completed} / ${followups.scheduled}` : 'N/A'} /><Stat label="Incoming / missed" value={`${calls.incoming} / ${calls.missed}`} />
+  </div>
+);
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const dayHeading = (ymd: string): string => { const [y, m, d] = ymd.split('-').map(Number); return `${WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]}, ${dayText(ymd)}`; };
+
+/**
+ * `byDay` is HR's Weekly report: one consolidated card for each date of the period and the figures of the whole period (counted over the period, not added up from
+ * the days), with no individual call listed. Without it the panel is the Daily / Monthly / Custom view with every call.
+ */
+export const HrEmployeeActivityPanel: React.FC<{ profileId: string; name: string; from: string; to: string; onClose: () => void; byDay?: boolean }> = ({ profileId, name, from, to, onClose, byDay }) => {
+  const [week, setWeek] = useState<CrocHrEmployeeByDay | null>(null);
   const [data, setData] = useState<CrocHrEmployeeActivity | null>(null);
   const [page, setPage] = useState(1);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const load = useCallback(() => {
     setError('');
-    crocReportApi.hrEmployee(profileId, from, to, page, PAGE).then(setData).catch(e => setError(errorMessage(e)));
-  }, [profileId, from, to, page]);
+    if (byDay) crocReportApi.hrEmployeeDaily(profileId, from, to).then(setWeek).catch(e => setError(errorMessage(e)));
+    else crocReportApi.hrEmployee(profileId, from, to, page, PAGE).then(setData).catch(e => setError(errorMessage(e)));
+  }, [profileId, from, to, page, byDay]);
   useEffect(load, [load]);
   const download = async () => {
     setBusy(true);
-    try { savePdf(await crocReportApi.hrEmployeePdf(profileId, from, to)); } catch (e) { toast.error(errorMessage(e)); } finally { setBusy(false); }
+    try { savePdf(await crocReportApi.hrEmployeePdf(profileId, from, to, byDay ? 'daily' : undefined)); } catch (e) { toast.error(errorMessage(e)); } finally { setBusy(false); }
   };
-  const p = data?.person;
+  const p = (byDay ? week : data)?.person;
   const pages = data ? Math.max(1, Math.ceil(data.calls.total / PAGE)) : 1;
   return (
     <section className="overflow-hidden rounded-xl border border-slate-200 bg-white" aria-label={`${name}: Crocodial activity`} data-testid="hr-employee-panel">
@@ -46,14 +63,37 @@ export const HrEmployeeActivityPanel: React.FC<{ profileId: string; name: string
             <p className="text-xs text-slate-500">{p ? `${roleLabel(p.designation)} · ${p.departmentName} · ${DIVISION_LABEL[p.division]} · ` : ''}{periodText(from, to)}</p>
           </div>
           <div className="flex items-center gap-2">
-            <button type="button" className={ui.btn.secondarySm} onClick={download} disabled={busy || !!error} data-testid="hr-employee-pdf"><Download className="h-3.5 w-3.5" aria-hidden /> {busy ? 'Preparing…' : 'Download PDF'}</button>
+            <button type="button" className={ui.btn.secondarySm} onClick={download} disabled={busy || !!error} data-testid="hr-employee-pdf"><Download className="h-3.5 w-3.5" aria-hidden /> {busy ? 'Preparing…' : byDay ? 'Weekly PDF' : 'Download PDF'}</button>
             <button type="button" className={ui.btn.ghostSm} onClick={onClose} aria-label="Back to all employees"><X className="h-4 w-4" aria-hidden /></button>
           </div>
         </div>
         <div className="space-y-3 p-4">
           {error ? <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800" role="alert">{error} <button type="button" className="underline" onClick={load}>Try again</button></p> : null}
-          {!data && !error ? <p className="text-xs text-slate-500" role="status">Loading…</p> : null}
-          {data && p ? (
+          {!(byDay ? week : data) && !error ? <p className="text-xs text-slate-500" role="status">Loading…</p> : null}
+          {byDay && week && p ? (
+            <>
+              <p className="text-[11px] text-slate-500">Last synchronised {p.lastSyncAt ? istDateTime(p.lastSyncAt) : 'not available'} · Latest activity {p.lastActivityAt ? istDateTime(p.lastActivityAt) : 'none in this period'} · Source: Crocodial (read-only)</p>
+              {!p.available || !p.calls ? (
+                <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800" role="status">Crocodial data has not been read for this employee yet, so there is no activity to show (nothing is counted as zero).</p>
+              ) : (
+                <>
+                  {p.stale ? <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800" role="status">This data is more than 24 hours old; it shows Crocodial as of its last synchronisation.</p> : null}
+                  <h3 className="text-xs font-bold text-slate-800">Weekly summary</h3>
+                  <Figures calls={p.calls} followups={p.followups} testId="hr-week-summary" />
+                  <p className="text-[11px] text-slate-500">Connection % and unique numbers are counted over the whole period, not added up from the days.</p>
+                  <div className="space-y-3" data-testid="hr-week-days">
+                    {week.days.map(d => (
+                      <div key={d.date} className="space-y-1.5" data-testid={`hr-week-day-${d.date}`}>
+                        <h3 className="text-xs font-bold text-slate-800">{dayHeading(d.date)}</h3>
+                        {d.calls ? <Figures calls={d.calls} followups={d.followups} /> : <p className="text-xs text-slate-500">No data for this date.</p>}
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+            </>
+          ) : null}
+          {!byDay && data && p ? (
             <>
               <p className="text-[11px] text-slate-500">Last synchronised {p.lastSyncAt ? istDateTime(p.lastSyncAt) : 'not available'} · Latest activity {p.lastActivityAt ? istDateTime(p.lastActivityAt) : 'none in this period'} · Source: Crocodial (read-only)</p>
               {!p.available || !p.calls ? (

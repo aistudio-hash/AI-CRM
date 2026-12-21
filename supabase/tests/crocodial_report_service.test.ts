@@ -177,4 +177,32 @@ check(await fails(mk(report([])).svc.exportPdf({ from: '2026-12-06', to: '2026-1
   check(await fails(svc.access(), 'INTERNAL'), 'but any other failure is not hidden');
 }
 
+// HR's Weekly report: one card per date, the period's own figures counted over the period (not added up) -------------------------------------------------
+{
+  const PID = '44444444-4444-4444-8444-444444444444';
+  const reads: [string, string, number][] = [];
+  const calls = (made: number) => ({ made, connected: made, notConnected: 0, unknownStatus: 0, connectRate: made ? 100 : null, talkSeconds: made * 60, uniqueNumbers: made, incoming: 0, missed: 0 });
+  const repo = {
+    hrEmployee: async (_id: string, from: string, to: string, limit: number, offset: number) => {
+      reads.push([from, to, limit]); void offset;
+      const day = from === to;
+      // the whole period: 6 unique numbers although the days add up to 9 (the same numbers were called again on other days)
+      const c = day ? calls(from === '2026-12-20' ? 0 : 3) : { ...calls(18), uniqueNumbers: 6, connectRate: 61.1 };
+      return { person: { ...person(1), calls: c, followups: { scheduled: 2, completed: 1, pending: 1, overdue: 0, completionRate: 50 } }, from, to, timezone: 'Asia/Kolkata', generatedAt: '2026-12-21T05:00:00.000Z',
+        caller: { id: 'h', name: 'Hema HR', designation: 'HR', designationName: 'HR' }, calls: { total: 0, offset: 0, limit, items: [] }, followups: { total: 0, items: [] } };
+    }
+  };
+  const svc = new CrocodialReportService(repo as unknown as CrocodialReportRepository, new FakeStorage() as unknown as StorageRepository);
+  const w = await svc.hrEmployeeDaily({ profileId: PID, from: '2026-12-14', to: '2026-12-20' });
+  check(w.days.map(d => d.date).join() === '2026-12-14,2026-12-15,2026-12-16,2026-12-17,2026-12-18,2026-12-19,2026-12-20', 'the weekly report has one entry for every date of the week, Monday to Sunday');
+  check(w.days[6].calls?.made === 0 && w.days[0].calls?.made === 3, 'a day without calls is a zero card, not a missing one');
+  check(w.person.calls?.uniqueNumbers === 6 && w.person.calls.connectRate === 61.1 && w.days.reduce((n, d) => n + (d.calls?.uniqueNumbers ?? 0), 0) === 18, 'the week\'s unique numbers and connection % are read over the whole week, not added up from the days');
+  check(reads.length === 8 && reads[0][0] === '2026-12-14' && reads[0][1] === '2026-12-20' && reads.every(r => r[2] === 1), 'one read for the week and one per date, none of them listing calls');
+  check(await fails(svc.hrEmployeeDaily({ profileId: PID, from: '2026-12-01', to: '2026-12-31' }), 'VALIDATION_ERROR', /at most 14 days/), 'the day-by-day report is limited to two weeks');
+  check(await fails(svc.hrEmployeeDaily({ profileId: PID, from: '2026-12-20', to: '2026-12-14' }), 'VALIDATION_ERROR', /start date is after/), 'a start date after the end date is refused');
+  check(await fails(svc.hrEmployeeDaily({ profileId: 'x', from: '2026-12-14', to: '2026-12-20' }), 'VALIDATION_ERROR'), 'the employee id must be a UUID');
+  const pdf = await svc.hrEmployeePdf({ profileId: PID, from: '2026-12-14', to: '2026-12-20', layout: 'daily' });
+  check(pdf.fileName === 'Crocodial-Weekly-Activity-Person-1-2026-12-14-to-2026-12-20.pdf' && Buffer.from(pdf.contentBase64, 'base64').subarray(0, 5).toString('latin1') === '%PDF-', 'the weekly PDF is made from the same day-by-day read and named as a weekly report');
+}
+
 console.log(`=== CROCODIAL REPORT SERVICE TESTS PASSED (${passed}) ===`);

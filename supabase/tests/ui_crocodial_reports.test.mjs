@@ -111,6 +111,14 @@ async function api(req, res, body) {
   if (p === '/crocodial/hr/options') return state.hrForbidden ? err(res, 'FORBIDDEN', 403, 'You cannot open Crocodial activity.') : ok(res, { departments: [{ id: MP, name: 'M Pillar Corporation', divisions: ['SALES', 'SUPPORT'] }, { id: DG, name: 'Digitree Infotech', divisions: ['SALES'] }] });
   if (p === '/crocodial/hr/activity') return state.hrForbidden ? err(res, 'FORBIDDEN', 403, 'You cannot open Crocodial activity.') : ok(res, hrActivity(q));
   if (p === '/crocodial/hr/employee') { const e = hrEmployee(q); return e ? ok(res, e) : err(res, 'NOT_FOUND', 404, 'Employee not found.'); }
+  if (p === '/crocodial/hr/employee/daily') {
+    const e = hrEmployee(q);
+    if (!e) return err(res, 'NOT_FOUND', 404, 'Employee not found.');
+    const days = []; for (let t = Date.parse(q.get('from')); t <= Date.parse(q.get('to')); t += 86400000) days.push(new Date(t).toISOString().slice(0, 10));
+    const c = n => ({ made: n, connected: n, notConnected: 0, unknownStatus: 0, connectRate: n ? 100 : null, talkSeconds: n * 60, uniqueNumbers: n, incoming: 0, missed: 0 });
+    return ok(res, { person: { ...e.person, calls: { ...e.person.calls, uniqueNumbers: 5 } }, from: e.from, to: e.to, timezone: e.timezone, generatedAt: e.generatedAt, caller: e.caller,
+      days: days.map((d, i) => ({ date: d, calls: c(i === days.length - 1 ? 0 : 2), followups: { scheduled: 2, completed: 1, pending: 1, overdue: 0, completionRate: 50 } })) });
+  }
   if (p === '/crocodial/hr/pdf') return ok(res, { fileName: q.get('departmentId') ? 'Crocodial-Activity-M-Pillar-Corporation-Sales-2026-12-12-to-2026-12-12.pdf' : 'Crocodial-Activity-Report-2026-12-12-to-2026-12-12.pdf', contentBase64: PDF.toString('base64') });
   if (p === '/crocodial/hr/employee/pdf') return ok(res, { fileName: 'Crocodial-Activity-Anita-Shah-2026-12-12-to-2026-12-12.pdf', contentBase64: PDF.toString('base64') });
   if (p === '/crocodial/report/options') return ok(res, { departments: [{ id: MP, name: 'M Pillar Corporation', divisions: ['SALES', 'SUPPORT'] }], employees: [
@@ -317,6 +325,24 @@ try {
     check(/^Crocodial-Activity-Anita-Shah-.*\.pdf$/.test(dlE.suggestedFilename()) && last('GET', '/crocodial/hr/employee/pdf').query.profileId === 'p1', `${label}: Download PDF in the employee's panel saves that employee's PDF`);
     await dlg.getByRole('button', { name: 'Back to all employees' }).click();
     await dlg.waitFor({ state: 'detached' });
+    // the Weekly view: one card per date, the week's own figures, no individual call, and the weekly PDF
+    await page.getByRole('button', { name: 'Weekly', exact: true }).click();
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="hr-employee-row"]').length > 0);
+    await page.locator('[data-testid="hr-employee-row"]').filter({ hasText: 'Anita Shah' }).getByRole('button', { name: /View activity of Anita Shah/ }).click();
+    const wk = page.getByTestId('hr-employee-panel');
+    await wk.getByTestId('hr-week-days').waitFor();
+    const wq = last('GET', '/crocodial/hr/employee/daily').query;
+    check(wq.profileId === 'p1' && wq.from.length === 10 && (Date.parse(wq.to) - Date.parse(wq.from)) / 86400000 === 6, `${label}: the Weekly view asks for the employee's week day by day`, wq);
+    check(await wk.getByTestId('hr-week-days').locator('[data-testid^="hr-week-day-"]').count() === 7, `${label}: a card for each of the seven dates`);
+    check(await wk.getByTestId('hr-employee-calls').count() === 0 && !/XXXXXX/.test(await wk.innerText()), `${label}: no individual call is listed in the Weekly view`);
+    const wkTxt = await wk.innerText();
+    check(/Weekly summary/.test(wkTxt) && /Outgoing calls/i.test(wkTxt) && /Connection %/i.test(wkTxt) && /Unique numbers/i.test(wkTxt) && /Incoming \/ missed/i.test(wkTxt) && /N\/A/.test(wkTxt) && /(Monday|Sunday), \d\d \w{3} 20\d\d/.test(wkTxt), `${label}: the weekly summary, the day cards with their day names, and N/A for a day without calls`);
+    const [dlW] = await Promise.all([page.waitForEvent('download'), wk.getByTestId('hr-employee-pdf').click()]);
+    check(/Weekly PDF/.test(await wk.getByTestId('hr-employee-pdf').innerText()) && last('GET', '/crocodial/hr/employee/pdf').query.layout === 'daily' && dlW.suggestedFilename().endsWith('.pdf'), `${label}: Weekly PDF asks for the day-by-day layout`);
+    await wk.getByRole('button', { name: 'Back to all employees' }).click();
+    await wk.waitFor({ state: 'detached' });
+    await page.getByRole('button', { name: 'Daily', exact: true }).click();
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="hr-employee-row"]').length > 0);
     // PDFs from the list
     const [dlR] = await Promise.all([page.waitForEvent('download'), anita.getByRole('button', { name: /Download PDF of Anita Shah/ }).click()]);
     check(/^Crocodial-Activity-Anita-Shah-/.test(dlR.suggestedFilename()) && last('GET', '/crocodial/hr/employee/pdf').query.from === hrq().from, `${label}: Download PDF against an employee`);

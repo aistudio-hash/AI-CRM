@@ -11044,6 +11044,15 @@ export interface CrocHrEmployeeActivity {
   calls: { total: number; offset: number; limit: number; items: CrocHrCall[] };
   followups: { total: number; items: CrocHrFollowup[] };
 }
+/**
+ * One employee's activity for each day of a period (HR's Weekly view): one consolidated card per date, no individual calls. `person` carries the figures of the
+ * whole period (counted over the period, not added up from the days: the connection % and the unique numbers would be wrong that way).
+ */
+export interface CrocHrEmployeeDay { date: string; calls: CrocReportCalls | null; followups: CrocReportFollowups | null }
+export interface CrocHrEmployeeByDay {
+  person: CrocReportPerson; from: string; to: string; timezone: string; generatedAt: string; caller: CrocReport['caller'];
+  days: CrocHrEmployeeDay[];
+}
 export interface CrocHrOptions { departments: { id: string; name: string; divisions: CrocReportDivision[] }[] }
 
 // ---------------------------------------------------------------------------
