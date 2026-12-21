@@ -745,6 +745,7 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/employee-performance/access', handler: perfReports.access },
   { method: 'GET', path: '/employee-performance/options', handler: perfReports.options },
   { method: 'GET', path: '/employee-performance/report', handler: perfReports.report },
+  { method: 'GET', path: '/employee-performance/daily', handler: perfReports.daily },
   { method: 'GET', path: '/employee-performance/pdf', handler: perfReports.pdf, options: S },
   // HR's direct access to the Crocodial activity (20270503000100)
   { method: 'GET', path: '/crocodial/hr/activity', handler: crocReports.hrActivity },

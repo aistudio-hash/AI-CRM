@@ -169,4 +169,48 @@ check(await fails(svc.report({ ...base, profileId: P, reportAs: 'TELECALLER' }),
   check(!(await textOf(Buffer.from(f.contentBase64, 'base64'))).flat.includes('Call summary'), 'a reader who may not read Crocodial activity still gets the PDF, without the call summary');
 }
 
+// HR's Weekly report: one employee, date by date, the parameters of their JOB ROLE only, on one landscape page --------------------------------------------
+{
+  const UU = '2b1a0c9e-5a0d-4b1e-8d52-6a1f6f0b1b11';
+  const dates = ['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20'];
+  const asked2: Record<string, unknown>[] = [];
+  const mk = (d: PerfDesignation) => {
+    const one = (q: Record<string, unknown>): PerfReport => {
+      const day = q.from === q.to ? dates.indexOf(String(q.from)) + 1 : 0;
+      const m: Record<string, number | null> = Object.fromEntries(Object.entries(METRICS[d]).map(([k, v]) => [k, day ? (v === null ? null : Math.max(0, Math.round((v as number) / 7) * (day % 2 ? 1 : 0))) : v]));
+      const e = emp('x1', `${d} Person`, d, m);
+      return { ...report, from: String(q.from), to: String(q.to), sections: [section(d, [e], m)], departments: [] };
+    };
+    return new PerformanceReportService({ reportAs: async (q: Record<string, unknown>) => { asked2.push(q); return one(q); } } as unknown as PerformanceReportRepository);
+  };
+  const LABELS: Record<PerfDesignation, string[]> = {
+    TELECALLER: ['Total Calls', 'Total Call Duration', 'Total Hot Leads', 'Total Demos Scheduled', 'Total Demos Attempted'],
+    BUSINESS_ASSOCIATE: ['Total Connected Calls', 'Total Leads', 'Total Call Duration', 'Total Demos Given', 'Total Proposals Sent', 'Total Daily Follow-ups', 'Total Amount Proposed', 'Total Amount Received'],
+    SALES_EXECUTIVE: ['Total Unique Visits', 'Total Demos', 'Total Shops Covered', 'Total Proposals Sent', 'Total Amount Proposed', 'Total Amount Received']
+  };
+  const all = new Set(Object.values(LABELS).flat());
+  for (const d of ['TELECALLER', 'BUSINESS_ASSOCIATE', 'SALES_EXECUTIVE'] as PerfDesignation[]) {
+    asked2.length = 0;
+    const svc2 = mk(d);
+    const daily = await svc2.daily({ from: '2026-12-14', to: '2026-12-20', profileId: UU });
+    check(daily.hasData && daily.days.length === 7 && daily.days[0].date === '2026-12-14' && daily.days[6].date === '2026-12-20', `${d}: the Weekly report has one entry for each of the seven dates`);
+    check(asked2.length === 8 && asked2[0].from === '2026-12-14' && asked2[0].to === '2026-12-20', `${d}: the whole week is read once for the totals, then each day, through the same database function`, asked2.length);
+    check(JSON.stringify(daily.employee?.metrics) === JSON.stringify(METRICS[d]), `${d}: the weekly total is the period's own figure, not the days added up`);
+    const pdf = await svc2.pdf({ from: '2026-12-14', to: '2026-12-20', scope: 'INDIVIDUAL', profileId: UU, layout: 'weekly' });
+    const bytes = Buffer.from(pdf.contentBase64, 'base64');
+    const doc = await PDFDocument.load(bytes);
+    const t = await textOf(bytes);
+    const [pw, ph] = [doc.getPage(0).getWidth(), doc.getPage(0).getHeight()];
+    check(doc.getPageCount() === 1 && pw > ph, `${d}: the weekly PDF is a single landscape A4 page`, [doc.getPageCount(), pw, ph]);
+    check(LABELS[d].every(l => t.flat.includes(l)), `${d}: the PDF has every parameter of the job role`, LABELS[d]);
+    check([...all].filter(l => !LABELS[d].some(x => x.startsWith(l))).every(l => !t.flat.includes(l)), `${d}: and none of another role's parameters`);
+    check(dates.every(x => t.flat.includes(`${x.slice(8)} Dec 2026`)) && t.flat.includes('Weekly Total'), `${d}: a row for each date and the weekly total`);
+    check(/Employee-Performance-Weekly-/.test(pdf.fileName) && !/[^A-Za-z0-9._-]/.test(pdf.fileName), `${d}: the file is named as a weekly report`, pdf.fileName);
+    if (process.env.PERF_PDF_DIR) { const { mkdirSync, writeFileSync } = await import('node:fs'); mkdirSync(process.env.PERF_PDF_DIR, { recursive: true }); writeFileSync(`${process.env.PERF_PDF_DIR}/weekly-${d.toLowerCase()}.pdf`, bytes); }
+  }
+  check(await fails(mk('TELECALLER').daily({ from: '2026-12-14', to: '2027-02-20', profileId: UU }), 'VALIDATION_ERROR'), 'more than 31 days date by date is refused');
+  check(await fails(mk('TELECALLER').daily({ from: '2026-12-14', to: '2026-12-20' }), 'VALIDATION_ERROR'), 'the Weekly report needs the employee');
+  check(await fails(mk('TELECALLER').pdf({ from: '2026-12-14', to: '2026-12-20', scope: 'DEPARTMENT', departmentId: UU, layout: 'weekly' }), 'VALIDATION_ERROR'), 'the date-by-date layout is for one employee');
+}
+
 console.log(`=== EMPLOYEE PERFORMANCE PDF TESTS PASSED (${passed}) ===`);
