@@ -1,5 +1,5 @@
 // Browser test of the client's proposal website (src/components/quotations/PublicProposalPage.tsx) against a fake public API: the ten parts in
-// order, research shown only when there is some, a research problem with its Amuwa service, "Already included" for a quoted service, Add to my
+// order, a #section link scrolling after load, research shown only when there is some, a research problem with its Amuwa service, "Already included" for a quoted service, Add to my
 // quotation updating the total, the final offer, a negotiation carrying the chosen services and the expected price, the mobile cart bar, and
 // nothing scrolling sideways at 390 px. The database prices the chosen services again (supabase/tests/quotation_proposals_test.sql).
 import { createRequire } from 'node:module';
@@ -62,9 +62,18 @@ try {
   check(await page.getByText('Rated 4.6 on Google from 120 reviews').isVisible() && await page.getByText('Gold Palace').first().isVisible(), 'the research shows strengths and competitors');
   check(await page.getByText('Missed customer enquiries').isVisible() && await page.getByText('Already included').isVisible(), 'a research problem shows its Amuwa service; a quoted one is marked Already included');
   const total = () => page.getByTestId('quote-total').innerText();
+  // the total counts to its new value in about 200 ms
+  const totalBecomes = async x => { for (let i = 0; i < 20 && !(await total()).includes(x); i++) await page.waitForTimeout(50); return (await total()).includes(x); };
   check((await total()).includes('2,360'), 'the total starts at the Business Associate\'s quotation');
   await page.getByRole('button', { name: 'Add to my quotation' }).click();
-  check((await total()).includes('3,540') && await page.getByRole('button', { name: 'Added' }).getAttribute('aria-pressed') === 'true', 'adding the chatbot (₹1,000 + GST) updates the total to ₹3,540');
+  check(await totalBecomes('3,540') && await page.getByRole('button', { name: 'Added' }).getAttribute('aria-pressed') === 'true', 'adding the chatbot (₹1,000 + GST) updates the total to ₹3,540');
+  await page.getByRole('button', { name: 'Undo' }).click();
+  check(await totalBecomes('2,360') && await page.getByText('Added by you', { exact: true }).count() === 0, 'Undo takes the added service out again');
+  await page.getByRole('button', { name: 'Add to my quotation' }).click();
+  check(await totalBecomes('3,540'), 'adding it again updates the total once more');
+  check(await page.getByRole('button', { name: /View your final offer/ }).count() === 1, '"View your final offer" appears once on a wide screen (the summary card)');
+  check(await page.getByRole('link', { name: 'WhatsApp' }).isVisible() && await page.getByRole('link', { name: 'Call' }).isVisible(), 'the associate can be reached on WhatsApp and by phone when a number exists');
+  check(await page.getByText(/Add a recommended service above/).isVisible(), 'the pricing hint shows when there is something to add');
   check(await page.getByText('Added by you', { exact: true }).isVisible(), 'the added service is listed under the fixed quotation');
   check(await page.locator('input').evaluateAll(els => els.filter(e => e.type !== 'hidden' && !e.className.includes('hidden')).length) === 0, 'the client cannot type a price into the quotation');
   await page.getByTestId('quote-summary').getByRole('button', { name: /View your final offer/ }).click();
@@ -83,14 +92,18 @@ try {
 
   const phone = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await phone.route('**/api/v1/public/proposals/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: snapshot() }) }));
-  await phone.goto(`${base}/?t=${'T'.repeat(40)}`);
+  await phone.goto(`${base}/?t=${'T'.repeat(40)}#solutions`);
   await phone.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();
+  await phone.waitForTimeout(300);
+  check(Math.abs(await phone.evaluate(() => document.getElementById('solutions').getBoundingClientRect().top)) < 40, 'a #solutions link scrolls to the section once the content has loaded');
   check(!(await phone.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)), 'nothing scrolls sideways at 390 px');
   check(await phone.getByRole('button', { name: 'View final offer' }).isVisible(), 'a compact cart bar stays at the bottom on a phone');
   await phone.route('**/api/v1/public/proposals/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: snapshot({ insights: {}, offers: [] }) }) }));
   await phone.goto(`${base}/?t=${'E'.repeat(40)}`);
   await phone.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();
   check(await phone.getByText(/being prepared/).isVisible() && await phone.getByText('Add to my quotation').count() === 0, 'no research: a short message, nothing invented and nothing to add');
+  check(await phone.getByText(/Add a recommended service above/).count() === 0, 'the pricing hint is hidden when nothing can be added');
+  check(await phone.getByText('Included in your plan').isVisible(), 'a quoted service without a research challenge is shown as included in the plan');
   await phone.close();
 } finally {
   await browser.close();
