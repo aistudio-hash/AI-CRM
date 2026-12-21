@@ -255,3 +255,32 @@ has a faint SVG pattern and an icon in the hero. There are no photos.
 
 **Still not shown (no approved data):** customer reviews (the section is left out), competitors when the research confirmed none, and
 WhatsApp / Call for an associate whose CRM profile has no valid mobile number. The snapshot takes `profiles.phone`, so add it to the profile.
+
+## Compact page and catalogue recommendations (December 2026, migration 20270530000100)
+
+**Recommendations beyond the quotation** (`private.proposal_offers`, redefined; no other function changes):
+- After the research offers (first, unchanged), each published version also offers catalogue packages that are not in the quotation:
+  - companions of a quoted WhatsApp service (registration, template approval, Blue Tick, chatbot);
+  - services for the industry (gold rate and bishi for jewellers, Petpooja for restaurants, booking for appointment businesses);
+  - services the saved research or the approved insights mention (Shopify, Tally, CRM, Instagram, calling, SMS, RCS, sales follow-up).
+- Each one comes with a one-line reason (the offer's `benefit`) and an empty `challenge`.
+- Rules:
+  - Only active, purchasable packages with a confirmed price; never a recharge.
+  - One package per service, and at most 8 offers.
+  - Never a service already quoted. A combined line such as "WhatsApp API + Blue Tick" counts as Blue Tick.
+  - At most one chatbot.
+  - Nothing when the Business Associate hides "Recommended services".
+- It reads the saved report and the insights only. It never starts n8n.
+- The client still chooses by key. `proposal_public_answer` prices the choice from the published version and checks the live catalogue
+  (unchanged).
+- Versions published before the migration keep their old offers: **publish the proposal again** to refresh them.
+- Before the migration runs, the page works as before.
+
+**Page:**
+- Shorter sections: about 30% less height on a phone.
+- The Amuwa section shows three tiles in one row, and each research card shows three points.
+- Brand logos sit in a 4-column (phone) or 8-column (desktop) grid.
+- The challenge rows show only research challenges. The pricing part is now "Recommended for your business": the Business
+  Associate's lines marked Included, then each extra service with its reason, price and a + button (selected: ✓, tap again to remove),
+  then the quotation total before GST and the number of selected services. The summary card and the mobile bar keep the total with GST
+  and "View your final offer".
