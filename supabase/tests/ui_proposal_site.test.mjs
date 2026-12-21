@@ -58,8 +58,11 @@ try {
   await page.goto(`${base}/?t=${'T'.repeat(40)}`);
   await page.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();
   const heads = await page.locator('h1, section h2').allInnerTexts();
-  const want = ['Ruby Jewellers', "You're in the right place", 'What we found about Ruby Jewellers', 'How Amuwa solves', 'Recommended for your business', 'Part of the Amuwa group', 'Ready to grow?'];
-  check(want.map(w => heads.findIndex(h => h.includes(w))).every((x, i, a) => x >= 0 && (i === 0 || x > a[i - 1])), 'the parts come in the approved order', heads);
+  const want = ['Ruby Jewellers', "You're in the right place", 'What we found about Ruby Jewellers', 'Recommended for your business', 'Your smarter business starts here'];
+  check(want.map(w => heads.findIndex(h => h.includes(w))).every((x, i, a) => x >= 0 && (i === 0 || x > a[i - 1])), 'the parts come in the approved order: introduction, business analysis, your package, final offer', heads);
+  const inAnalysis = await page.locator('#research').evaluate(r => !!r.querySelector('#solutions'));
+  const inPackage = await page.locator('#pricing').evaluate(r => !!r.querySelector('#brands'));
+  check(inAnalysis && inPackage, 'challenges and solutions sit in the business analysis; the brands in the package');
   check(await page.getByText('Rated 4.6 on Google from 120 reviews').isVisible() && await page.getByText('Gold Palace').first().isVisible(), 'the research shows strengths and competitors');
   check(await page.getByText('Missed customer enquiries').isVisible() && await page.getByText('Already included').isVisible(), 'a research problem shows its Amuwa service; a quoted one is marked Already included');
   const total = () => page.getByTestId('quote-total').innerText();
@@ -72,7 +75,7 @@ try {
   check(await totalBecomes('2,360') && await page.getByRole('button', { name: 'Add WhatsApp Chatbot' }).getAttribute('aria-pressed') === 'false', 'Undo takes the added service out again (the cart follows)');
   await page.getByRole('button', { name: 'Add to my quotation' }).click();
   check(await totalBecomes('3,540'), 'adding it again updates the total once more');
-  check(await page.getByRole('button', { name: /View your final offer/ }).count() === 1, '"View your final offer" appears once on a wide screen (the summary card)');
+  check(await page.getByRole('button', { name: /View your final offer/ }).count() === 1, '"View your final offer" appears once on a wide screen (the final offer section)');
   check(await page.getByRole('link', { name: 'WhatsApp' }).isVisible() && await page.getByRole('link', { name: 'Call' }).isVisible(), 'the associate can be reached on WhatsApp and by phone when a number exists');
   check(await page.getByText(/Tap \+ to add a service/).isVisible(), 'the pricing hint shows when there is something to add');
   check(await page.locator('#solutions').getByText('Template Approval').count() === 0 && await page.getByTestId('quote-cart').getByText('Simplify campaign template setup').isVisible(), 'a catalogue recommendation without a research challenge is offered in the cart, with its reason');
@@ -83,7 +86,7 @@ try {
   check(await totalBecomes('3,540'), 'the selected state removes it again');
   check(await page.getByRole('button', { name: 'Remove WhatsApp Chatbot' }).getAttribute('aria-pressed') === 'true', 'a service added from the challenges shows as selected in the cart');
   check(await page.locator('input').evaluateAll(els => els.filter(e => e.type !== 'hidden' && !e.className.includes('hidden')).length) === 0, 'the client cannot type a price into the quotation');
-  await page.getByTestId('quote-summary').getByRole('button', { name: /View your final offer/ }).click();
+  await page.getByRole('button', { name: /View your final offer/ }).click();
   const dlg = page.getByRole('dialog', { name: 'Your final offer' });
   check(await dlg.getByText('WhatsApp Chatbot').isVisible() && (await dlg.innerText()).includes('3,540') && (await dlg.innerText()).includes('3 January 2027'), 'the final offer lists the chosen services, the total and the validity');
   check(!/%\s*off|countdown|hurry|limited time/i.test(await dlg.innerText()), 'no invented discount, deadline or countdown');

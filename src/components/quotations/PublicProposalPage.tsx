@@ -80,7 +80,15 @@ const STYLE = `
   .pp-reveal.pp-in{opacity:1;transform:none}
   .pp-lift{transition:transform .2s ease,box-shadow .2s ease}
   .pp-lift:hover{transform:translateY(-3px);box-shadow:0 2px 4px rgba(0,0,0,.04),0 18px 36px -18px rgba(0,0,0,.22)}
-}`;
+  .pp-backdrop{animation:pp-fade .2s ease-out}
+  .pp-sheet{animation:pp-up .34s cubic-bezier(.2,.8,.2,1)}
+  .pp-pop{animation:pp-pop .32s ease-out}
+  .pp-arrow{animation:pp-nudge 1.8s ease-in-out infinite}
+}
+@keyframes pp-fade{from{opacity:0}to{opacity:1}}
+@keyframes pp-up{from{opacity:0;transform:translateY(28px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes pp-pop{0%{transform:scale(1)}40%{transform:scale(1.14)}100%{transform:scale(1)}}
+@keyframes pp-nudge{0%,100%{transform:translateX(0)}50%{transform:translateX(3px)}}`;
 
 const Shell: React.FC<{ theme: ProposalTheme | null; children: React.ReactNode }> = ({ theme, children }) => {
   const t = theme ?? FALLBACK;
@@ -269,7 +277,7 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
       </div>
       <p className="sr-only" aria-live="polite">Final quotation value {money(total)}</p>
       <p className="mt-3 flex items-center gap-1.5 text-sm" style={{ color: t.muted }}><Clock3 className="w-4 h-4" aria-hidden="true" /> Valid until {validText}</p>
-      <button type="button" onClick={() => setOfferOpen(true)} className={`${primaryBtn} mt-4 w-full`} style={{ background: t.primary }}><Gift className="w-4 h-4" aria-hidden="true" /> View your final offer</button>
+      <a href="#answer" onClick={goTo('answer')} className="mt-3 inline-flex w-full items-center justify-center gap-1.5 min-h-[44px] rounded-xl border-2 text-sm font-bold" style={{ borderColor: t.primary, color: t.primary }}>Go to your final offer <ArrowRight className="w-4 h-4" aria-hidden="true" /></a>
     </div>
   );
 
@@ -319,44 +327,54 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
           </Wrap>
         </header>
 
-        {/* 2. Meet Amuwa Corporation: short, so the client's own research comes quickly */}
-        <Part theme={t} id="amuwa" kicker="Meet Amuwa Corporation" title="You're in the right place. Let's make your business smarter."
-          lead="Answer every customer instantly, follow up automatically and grow online, from one simple platform.">
-          <ul className="grid grid-cols-3 gap-2 sm:gap-3">
-            {[{ icon: Bot, title: 'Automation', body: 'Replies, reminders and follow-ups that run themselves.' },
-              { icon: MessageCircle, title: 'Engagement', body: 'Reach customers on the channels they already use.' },
-              { icon: TrendingUp, title: 'Digital growth', body: 'Be found online and turn enquiries into sales.' }].map(x => (
-              <li key={x.title} className={`${cardCls} pp-lift p-3 sm:p-4 flex flex-col sm:flex-row items-center sm:items-start gap-2 sm:gap-3 text-center sm:text-left`} style={card}>
-                {tile(x.icon)}
-                <div><p className="text-sm sm:text-base font-bold" style={{ color: t.primary }}>{x.title}</p><p className="hidden sm:block mt-0.5 text-sm" style={{ color: t.muted }}>{x.body}</p></div>
-              </li>
-            ))}
-          </ul>
-        </Part>
+        {/* 1b. Meet Amuwa Corporation: one compact strip, so the client's own research comes quickly */}
+        <section id="amuwa" aria-label="Meet Amuwa Corporation" className="py-5 sm:py-6 border-b" style={{ borderColor: `${t.primary}14` }}>
+          <Wrap className="pp-reveal grid grid-cols-1 md:grid-cols-[2fr_3fr] md:items-center gap-3 md:gap-6">
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-[0.22em]" style={{ color: ink(t.accent, t.background, t.primary) }}>Meet Amuwa Corporation</p>
+              <h2 className="mt-1 text-lg sm:text-xl leading-snug" style={{ color: t.primary, ...display }}>You're in the right place. Let's make your business smarter.</h2>
+            </div>
+            <ul className="grid grid-cols-3 gap-2 sm:gap-3">
+              {[{ icon: Bot, title: 'Automation', body: 'Replies, reminders and follow-ups that run themselves.' },
+                { icon: MessageCircle, title: 'Engagement', body: 'Reach customers on the channels they already use.' },
+                { icon: TrendingUp, title: 'Digital growth', body: 'Be found online and turn enquiries into sales.' }].map(x => (
+                <li key={x.title} className={`${cardCls} pp-lift p-3 sm:p-4 flex flex-col sm:flex-row items-center sm:items-start gap-2 sm:gap-3 text-center sm:text-left`} style={card}>
+                  {tile(x.icon)}
+                  <div><p className="text-sm sm:text-base font-bold" style={{ color: t.primary }}>{x.title}</p><p className="hidden sm:block mt-0.5 text-sm" style={{ color: t.muted }}>{x.body}</p></div>
+                </li>
+              ))}
+            </ul>
+          </Wrap>
+        </section>
 
         {/* 3. The research: only what it verified; a card only when the research supports it */}
-        <Part theme={t} id="research" kicker="Your business research" title={`What we found about ${biz.name}`} tint
-          lead={hasResearch ? 'A short review of your business online, from the research we ran for you.' : undefined}>
+        <Part theme={t} id="research" kicker="Business analysis" title={`What we found about ${biz.name}`} tint
+          lead={hasResearch ? 'From the research we ran on your business online.' : undefined}>
           {hasResearch ? (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {researchCards.map(c => (
                 <div key={c.title} className={`${cardCls} pp-lift p-4`} style={card}>
                   <div className="flex items-center gap-2.5">{tile(c.icon)}<h3 className="text-base font-bold" style={{ color: t.primary }}>{c.title}</h3></div>
-                  <ul className="mt-3 space-y-2">{c.items.slice(0, 3).map((x, i) => { const p = split(x); return (
+                  <ul className="mt-3 space-y-2">{c.items.slice(0, 2).map((x, i) => { const p = split(x); return (
                     <li key={i} className="flex gap-2.5"><CheckCircle2 className="w-4 h-4 shrink-0 mt-1" aria-hidden="true" style={{ color: t.accent }} />
                       <div className="min-w-0">
                         {p.title && <p className="font-bold text-sm" style={{ color: t.text }}>{p.title}</p>}
                         <p className="text-sm line-clamp-2" title={p.body} style={{ color: t.muted }}>{evidence(p.body)}</p>
                       </div></li>); })}</ul>
+                  {c.items.length > 2 && <details className="group mt-2">
+                    <summary className="cursor-pointer list-none min-h-[32px] inline-flex items-center text-sm font-semibold underline underline-offset-2" style={{ color: t.primary }}><span className="group-open:hidden">Show {c.items.length - 2} more</span><span className="hidden group-open:inline">Show less</span></summary>
+                    <ul className="mt-2 space-y-2">{c.items.slice(2, 6).map((x, i) => { const p = split(x); return (
+                      <li key={i} className="flex gap-2.5"><CheckCircle2 className="w-4 h-4 shrink-0 mt-1" aria-hidden="true" style={{ color: t.accent }} />
+                        <p className="text-sm min-w-0" style={{ color: t.muted }}>{p.title && <b style={{ color: t.text }}>{p.title}: </b>}{evidence(p.body)}</p></li>); })}</ul>
+                  </details>}
                 </div>
               ))}
             </div>
           ) : <p className={`${cardCls} p-5 text-[15px]`} style={{ ...card, color: t.muted }}>Your detailed business review is being prepared. {a?.name ?? 'Your Business Associate'} will walk you through it on your next call.</p>}
-        </Part>
-
-        {/* 4. The centrepiece: each research challenge, an arrow, and the Amuwa solution (included, or an approved package to add) */}
-        <Part theme={t} id="solutions" kicker="Your challenges. Our solutions." title="How Amuwa solves what is holding you back"
-          lead={rows.some(r => r.challenge) ? 'Each challenge comes from your research, with the Amuwa service that fixes it.' : 'The services in your plan and what each one does for you.'}>
+          {/* the centrepiece: each research challenge, an arrow, and the Amuwa solution (included, or an approved package to add) */}
+          <div id="solutions" className="scroll-mt-2 mt-6">
+            <h3 className="text-lg sm:text-xl" style={{ color: t.primary, ...display }}>Your challenges. Our solutions.</h3>
+            <p className="mt-0.5 mb-3 text-sm" style={{ color: t.muted }}>{rows.some(r => r.challenge) ? 'Each challenge comes from your research, with the Amuwa service that fixes it.' : 'The services in your plan and what each one does for you.'}</p>
           <ul className="space-y-3">
             {(rows.some(r => r.challenge) ? rows.filter(r => r.challenge) : rows).map(o => {
               const on = picked.includes(o.key);
@@ -367,7 +385,7 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
                     <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: t.muted }}>Your challenge</p>
                     {(() => { const c = split(o.challenge); return <><p className="mt-1 text-[15px] font-semibold leading-snug">{c.title || c.body}</p>{c.title && <p className="mt-0.5 text-sm line-clamp-2" style={{ color: t.muted }}>{c.body}</p>}</>; })()}
                   </div>}
-                  {o.challenge && <div className="flex items-center justify-center" aria-hidden="true"><span className="w-8 h-8 rounded-full flex items-center justify-center text-white rotate-90 md:rotate-0 shadow-sm" style={{ background: t.primary }}><ArrowRight className="w-4 h-4" /></span></div>}
+                  {o.challenge && <div className="flex items-center justify-center" aria-hidden="true"><span className="w-8 h-8 rounded-full flex items-center justify-center text-white rotate-90 md:rotate-0 shadow-sm" style={{ background: t.primary }}><ArrowRight className="pp-arrow w-4 h-4" /></span></div>}
                   <div className={`${cardCls} pp-lift p-4 flex flex-col`} style={{ ...card, borderTopWidth: 3, borderTopColor: t.accent }}>
                     <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: eyebrow }}>{o.challenge ? 'Our solution' : 'Included in your plan'}</p>
                     <h3 className="mt-1 text-lg font-bold leading-snug" style={{ color: t.primary }}>{o.service}</h3>
@@ -379,7 +397,7 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
                       {o.included ? <span className={chip} style={{ background: `${t.primary}12`, color: t.primary }}><CheckCircle2 className="w-4 h-4" aria-hidden="true" /> Already included</span>
                         : o.price === null ? null
                         : <>
-                          <button type="button" disabled={answered} aria-pressed={on} onClick={() => toggle(o.key)} className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl text-sm font-bold border-2 transition-colors disabled:opacity-60"
+                          <button type="button" disabled={answered} aria-pressed={on} onClick={() => toggle(o.key)} className={`${on ? 'pp-pop ' : ''}inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl text-sm font-bold border-2 transition-colors disabled:opacity-60`}
                             style={on ? { background: t.primary, borderColor: t.primary, color: '#fff' } : { borderColor: t.primary, color: t.primary }}>
                             {on ? <><Check className="w-4 h-4" aria-hidden="true" /> Added</> : <><Plus className="w-4 h-4" aria-hidden="true" /> Add to My Quotation</>}
                           </button>
@@ -397,11 +415,13 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
               <ul className="mt-1.5 space-y-0.5 text-sm list-disc pl-5" style={{ color: t.muted }}>{ins.requirements!.map((x, i) => <li key={i}>{x}</li>)}</ul>
             </div>
           )}
+          </div>
         </Part>
+
 
         {/* 5 and 6. The interactive price: the Business Associate's lines are fixed ("Included"); each extra service the database recommends
             (research, companions of quoted services, the industry; priced from the catalogue) is added with + and the total updates */}
-        <Part theme={t} id="pricing" kicker="Your quotation" title="Recommended for your business" tint
+        <Part theme={t} id="pricing" kicker="Your package" title="Recommended for your business"
           lead={addable.length && !answered ? 'Your quoted services are fixed. Tap + to add a service; the total updates instantly.' : 'Your quoted services and the final price.'}>
           <div className="grid grid-cols-1 lg:grid-cols-[1fr_22rem] gap-4 lg:gap-6 items-start">
             <div className={`${cardCls} p-3 sm:p-4`} style={card} data-testid="quote-cart">
@@ -426,7 +446,7 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
                         <p className="text-sm font-bold tabular-nums">{money(o.price ?? 0)}<span className="font-normal" style={{ color: t.muted }}>{o.plan ? ` · ${o.plan}` : ''}{inv.gstApplicable ? ' + GST' : ''}</span></p>
                       </div>
                       <button type="button" disabled={answered} aria-pressed={on} aria-label={on ? `Remove ${o.service}` : `Add ${o.service}`} onClick={() => toggle(o.key)}
-                        className="w-11 h-11 shrink-0 inline-flex items-center justify-center rounded-full border-2 transition-colors disabled:opacity-60"
+                        className={`${on ? 'pp-pop ' : ''}w-11 h-11 shrink-0 inline-flex items-center justify-center rounded-full border-2 transition-colors disabled:opacity-60`}
                         style={on ? { background: t.primary, borderColor: t.primary, color: '#fff' } : { borderColor: t.primary, color: t.primary }}>
                         {on ? <Check className="w-5 h-5" aria-hidden="true" /> : <Plus className="w-5 h-5" aria-hidden="true" />}
                       </button>
@@ -447,11 +467,11 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
             </div>
             <div className={preview ? '' : 'lg:sticky lg:top-4'}>{Summary}</div>
           </div>
-        </Part>
-
-        {/* 7. The Amuwa group's brands, large enough to read */}
-        <Part theme={t} id="brands" kicker="Trusted brands" title="Part of the Amuwa group" lead="The brands behind the solutions in your plan.">
-          <ul className="grid grid-cols-4 lg:grid-cols-8 gap-2 sm:gap-3">
+          {/* the Amuwa group's brands; customer reviews: none are approved yet (no testimonials or photo permissions in the data), so none are shown */}
+          <div id="brands" className="mt-6">
+            <h3 className="text-sm font-bold uppercase tracking-[0.18em]" style={{ color: t.muted }}>Trusted brands · Part of the Amuwa group</h3>
+            <div className="mt-3">
+              <ul className="grid grid-cols-4 lg:grid-cols-8 gap-2 sm:gap-3">
             {GROUP_BRANDS.map(([f, n]) => (
               <li key={f} className={`${cardCls} pp-lift bg-white flex flex-col items-center justify-center gap-1 p-2 h-24 sm:h-28`} style={{ borderColor: `${t.muted}22` }}>
                 <img src={`/logos/${f}.png`} alt={n} loading="lazy" className="h-12 sm:h-16 w-auto max-w-full object-contain" />
@@ -459,13 +479,15 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
               </li>
             ))}
           </ul>
+            </div>
+          </div>
         </Part>
+
 
         {/* 8. Customer reviews: none are approved yet (no testimonials or photo permissions in the data), so the section is not shown */}
 
-        {/* 9 and 10. Accept or negotiate (the final offer is in the summary and the mobile bar) */}
-        <Part theme={t} id="answer" kicker="Next steps" title={answered ? 'Thank you for choosing Amuwa' : 'Ready to grow?'} tint
-          lead={answered ? undefined : 'Accept your quotation, or tell us what you would like changed.'}>
+        {/* 4. The final offer (a checkout-style sheet), then accept or negotiate */}
+        <Part theme={t} id="answer" kicker="Final offer" title={answered ? 'Thank you for choosing Amuwa' : 'Your smarter business starts here'} tint>
           <div className="max-w-2xl">
             {answered ? (
               <div className={`${cardCls} p-6 flex items-start gap-3`} style={card}>
@@ -475,6 +497,12 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
             ) : mode === 'none' ? (
               <>
                 {data.response === 'CHANGES_REQUESTED' && <p className="mb-4 text-[15px]" style={{ color: t.muted }}>Thank you, we received your request. {a?.name ?? 'Your associate'} will send you an updated proposal on this same link.</p>}
+                <div className="mb-3 rounded-2xl p-4 sm:p-5 text-white flex flex-wrap items-center gap-4" style={{ background: t.primary, backgroundImage: `radial-gradient(ellipse at 90% 0%, ${t.accent}55, transparent 60%), ${pattern(look.motif)}` }}>
+                  <div className="flex-1 min-w-[10rem]"><p className="text-xs font-semibold uppercase tracking-wider opacity-90">Final payable amount</p>
+                    <p className="text-[28px] font-extrabold tabular-nums leading-tight">{money(shownTotal)}</p>
+                    <p className="text-xs opacity-90">{inv.discountTotal > 0 ? `Includes your discount of ${money(inv.discountTotal)} · ` : ''}Valid until {validText}</p></div>
+                  <button type="button" onClick={() => setOfferOpen(true)} className="inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-xl bg-white font-bold" style={{ color: t.primary }}><Gift className="w-4 h-4" aria-hidden="true" /> View your final offer</button>
+                </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <button type="button" disabled={!onAnswer} onClick={() => open('accept')} className={`${primaryBtn} min-h-[52px] text-base`} style={{ background: t.primary }}><CheckCircle2 className="w-5 h-5" aria-hidden="true" /> Accept quotation</button>
                   <button type="button" disabled={!onAnswer} onClick={() => open('changes')} className={`${ghostBtn} min-h-[52px] text-base`} style={{ borderColor: t.primary, color: t.primary, background: t.surface }}><Handshake className="w-5 h-5" aria-hidden="true" /> Negotiate quotation</button>
@@ -527,28 +555,39 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
         </div>
       )}
 
-      {/* the final offer: what is chosen, the amount and the validity (no invented discounts, deadlines or countdowns) */}
+      {/* the final offer: what is chosen, the real discount, the amount and the real validity (no invented discounts, deadlines or countdowns) */}
       {offerOpen && (
-        <div className="fixed inset-0 z-40 flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="final-offer-title" onClick={() => setOfferOpen(false)}>
-          <div className="w-full sm:max-w-lg max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl p-6" style={{ background: t.surface, color: t.text }} onClick={e => e.stopPropagation()}>
-            <div className="flex items-start gap-3">
-              <h2 id="final-offer-title" className="flex-1 text-2xl" style={{ color: t.primary, ...display }}>Your final offer</h2>
-              <button ref={closeRef} type="button" onClick={() => setOfferOpen(false)} className="w-11 h-11 -m-2 inline-flex items-center justify-center rounded-lg" aria-label="Close"><X className="w-5 h-5" /></button>
+        <div className="pp-backdrop fixed inset-0 z-40 flex items-end sm:items-center justify-center bg-black/55 p-0 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="final-offer-title" onClick={() => setOfferOpen(false)}>
+          <div className="pp-sheet w-full sm:max-w-md max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl shadow-2xl" style={{ background: t.surface, color: t.text }} onClick={e => e.stopPropagation()}>
+            <div className="relative px-5 pt-5 pb-6 text-white rounded-t-3xl" style={{ background: t.primary, backgroundImage: `radial-gradient(ellipse at 100% 0%, ${t.accent}66, transparent 60%), ${pattern(look.motif)}` }}>
+              <button ref={closeRef} type="button" onClick={() => setOfferOpen(false)} className="absolute right-3 top-3 w-11 h-11 inline-flex items-center justify-center rounded-full bg-white/15" aria-label="Close"><X className="w-5 h-5" /></button>
+              <p className="text-[11px] font-bold uppercase tracking-[0.22em] opacity-90">{inv.discountTotal > 0 ? 'Approved offer' : 'Your proposal'} · {data.quotationNo}</p>
+              <h2 id="final-offer-title" className="mt-1 text-2xl leading-tight" style={display}>Your final offer</h2>
+              <p className="mt-0.5 text-sm opacity-90">Your smarter business starts here.</p>
             </div>
-            <ul className="mt-4 space-y-2.5 text-[15px]">
-              {inv.lines.map((l, i) => <li key={`l${i}`} className="flex justify-between gap-3"><span>{l.name}{l.plan ? <span style={{ color: t.muted }}> · {l.plan}</span> : null}{l.quantity > 1 ? ` × ${l.quantity}` : ''}</span><span className="font-semibold whitespace-nowrap tabular-nums">{money(l.total - l.gst)}</span></li>)}
-              {added.map(o => <li key={`a${o.key}`} className="flex justify-between gap-3"><span>{o.service}{o.plan ? <span style={{ color: t.muted }}> · {o.plan}</span> : null} <em className="not-italic text-xs font-semibold" style={{ color: t.primary }}>added</em></span><span className="font-semibold whitespace-nowrap tabular-nums">{money(o.price ?? 0)}</span></li>)}
-            </ul>
-            <dl className="mt-4 pt-3 border-t space-y-1 text-[15px]" style={{ borderColor: `${t.muted}33` }}>
-              {inv.discountTotal > 0 && <div className="flex justify-between"><dt style={{ color: t.muted }}>Your discount</dt><dd className="font-semibold">- {money(inv.discountTotal)}</dd></div>}
-              <div className="flex justify-between"><dt style={{ color: t.muted }}>GST</dt><dd>{inv.gstApplicable ? money(inv.taxTotal + addTax) : 'Not applicable'}</dd></div>
-              <div className="flex justify-between text-xl font-extrabold pt-1" style={{ color: t.primary }}><dt>Total</dt><dd className="tabular-nums">{money(total)}</dd></div>
-            </dl>
-            <p className="mt-3 flex items-center gap-1.5 text-sm font-semibold" style={{ color: t.primary }}><Clock3 className="w-4 h-4" aria-hidden="true" /> This offer is valid until {validText}.</p>
-            {!answered && <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <button type="button" disabled={!onAnswer} onClick={() => { setOfferOpen(false); open('accept'); }} className={primaryBtn} style={{ background: t.primary }}>Accept quotation</button>
-              <button type="button" disabled={!onAnswer} onClick={() => { setOfferOpen(false); open('changes'); }} className={ghostBtn} style={{ borderColor: t.primary, color: t.primary }}>Negotiate</button>
-            </div>}
+            <div className="p-5">
+              <ul className="space-y-2 text-[15px]">
+                {inv.lines.map((l, i) => <li key={`l${i}`} className="flex justify-between gap-3"><span className="min-w-0">{l.name}{l.plan ? <span style={{ color: t.muted }}> · {l.plan}</span> : null}{l.quantity > 1 ? ` × ${l.quantity}` : ''}</span><span className="font-semibold whitespace-nowrap tabular-nums">{money(l.total - l.gst)}</span></li>)}
+                {added.map(o => <li key={`a${o.key}`} className="flex justify-between gap-3"><span className="min-w-0">{o.service}{o.plan ? <span style={{ color: t.muted }}> · {o.plan}</span> : null} <em className="not-italic text-xs font-semibold" style={{ color: t.primary }}>added</em></span><span className="font-semibold whitespace-nowrap tabular-nums">{money(o.price ?? 0)}</span></li>)}
+              </ul>
+              <dl className="mt-4 pt-3 border-t space-y-1 text-[15px]" style={{ borderColor: `${t.muted}33` }}>
+                {inv.discountTotal > 0 && <>
+                  <div className="flex justify-between"><dt style={{ color: t.muted }}>Original quotation</dt><dd className="line-through tabular-nums" style={{ color: t.muted }}>{money(inv.subtotal + addNet)}</dd></div>
+                  <div className="flex justify-between font-semibold"><dt>Your discount</dt><dd className="tabular-nums">− {money(inv.discountTotal)}</dd></div>
+                </>}
+                <div className="flex justify-between"><dt style={{ color: t.muted }}>GST</dt><dd className="tabular-nums">{inv.gstApplicable ? money(inv.taxTotal + addTax) : 'Not applicable'}</dd></div>
+              </dl>
+              <div className="mt-3 rounded-2xl p-4" style={{ background: `${t.primary}0f` }}>
+                <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: t.muted }}>Final payable amount</p>
+                <p className="text-[32px] font-extrabold tabular-nums leading-tight" style={{ color: t.primary }}>{money(total)}</p>
+                <p className="mt-1 flex items-center gap-1.5 text-sm font-semibold" style={{ color: t.primary }}><Clock3 className="w-4 h-4" aria-hidden="true" /> This offer is valid until {validText}.</p>
+              </div>
+              {!answered && <div className="mt-4 grid grid-cols-1 gap-2">
+                <button type="button" disabled={!onAnswer} onClick={() => { setOfferOpen(false); open('accept'); }} className={primaryBtn} style={{ background: t.primary }}><CheckCircle2 className="w-5 h-5" aria-hidden="true" /> Accept quotation</button>
+                <button type="button" disabled={!onAnswer} onClick={() => { setOfferOpen(false); open('changes'); }} className={ghostBtn} style={{ borderColor: t.primary, color: t.primary }}><Handshake className="w-5 h-5" aria-hidden="true" /> Negotiate with {ba}</button>
+                <p className="text-xs text-center" style={{ color: t.muted }}>After you accept, {ba} shares the payment details. Accepting is not a payment.</p>
+              </div>}
+            </div>
           </div>
         </div>
       )}
