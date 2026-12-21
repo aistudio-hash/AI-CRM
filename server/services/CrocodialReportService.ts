@@ -1,8 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type {
-  CrocHrEmployeeActivity, CrocHrOptions, CrocReport, CrocReportAccess, CrocReportFile, CrocReportFilterChoices, CrocReportOptions, CrocReportSection, CrocReportSubmitResult, CrocSubmittedReport, CrocSubmittedReportPage
+  CrocHrEmployeeActivity, CrocHrEmployeeByDay, CrocHrOptions, CrocReport, CrocReportAccess, CrocReportFile, CrocReportFilterChoices, CrocReportOptions, CrocReportSection, CrocReportSubmitResult, CrocSubmittedReport, CrocSubmittedReportPage
 } from '../../shared/contracts.js';
-import { crocHrEmployeePdfQuerySchema, crocHrEmployeeQuerySchema, crocReportFileQuerySchema, crocReportQuerySchema, crocReportsListQuerySchema, crocReportSubmitSchema, uuidSchema } from '../../shared/validation.js';
+import { crocHrEmployeeDailyQuerySchema, crocHrEmployeePdfQuerySchema, crocHrEmployeeQuerySchema, crocReportFileQuerySchema, crocReportQuerySchema, crocReportsListQuerySchema, crocReportSubmitSchema, uuidSchema } from '../../shared/validation.js';
 import { AppError } from '../http/errors.js';
 import { parse } from '../http/validate.js';
 import type { CrocodialReportRepository } from '../repositories/CrocodialReportRepository.js';
@@ -64,9 +64,33 @@ export class CrocodialReportService {
     const q = parse(crocHrEmployeeQuerySchema, query);
     return this.repo.hrEmployee(q.profileId, q.from, q.to, q.pageSize, (q.page - 1) * q.pageSize);
   }
+  /**
+   * One employee, day by day (HR's Weekly report): the period's figures counted over the whole period, and each date's figures, every one read by the same database
+   * function and rules as the single-period view (one call per date, so the connected / talk-time / unique-number rules are the existing ones). No calls are listed.
+   */
+  async hrEmployeeByDay(profileId: string, from: string, to: string): Promise<CrocHrEmployeeByDay> {
+    const dates = daysBetween(from, to);
+    const [whole, ...each] = await Promise.all([this.repo.hrEmployee(profileId, from, to, 1, 0), ...dates.map(d => this.repo.hrEmployee(profileId, d, d, 1, 0))]);
+    return {
+      person: whole.person, from: whole.from, to: whole.to, timezone: whole.timezone, generatedAt: whole.generatedAt, caller: whole.caller,
+      days: dates.map((date, i) => ({ date, calls: each[i].person.calls, followups: each[i].person.followups }))
+    };
+  }
+  async hrEmployeeDaily(query: unknown): Promise<CrocHrEmployeeByDay> {
+    const q = parse(crocHrEmployeeDailyQuerySchema, query);
+    return this.hrEmployeeByDay(q.profileId, q.from, q.to);
+  }
   /** One employee's PDF: their figures, every call of the period (the newest 5,000 at most, said on the page when there are more) and their follow-ups. */
   async hrEmployeePdf(query: unknown): Promise<CrocReportFile> {
     const q = parse(crocHrEmployeePdfQuerySchema, query);
+    if (q.layout === 'daily') {
+      // the Weekly report: one consolidated block per date, the same as on the screen (no individual calls)
+      const parsed = parse(crocHrEmployeeDailyQuerySchema, { profileId: q.profileId, from: q.from, to: q.to });
+      const byDay = await this.hrEmployeeByDay(parsed.profileId, parsed.from, parsed.to);
+      const dm = await pdf();
+      const dbytes = await dm.renderCrocodialEmployeeDailyPdf(byDay);
+      return { fileName: dm.crocEmployeeFileName(byDay, 'Weekly'), contentBase64: Buffer.from(dbytes).toString('base64') };
+    }
     const detail = await this.repo.hrEmployee(q.profileId, q.from, q.to, HR_PDF_MAX_CALLS, 0);
     const m = await pdf();
     const bytes = await m.renderCrocodialEmployeePdf(detail);
@@ -148,6 +172,13 @@ export class CrocodialReportService {
     }
     return { fileName: report.fileName, contentBase64: Buffer.from(bytes).toString('base64'), report: report as CrocSubmittedReport };
   }
+}
+
+/** Every calendar day from `from` to `to` (YYYY-MM-DD, both included). */
+export function daysBetween(from: string, to: string): string[] {
+  const out: string[] = [];
+  for (let t = Date.parse(`${from}T00:00:00Z`); t <= Date.parse(`${to}T00:00:00Z`); t += 86_400_000) out.push(new Date(t).toISOString().slice(0, 10));
+  return out;
 }
 
 /** A stable UUID-shaped id from text (so a retried click maps to the same record). */

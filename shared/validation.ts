@@ -6252,7 +6252,13 @@ export const crocHrEmployeeQuerySchema = z.object({
   .refine(crocReportPeriodOk, { message: 'The start date is after the end date.', path: ['from'] })
   .refine(crocReportPeriodShort, { message: `Choose at most ${CROC_REPORT_MAX_DAYS} days.`, path: ['to'] });
 export type CrocHrEmployeeQuery = z.infer<typeof crocHrEmployeeQuerySchema>;
-export const crocHrEmployeePdfQuerySchema = z.object({ profileId: uuidSchema, from: isoDate, to: isoDate }).strict()
+/** The day-by-day view (HR's Weekly report) is for a week or two: one database read per day. */
+export const CROC_BY_DAY_MAX_DAYS = 14;
+const crocByDayShort = (v: { from: string; to: string }) => (Date.parse(v.to) - Date.parse(v.from)) / 86_400_000 < CROC_BY_DAY_MAX_DAYS;
+export const crocHrEmployeeDailyQuerySchema = z.object({ profileId: uuidSchema, from: isoDate, to: isoDate }).strict()
+  .refine(crocReportPeriodOk, { message: 'The start date is after the end date.', path: ['from'] })
+  .refine(crocByDayShort, { message: `The day-by-day report covers at most ${CROC_BY_DAY_MAX_DAYS} days.`, path: ['to'] });
+export const crocHrEmployeePdfQuerySchema = z.object({ profileId: uuidSchema, from: isoDate, to: isoDate, layout: z.enum(['calls', 'daily']).optional() }).strict()
   .refine(crocReportPeriodOk, { message: 'The start date is after the end date.', path: ['from'] })
   .refine(crocReportPeriodShort, { message: `Choose at most ${CROC_REPORT_MAX_DAYS} days.`, path: ['to'] });
 

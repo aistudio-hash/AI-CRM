@@ -108,7 +108,7 @@ export const HrEmployeeActivity: React.FC = () => {
       <td className="px-3 py-2">
         <div className="flex gap-1.5">
           <button type="button" className={ui.btn.secondarySm} onClick={() => setEmployee({ id: p.profileId, name: p.name })} aria-label={`View activity of ${p.name}`}>View Activity</button>
-          <button type="button" className={ui.btn.secondarySm} disabled={busy === p.profileId} onClick={() => run(p.profileId, () => crocReportApi.hrEmployeePdf(p.profileId, from, to))} aria-label={`Download PDF of ${p.name}`}>
+          <button type="button" className={ui.btn.secondarySm} disabled={busy === p.profileId} onClick={() => run(p.profileId, () => crocReportApi.hrEmployeePdf(p.profileId, from, to, mode === 'week' ? 'daily' : undefined))} aria-label={`Download PDF of ${p.name}`}>
             <FileDown className="h-3.5 w-3.5" aria-hidden /> {busy === p.profileId ? 'Preparing…' : 'Download PDF'}
           </button>
         </div>
@@ -174,7 +174,7 @@ export const HrEmployeeActivity: React.FC = () => {
           </button>
         </div>
       ) : null}
-      {employee ? <HrEmployeeActivityPanel key={`${employee.id}|${from}|${to}`} profileId={employee.id} name={employee.name} from={from} to={to} onClose={() => setEmployee(null)} /> : null}
+      {employee ? <HrEmployeeActivityPanel key={`${employee.id}|${from}|${to}|${mode === 'week'}`} profileId={employee.id} name={employee.name} from={from} to={to} byDay={mode === 'week'} onClose={() => setEmployee(null)} /> : null}
       {sides.map(side => (
         <section key={side.division} className="space-y-2" aria-label={`${DIVISION_LABEL[side.division]} employees`} data-testid={`hr-side-${side.division.toLowerCase()}`}>
           <h2 className="text-sm font-bold text-slate-800">{DIVISION_LABEL[side.division]}</h2>
