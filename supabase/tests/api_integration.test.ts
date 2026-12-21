@@ -19955,9 +19955,9 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   let r = await api(null, 'GET', `/proposals/${id}/recommendations`);
   check(r.status === 401, 'recommendation prices API: needs a session (401)', r);
   r = await api('a', 'PATCH', `/proposals/${id}/recommendations`, { items: [{ ref: 'AI_WEBSITE', price: -5 }] });
-  check(r.status === 400, 'recommendation prices API: a selling price of 0 or less is refused (400)', r);
+  check(r.status === 422, 'recommendation prices API: a selling price of 0 or less is refused (422)', r);
   r = await api('a', 'PATCH', `/proposals/${id}/recommendations`, { items: [{ ref: 'AI_WEBSITE', price: 15000, total: 1 }] });
-  check(r.status === 400, 'recommendation prices API: no field beyond the reference, the choice and the selling price (400)', r);
+  check(r.status === 422, 'recommendation prices API: no field beyond the reference, the choice and the selling price (422)', r);
   r = await api('a', 'GET', `/proposals/${id}/recommendations`);
   check(r.status === 404, 'recommendation prices API: an unknown proposal is not found (404)', r);
 }
