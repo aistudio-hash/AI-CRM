@@ -10,36 +10,13 @@
 -- Each one comes with a short reason. Only active, purchasable packages with a confirmed price are offered, never a recharge, one package
 -- per service, at most 8 offers. Nothing new is researched: this reads the saved report only (no n8n run). The client still chooses by
 -- key, and public.proposal_public_answer prices the choice from the published version and checks the live catalogue (unchanged).
--- Two fixes in the research-to-proposal flow:
---   * A research recommendation names its service by code, while the catalogue's packages often have no code: the offer now also finds
---     its package by service name, so a research challenge gets its priced Amuwa solution (before, only quoted services matched).
---   * A quotation made from a customer (not from a Business Associate contact) left the proposal without a contact, so its saved research
---     was never found ("Your detailed business review is being prepared"). The proposal now takes the customer's contact (one contact per
---     lead), for new proposals and, once, for existing ones.
 -- Versions published before this migration keep their offers: publish again to refresh them.
 -- Safe to run twice. Run after 20270528000100.
-
-create or replace function private.proposal_fill_contact()
-returns trigger language plpgsql security definer set search_path = '' as $$
-begin
-  if new.contact_id is null and new.customer_id is not null then
-    new.contact_id := (select c.id from public.ba_contacts c where c.lead_id = new.customer_id);
-  end if;
-  return new;
-end $$;
-revoke all on function private.proposal_fill_contact() from public, anon, authenticated;
-drop trigger if exists quotation_proposals_fill_contact on public.quotation_proposals;
-create trigger quotation_proposals_fill_contact before insert or update of customer_id, contact_id on public.quotation_proposals
-  for each row execute function private.proposal_fill_contact();
--- existing proposals without a contact (fills a missing link only; nothing is changed or removed)
-update public.quotation_proposals p set contact_id = c.id from public.ba_contacts c where p.contact_id is null and c.lead_id = p.customer_id;
 
 create or replace function private.proposal_offers(p public.quotation_proposals, q public.ba_quotations)
 returns jsonb language sql stable security definer set search_path = '' as $$
   with r as (
-    select rep.report from public.ba_research_reports rep
-     where rep.contact_id = coalesce(p.contact_id, (select c.id from public.ba_contacts c where c.lead_id = coalesce(p.customer_id, q.customer_id)))
-     order by rep.created_at desc limit 1
+    select rep.report from public.ba_research_reports rep where rep.contact_id = p.contact_id order by rep.created_at desc limit 1
   ), ctx as (
     -- what the research and the approved insights talk about, and the business's industry
     select lower(coalesce((select r.report::text from r), '') || ' ' || coalesce(p.insights::text, '')) as said,
@@ -58,20 +35,17 @@ returns jsonb language sql stable security definer set search_path = '' as $$
   ), research as (
     select rec.n, rec.code, jsonb_build_object(
       'serviceCode', rec.code, 'challenge', left(rec.challenge, 300), 'benefit', left(rec.benefit, 300),
-      'included', exists (select 1 from quoted where quoted.code = rec.code or strpos(quoted.name, lower(regexp_replace(coalesce(rec.service, '-'), '\s*(\(|–|-).*$', ''))) > 0),
+      'included', exists (select 1 from quoted where quoted.code = rec.code),
       'service', coalesce(pk.service_name, rec.service), 'packageId', pk.package_id, 'plan', coalesce(pk.plan_label, pk.unit_label),
       'description', left(pk.description, 300), 'price', pk.price, 'gstRate', pk.gst_rate) as j,
       lower(coalesce(pk.service_name, rec.service, '')) as name
       from rec
       left join lateral (
         select c.* from public.catalog_packages c
-         where (c.service_code = rec.code
-                or lower(regexp_replace(c.service_name, '\s*(\(|–|-).*$', '')) = lower(regexp_replace(coalesce(rec.service, '-'), '\s*(\(|–|-).*$', '')))
-           and c.is_active and c.purchasable and c.price is not null and c.category <> 'RECHARGE'
-         order by (c.service_code = rec.code) desc nulls last, c.sort_order, c.price limit 1
+         where c.service_code = rec.code and c.is_active and c.purchasable and c.price is not null and c.category <> 'RECHARGE'
+         order by c.sort_order, c.price limit 1
       ) pk on true
-     where pk.package_id is not null or exists (select 1 from quoted where quoted.code = rec.code
-                                                  or strpos(quoted.name, lower(regexp_replace(coalesce(rec.service, '-'), '\s*(\(|–|-).*$', ''))) > 0)
+     where pk.package_id is not null or exists (select 1 from quoted where quoted.code = rec.code)
      order by rec.n limit 6
   ), rules(pattern, kind, test, reason, rank) as (values
     -- kind: 'quoted' = a quoted service matches test; 'trade' = the industry matches test; 'said' = the research or insights mention test

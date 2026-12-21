@@ -243,9 +243,11 @@ set role anon;
 select test.must_fail($$select proposal_public_answer('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', 1, 'ACCEPTED')$$, 'the answer function is not open to anon', 'permission denied for function');
 reset role;
 
-\echo '   offers: catalogue services the quotation does not have yet (20270530000100)'
+\echo '   offers: catalogue services the quotation does not have yet (20270530000100, 20270531000100)'
 \i supabase/migrations/20270530000100_proposal_catalogue_recommendations.sql
 \i supabase/migrations/20270530000100_proposal_catalogue_recommendations.sql
+\i supabase/migrations/20270531000100_proposal_research_link.sql
+\i supabase/migrations/20270531000100_proposal_research_link.sql
 reset role;
 insert into catalog_packages (package_id, category, service_name, plan, plan_label, price, gst_rate, sort_order)
 values ('QPT-T1', 'ADDON', 'Template Approval – per template', 'MONTHLY', 'Monthly', 1000, 18, -2), ('QPT-T2', 'ADDON', 'Template Approval – per template', 'ANNUAL', 'Annual', 9000, 18, -1)

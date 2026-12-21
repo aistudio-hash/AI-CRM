@@ -256,7 +256,7 @@ has a faint SVG pattern and an icon in the hero. There are no photos.
 **Still not shown (no approved data):** customer reviews (the section is left out), competitors when the research confirmed none, and
 WhatsApp / Call for an associate whose CRM profile has no valid mobile number. The snapshot takes `profiles.phone`, so add it to the profile.
 
-## Compact page and catalogue recommendations (December 2026, migration 20270530000100)
+## Compact page and catalogue recommendations (December 2026, migrations 20270530000100 and 20270531000100)
 
 **Recommendations beyond the quotation** (`private.proposal_offers`, redefined; no other function changes):
 - After the research offers (first, unchanged), each published version also offers catalogue packages that are not in the quotation:
