@@ -64,22 +64,24 @@ try {
   const inPackage = await page.locator('#pricing').evaluate(r => !!r.querySelector('#brands'));
   check(inAnalysis && inPackage, 'challenges and solutions sit in the business analysis; the brands in the package');
   check(await page.getByText('Rated 4.6 on Google from 120 reviews').isVisible() && await page.getByText('Gold Palace').first().isVisible(), 'the research shows strengths and competitors');
-  check(await page.getByText('Missed customer enquiries').isVisible() && await page.getByText('Already included').isVisible(), 'a research problem shows its Amuwa service; a quoted one is marked Already included');
+  check(await page.getByText('Missed customer enquiries').isVisible() && await page.locator('#solutions').getByText('Customers cannot message you on WhatsApp').count() === 0
+        && (await page.getByTestId('covered-note').innerText()).includes('WhatsApp API Panel'), 'Problem -> Solution offers only services outside the quotation; a quoted one is named once as already in the quotation');
   const total = () => page.getByTestId('quote-total').innerText();
   // the total counts to its new value in about 200 ms
   const totalBecomes = async x => { for (let i = 0; i < 20 && !(await total()).includes(x); i++) await page.waitForTimeout(50); return (await total()).includes(x); };
   check((await total()).includes('2,360'), 'the total starts at the Business Associate\'s quotation');
-  await page.getByRole('button', { name: 'Add to my quotation' }).click();
+  await page.getByRole('button', { name: 'Add to Cart' }).click();
   check(await totalBecomes('3,540') && await page.getByRole('button', { name: 'Added' }).getAttribute('aria-pressed') === 'true', 'adding the chatbot (₹1,000 + GST) updates the total to ₹3,540');
   await page.getByRole('button', { name: 'Undo' }).click();
   check(await totalBecomes('2,360') && await page.getByRole('button', { name: 'Add WhatsApp Chatbot' }).getAttribute('aria-pressed') === 'false', 'Undo takes the added service out again (the cart follows)');
-  await page.getByRole('button', { name: 'Add to my quotation' }).click();
+  await page.getByRole('button', { name: 'Add to Cart' }).click();
   check(await totalBecomes('3,540'), 'adding it again updates the total once more');
   check(await page.getByRole('button', { name: /View your final offer/ }).count() === 1, '"View your final offer" appears once on a wide screen (the final offer section)');
   check(await page.getByRole('link', { name: 'WhatsApp' }).isVisible() && await page.getByRole('link', { name: 'Call' }).isVisible(), 'the associate can be reached on WhatsApp and by phone when a number exists');
   check(await page.getByText(/Tap \+ to add a service/).isVisible(), 'the pricing hint shows when there is something to add');
   check(await page.locator('#solutions').getByText('Template Approval').count() === 0 && await page.getByTestId('quote-cart').getByText('Simplify campaign template setup').isVisible(), 'a catalogue recommendation without a research challenge is offered in the cart, with its reason');
-  check(await page.getByTestId('quote-cart').getByText('Included', { exact: true }).count() === 1, 'the Business Associate\'s line stays in the cart as Included');
+  check(await page.getByTestId('quote-cart').getByText('Original quotation item').count() === 1 && await page.getByTestId('quote-cart').getByText('Your Quotation Cart').isVisible(), 'the Business Associate\'s line stays in the cart as the original quotation item');
+  check(await page.getByText('Your personalised quotation').isVisible(), 'the final offer band names the personalised quotation and its amount');
   await page.getByRole('button', { name: 'Add Template Approval' }).click();
   check(await totalBecomes('4,720') && (await page.getByTestId('quote-pretax').innerText()).includes('4,000') && await page.getByTestId('quote-cart').getByText('3 selected services').isVisible(), '+ adds the service: the total, the amount before GST and the count update');
   await page.getByRole('button', { name: 'Remove Template Approval' }).click();
@@ -111,9 +113,18 @@ try {
   await phone.route('**/api/v1/public/proposals/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: snapshot({ insights: {}, offers: [] }) }) }));
   await phone.goto(`${base}/?t=${'E'.repeat(40)}`);
   await phone.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();
-  check(await phone.getByText(/being prepared/).isVisible() && await phone.getByText('Add to my quotation').count() === 0, 'no research: a short message, nothing invented and nothing to add');
+  check(await phone.getByText(/being prepared/).isVisible() && await phone.getByText('Add to Cart').count() === 0, 'no research: a short message, nothing invented and nothing to add');
   check(await phone.getByText(/Tap \+ to add a service/).count() === 0, 'the pricing hint is hidden when nothing can be added');
   check(await phone.getByText('Included in your plan').isVisible(), 'a quoted service without a research challenge is shown as included in the plan');
+  // research the Business Associate approved no written insights for: the challenges the saved research found still show (never "being prepared")
+  await phone.route('**/api/v1/public/proposals/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: snapshot({ insights: {} }) }) }));
+  await phone.goto(`${base}/?t=${'R'.repeat(40)}`);
+  await phone.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();
+  check(await phone.getByText(/being prepared/).count() === 0 && await phone.locator('#research').getByText('Missed customer enquiries').first().isVisible(), 'saved research without written insights: its challenges appear in the business analysis');
+  await phone.route('**/api/v1/public/proposals/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: snapshot({ insights: { overview: 'A family jeweller in Pune.' }, offers: [] }) }) }));
+  await phone.goto(`${base}/?t=${'O'.repeat(40)}`);
+  await phone.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();
+  check(await phone.getByText(/being prepared/).count() === 0 && await phone.getByText(/A family jeweller in Pune/).first().isVisible(), 'a research overview alone is shown, not "being prepared"');
   await phone.close();
 } finally {
   await browser.close();

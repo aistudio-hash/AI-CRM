@@ -306,3 +306,19 @@ the final payable amount and the real validity date. It offers "Accept quotation
 who shares the payment details. There is no online payment on this page, and acceptance never marks anything paid.
 
 **Animations:** section reveal, an arrow nudge, a pop on add, and the sheet sliding up. All are off under reduced motion.
+
+## Research always reaches the page; Problem → Solution shows only new services (December 2026)
+
+* **Why the page said "Your detailed business review is being prepared".** The page showed research only from the written insights the
+  Business Associate approved. A proposal published before the research was linked, or before **Reload saved research**, had none, even
+  when the saved research's challenges were already in its offers. The page now also counts the overview and the challenges the saved research
+  found (`offers[].challenge`), so the business analysis shows them; the message appears only when there is no research at all.
+* **The Business Associate sees where the research stands** in the proposal panel: saved (with its date), running, the last run failed (with
+  its reason), none saved, or the proposal is not linked to a contact. **Reload saved research** says so when nothing is saved instead of
+  emptying the fields. A new, paid run is only ever started from the contact's **Generate Business Research**.
+* **Problem → Solution** lists the challenges whose Amuwa service is **not** in the quotation, each with its price and **Add to Cart**. A
+  challenge the quotation already solves is named once ("Already in your quotation: …"). The Recommendations card no longer repeats a
+  quoted service. The cart reads **Your Quotation Cart**, with the Business Associate's lines as **Original quotation item**.
+* The final offer band reads **Your personalised quotation · Quotation amount** and opens the checkout-style offer screen (a real discount only,
+  otherwise the quotation's own validity date).
+* Acceptance screenshots (salon example, 390 px): `docs/screenshots/proposal-acceptance/`.
