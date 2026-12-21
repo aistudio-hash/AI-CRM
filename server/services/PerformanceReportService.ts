@@ -1,8 +1,10 @@
-import type { CrocReportFile, PerfOptions, PerfReport } from '../../shared/contracts.js';
+import type { CrocReportCalls, CrocReportFile, PerfOptions, PerfReport } from '../../shared/contracts.js';
 import { perfPdfQuerySchema, perfReportQuerySchema, type PerfReportQuery } from '../../shared/validation.js';
 import { AppError } from '../http/errors.js';
 import { parse } from '../http/validate.js';
+import type { CrocodialReportRepository } from '../repositories/CrocodialReportRepository.js';
 import type { PerformanceReportRepository } from '../repositories/PerformanceReportRepository.js';
+import { PERF_CALL_SUMMARY_ROLES } from '../../shared/performanceMetrics.js';
 
 // pdf-lib (and the drawing code) is loaded only when a PDF is actually drawn
 const pdf = () => import('../performance/reportPdf.js');
@@ -12,7 +14,7 @@ const pdf = () => import('../performance/reportPdf.js');
  * Head, Department Head, Team Lead, or oneself) and the PDF is drawn from that very answer, so a download can never show more than the screen may.
  */
 export class PerformanceReportService {
-  constructor(private readonly repo: PerformanceReportRepository) {}
+  constructor(private readonly repo: PerformanceReportRepository, private readonly croc?: CrocodialReportRepository) {}
   /** Before the migration is run there is nothing to open: no entry, no error. */
   async access(): Promise<{ hr: boolean }> {
     try { return await this.repo.access(); } catch (e) {
@@ -47,8 +49,16 @@ export class PerformanceReportService {
     const report = await this.read(filter);
     if (report.missingRole) throw new AppError('VALIDATION_ERROR', 'This employee has no job role recorded. Choose the Job Role to report them as.');
     if (!report.hasData) throw new AppError('NOT_FOUND', 'There is no performance report to download for this selection.');
+    // the individual PDF of a Telecaller / Business Associate carries the call summary (the same Crocodial activity read as the screen); whoever may not read
+    // Crocodial activity, or a person whose data is not read yet, gets the PDF without it
+    const callSummary: Record<string, CrocReportCalls | null> = {};
+    if (scope === 'INDIVIDUAL' && this.croc) {
+      for (const e of report.sections.filter(s => PERF_CALL_SUMMARY_ROLES.includes(s.designation)).flatMap(s => s.employees)) {
+        try { callSummary[e.profileId] = (await this.croc.hrEmployee(e.profileId, report.from, report.to, 1, 0)).person.calls; } catch { /* no call summary for this reader */ }
+      }
+    }
     const m = await pdf();
-    const bytes = await m.renderPerformancePdf(report, scope);
+    const bytes = await m.renderPerformancePdf(report, scope, callSummary);
     return { fileName: m.performanceFileName(report, scope), contentBase64: Buffer.from(bytes).toString('base64') };
   }
 }
