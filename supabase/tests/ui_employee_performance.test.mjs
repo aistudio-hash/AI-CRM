@@ -133,6 +133,8 @@ try {
     check(/Rs\. 4,50,000/.test(await sec('business_associate').innerText()) && /Rs\. 1,25,000/.test(await sec('business_associate').innerText()), `${label}: amounts are in rupees`);
     check(/counted once/.test(await page.getByTestId('perf-once').innerText()) && /Rs\. 1,40,000/.test(await page.getByTestId('perf-once').innerText()), `${label}: department revenue is shown counted once`);
 
+    // a picture of the screen, only when asked for (PERF_SHOT_DIR=some/folder): the fake API's sample employees, never real data
+    if (process.env.PERF_SHOT_DIR && label === 'desktop') await page.getByTestId('hr-employee-performance').screenshot({ path: path.join(process.env.PERF_SHOT_DIR, 'employee-performance-by-role.png') });
     // downloads
     const download = async name => { const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name }).click()]); return dl.suggestedFilename(); };
     check(await page.getByRole('button', { name: 'Download Individual PDF' }).isDisabled() && await page.getByRole('button', { name: 'Download Designation-wise PDF' }).isDisabled(), `${label}: the individual and designation PDFs wait for their choice`);
