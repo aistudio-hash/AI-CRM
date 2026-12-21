@@ -134,7 +134,7 @@ const split = (x: string) => { const i = x.indexOf(': '); return i > 0 && i < 80
 const NUMBER = /(₹?\d[\d,.]*\+?%?(?:\s(?:reviews|followers|stars?|years?))?)/;
 
 /** One row of "Your challenges. Our solutions.": a research challenge (may be empty) and the Amuwa service for it. */
-interface Row { key: number; challenge: string; service: string; benefit: string | null; plan: string | null; price: number | null; gstRate: number | null; included: boolean }
+interface Row { key: number; challenge: string; service: string; benefit: string | null; plan: string | null; price: number | null; gstRate: number | null; included: boolean; noProduct?: boolean }
 
 export type ProposalAnswer = (kind: 'ACCEPTED' | 'CHANGES_REQUESTED', b: { name: string; note: string; website: string; addons: number[]; expectedPrice?: number }) => Promise<void>;
 
@@ -166,6 +166,11 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
   // never the quotation's own lines. An offer an older version still marks "included" is not offered.
   const addable: Row[] = offers.filter((o: ProposalOffer) => !o.included && o.price !== null)
     .map(o => ({ key: o.key, challenge: o.challenge, service: o.service ?? 'Amuwa service', benefit: o.benefit || o.description, plan: o.plan, price: o.price, gstRate: o.gstRate, included: false }));
+  // problems with a recommended service the client asks the price of (no standard price, none set by the BA), or with no Amuwa product yet
+  // (20270602000100): never hidden for want of a price
+  const unpriced: Row[] = offers.filter((o: ProposalOffer) => !o.included && o.price === null && (o.status === 'REQUEST_PRICE' || o.status === 'NO_PRODUCT'))
+    .map(o => ({ key: o.key, challenge: o.challenge, service: o.service ?? 'Amuwa service', benefit: o.benefit || o.description, plan: o.plan, price: null, gstRate: null, included: false, noProduct: o.status === 'NO_PRODUCT' }));
+  const askable = unpriced.some(o => !o.noProduct);
   const competitors = ins.competitors ?? [];
   // research recommendations only for services the quotation does not have yet (what is quoted is in the cart already)
   const recommendations = (ins.recommendations ?? []).filter(x => { const n = split(x).title; const m = n.toLowerCase(); return !m || !inv.lines.some(l => l.name.toLowerCase().includes(m) || m.includes(l.name.toLowerCase())); });
@@ -222,6 +227,12 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
   }, [offerOpen]);
 
   const open = (m: 'accept' | 'changes') => { setMode(m); setError(null); window.setTimeout(() => document.getElementById('answer')?.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' }), 0); };
+  // "Request Price": the client's request goes to the Business Associate as a negotiation note (the existing answer and notification)
+  const askPrice = (o: Row) => {
+    const line = `Please share the price for ${o.service}${o.plan ? ` (${o.plan})` : ''}.`;
+    setNote(n => (n.includes(line) ? n : n.trim() ? `${n.trim()}\n${line}` : line));
+    open('changes');
+  };
   const submit = async () => {
     if (!onAnswer || busy) return;
     const price = expected.trim() ? Number(expected.replace(/[,\s₹]/g, '')) : undefined;
@@ -361,9 +372,12 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
             <h3 className="text-lg sm:text-xl" style={{ color: t.primary, ...display }}>Business problems. Our solutions.</h3>
             <p className="mt-0.5 mb-3 text-sm" style={{ color: t.muted }}>
               {addable.length ? 'New Amuwa services, outside your quotation, for what we found. Add one and it moves into your quotation.'
-                : hasResearch ? 'Your quotation already covers what we found.' : 'Your quotation and its services are below.'}</p>
-          {available.length > 0 && <ul className="space-y-2.5" data-testid="recommendations">
-            {available.map(o => (
+                : askable ? `We found Amuwa services for these problems. Use Request Price and ${ba} will send you the price.`
+                : unpriced.length ? `These problems have no matching Amuwa product yet. ${ba} will talk them through with you.`
+                : hasResearch ? 'We found no additional services you need beyond your quotation. Your quotation is below.'
+                : 'Your business research is not completed yet. Your quotation and its services are below.'}</p>
+          {(available.length > 0 || unpriced.length > 0) && <ul className="space-y-2.5" data-testid="recommendations">
+            {[...available, ...unpriced].map(o => (
               <li key={o.key} className="pp-reveal pp-in grid grid-cols-[1fr_auto_1.2fr] items-stretch gap-1.5 sm:gap-3">
                 <div className={`${cardCls} p-3 sm:p-4`} style={{ background: t.background, borderColor: `${t.muted}33` }}>
                   <p className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider" style={{ color: t.muted }}>{o.challenge ? 'Identified problem' : 'Why we suggest it'}</p>
@@ -374,10 +388,19 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
                   <p className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider" style={{ color: eyebrow }}>Recommended solution</p>
                   <h4 className="mt-0.5 text-[15px] sm:text-lg font-bold leading-snug" style={{ color: t.primary }}>{o.service}</h4>
                   {o.challenge && o.benefit && <p className="mt-0.5 text-xs sm:text-sm line-clamp-2" style={{ color: t.muted }}>{o.benefit}</p>}
-                  <p className="mt-1 text-sm font-bold tabular-nums">{money(o.price ?? 0)}<span className="font-normal" style={{ color: t.muted }}>{o.plan ? ` · ${o.plan}` : ''}{inv.gstApplicable ? ' + GST' : ''}</span></p>
-                  <button type="button" disabled={answered} onClick={() => toggle(o.key)} aria-label={`Add ${o.service}`}
-                    className="mt-2 sm:mt-auto inline-flex items-center justify-center gap-1 min-h-[44px] px-3 rounded-xl text-sm font-bold border-2 transition-colors disabled:opacity-60"
-                    style={{ borderColor: t.primary, color: t.primary }}><Plus className="w-4 h-4" aria-hidden="true" /> Add to Cart</button>
+                  {o.price !== null ? (<>
+                    <p className="mt-1 text-sm font-bold tabular-nums">{money(o.price)}<span className="font-normal" style={{ color: t.muted }}>{o.plan ? ` · ${o.plan}` : ''}{inv.gstApplicable ? ' + GST' : ''}</span></p>
+                    <button type="button" disabled={answered} onClick={() => toggle(o.key)} aria-label={`Add ${o.service}`}
+                      className="mt-2 sm:mt-auto inline-flex items-center justify-center gap-1 min-h-[44px] px-3 rounded-xl text-sm font-bold border-2 transition-colors disabled:opacity-60"
+                      style={{ borderColor: t.primary, color: t.primary }}><Plus className="w-4 h-4" aria-hidden="true" /> Add to Cart</button>
+                  </>) : o.noProduct ? (
+                    <p className="mt-1 text-xs sm:text-sm" style={{ color: t.muted }}>{ba} will advise you on this.</p>
+                  ) : (<>
+                    <p className="mt-1 text-sm font-semibold" style={{ color: t.muted }}>Price on request{o.plan ? ` · ${o.plan}` : ''}</p>
+                    <button type="button" disabled={answered || !onAnswer} onClick={() => askPrice(o)} aria-label={`Request price for ${o.service}`}
+                      className="mt-2 sm:mt-auto inline-flex items-center justify-center gap-1 min-h-[44px] px-3 rounded-xl text-sm font-bold border-2 transition-colors disabled:opacity-60"
+                      style={{ borderColor: t.primary, color: t.primary }}>Request Price</button>
+                  </>)}
                 </div>
               </li>
             ))}
