@@ -243,6 +243,26 @@ set role anon;
 select test.must_fail($$select proposal_public_answer('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', 1, 'ACCEPTED')$$, 'the answer function is not open to anon', 'permission denied for function');
 reset role;
 
+\echo '   offers: catalogue services the quotation does not have yet (20270530000100)'
+\i supabase/migrations/20270530000100_proposal_catalogue_recommendations.sql
+\i supabase/migrations/20270530000100_proposal_catalogue_recommendations.sql
+reset role;
+insert into catalog_packages (package_id, category, service_name, plan, plan_label, price, gst_rate, sort_order)
+values ('QPT-T1', 'ADDON', 'Template Approval – per template', 'MONTHLY', 'Monthly', 1000, 18, -2), ('QPT-T2', 'ADDON', 'Template Approval – per template', 'ANNUAL', 'Annual', 9000, 18, -1)
+on conflict (package_id) do update set price = excluded.price, is_active = true;
+update catalog_packages set price = null where service_name like 'WhatsApp API Registration%';
+create or replace function test.qpt_offers(p_items jsonb) returns jsonb language sql as $f$
+  select private.proposal_offers(p, jsonb_populate_record(q, jsonb_build_object('items', p_items)))
+    from quotation_proposals p join ba_quotations q on q.id = p.published_quotation_id where p.id = test.qp('p1') $f$;
+select test.check((select count(*) = 1 and bool_and(t ->> 'packageId' = 'QPT-T1' and (t ->> 'price')::numeric = 1000 and t ->> 'included' = 'false' and length(t ->> 'benefit') > 10
+                     and (t ->> 'key')::int > 1) and min(o -> 0 ->> 'packageId') = 'QPT-O1'
+                   from test.qpt_offers('[{"name":"WhatsApp API Panel"}]') o, jsonb_array_elements(o) t where t ->> 'service' ~ '^Template Approval'),
+  'offers: after the research, a priced companion of a quoted WhatsApp service is offered once, with its reason');
+select test.check((select not (o::text ~ 'Template Approval|WhatsApp API Registration') from test.qpt_offers('[{"name":"WhatsApp API + Template Approval"}]') o),
+  'offers: never a service already in the quotation, nor one without a confirmed price');
+select test.check((select not (o::text ~ 'Template Approval') from test.qpt_offers('[{"name":"Offer Bot"}]') o), 'offers: no WhatsApp companion without a quoted WhatsApp service');
+drop function test.qpt_offers(jsonb);
+
 \echo '   pincode: its own column, six digits only'
 select test.check(exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'customers' and column_name = 'pincode'), 'customers have a pincode');
 select test.must_fail($$update customers set pincode = '012345' where id = (select id from customers limit 1)$$, 'a pincode starting with 0 is refused', 'customers_pincode_format');

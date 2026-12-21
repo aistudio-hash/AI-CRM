@@ -38,7 +38,8 @@ const snapshot = (over = {}) => ({
   investment: { lines: [{ name: 'WhatsApp API Panel', plan: 'Monthly', quantity: 1, unitPrice: 2000, discountPct: 0, discount: 0, gst: 360, total: 2360, messageType: null }], subtotal: 2000, discountTotal: 0, taxTotal: 360, total: 2360, gstApplicable: true },
   offers: [
     { key: 1, challenge: 'Missed customer enquiries', benefit: 'Replies to every enquiry at once', service: 'WhatsApp Chatbot', included: false, plan: 'Monthly', description: null, price: 1000, gstRate: 18 },
-    { key: 2, challenge: 'Customers cannot message you on WhatsApp', benefit: 'Customers can message in one tap', service: 'WhatsApp API Panel', included: true, plan: 'Monthly', description: null, price: null, gstRate: null }
+    { key: 2, challenge: 'Customers cannot message you on WhatsApp', benefit: 'Customers can message in one tap', service: 'WhatsApp API Panel', included: true, plan: 'Monthly', description: null, price: null, gstRate: null },
+    { key: 3, challenge: '', benefit: 'Simplify campaign template setup', service: 'Template Approval', included: false, plan: 'Monthly', description: null, price: 1000, gstRate: 18 }
   ],
   validUntil: '2027-01-03', expiresAt: '2027-01-03T18:30:00Z', paymentTerms: null, timeline: null, associate: { name: 'Asha Patil', phone: '9820011111', email: null },
   expired: false, response: 'NONE', respondedAt: null, ...over
@@ -57,7 +58,7 @@ try {
   await page.goto(`${base}/?t=${'T'.repeat(40)}`);
   await page.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();
   const heads = await page.locator('h1, section h2').allInnerTexts();
-  const want = ['Ruby Jewellers', "You're in the right place", 'What we found about Ruby Jewellers', 'How Amuwa solves', 'Your plan and price', 'Part of the Amuwa group', 'Ready to grow?'];
+  const want = ['Ruby Jewellers', "You're in the right place", 'What we found about Ruby Jewellers', 'How Amuwa solves', 'Recommended for your business', 'Part of the Amuwa group', 'Ready to grow?'];
   check(want.map(w => heads.findIndex(h => h.includes(w))).every((x, i, a) => x >= 0 && (i === 0 || x > a[i - 1])), 'the parts come in the approved order', heads);
   check(await page.getByText('Rated 4.6 on Google from 120 reviews').isVisible() && await page.getByText('Gold Palace').first().isVisible(), 'the research shows strengths and competitors');
   check(await page.getByText('Missed customer enquiries').isVisible() && await page.getByText('Already included').isVisible(), 'a research problem shows its Amuwa service; a quoted one is marked Already included');
@@ -68,13 +69,19 @@ try {
   await page.getByRole('button', { name: 'Add to my quotation' }).click();
   check(await totalBecomes('3,540') && await page.getByRole('button', { name: 'Added' }).getAttribute('aria-pressed') === 'true', 'adding the chatbot (₹1,000 + GST) updates the total to ₹3,540');
   await page.getByRole('button', { name: 'Undo' }).click();
-  check(await totalBecomes('2,360') && await page.getByText('Added by you', { exact: true }).count() === 0, 'Undo takes the added service out again');
+  check(await totalBecomes('2,360') && await page.getByRole('button', { name: 'Add WhatsApp Chatbot' }).getAttribute('aria-pressed') === 'false', 'Undo takes the added service out again (the cart follows)');
   await page.getByRole('button', { name: 'Add to my quotation' }).click();
   check(await totalBecomes('3,540'), 'adding it again updates the total once more');
   check(await page.getByRole('button', { name: /View your final offer/ }).count() === 1, '"View your final offer" appears once on a wide screen (the summary card)');
   check(await page.getByRole('link', { name: 'WhatsApp' }).isVisible() && await page.getByRole('link', { name: 'Call' }).isVisible(), 'the associate can be reached on WhatsApp and by phone when a number exists');
-  check(await page.getByText(/Add a recommended service above/).isVisible(), 'the pricing hint shows when there is something to add');
-  check(await page.getByText('Added by you', { exact: true }).isVisible(), 'the added service is listed under the fixed quotation');
+  check(await page.getByText(/Tap \+ to add a service/).isVisible(), 'the pricing hint shows when there is something to add');
+  check(await page.locator('#solutions').getByText('Template Approval').count() === 0 && await page.getByTestId('quote-cart').getByText('Simplify campaign template setup').isVisible(), 'a catalogue recommendation without a research challenge is offered in the cart, with its reason');
+  check(await page.getByTestId('quote-cart').getByText('Included', { exact: true }).count() === 1, 'the Business Associate\'s line stays in the cart as Included');
+  await page.getByRole('button', { name: 'Add Template Approval' }).click();
+  check(await totalBecomes('4,720') && (await page.getByTestId('quote-pretax').innerText()).includes('4,000') && await page.getByTestId('quote-cart').getByText('3 selected services').isVisible(), '+ adds the service: the total, the amount before GST and the count update');
+  await page.getByRole('button', { name: 'Remove Template Approval' }).click();
+  check(await totalBecomes('3,540'), 'the selected state removes it again');
+  check(await page.getByRole('button', { name: 'Remove WhatsApp Chatbot' }).getAttribute('aria-pressed') === 'true', 'a service added from the challenges shows as selected in the cart');
   check(await page.locator('input').evaluateAll(els => els.filter(e => e.type !== 'hidden' && !e.className.includes('hidden')).length) === 0, 'the client cannot type a price into the quotation');
   await page.getByTestId('quote-summary').getByRole('button', { name: /View your final offer/ }).click();
   const dlg = page.getByRole('dialog', { name: 'Your final offer' });
@@ -102,7 +109,7 @@ try {
   await phone.goto(`${base}/?t=${'E'.repeat(40)}`);
   await phone.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();
   check(await phone.getByText(/being prepared/).isVisible() && await phone.getByText('Add to my quotation').count() === 0, 'no research: a short message, nothing invented and nothing to add');
-  check(await phone.getByText(/Add a recommended service above/).count() === 0, 'the pricing hint is hidden when nothing can be added');
+  check(await phone.getByText(/Tap \+ to add a service/).count() === 0, 'the pricing hint is hidden when nothing can be added');
   check(await phone.getByText('Included in your plan').isVisible(), 'a quoted service without a research challenge is shown as included in the plan');
   await phone.close();
 } finally {
