@@ -11199,6 +11199,16 @@ export interface PerfSection {
   /** the people added up; a key is null when nobody's figure was available; `unavailable` says how many people had none */
   totals: Record<string, number | null>; unavailable: Record<string, number>;
 }
+/**
+ * One employee's performance date by date (HR's Weekly report): the metrics of the employee's JOB ROLE for each day, and the whole period's figures read in one go
+ * (not added up from the days: a lead, shop or proposal seen on two days is one in the period). Built from the same database function as PerfReport.
+ */
+export interface PerfDaily {
+  from: string; to: string; timezone: string; generatedAt: string; caller: { id: string; name: string };
+  hasData: boolean; missingRole?: boolean;
+  employee: PerfEmployee | null;
+  days: { date: string; metrics: Record<string, number | null> }[];
+}
 export interface PerfReport {
   from: string; to: string; timezone: string; generatedAt: string;
   filters: { departmentId: string | null; designation: PerfDesignation | null; profileId: string | null };

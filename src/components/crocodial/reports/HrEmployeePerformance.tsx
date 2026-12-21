@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, FileDown } from 'lucide-react';
-import type { CrocReportCalls, PerfOptions, PerfReport, PerfSection } from '../../../../shared/contracts';
+import type { CrocReportCalls, PerfDaily, PerfOptions, PerfReport, PerfSection } from '../../../../shared/contracts';
 import { callSummaryItems, CALL_SUMMARY_NOTE, formatPerf, PERF_CALL_SUMMARY_ROLES, PERF_DESIGNATION_LABEL, PERF_DESIGNATIONS, PERF_METRICS, type PerfDesignation } from '../../../../shared/performanceMetrics';
 import { crocReportApi } from '../../../lib/api/crocodialReports';
 import { perfApi, type PerfFilter, type PerfPdfScope } from '../../../lib/api/employeePerformance';
@@ -8,6 +8,7 @@ import { savePdf } from '../../../lib/api/designStudioWeekly';
 import { errorMessage } from '../../../lib/api/client';
 import { toast } from '../../feedback/AppFeedback';
 import { dayText, istDateTime, periodText } from './format';
+import { PerfDailyTable } from './PerfRoleReport';
 import { rangeOf, stepAnchor, todayIst, type PeriodMode } from './period';
 import { ui } from '../ui';
 
@@ -94,7 +95,7 @@ export const HrEmployeePerformance: React.FC = () => {
   const [department, setDepartment] = useState('');
   const [options, setOptions] = useState<PerfOptions | null>(null);
   const [error, setError] = useState('');
-  const [shown, setShown] = useState<{ key: string; report: PerfReport } | null>(null);
+  const [shown, setShown] = useState<{ key: string; report: PerfReport; daily?: PerfDaily } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
   const [from, to] = mode === 'custom' ? [customFrom, customTo] : rangeOf(mode, anchor);
@@ -120,12 +121,18 @@ export const HrEmployeePerformance: React.FC = () => {
   const canView = rangeOk && (chosen ? !!role : !!department);
   const key = JSON.stringify(filter);
   const report = shown && shown.key === key ? shown.report : null;
+  const daily = shown && shown.key === key ? shown.daily : undefined;
+  // HR's Weekly report of one employee is date by date (a row for each date), with the parameters of their job role only
+  const weeklyOne = mode === 'week' && !!chosen && !!role;
   const [loading, setLoading] = useState(false);
 
   const view = async () => {
     if (!canView) return;
     setLoading(true); setError('');
-    try { setShown({ key, report: await perfApi.report(filter) }); } catch (e) { setError(errorMessage(e)); } finally { setLoading(false); }
+    try {
+      const [report, d] = await Promise.all([perfApi.report(filter), weeklyOne && chosen ? perfApi.daily({ from, to, profileId: chosen.id, reportAs }) : Promise.resolve(undefined)]);
+      setShown({ key, report, daily: d?.hasData ? d : undefined });
+    } catch (e) { setError(errorMessage(e)); } finally { setLoading(false); }
   };
   const download = async (scope: PerfPdfScope) => {
     setBusy(scope);
@@ -133,7 +140,7 @@ export const HrEmployeePerformance: React.FC = () => {
       // each PDF names only what it needs: the others' filters never widen or narrow it
       const f: PerfFilter = scope === 'INDIVIDUAL' ? { from, to, profileId: employee, reportAs }
         : scope === 'DESIGNATION' ? { from, to, departmentId: department, designation: jobRole as PerfDesignation } : { from, to, departmentId: department };
-      savePdf(await perfApi.pdf(scope, f));
+      savePdf(await perfApi.pdf(scope, f, scope === 'INDIVIDUAL' && weeklyOne ? 'weekly' : undefined));
     } catch (e) { toast.error(errorMessage(e)); } finally { setBusy(null); }
   };
 
@@ -222,7 +229,7 @@ export const HrEmployeePerformance: React.FC = () => {
       {report?.hasData ? (
         <div className="space-y-4" data-testid="perf-report">
           <p className="text-xs text-slate-500">{periodText(report.from, report.to)} · generated {istDateTime(report.generatedAt)}</p>
-          {report.sections.map(s => <SectionTable key={`${s.departmentId}|${s.designation}`} s={s} />)}
+          {daily && report.sections.length === 1 ? <PerfDailyTable d={daily} /> : report.sections.map(s => <SectionTable key={`${s.departmentId}|${s.designation}`} s={s} />)}
           {chosen && report.sections.length === 1 && PERF_CALL_SUMMARY_ROLES.includes(report.sections[0].designation) ? <CallSummary profileId={chosen.id} from={report.from} to={report.to} /> : null}
           {once && hasBoth && !jobRole && !chosen ? (
             <p className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700" data-testid="perf-once">

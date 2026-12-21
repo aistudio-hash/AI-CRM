@@ -74,3 +74,14 @@ that gets the report without the block, and an employee whose Crocodial data has
 *Definitions (a proposal, to be confirmed):* Total Calls = outgoing + incoming + missed (the role table's own "Total Calls" stays outgoing only); Customers
 Approached = different phone numbers called, so ten calls to one number are one customer; Call Duration = talk time of connected calls.
 *Known limit:* the department and designation-wise views and PDFs do not carry it (one employee at a time).
+
+## Role-specific reports in HR > Crocodial Activity and Employee Performance (verified in the browser tests with sample data; not yet seen on real data)
+
+* **View Activity** of a Sales employee who has a job role shows only that role's parameters (Telecaller, Business Associate or Sales Executive, as in
+  `shared/performanceMetrics.ts`), read through the Employee Performance report (`perf_report` / `perf_report_as`). A Sales Executive gets no call
+  figures and no call log; a Telecaller or Business Associate keeps the call log and follow-ups under the role figures. Support is unchanged.
+* **Weekly** (one employee): `GET /employee-performance/daily` returns one row for each date plus the period's own totals (counted over the whole period,
+  not added up from the days). It reuses the same report function, one read per day; no new reporting engine and no migration.
+* **PDF:** the individual Weekly PDF (`/employee-performance/pdf?scope=INDIVIDUAL&layout=weekly`) is one A4 landscape page with the same table. The Sales
+  department PDFs are the role-wise report (a section for each job role). Known limit: "Download All Departments Report" (no department chosen) is still
+  the generic Crocodial PDF; Monthly and Custom periods show totals, not date by date.

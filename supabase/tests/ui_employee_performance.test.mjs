@@ -75,6 +75,14 @@ const srv = createServer((req, res) => {
       if (state.crocFail) { res.writeHead(403, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ success: false, error: { code: 'FORBIDDEN', message: 'no' } })); }
       return ok(res, { person: { profileId: u.searchParams.get('profileId'), calls: { made: 40, connected: 30, notConnected: 10, unknownStatus: 0, connectRate: 75, talkSeconds: 7260, uniqueNumbers: 33, incoming: 3, missed: 2 } } });
     }
+    if (p === '/employee-performance/daily') {
+      const one = PEOPLE.find(x => x.id === u.searchParams.get('profileId'));
+      const role = u.searchParams.get('reportAs') || one?.designation;
+      if (!one || !role) return ok(res, { from: u.searchParams.get('from'), to: u.searchParams.get('to'), timezone: 'Asia/Kolkata', generatedAt: now, caller: { id: 'hr', name: 'Hema HR' }, hasData: false, missingRole: !role, employee: null, days: [] });
+      const e = emp({ ...one, designation: role });
+      const days = []; for (let t = Date.parse(`${u.searchParams.get('from')}T00:00:00Z`), i = 0; t <= Date.parse(`${u.searchParams.get('to')}T00:00:00Z`); t += 86400000, i++) days.push({ date: new Date(t).toISOString().slice(0, 10), metrics: Object.fromEntries(Object.entries(e.metrics).map(([k, v]) => [k, v === null ? null : i % 2 ? 0 : Math.round(v / 4)])) });
+      return ok(res, { from: u.searchParams.get('from'), to: u.searchParams.get('to'), timezone: 'Asia/Kolkata', generatedAt: now, caller: { id: 'hr', name: 'Hema HR' }, hasData: true, employee: e, days });
+    }
     if (p === '/employee-performance/pdf') return ok(res, { fileName: `Employee-Performance-${u.searchParams.get('scope')}.pdf`, contentBase64: PDF.toString('base64') });
     res.writeHead(404, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ success: false, error: { code: 'NOT_FOUND', message: 'no fake' } }));
   }
@@ -157,7 +165,8 @@ try {
     // one designation, one person
     await page.getByTestId('perf-view').click();
     await page.getByTestId('perf-report').waitFor();
-    check(await page.getByTestId('perf-employee-row').count() === 1 && await page.getByTestId('perf-once').count() === 0, `${label}: View Report for one employee shows that employee`);
+    // HR's Weekly report of one employee is date by date (one row for each date) instead of a single row
+    check(await page.getByTestId('perf-daily-row').count() === 7 && await page.getByTestId('perf-employee-row').count() === 0 && await page.getByTestId('perf-once').count() === 0, `${label}: View Report for one employee shows that employee, date by date in the Weekly report`);
 
     // the call summary of the daily report: Business Associate and Telecaller have it, a Sales Executive does not, and a reader who may not read Crocodial gets none
     const cs = page.getByTestId('perf-call-summary');
@@ -175,7 +184,7 @@ try {
     await page.getByTestId('perf-view').click();
     await page.getByTestId('perf-report').waitFor();
     await page.waitForTimeout(300);
-    check(await page.getByTestId('perf-call-summary').count() === 0 && await page.getByTestId('perf-employee-row').count() === 1, `${label}: a reader who may not read Crocodial activity gets the report without the call summary`);
+    check(await page.getByTestId('perf-call-summary').count() === 0 && await page.getByTestId('perf-daily-row').count() === 7, `${label}: a reader who may not read Crocodial activity gets the report without the call summary`);
     state.crocFail = false;
 
     // an employee with no job role: listed, and reported as the job role HR chooses (for this report only)
@@ -188,7 +197,8 @@ try {
     await page.getByTestId('perf-report').waitFor();
     q = lastCall('/employee-performance/report').query;
     check(q.profileId === 'n1' && q.reportAs === 'TELECALLER' && !q.departmentId && !q.designation, `${label}: the report asks for the employee as that job role`, q);
-    check(await sec('telecaller').getByTestId('perf-employee-row').filter({ hasText: 'Nina NoRole' }).count() === 1 && /Total Hot Leads/.test(await sec('telecaller').textContent()), `${label}: with the Telecaller parameters`);
+    await page.getByTestId('perf-daily-table').waitFor();
+    check(/Nina NoRole/.test(await page.getByTestId('perf-report').innerText()) && /total hot leads/i.test(await page.getByTestId('perf-daily-table').innerText()), `${label}: with the Telecaller parameters`);
     await download('Download Individual PDF');
     q = lastCall('/employee-performance/pdf').query;
     check(q.scope === 'INDIVIDUAL' && q.profileId === 'n1' && q.reportAs === 'TELECALLER', `${label}: the individual PDF follows the chosen job role`, q);
@@ -215,6 +225,34 @@ try {
       }
       await page.getByRole('button', { name: 'Weekly', exact: true }).click();
     }
+
+    // HR's Weekly report of ONE employee is date by date, with the parameters of their job role only; the PDF asks for the single-page layout
+    await page.getByRole('button', { name: 'Weekly', exact: true }).click();
+    const ROLE_LABELS = { 'Asha Telecaller (Telecaller)': ['Total Calls', 'Total Call Duration', 'Total Hot Leads', 'Total Demos Scheduled', 'Total Demos Attempted'],
+      'Bina Associate (Business Associate)': ['Total Connected Calls', 'Total Leads', 'Total Call Duration', 'Total Demos Given', 'Total Proposals Sent', 'Total Daily Follow-ups', 'Total Amount Proposed', 'Total Amount Received'],
+      'Sunil Executive (Sales Executive)': ['Total Unique Visits', 'Total Demos', 'Total Shops Covered', 'Total Proposals Sent', 'Total Amount Proposed', 'Total Amount Received'] };
+    state.crocFail = false;
+    const seen = [];
+    for (const [who, labels] of Object.entries(ROLE_LABELS)) {
+      await field('Employee Name').selectOption({ label: who });
+      await page.getByTestId('perf-view').click();
+      await page.getByTestId('perf-daily-table').waitFor();
+      const heads = (await page.getByTestId('perf-daily-table').locator('thead th').allTextContents()).map(x => x.trim());
+      seen.push(heads.join('|'));
+      check(heads.join('|') === ['Date', ...labels].join('|'), `${label}: ${who}: the Weekly table has exactly the parameters of that job role`, heads);
+      check(await page.getByTestId('perf-daily-row').count() === 7 && /Weekly Total/.test(await page.getByTestId('perf-daily-total').innerText()), `${label}: ${who}: a row for each of the seven dates and the weekly total`);
+      check(await page.getByTestId('perf-employee-row').count() === 0, `${label}: ${who}: and not the one-row-per-employee table`);
+    }
+    check(new Set(seen).size === 3, `${label}: the three job roles do not get the same report`, seen);
+    await page.getByRole('button', { name: /Download Individual PDF/ }).click();
+    await page.waitForFunction(() => true);
+    await page.waitForTimeout(300);
+    check(lastCall('/employee-performance/pdf').query.layout === 'weekly' && lastCall('/employee-performance/pdf').query.scope === 'INDIVIDUAL', `${label}: the individual PDF of a weekly report asks for the date-by-date landscape layout`, lastCall('/employee-performance/pdf').query);
+    await page.getByRole('button', { name: 'Monthly', exact: true }).click();
+    await page.getByTestId('perf-view').click();
+    await page.getByTestId('perf-report').waitFor();
+    check(await page.getByTestId('perf-daily-table').count() === 0, `${label}: Monthly keeps the one-row table (the date-by-date table is for the Weekly report)`);
+    await page.getByRole('button', { name: 'Weekly', exact: true }).click();
 
     // the other states
     await page.getByRole('button', { name: 'Weekly', exact: true }).click();
