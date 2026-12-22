@@ -108,10 +108,12 @@ const DRIFT_Y: [number, number] = [-8, -2];
 const DEPTH: [number, number] = [0.2, 0.8];
 function floaters(fs: Floater[], w: number, h: number): Layer {
   const scale = Math.min(2.4, Math.max(0.35, Math.sqrt((w * h) / (390 * 420))));
+  // in a low band (the final-offer strip, the pop-up's header) the shapes are smaller, so they pass behind the words instead of covering them
+  const small = Math.min(1, Math.max(0.55, h / 300));
   const ps: Sprite[] = [];
   for (const f of fs) {
     for (let i = 0; i < Math.round(f.n * scale); i++) {
-      ps.push({ f, x: rnd(0, w), y: rnd(0, h), vx: rnd(...(f.vx ?? DRIFT_X)), vy: rnd(...(f.vy ?? DRIFT_Y)), s: rnd(...f.s), a: rnd(0, TAU),
+      ps.push({ f, x: rnd(0, w), y: rnd(0, h), vx: rnd(...(f.vx ?? DRIFT_X)), vy: rnd(...(f.vy ?? DRIFT_Y)), s: rnd(...f.s) * (f.shape === 'dot' ? 1 : small), a: rnd(0, TAU),
         va: f.spin ? rnd(-f.spin, f.spin) : 0, ph: rnd(0, TAU), al: rnd(...f.al), col: pick(f.col), z: rnd(...(f.z ?? DEPTH)) });
     }
   }
