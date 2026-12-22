@@ -409,3 +409,12 @@ server. A version published with offers keeps exactly what was published.
 * **The server decides the amount**: the client page shows an estimate; `proposal_public_answer` computes the discount, the GST on the reduced
   amount and the payable total, stores them on the response (`offer_pct`, `offer_discount`, `payable_total`) and writes them in the note the
   Business Associate receives. After the deadline the page shows no offer and the answer applies none. The browser never sends an amount.
+
+## Automatic offer (20270604000400)
+
+* The owner's rule: every proposal gets an offer on every product. On the client's **first visit** to the link (not the Business Associate's
+  preview) the server sets a random whole 5–10 %, valid until 23:59 India time on the third day after (never beyond the proposal's validity).
+* Once per proposal: it is not renewed after its deadline and never restarted after the Business Associate changed or removed it
+  (`quotation_proposals.offer_decided`). The Business Associate can still change or remove it in the Client offer box.
+* Every product takes an offer up to 10 % without a separate limit; an approved limit below the offer still applies, and a line with its own
+  discount takes none (no stacking). The server computes the amounts and enforces the deadline as before.
