@@ -255,7 +255,8 @@ try {
     await page.getByTestId('croc-mapping-check').getByText(/✓ Sales/).waitFor();
     check(await page.getByText(/Names are not proof of identity/).isVisible(), `${label}: the check reminds that names are not proof`);
     await page.getByRole('button', { name: /Propose mapping/ }).click();
-    await page.getByText('Waiting for approval').waitFor();
+    // scoped to the mapping row: the selected branch's summary sentence can also say "waiting for approval", and an unscoped text match then hits two elements
+    await page.getByTestId('croc-mapping').getByText('Waiting for approval').waitFor();
     check(lastCall('POST', '/crocodial/mappings').body.externalEmployeeId === 4138 && lastCall('POST', '/crocodial/mappings').body.profileId === SACHIN, `${label}: the mapping is proposed with the Crocodial id and the CRM employee`);
     await page.getByRole('button', { name: 'Approve' }).click();
     await page.getByText(/Approved by Root/).waitFor();
@@ -267,6 +268,7 @@ try {
     await page.getByText(/past activity now counts/).waitFor();
     const all = lastCall('POST', '/crocodial/mappings/mmmmmmmm-0000-4000-8000-000000000001/count-from');
     check(all && all.body.from === null, `${label}: "Count all past activity" asks the server to count from the first stored record`, all?.body);
+    await page.getByTestId('croc-count-from').getByText(/1 Jun 2026/).waitFor(); // the toast comes before the card is reloaded
     check(await page.getByTestId('croc-count-from').getByText(/1 Jun 2026/).isVisible(), `${label}: the new start is shown`);
     check(await page.getByTestId('croc-audit').getByText(/activity start date changed · Root/).isVisible(), `${label}: and the change is in the history`);
     check(await page.getByTestId('croc-count-from').getByRole('button', { name: 'Use this date' }).isDisabled(), `${label}: a date must be chosen first`);
@@ -403,6 +405,7 @@ try {
     const shownBefore = (await appDialogs(page)).length;
     await wbRow.getByTestId('croc-link-remove').click();
     await page.getByText(/Whatsbox · Support unlinked/).waitFor();
+    await wbRow.waitFor({ state: 'detached' }); // the toast comes before the list is reloaded
     check(lastCall('DELETE', '/crocodial/department-links/llllllll-0000-4000-8000-000000000002') && await wbRow.count() === 0
       && state.o.departmentLinks.some(l => l.departmentName === 'M Pillar'), `${label}: confirming unlinks only that department; the other link stays`);
     const asked = (await appDialogs(page)).slice(shownBefore).join(' | ');
@@ -425,6 +428,7 @@ try {
     await rmBox.getByLabel(/Type M Pillar to confirm/).fill('m pillar');
     await rmBox.getByRole('button', { name: 'Remove permanently' }).click();
     await page.getByText(/M Pillar was removed/).waitFor();
+    await page.getByTestId('croc-connection').first().waitFor({ state: 'detached' }); // the toast comes before the list is reloaded
     check(lastCall('POST', `/crocodial/connections/cccccccc-0000-4000-8000-000000000001/remove`)?.body.confirmName === 'm pillar' && !(await page.getByTestId('croc-connection').count()),
       `${label}: Remove permanently asks the server with the typed name, and the connection is gone from the page`);
     check(errors.length === 0, `${label}: no script errors`, errors);
