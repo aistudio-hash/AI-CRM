@@ -385,6 +385,42 @@ reset role;
 update catalog_packages set price = null where service_name like 'Template Approval%';
 drop function test.qpt_offers(jsonb);
 
+\echo '   offers: default recommendations by industry, with or without research (20270604000100)'
+\i supabase/migrations/20270604000100_proposal_industry_recommendations.sql
+\i supabase/migrations/20270604000100_proposal_industry_recommendations.sql
+create or replace function test.qpt_offers(p_items jsonb) returns jsonb language sql as $f$
+  select private.proposal_offers(p, jsonb_populate_record(q, jsonb_build_object('items', p_items)))
+    from quotation_proposals p join ba_quotations q on q.id = p.quotation_id where p.id = test.qp('p1') $f$;
+-- a jeweller (Ruby Jewellers) with no research at all: the industry defaults are still offered, as growth opportunities (no problem invented)
+update ba_research_reports set report = '{}'::jsonb where contact_id = (select contact_id from quotation_proposals where id = test.qp('p1'));
+select test.check((select count(*) filter (where t ->> 'service' = 'AIQR') = 1 and count(*) filter (where t ->> 'service' = 'Gold Rate Automation') = 1
+                      and count(*) filter (where t ->> 'service' = 'WhatsApp Chatbot') = 1
+                      and bool_and(coalesce(t ->> 'challenge', '') = '' and t ->> 'status' in ('PRICED', 'REQUEST_PRICE'))
+                   from test.qpt_offers('[{"packageId":"WP-API-A01","name":"WhatsApp API Panel"}]') o, jsonb_array_elements(o) t),
+  'offers: a jeweller without research gets AIQR, Gold Rate Automation and WhatsApp Chatbot, with no research problem invented');
+select test.check((select count(*) filter (where t ->> 'service' ~* '^(aiqr|whatsapp chatbot)') = 0
+                   from test.qpt_offers('[{"name":"AI QR"},{"name":"WhatsApp Chatbot"}]') o, jsonb_array_elements(o) t),
+  'offers: a service already in the quotation is never recommended (AI QR written with a space too)');
+select test.check((select count(*) filter (where t ->> 'service' ~* '^(booking automation|lead calling automation|petpooja)') = 0
+                   from test.qpt_offers('[]') o, jsonb_array_elements(o) t),
+  'offers: no default of another industry for a jeweller');
+select test.check((select count(*) filter (where t ->> 'price' is not null) = 0 from test.qpt_offers('[]') o, jsonb_array_elements(o) t
+                    where t ->> 'service' in ('AIQR', 'Gold Rate Automation')),
+  'offers: no price is invented for a package without a standard price (Request Price until the BA prices it)');
+select test.login('sq_ba');
+select test.check((select x ->> 'status' = 'PRICED' and (x ->> 'price')::numeric = 4000 and x ->> 'source' = 'CATALOGUE'
+                   from jsonb_array_elements(proposal_set_recommendations(test.qp('p1'),
+                          format('[{"ref":"%s","price":4000}]', (select x ->> 'ref' from jsonb_array_elements(proposal_recommendations(test.qp('p1'))) x where x ->> 'service' = 'AIQR'))::jsonb)) x
+                   where x ->> 'service' = 'AIQR'), 'the Business Associate prices an industry default before publishing');
+reset role;
+-- the restaurant's quotation context: Petpooja, AIQR and the chatbot (the industry comes from the customer)
+select test.check((select count(*) filter (where t ->> 'service' ~* '^petpooja') = 1 and count(*) filter (where t ->> 'service' = 'AIQR') = 1
+                   from quotation_proposals p, ba_quotations q, customers c,
+                        jsonb_array_elements(private.proposal_offers(p, jsonb_populate_record(q, jsonb_build_object('customer_id', c.id, 'items', '[]'::jsonb)))) t
+                   where p.id = test.qp('p1') and q.id = p.quotation_id and c.company = 'Spice Route Restaurant'),
+  'offers: a restaurant gets Petpooja Integration and AIQR by default');
+drop function test.qpt_offers(jsonb);
+
 select test.check((select contact_id is not null from quotation_proposals where id = test.qp('p1')), 'the proposal has its contact');
 update quotation_proposals set contact_id = null where id = test.qp('p1');
 select test.check((select contact_id = (select c.id from ba_contacts c where c.lead_id = p.customer_id) from quotation_proposals p where p.id = test.qp('p1'))

@@ -69,7 +69,7 @@ try {
   check(await recs.getByText('Missed customer enquiries').isVisible() && await recs.getByText('WhatsApp Chatbot').isVisible()
         && await recs.getByText('Customers cannot message you on WhatsApp').count() === 0 && await recs.getByText('WhatsApp API Panel').count() === 0,
     'Problem -> Solution: an identified problem with a NEW service; the quoted WhatsApp API Panel is never recommended (even an old "included" offer)');
-  check(await recs.getByText('Template Approval').isVisible() && await recs.getByText('Why we suggest it').isVisible(), 'a catalogue service without a research problem is recommended with its reason, never labelled as a problem');
+  check(await recs.getByText('Template Approval').isVisible() && await recs.getByText('Growth opportunity').isVisible(), 'a catalogue service without a research problem is recommended with its reason, never labelled as a problem');
   const total = () => page.getByTestId('quote-total').innerText();
   // the total counts to its new value in about 200 ms
   const totalBecomes = async x => { for (let i = 0; i < 20 && !(await total()).includes(x); i++) await page.waitForTimeout(50); return (await total()).includes(x); };
