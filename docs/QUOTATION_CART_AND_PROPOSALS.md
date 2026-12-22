@@ -410,6 +410,19 @@ server. A version published with offers keeps exactly what was published.
   amount and the payable total, stores them on the response (`offer_pct`, `offer_discount`, `payable_total`) and writes them in the note the
   Business Associate receives. After the deadline the page shows no offer and the answer applies none. The browser never sends an amount.
 
+## Premium industry themes, trusted brands and the offer popup layout
+
+* **Themes** (`server/proposals/theme.ts`), picked from the lead's business category when the link is opened (also for links already sent):
+  jewellery (champagne gold, ivory, black), restaurant and café, bakery (pastel pink, peach, cream), salon and spa (rose gold, blush, beige),
+  healthcare (white, teal, soft blue), education (navy, royal blue), real estate (charcoal, gold, ivory), retail and fashion (black, white, lavender),
+  technology (midnight blue, electric purple), manufacturing (steel grey, navy). Each has its own heading font, hero pattern and icon; every
+  preset passes the readability test. Jewellery, salon and real estate names shimmer; every hero has a slowly drifting accent glow.
+* **Trusted by Leading Brands** (`src/components/quotations/ProposalProof.tsx`): a moving logo row. A client logo shows only when its approved
+  file is at `public/logos/clients/<file>.png` (tanishq, reliance-trends, malabar-gold, png-jewellers, bharati-vidyapeeth, lodha,
+  jk-shah-classes, kolte-patil); a missing file is not drawn and the heading hides when none exist. The Amuwa group's own logos follow.
+* **Customer reviews**: shown only from `TESTIMONIALS` in the same file (approved quotes and photos only); empty today, so hidden.
+* **Offer popup** with a live offer: "Your exclusive business offer", "Unlock N% Savings", the deadline and time left, original quotation struck
+  through, special discount, final payable amount and "You save", then Accept Offer / Negotiate Offer. All animations stop with reduced motion.
 ## Automatic offer (20270604000400)
 
 * The owner's rule: every proposal gets an offer on every product. On the client's **first visit** to the link (not the Business Associate's
