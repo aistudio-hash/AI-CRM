@@ -156,6 +156,7 @@ try {
   await phone.waitForTimeout(300);
   check(Math.abs(await phone.evaluate(() => document.getElementById('solutions').getBoundingClientRect().top)) < 40, 'a #solutions link scrolls to the section once the content has loaded');
   check(!(await phone.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)), 'nothing scrolls sideways at 390 px');
+  check(await phone.locator('#brands [data-brand]').evaluateAll(els => els.length === 9 && els.every(e => e.scrollWidth <= e.clientWidth && e.lastElementChild.scrollWidth <= e.lastElementChild.clientWidth)), 'every brand name fits inside its card on a phone');
   check(await phone.getByRole('button', { name: 'View Your Offer', exact: true }).last().isVisible(), 'a compact cart bar stays at the bottom on a phone');
   await phone.route('**/api/v1/public/proposals/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: snapshot({ insights: {}, offers: [] }) }) }));
   await phone.goto(`${base}/?t=${'E'.repeat(40)}`);
