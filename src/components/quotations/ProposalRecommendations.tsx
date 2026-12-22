@@ -67,7 +67,7 @@ export const ProposalRecommendations: React.FC<{ proposalId: string; editable: b
             return (
               <li key={r.ref} className={`p-3 grid gap-2 md:grid-cols-[1fr_1fr_auto] md:items-start text-sm ${row.include ? '' : 'opacity-60'}`}>
                 <div>
-                  <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">{r.challenge ? 'Identified problem' : 'Why we suggest it'}</p>
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">{r.challenge ? 'Identified problem' : 'Growth opportunity'}</p>
                   <p className="text-slate-800 break-words">{r.challenge || r.benefit}</p>
                 </div>
                 <div>

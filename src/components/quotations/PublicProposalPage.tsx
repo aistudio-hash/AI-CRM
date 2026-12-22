@@ -371,7 +371,8 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
           <div id="solutions" className="scroll-mt-2 mt-6">
             <h3 className="text-lg sm:text-xl" style={{ color: t.primary, ...display }}>Business problems. Our solutions.</h3>
             <p className="mt-0.5 mb-3 text-sm" style={{ color: t.muted }}>
-              {addable.length ? 'New Amuwa services, outside your quotation, for what we found. Add one and it moves into your quotation.'
+              {(addable.length || askable) && !offers.some(o => o.challenge) ? `Suggested growth opportunities for a business like yours, outside your quotation.${addable.length ? ' Add one and it moves into your quotation.' : ` Use Request Price and ${ba} will send you the price.`}`
+                : addable.length ? 'New Amuwa services, outside your quotation, for what we found. Add one and it moves into your quotation.'
                 : askable ? `We found Amuwa services for these problems. Use Request Price and ${ba} will send you the price.`
                 : unpriced.length ? `These problems have no matching Amuwa product yet. ${ba} will talk them through with you.`
                 : hasResearch ? 'We found no additional services you need beyond your quotation. Your quotation is below.'
@@ -380,7 +381,7 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
             {[...available, ...unpriced].map(o => (
               <li key={o.key} className="pp-reveal pp-in grid grid-cols-[1fr_auto_1.2fr] items-stretch gap-1.5 sm:gap-3">
                 <div className={`${cardCls} p-3 sm:p-4`} style={{ background: t.background, borderColor: `${t.muted}33` }}>
-                  <p className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider" style={{ color: t.muted }}>{o.challenge ? 'Identified problem' : 'Why we suggest it'}</p>
+                  <p className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider" style={{ color: t.muted }}>{o.challenge ? 'Identified problem' : 'Growth opportunity'}</p>
                   {(() => { const c = split(o.challenge || o.benefit || ''); return <p className="mt-1 text-sm sm:text-[15px] font-semibold leading-snug line-clamp-5 break-words">{c.title || c.body}</p>; })()}
                 </div>
                 <div className="flex items-center justify-center" aria-hidden="true"><span className="w-7 h-7 rounded-full flex items-center justify-center text-white shadow-sm" style={{ background: t.primary }}><ArrowRight className="pp-arrow w-3.5 h-3.5" /></span></div>
