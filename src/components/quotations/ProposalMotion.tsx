@@ -216,7 +216,16 @@ export function introPending(): boolean {
 export const Countdown: React.FC<{ until: string; onEnd?: () => void }> = ({ until, onEnd }) => {
   const end = new Date(until).getTime();
   const [now, setNow] = useState(() => Date.now());
-  useEffect(() => { const id = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(id); }, []);
+  // each tick is set for just after the next whole second of the time left: a plain one-second interval drifts by a few milliseconds, and the
+  // clock would then show the same second twice and skip the next
+  useEffect(() => {
+    let id = 0;
+    const wait = () => { const left = end - Date.now(); return left > 0 ? (left % 1000) + 25 : -1; };
+    const tick = () => { setNow(Date.now()); const w = wait(); if (w >= 0) id = window.setTimeout(tick, w); };
+    const w = wait();
+    if (w >= 0) id = window.setTimeout(tick, w);
+    return () => window.clearTimeout(id);
+  }, [end]);
   const left = Math.max(0, end - now); const over = left === 0;
   const done = useRef(false);
   useEffect(() => { if (over && !done.current) { done.current = true; onEnd?.(); } }, [over, onEnd]);

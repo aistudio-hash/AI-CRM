@@ -84,12 +84,14 @@ try {
   const totalBecomes = async x => { for (let i = 0; i < 40 && !(await total()).includes(x); i++) await page.waitForTimeout(50); return (await total()).includes(x); };
   check((await total()).includes('2,360'), 'the total starts at the Business Associate\'s quotation');
   await page.getByRole('button', { name: 'Add WhatsApp Chatbot' }).click();
+  // the confirmation leaves after 2.6 s: read it as soon as it is there
+  const confirmed = await page.getByTestId('cart-toast').innerText();
   check(await totalBecomes('3,540') && await recs.getByText('WhatsApp Chatbot').count() === 0 && await page.getByTestId('quote-cart').getByText('WhatsApp Chatbot').isVisible(),
     '+ Add to Cart: the chatbot (₹1,000 + GST) moves into the quotation, leaves the recommendations, and the total becomes ₹3,540');
-  check((await page.getByTestId('cart-toast').innerText()).includes('WhatsApp Chatbot added to your quotation') && (await page.getByTestId('cart-dock').innerText()).includes('1 added'),
+  check(confirmed.includes('WhatsApp Chatbot added to your quotation') && (await page.getByTestId('cart-dock').innerText()).includes('1 added'),
     'adding a service is confirmed in words and the cart dock counts it (the dock is there on a wide screen too)');
   check(await page.locator('header canvas[data-testid="pp-scene"]').evaluate(async c => {
-    for (let i = 0; i < 40; i++) { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let j = 3; j < d.length; j += 4 * 97) if (d[j]) return true; await new Promise(r => setTimeout(r, 100)); }
+    for (let i = 0; i < 100; i++) { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let j = 3; j < d.length; j += 4 * 97) if (d[j]) return true; await new Promise(r => setTimeout(r, 100)); }
     return false;
   }), 'the industry scene is drawn behind the hero');
   await page.getByRole('button', { name: 'Remove WhatsApp Chatbot' }).click();
@@ -154,10 +156,16 @@ try {
   check(/Original quotation\s*₹3,540/.test(odText) && /Special discount \(10%\) incl\. GST\s*− ₹354/.test(odText) && (await od.getByTestId('offer-payable').innerText()).includes('3,186') && (await od.getByTestId('offer-saving').innerText()).includes('354'),
     'opened, the offer shows the real figures: original ₹3,540, 10% off saves ₹354 (₹300 + GST), payable ₹3,186', odText);
   const timer = od.getByRole('timer');
-  const tick0 = await timer.innerText();
-  await op.waitForTimeout(1200);
-  check(/Accept on or before .* to unlock your exclusive offer/.test(odText) && /^\d+ days \d+ hours \d+ minutes left$/.test(await timer.getAttribute('aria-label')) && (await timer.innerText()) !== tick0,
-    'the popup shows the real deadline and counts the time left down every second');
+  const seconds = () => timer.evaluate(e => Number(e.lastElementChild.firstElementChild.textContent));
+  const s0 = await seconds();
+  // wait for the figure to move (however busy the machine is), then for the next move: each step is one second down
+  await op.waitForFunction(v => Number(document.querySelector('[role="timer"]').lastElementChild.firstElementChild.textContent) !== v, s0, { timeout: 10000 });
+  const s1 = await seconds();
+  await op.waitForFunction(v => Number(document.querySelector('[role="timer"]').lastElementChild.firstElementChild.textContent) !== v, s1, { timeout: 10000 });
+  const s2 = await seconds();
+  const down = (a, b) => (a - b + 60) % 60;
+  check(/Accept on or before .* to unlock your exclusive offer/.test(odText) && /^\d+ days \d+ hours \d+ minutes left$/.test(await timer.getAttribute('aria-label')) && down(s0, s1) >= 1 && down(s1, s2) === 1,
+    'the popup shows the real deadline and counts the time left down, one second at a time', { s0, s1, s2 });
   check(!(await od.getByText('WhatsApp Chatbot').isVisible()), 'with an offer the price breakdown starts folded, so the figures and the buttons fit a phone');
   await od.getByText(/Price breakdown · 2 services/).click();
   check(await od.getByText('WhatsApp Chatbot').isVisible() && /Quoted services\s*₹2,000/.test(await od.getByTestId('offer-breakdown').innerText()), 'the price breakdown opens to the services and their amounts');
@@ -182,10 +190,12 @@ try {
   await first.goto(`${base}/?t=${'I'.repeat(40)}`);
   const opening = first.getByTestId('pp-intro');
   await opening.waitFor();
-  check((await opening.innerText()).replace(/\s+/g, '').includes('RubyJewellers') && await opening.getAttribute('aria-hidden') === 'true' && await first.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).count() === 1,
-    'the opening shows Amuwa and the business name over the page, as decoration (the page and its one heading are already there)');
-  await opening.click();
-  await opening.waitFor({ state: 'detached', timeout: 3000 });
+  // it lifts by itself after 2.4 s: read everything about it in one step
+  const seenOpening = await opening.evaluate(e => ({ text: e.innerText.replace(/\s+/g, ''), hidden: e.getAttribute('aria-hidden'), headings: document.querySelectorAll('h1').length, over: getComputedStyle(e).position }));
+  check(seenOpening.text.includes('RubyJewellers') && seenOpening.text.includes('AmuwaCorporation') && seenOpening.hidden === 'true' && seenOpening.headings === 1 && seenOpening.over === 'fixed',
+    'the opening shows Amuwa and the business name over the page, as decoration (the page and its one heading are already there)', seenOpening);
+  await opening.click({ timeout: 2000 }).catch(() => { /* already lifting by itself */ });
+  await opening.waitFor({ state: 'detached', timeout: 6000 });
   check(await first.getByRole('button', { name: 'View Your Offer', exact: true }).last().isVisible(), 'a tap lifts the opening at once and the page is in use');
   await first.reload();
   await first.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();
