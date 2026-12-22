@@ -8,7 +8,7 @@ import type { AddressInfo } from 'node:net';
 const id = '11111111-1111-4111-8111-111111111111';
 const wav = Buffer.concat([Buffer.from('RIFF'), Buffer.from([0x24, 0, 0, 0]), Buffer.from('WAVEfmt '), Buffer.alloc(40, 1)]);
 const test = { id, applicationId: '33333333-3333-4333-8333-333333333333', vacancy: 'Telecaller', prompt: 'Please introduce yourself.', status: 'REQUESTED', maxSeconds: 60, maxBytes: 3145728, requestedAt: '2026-12-22T10:00:00Z', submittedAt: null };
-let reserved: { provider: string; bucket: string; path: string | null; size: number | null } = { provider: 'SUPABASE', bucket: 'career-resumes', path: null, size: null };
+let reserved: { provider: string; bucket: string; path: string | null; size: number | null } = { provider: 'SUPABASE', bucket: 'career-voice', path: null, size: null };
 let status = 'REQUESTED';
 let completed = 0; let stored: Uint8Array | null = null; const removed: string[] = [];
 const server = http.createServer(async (req, res) => {
@@ -30,7 +30,7 @@ try {
   const caller = { rpc: async (name: string, args: { p_id: string; p_data: { action: string; size_bytes?: number; storage_provider?: string } }) => {
     assert.equal(name, 'career_voice_test');
     if (args.p_id !== id) return { data: null, error: { code: 'P0001', message: 'NOT_FOUND: Voice test not found.' } };
-    if (args.p_data.action === 'BEGIN') reserved = { provider: args.p_data.storage_provider!, bucket: 'career-resumes', path: `candidate/voice/upload-${args.p_data.size_bytes}.wav`, size: args.p_data.size_bytes! };
+    if (args.p_data.action === 'BEGIN') reserved = { provider: args.p_data.storage_provider!, bucket: 'career-voice', path: `candidate/voice/upload-${args.p_data.size_bytes}.wav`, size: args.p_data.size_bytes! };
     return { data: { ...test, status, upload: reserved }, error: null };
   } } as unknown as SupabaseClient;
   const storage = new StorageRepository();
