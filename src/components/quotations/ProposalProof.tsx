@@ -28,7 +28,7 @@ const edgeFade = { maskImage: 'linear-gradient(90deg, transparent, #000 8%, #000
 export const TrustedBrands: React.FC<{ theme: ProposalTheme; heading: React.CSSProperties }> = ({ theme: t, heading }) => {
   const row = (dupe: boolean) => CLIENT_BRANDS.map(b => (
     <li key={`${dupe ? 'd-' : ''}${b.file}`} aria-hidden={dupe || undefined} data-brand={dupe ? undefined : b.file}
-      className={`pp-logo mr-3 sm:mr-4 w-44 shrink-0 rounded-2xl border bg-white px-3 pt-3 pb-2.5 text-center${dupe ? ' pp-dupe' : ''}`} style={{ borderColor: `${t.accent}40` }}>
+      className={`pp-logo mr-3 sm:mr-4 min-w-[11rem] shrink-0 rounded-2xl border bg-white px-3 pt-3 pb-2.5 text-center${dupe ? ' pp-dupe' : ''}`} style={{ borderColor: `${t.accent}40` }}>
       <span className="flex h-16 items-center justify-center">
         <img src={`/logos/clients/${b.file}.png`} alt="" width={b.width} style={{ width: b.width }} className="h-auto max-h-16 object-contain" />
       </span>
