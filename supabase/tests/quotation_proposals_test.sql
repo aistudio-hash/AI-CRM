@@ -443,6 +443,57 @@ select test.check((select (proposal_public_answer(test.qptok(), p.version, 'ACCE
   'the client adds a live default to the quotation and accepts (Rs 4,000 + 18 % GST, priced by the server)');
 reset role;
 
+\echo '   the offer: the BA sets it within the approved discount limits, the server applies it until its deadline (20270604000300)'
+\i supabase/migrations/20270604000300_proposal_offer.sql
+\i supabase/migrations/20270604000300_proposal_offer.sql
+set session_replication_role = replica;
+update ba_quotations set total = 2360, subtotal = 2000, tax_total = 360, gst_applicable = true where id = (select quotation_id from quotation_proposals where id = test.qp('p1'));
+update quotation_proposals set response = 'NONE', response_version = null, expires_at = now() + interval '10 days' where id = test.qp('p1');
+set session_replication_role = origin;
+update catalog_packages set max_discount_pct = null where package_id = 'WP-API-A01';
+select test.check((select jsonb_array_length(private.proposal_offers(p, q)) <= 4 from quotation_proposals p join ba_quotations q on q.id = p.quotation_id where p.id = test.qp('p1')),
+  'the client page shows at most 4 recommendations');
+select test.login('sq_ba');
+select test.must_fail($$select proposal_set_offer(test.qp('p1'), 10, now() + interval '2 days')$$, 'no offer without an approved discount limit', 'approved discount limit');
+reset role;
+update catalog_packages set max_discount_pct = 10 where package_id = 'WP-API-A01';
+select test.login('sq_ba');
+select test.must_fail($$select proposal_set_offer(test.qp('p1'), 15, now() + interval '2 days')$$, 'an offer above the approved limit is refused', 'approved discount limit');
+select test.must_fail($$select proposal_set_offer(test.qp('p1'), 10, now() - interval '1 hour')$$, 'the deadline must be in the future', 'deadline in the future');
+select test.must_fail($$select proposal_set_offer(test.qp('p1'), 10, now() + interval '30 days')$$, 'the offer cannot outlast the proposal', 'beyond the proposal');
+select test.check((select (x ->> 'pct')::numeric = 10 and (x ->> 'eligibleLines')::int = 1 from proposal_set_offer(test.qp('p1'), 10, now() + interval '2 days') x),
+  'the Business Associate sets a 10 % offer within the approved limit');
+select test.login('sq_tm');
+select test.must_fail($$select proposal_set_offer(test.qp('p1'), 5, now() + interval '2 days')$$, 'nobody else sets the offer', 'NOT_FOUND|FORBIDDEN');
+reset role;
+select test.check((select exists (select 1 from audit_logs where action = 'PROPOSAL_OFFER_SET')), 'the offer is audited');
+select set_config('request.jwt.claims', '{"role":"service_role"}', false);
+set role service_role;
+select test.check((select (v -> 'offer' ->> 'pct')::numeric = 10 and v -> 'offer' -> 'lines' = '[true]'::jsonb
+                      and coalesce(bool_and(not (o ->> 'offerEligible')::boolean) filter (where o ->> 'service' = 'AIQR'), true)
+                   from proposal_public_view(test.qptok(), false) v left join lateral jsonb_array_elements(v -> 'offers') o on true group by v),
+  'the client sees the live offer and the lines it applies to; a service without a standard price is not discounted');
+select test.check((select (r ->> 'offerDiscount')::numeric = 200 and (r ->> 'payableTotal')::numeric = 2124
+                   from quotation_proposals p, proposal_public_answer(test.qptok(), p.version, 'ACCEPTED', 'Ravi', null, null) r where p.id = test.qp('p1')),
+  'accepting applies the offer on the server: Rs 2,000 less 10 % = Rs 1,800 + 18 % GST = Rs 2,124');
+reset role;
+select test.check((select offer_pct = 10 and offer_discount = 200 and payable_total = 2124 and note ~ 'Offer: 10 %'
+                   from quotation_proposal_responses where proposal_id = test.qp('p1') order by created_at desc limit 1), 'the Business Associate is told the offer and the payable amount');
+set session_replication_role = replica;
+update quotation_proposals set response = 'NONE', response_version = null, offer_until = now() - interval '1 minute' where id = test.qp('p1');
+set session_replication_role = origin;
+select set_config('request.jwt.claims', '{"role":"service_role"}', false);
+set role service_role;
+select test.check((select v -> 'offer' = 'null'::jsonb or not (v ? 'offer') from proposal_public_view(test.qptok(), false) v), 'after its deadline the client sees no offer');
+select test.check((select (r ->> 'offerDiscount')::numeric = 0 and (r ->> 'payableTotal')::numeric = 2360
+                   from quotation_proposals p, proposal_public_answer(test.qptok(), p.version, 'ACCEPTED', 'Ravi', null, null) r where p.id = test.qp('p1')),
+  'after its deadline the server applies no offer, whatever the browser shows');
+reset role;
+select test.login('sq_ba');
+select test.check((select x ->> 'pct' is null from proposal_set_offer(test.qp('p1'), 0, null) x), 'the Business Associate removes the offer');
+reset role;
+update catalog_packages set max_discount_pct = null where package_id = 'WP-API-A01';
+
 select test.check((select contact_id is not null from quotation_proposals where id = test.qp('p1')), 'the proposal has its contact');
 update quotation_proposals set contact_id = null where id = test.qp('p1');
 select test.check((select contact_id = (select c.id from ba_contacts c where c.lead_id = p.customer_id) from quotation_proposals p where p.id = test.qp('p1'))

@@ -84,7 +84,12 @@ const STYLE = `
   .pp-sheet{animation:pp-up .34s cubic-bezier(.2,.8,.2,1)}
   .pp-pop{animation:pp-pop .32s ease-out}
   .pp-arrow{animation:pp-nudge 1.8s ease-in-out infinite}
+  .pp-hero>*{animation:pp-up .6s cubic-bezier(.2,.8,.2,1) both}
+  .pp-hero>*:nth-child(2){animation-delay:.08s}.pp-hero>*:nth-child(3){animation-delay:.16s}.pp-hero>*:nth-child(4){animation-delay:.24s}.pp-hero>*:nth-child(5){animation-delay:.32s}
+  .pp-save{animation:pp-glow 2.4s ease-in-out infinite}
+  .pp-bump{animation:pp-pop .36s ease-out}
 }
+@keyframes pp-glow{0%,100%{box-shadow:0 0 0 0 rgba(255,255,255,0)}50%{box-shadow:0 0 0 6px var(--pp-ring)}}
 @keyframes pp-fade{from{opacity:0}to{opacity:1}}
 @keyframes pp-up{from{opacity:0;transform:translateY(28px) scale(.98)}to{opacity:1;transform:none}}
 @keyframes pp-pop{0%{transform:scale(1)}40%{transform:scale(1.14)}100%{transform:scale(1)}}
@@ -116,12 +121,12 @@ const Wrap: React.FC<{ children: React.ReactNode; className?: string }> = ({ chi
 const Part: React.FC<{ theme: ProposalTheme; id: string; kicker: string; title: string; lead?: string; children: React.ReactNode; tint?: boolean }> = ({ theme: t, id, kicker, title, lead, children, tint }) => {
   const look = lookOf(t);
   return (
-    <section id={id} aria-label={title} className="scroll-mt-2 py-8 lg:py-12" style={tint ? { backgroundColor: t.background, backgroundImage: `linear-gradient(${t.primary}0b, ${t.primary}0b)` } : undefined}>
+    <section id={id} aria-label={title} className="scroll-mt-2 py-6 lg:py-10" style={tint ? { backgroundColor: t.background, backgroundImage: `linear-gradient(${t.primary}0b, ${t.primary}0b)` } : undefined}>
       <Wrap className="pp-reveal">
         <p className="text-xs font-bold uppercase tracking-[0.22em]" style={{ color: ink(t.accent, t.background, t.primary) }}>{kicker}</p>
         <h2 className="mt-1 text-[22px] sm:text-[28px] leading-tight" style={{ color: t.primary, fontFamily: stack(look.display, t.font === 'serif'), fontWeight: look.weight }}>{title}</h2>
         {lead && <p className="mt-1.5 max-w-2xl text-sm sm:text-[15px] line-clamp-2" style={{ color: t.muted }}>{lead}</p>}
-        <div className="mt-4 sm:mt-6">{children}</div>
+        <div className="mt-3 sm:mt-5">{children}</div>
       </Wrap>
     </section>
   );
@@ -134,7 +139,7 @@ const split = (x: string) => { const i = x.indexOf(': '); return i > 0 && i < 80
 const NUMBER = /(₹?\d[\d,.]*\+?%?(?:\s(?:reviews|followers|stars?|years?))?)/;
 
 /** One row of "Your challenges. Our solutions.": a research challenge (may be empty) and the Amuwa service for it. */
-interface Row { key: number; challenge: string; service: string; benefit: string | null; plan: string | null; price: number | null; gstRate: number | null; included: boolean; noProduct?: boolean }
+interface Row { key: number; challenge: string; service: string; benefit: string | null; plan: string | null; price: number | null; gstRate: number | null; included: boolean; noProduct?: boolean; offerEligible?: boolean }
 
 export type ProposalAnswer = (kind: 'ACCEPTED' | 'CHANGES_REQUESTED', b: { name: string; note: string; website: string; addons: number[]; expectedPrice?: number }) => Promise<void>;
 
@@ -164,11 +169,12 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
   const offers = data.offers ?? [];
   // recommendations: only the new, priced services the database offers (the catalogue minus every quoted service, matched with the research);
   // never the quotation's own lines. An offer an older version still marks "included" is not offered.
-  const addable: Row[] = offers.filter((o: ProposalOffer) => !o.included && o.price !== null)
-    .map(o => ({ key: o.key, challenge: o.challenge, service: o.service ?? 'Amuwa service', benefit: o.benefit || o.description, plan: o.plan, price: o.price, gstRate: o.gstRate, included: false }));
+  const shownOffers = offers.filter((o: ProposalOffer) => !o.included && (o.price !== null || o.status === 'REQUEST_PRICE' || o.status === 'NO_PRODUCT')).slice(0, 4);
+  const addable: Row[] = shownOffers.filter((o: ProposalOffer) => o.price !== null)
+    .map(o => ({ key: o.key, challenge: o.challenge, service: o.service ?? 'Amuwa service', benefit: o.benefit || o.description, plan: o.plan, price: o.price, gstRate: o.gstRate, included: false, offerEligible: !!o.offerEligible }));
   // problems with a recommended service the client asks the price of (no standard price, none set by the BA), or with no Amuwa product yet
   // (20270602000100): never hidden for want of a price
-  const unpriced: Row[] = offers.filter((o: ProposalOffer) => !o.included && o.price === null && (o.status === 'REQUEST_PRICE' || o.status === 'NO_PRODUCT'))
+  const unpriced: Row[] = shownOffers.filter((o: ProposalOffer) => o.price === null)
     .map(o => ({ key: o.key, challenge: o.challenge, service: o.service ?? 'Amuwa service', benefit: o.benefit || o.description, plan: o.plan, price: null, gstRate: null, included: false, noProduct: o.status === 'NO_PRODUCT' }));
   const askable = unpriced.some(o => !o.noProduct);
   const competitors = ins.competitors ?? [];
@@ -191,6 +197,24 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
   const addTax = added.reduce((s, o) => s + addGst(o), 0);
   const total = inv.total + addNet + addTax;
   const shownTotal = useCountUp(total);
+  // the Business Associate's offer while it lasts: each eligible line loses pct % before GST and its GST in proportion (an estimate here;
+  // the database computes the payable amount again when the client answers, and applies nothing after the deadline)
+  const offer = data.offer && new Date(data.offer.until).getTime() > Date.now() ? data.offer : null;
+  const cut = (base: number, gst: number) => { const p = offer?.pct ?? 0; const d = Math.round(base * p) / 100; return { d, s: d + gst - Math.round(gst * (100 - p)) / 100 }; };
+  const offerParts = offer ? [
+    ...inv.lines.filter((_, i) => offer.lines[i]).map(l => cut(l.total - l.gst, l.gst)),
+    ...added.filter(o => o.offerEligible).map(o => cut(o.price ?? 0, addGst(o)))
+  ] : [];
+  const offerDiscount = offerParts.reduce((x, p) => x + p.d, 0);
+  const saving = offerParts.reduce((x, p) => x + p.s, 0);
+  const payable = total - saving;
+  const shownPayable = useCountUp(payable);
+  const shownSaving = useCountUp(saving);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { if (!offer) return; const id = window.setInterval(() => setNow(Date.now()), 30000); return () => window.clearInterval(id); }, [offer]);
+  const left = offer ? Math.max(0, new Date(offer.until).getTime() - now) : 0;
+  const leftText = left > 86400000 ? `${Math.floor(left / 86400000)}d ${Math.floor((left % 86400000) / 3600000)}h left` : `${Math.floor(left / 3600000)}h ${Math.floor((left % 3600000) / 60000)}m left`;
+  const untilText = offer ? new Date(offer.until).toLocaleString('en-IN', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }) : '';
 
   const [offerOpen, setOfferOpen] = useState(false);
   const [mode, setMode] = useState<'none' | 'accept' | 'changes'>('none');
@@ -268,11 +292,12 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
       </dl>
       <div className="mt-3 rounded-2xl p-4 text-white" style={{ background: t.primary, backgroundImage: pattern(look.motif) }}>
         <p className="text-xs font-semibold uppercase tracking-wider opacity-90">Final quotation value</p>
-        <p className="mt-0.5 text-[28px] font-extrabold tabular-nums" data-testid="quote-total">{money(shownTotal)}</p>
+        <p key={Math.round(total)} className="pp-bump mt-0.5 text-[28px] font-extrabold tabular-nums" data-testid="quote-total">{money(shownTotal)}</p>
+        {saving > 0 && <p className="text-sm font-semibold opacity-95">{offer?.pct}% offer: pay {money(payable)}</p>}
       </div>
       <p className="sr-only" aria-live="polite">Final quotation value {money(total)}</p>
       <p className="mt-3 flex items-center gap-1.5 text-sm" style={{ color: t.muted }}><Clock3 className="w-4 h-4" aria-hidden="true" /> Valid until {validText}</p>
-      <a href="#answer" onClick={goTo('answer')} className="mt-3 inline-flex w-full items-center justify-center gap-1.5 min-h-[44px] rounded-xl border-2 text-sm font-bold" style={{ borderColor: t.primary, color: t.primary }}>Go to your final offer <ArrowRight className="w-4 h-4" aria-hidden="true" /></a>
+      <button type="button" onClick={() => setOfferOpen(true)} className="mt-3 inline-flex w-full items-center justify-center gap-1.5 min-h-[44px] rounded-xl border-2 text-sm font-bold" style={{ borderColor: t.primary, color: t.primary }}><Gift className="w-4 h-4" aria-hidden="true" /> View Your Offer{offer ? ` · ${offer.pct}% off` : ''}</button>
     </div>
   );
 
@@ -295,7 +320,7 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
               <p className="text-xs opacity-85 text-right">{data.quotationNo}{data.revision > 1 ? ` · rev. ${data.revision}` : ''}{preview ? ' · preview' : ''}{data.quotationDate ? <><br />{day(data.quotationDate)}</> : null}</p>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-[1fr_auto] items-center gap-6 py-7 sm:py-10 lg:py-12">
-              <div className="max-w-2xl">
+              <div className="pp-hero max-w-2xl">
                 <p className="text-xs font-semibold uppercase tracking-[0.24em] opacity-85">A growth plan prepared for</p>
                 <h1 className="mt-2 text-[30px] sm:text-[40px] lg:text-[48px] leading-[1.05] break-words" style={display}>{biz.name}</h1>
                 {(biz.category || biz.city) && <div className="mt-3 flex flex-wrap gap-2">
@@ -348,8 +373,8 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
           {hasResearch ? (<>
             {ins.overview && researchCards.length === 0 && <p className="mb-3 text-[15px] leading-relaxed" style={{ color: t.text }} data-testid="research-overview">{ins.overview}</p>}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {researchCards.map(c => (
-                <div key={c.title} className={`${cardCls} pp-lift p-4`} style={card}>
+              {researchCards.map((c, ci) => (
+                <div key={c.title} className={`${cardCls} pp-reveal pp-lift p-4`} style={{ ...card, transitionDelay: `${ci * 70}ms` }}>
                   <div className="flex items-center gap-2.5">{tile(c.icon)}<h3 className="text-base font-bold" style={{ color: t.primary }}>{c.title}</h3></div>
                   <ul className="mt-3 space-y-2">{c.items.slice(0, 2).map((x, i) => { const p = split(x); return (
                     <li key={i} className="flex gap-2.5"><CheckCircle2 className="w-4 h-4 shrink-0 mt-1" aria-hidden="true" style={{ color: t.accent }} />
@@ -379,7 +404,7 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
                 : 'Your business research is not completed yet. Your quotation and its services are below.'}</p>
           {(available.length > 0 || unpriced.length > 0) && <ul className="space-y-2.5" data-testid="recommendations">
             {[...available, ...unpriced].map(o => (
-              <li key={o.key} className="pp-reveal pp-in grid grid-cols-[1fr_auto_1.2fr] items-stretch gap-1.5 sm:gap-3">
+              <li key={o.key} className="pp-reveal pp-in grid grid-cols-[1fr_auto_1.2fr] items-center gap-1.5 sm:gap-3">
                 <div className={`${cardCls} p-3 sm:p-4`} style={{ background: t.background, borderColor: `${t.muted}33` }}>
                   <p className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider" style={{ color: t.muted }}>{o.challenge ? 'Identified problem' : 'Growth opportunity'}</p>
                   {(() => { const c = split(o.challenge || o.benefit || ''); return <p className="mt-1 text-sm sm:text-[15px] font-semibold leading-snug line-clamp-5 break-words">{c.title || c.body}</p>; })()}
@@ -391,6 +416,7 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
                   {o.challenge && o.benefit && <p className="mt-0.5 text-xs sm:text-sm line-clamp-2" style={{ color: t.muted }}>{o.benefit}</p>}
                   {o.price !== null ? (<>
                     <p className="mt-1 text-sm font-bold tabular-nums">{money(o.price)}<span className="font-normal" style={{ color: t.muted }}>{o.plan ? ` · ${o.plan}` : ''}{inv.gstApplicable ? ' + GST' : ''}</span></p>
+                    {offer && o.offerEligible && <span className="mt-1 self-start rounded-full px-2 py-0.5 text-[11px] font-bold text-white" style={{ background: t.accent === t.primary ? t.text : t.primary }}>{offer.pct}% offer applies</span>}
                     <button type="button" disabled={answered} onClick={() => toggle(o.key)} aria-label={`Add ${o.service}`}
                       className="mt-2 sm:mt-auto inline-flex items-center justify-center gap-1 min-h-[44px] px-3 rounded-xl text-sm font-bold border-2 transition-colors disabled:opacity-60"
                       style={{ borderColor: t.primary, color: t.primary }}><Plus className="w-4 h-4" aria-hidden="true" /> Add to Cart</button>
@@ -491,8 +517,8 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
                 <div className="mb-3 rounded-2xl p-4 sm:p-5 text-white flex flex-wrap items-center gap-4" style={{ background: t.primary, backgroundImage: `radial-gradient(ellipse at 90% 0%, ${t.accent}55, transparent 60%), ${pattern(look.motif)}` }}>
                   <div className="flex-1 min-w-[10rem]"><p className="text-sm font-bold">Your personalised quotation</p><p className="mt-1 text-xs font-semibold uppercase tracking-wider opacity-90">Quotation amount</p>
                     <p className="text-[28px] font-extrabold tabular-nums leading-tight">{money(shownTotal)}</p>
-                    <p className="text-xs opacity-90">{inv.discountTotal > 0 ? `Includes your discount of ${money(inv.discountTotal)} · ` : ''}Valid until {validText}</p></div>
-                  <button type="button" onClick={() => setOfferOpen(true)} className="inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-xl bg-white font-bold" style={{ color: t.primary }}><Gift className="w-4 h-4" aria-hidden="true" /> View your final offer</button>
+                    <p className="text-xs opacity-90">{offer ? `${offer.pct}% offer until ${untilText} · ` : inv.discountTotal > 0 ? `Includes your discount of ${money(inv.discountTotal)} · ` : ''}Valid until {validText}</p></div>
+                  <button type="button" onClick={() => setOfferOpen(true)} className="inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-xl bg-white font-bold" style={{ color: t.primary }}><Gift className="w-4 h-4" aria-hidden="true" /> View Your Offer</button>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <button type="button" disabled={!onAnswer} onClick={() => open('accept')} className={`${primaryBtn} min-h-[52px] text-base`} style={{ background: t.primary }}><CheckCircle2 className="w-5 h-5" aria-hidden="true" /> Accept &amp; Proceed to Payment</button>
@@ -502,7 +528,7 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
             ) : (
               <form className={`${cardCls} p-5 sm:p-6 space-y-3`} style={card} onSubmit={e => { e.preventDefault(); void submit(); }}>
                 <p className="text-lg font-bold" style={{ color: t.primary }}>{mode === 'accept' ? `Accept ${data.quotationNo}` : 'Negotiate your quotation'}</p>
-                {mode === 'accept' && <p className="text-3xl font-extrabold tabular-nums" style={{ color: t.primary }}>{money(total)}</p>}
+                {mode === 'accept' && <p className="text-3xl font-extrabold tabular-nums" style={{ color: t.primary }}>{money(payable)}{saving > 0 && <span className="ml-2 align-middle text-sm font-semibold" style={{ color: t.muted }}>after your {offer?.pct}% offer</span>}</p>}
                 {added.length > 0 && <p className="text-sm" style={{ color: t.muted }}>Including the services you added: {added.map(o => o.service).join(', ')}.</p>}
                 <label className="block text-sm font-semibold" style={{ color: t.muted }}>Your name (optional)
                   <input className={field} style={fieldStyle} value={name} maxLength={120} onChange={e => setName(e.target.value)} autoComplete="name" /></label>
@@ -541,8 +567,8 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
       {!preview && !answered && <div className="lg:hidden h-24" aria-hidden="true" />}
       {!preview && !answered && (
         <div className="lg:hidden fixed inset-x-0 bottom-0 z-30 border-t px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex items-center gap-3 shadow-[0_-4px_16px_rgba(0,0,0,0.08)]" style={{ background: t.surface, borderColor: `${t.muted}33` }}>
-          <div className="min-w-0 flex-1"><p className="text-xs" style={{ color: t.muted }}>Total{added.length ? ` · ${added.length} added` : ''}</p><p className="text-lg font-extrabold tabular-nums" style={{ color: t.primary }}>{money(shownTotal)}</p></div>
-          <button type="button" onClick={() => setOfferOpen(true)} className="min-h-[48px] px-5 rounded-xl text-sm font-bold text-white" style={{ background: t.primary }}>View final offer</button>
+          <div className="min-w-0 flex-1"><p className="text-xs" style={{ color: t.muted }}>Total{added.length ? ` · ${added.length} added` : ''}</p><p className="text-lg font-extrabold tabular-nums" style={{ color: t.primary }}>{money(shownPayable)}{saving > 0 && <span className="ml-1.5 text-xs font-bold" style={{ color: t.muted }}>{offer?.pct}% off</span>}</p></div>
+          <button type="button" onClick={() => setOfferOpen(true)} className="min-h-[48px] px-5 rounded-xl text-sm font-bold text-white" style={{ background: t.primary }}>View Your Offer</button>
         </div>
       )}
 
@@ -552,9 +578,10 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
           <div className="pp-sheet w-full sm:max-w-md max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl shadow-2xl" style={{ background: t.surface, color: t.text }} onClick={e => e.stopPropagation()}>
             <div className="relative px-5 pt-5 pb-6 text-white rounded-t-3xl" style={{ background: t.primary, backgroundImage: `radial-gradient(ellipse at 100% 0%, ${t.accent}66, transparent 60%), ${pattern(look.motif)}` }}>
               <button ref={closeRef} type="button" onClick={() => setOfferOpen(false)} className="absolute right-3 top-3 w-11 h-11 inline-flex items-center justify-center rounded-full bg-white/15" aria-label="Close"><X className="w-5 h-5" /></button>
-              <p className="text-[11px] font-bold uppercase tracking-[0.22em] opacity-90">{inv.discountTotal > 0 ? 'Approved offer' : 'Your proposal'} · {data.quotationNo}</p>
-              <h2 id="final-offer-title" className="mt-1 text-2xl leading-tight" style={display}>Your final offer</h2>
-              <p className="mt-0.5 text-sm opacity-90">Your smarter business starts here.</p>
+              <p className="text-[11px] font-bold uppercase tracking-[0.22em] opacity-90">{offer ? 'Limited-time offer' : inv.discountTotal > 0 ? 'Approved offer' : 'Your proposal'} · {data.quotationNo}</p>
+              <h2 id="final-offer-title" className="mt-1 text-2xl leading-tight" style={display}>{offer ? `${offer.pct}% off for ${biz.name}` : 'Your offer'}</h2>
+              <p className="mt-0.5 text-sm opacity-90">{offer ? `Ends ${untilText} · ${leftText}` : 'Your smarter business starts here.'}</p>
+              {saving > 0 && <p className="pp-save mt-3 inline-flex items-baseline gap-2 rounded-2xl bg-white/15 px-4 py-2" data-testid="offer-saving"><span className="text-xs font-semibold uppercase tracking-wider">You save</span><span className="text-2xl font-extrabold tabular-nums">{money(shownSaving)}</span></p>}
             </div>
             <div className="p-5">
               <ul className="space-y-2 text-[15px]">
@@ -566,11 +593,14 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
                 <div className="flex justify-between"><dt style={{ color: t.muted }}>Additional services{added.length ? ` (${added.length})` : ''}</dt><dd className="tabular-nums">{added.length ? `+ ${money(addNet)}` : money(0)}</dd></div>
                 {inv.discountTotal > 0 && <div className="flex justify-between font-semibold" style={{ color: t.primary }}><dt>Approved discount</dt><dd className="tabular-nums">− {money(inv.discountTotal)}</dd></div>}
                 <div className="flex justify-between"><dt style={{ color: t.muted }}>GST</dt><dd className="tabular-nums">{inv.gstApplicable ? money(inv.taxTotal + addTax) : 'Not applicable'}</dd></div>
+                <div className="flex justify-between font-semibold"><dt>Total before offer</dt><dd className={`tabular-nums${saving > 0 ? ' line-through opacity-70' : ''}`}>{money(total)}</dd></div>
+                {saving > 0 && <div className="flex justify-between font-bold" style={{ color: t.primary }}><dt>Offer: {offer?.pct}% off{inv.gstApplicable ? ' (incl. GST)' : ''}</dt><dd className="tabular-nums">− {money(saving)}</dd></div>}
               </dl>
+              {offer && offerDiscount === 0 && <p className="mt-2 text-xs" style={{ color: t.muted }}>The {offer.pct}% offer applies to eligible services only; none of the selected services is eligible.</p>}
               <div className="mt-3 rounded-2xl p-4" style={{ background: `${t.primary}0f` }}>
                 <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: t.muted }}>Final payable amount</p>
-                <p className="text-[32px] font-extrabold tabular-nums leading-tight" style={{ color: t.primary }}>{money(total)}</p>
-                <p className="mt-1 flex items-center gap-1.5 text-sm font-semibold" style={{ color: t.primary }}><Clock3 className="w-4 h-4" aria-hidden="true" /> {inv.discountTotal > 0 ? 'This discounted offer is valid until' : 'This quotation is valid until'} {validText}.</p>
+                <p key={Math.round(payable)} className="pp-bump text-[32px] font-extrabold tabular-nums leading-tight" style={{ color: t.primary }} data-testid="offer-payable">{money(shownPayable)}</p>
+                <p className="mt-1 flex items-center gap-1.5 text-sm font-semibold" style={{ color: t.primary }}><Clock3 className="w-4 h-4" aria-hidden="true" /> {offer ? `Offer ends ${untilText} (${leftText}).` : `${inv.discountTotal > 0 ? 'This discounted offer is valid until' : 'This quotation is valid until'} ${validText}.`}</p>
               </div>
               {!answered && <div className="mt-4 grid grid-cols-1 gap-2">
                 <button type="button" disabled={!onAnswer} onClick={() => { setOfferOpen(false); open('accept'); }} className={primaryBtn} style={{ background: t.primary }}><CheckCircle2 className="w-5 h-5" aria-hidden="true" /> Accept &amp; Proceed to Payment</button>
