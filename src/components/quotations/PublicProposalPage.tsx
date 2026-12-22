@@ -10,7 +10,7 @@ import { Reviews, TrustedBrands } from './ProposalProof';
  * The client's web proposal (/proposal/<token>): no login, a single-scrolling sales page in the business's own industry theme (the server picks
  * the theme from the category: server/proposals/theme.ts industryTheme). Parts: introduction, Amuwa, the research (strengths, growth,
  * competitors, recommendations), each research challenge with its Amuwa solution (the client may add an approved package), the interactive
- * price, the Amuwa group's brands, the final offer, then accept or negotiate. Everything comes from the published snapshot; the server prices
+ * price, the brands Amuwa works with, the final offer, then accept or negotiate. Everything comes from the published snapshot; the server prices
  * any added service again, decides expiry and records the answer against the exact version shown.
  * The motion (the opening, the industry scene behind the hero, the reveals, the flight to the cart, the offer being opened, the celebration)
  * is in ProposalMotion.tsx and proposalFx.ts: decoration over a page that is complete without it.
@@ -549,7 +549,7 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
             </div>
             <div className={preview ? '' : 'lg:sticky lg:top-4'}>{Summary}</div>
           </div>
-          <TrustedBrands theme={t} />
+          <TrustedBrands theme={t} heading={display} />
           <Reviews theme={t} />
         </Part>
 

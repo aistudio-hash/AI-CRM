@@ -11275,3 +11275,23 @@ export interface SalesAutomationAuditEntry {
   request_id: string | null;
   ip: string | null;
 }
+
+// ---- Voice test for telecalling (migration 20270605000100) ----
+export type VoiceTestStatus = 'REQUESTED' | 'SUBMITTED' | 'PASSED' | 'FAILED' | 'CANCELLED';
+/** What HR sees. */
+export interface RecruiterVoiceTest {
+  id: string; applicationId: string; prompt: string; status: VoiceTestStatus; requestedAt: string; submittedAt: string | null;
+  reviewedAt: string | null; note: string | null; hasAudio: boolean; sizeBytes: number | null;
+}
+export interface RecruiterVoiceTests { canRequest: boolean; items: RecruiterVoiceTest[] }
+/** What the candidate sees: never the result or HR's note (a reviewed test only says REVIEWED). */
+export interface CandidateVoiceTest {
+  id: string; applicationId: string; vacancy: string; prompt: string; status: 'REQUESTED' | 'SUBMITTED' | 'REVIEWED';
+  maxSeconds: number; maxBytes: number; requestedAt: string; submittedAt: string | null;
+}
+export interface CandidateVoiceTests { items: CandidateVoiceTest[] }
+/** Where the browser sends the recording: the same shape as a resume upload (CareerUpload). */
+export interface CandidateVoiceUpload {
+  test: CandidateVoiceTest; bucket: string; path: string; provider: 'SUPABASE' | 'R2'; token?: string;
+  upload?: { url: string; headers: Record<string, string> };
+}

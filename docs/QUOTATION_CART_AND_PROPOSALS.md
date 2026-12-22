@@ -417,9 +417,10 @@ server. A version published with offers keeps exactly what was published.
   healthcare (white, teal, soft blue), education (navy, royal blue), real estate (charcoal, gold, ivory), retail and fashion (black, white, lavender),
   technology (midnight blue, electric purple), manufacturing (steel grey, navy). Each has its own heading font, hero pattern and icon; every
   preset passes the readability test. Jewellery, salon and real estate names shimmer; every hero has a slowly drifting accent glow.
-* **Trusted by Leading Brands** (`src/components/quotations/ProposalProof.tsx`): a moving logo row. A client logo shows only when its approved
-  file is at `public/logos/clients/<file>.png` (tanishq, reliance-trends, malabar-gold, png-jewellers, bharati-vidyapeeth, lodha,
-  jk-shah-classes, kolte-patil); a missing file is not drawn and the heading hides when none exist. The Amuwa group's own logos follow.
+* **Trusted by Leading Brands** (`src/components/quotations/ProposalProof.tsx`): one moving row of nine client brands, each with its logo and name:
+  Tanishq, Reliance Trends, Malabar Gold & Diamonds, PNG Jewellers, Bharati Vidyapeeth, Lodha, J.K. Shah Classes, Kolte-Patil Developers, Raymond.
+  The files are in `public/logos/clients/`, taken from the owner's brand logo reference. The Amuwa group's own logos are not shown. **Before a
+  release to `main` the owner confirms each business relationship and the permission to use each logo.**
 * **Customer reviews**: shown only from `TESTIMONIALS` in the same file (approved quotes and photos only); empty today, so hidden.
 * **Offer popup** with a live offer: "Your exclusive business offer", "Unlock N% Savings", the deadline and time left, original quotation struck
   through, special discount, final payable amount and "You save", then Accept Offer / Negotiate Offer. All animations stop with reduced motion.

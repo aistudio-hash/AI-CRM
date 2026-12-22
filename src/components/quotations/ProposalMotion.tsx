@@ -343,8 +343,8 @@ export const STYLE = `
   .pp-shimmer{background:linear-gradient(110deg,#fff 38%,var(--pp-shine) 47%,var(--pp-shine2,var(--pp-shine)) 54%,#fff 63%);background-size:260% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:pp-shine 6s ease-in-out infinite}
   .pp-marquee{animation:pp-scroll 32s linear infinite}
   .pp-marquee:hover{animation-play-state:paused}
-  .pp-logo{transition:transform .25s ease}
-  .pp-logo:hover{transform:scale(1.06)}
+  .pp-logo{transition:transform .25s ease,box-shadow .25s ease}
+  .pp-logo:hover{transform:translateY(-3px);box-shadow:0 10px 20px -14px rgba(0,0,0,.35)}
   .pp-row{animation:pp-up .55s cubic-bezier(.2,.8,.2,1) both}
   .pp-cta{position:relative;overflow:hidden}
   .pp-cta::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 35%,rgba(255,255,255,.4) 50%,transparent 65%);transform:translateX(-100%);animation:pp-sweep 3s ease-in-out infinite;pointer-events:none}
@@ -383,7 +383,7 @@ export const STYLE = `
   .pp-gift-open .pp-gift-rays{animation:pp-rays .75s ease-out forwards}
   .pp-gift-open .pp-gift-halo{animation:pp-flash .75s ease-out forwards}
 }
-@media (prefers-reduced-motion: reduce){.pp-marquee{flex-wrap:wrap;justify-content:center;width:100%!important}.pp-dupe{display:none}.pp-runner{display:none}}
+@media (prefers-reduced-motion: reduce){.pp-marquee{flex-wrap:wrap;justify-content:center;width:100%!important}.pp-logo{margin-bottom:.75rem}.pp-dupe{display:none}.pp-runner{display:none}}
 @keyframes pp-drift{0%{transform:translate3d(-4%,-3%,0) scale(1)}100%{transform:translate3d(4%,3%,0) scale(1.12)}}
 @keyframes pp-shine{0%,100%{background-position:100% 0}50%{background-position:0 0}}
 @keyframes pp-scroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}
