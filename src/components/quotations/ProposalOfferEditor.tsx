@@ -45,8 +45,8 @@ export const ProposalOfferEditor: React.FC<{ proposalId: string; editable: boole
     <div className="rounded-xl border border-slate-200 p-4" data-testid="proposal-offer">
       <p className="flex items-center gap-2 font-semibold text-slate-800"><Gift className="w-4 h-4 text-amber-600" aria-hidden="true" /> Client offer</p>
       <p className="mt-0.5 text-sm text-slate-600">
-        A discount with a deadline, shown as “View Your Offer” on the client page. It applies only to services whose approved discount limit allows it
-        {info?.maxPct != null ? ` (highest allowed here: ${info.maxPct} %)` : ''}, and stops at the deadline.
+        When the client first opens the link, an automatic 5–10 % offer starts on every product, valid until the end of the third day. Change or remove it
+        here; up to 10 % needs no approval, more needs an approved discount limit{info?.maxPct != null ? ` (highest allowed here: ${info.maxPct} %)` : ''}. It stops at the deadline.
       </p>
       {info?.active && info.pct && info.until && <p className="mt-2 text-sm font-semibold text-emerald-700">Live: {info.pct} % until {when(info.until)} · applies to {info.eligibleLines} of {info.lines} quoted services.</p>}
       {info?.pct && !info.active && info.until && <p className="mt-2 text-sm font-semibold text-slate-500">Ended on {when(info.until)}.</p>}
