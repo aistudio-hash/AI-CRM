@@ -64,6 +64,7 @@ try {
   const inAnalysis = await page.locator('#research').evaluate(r => !!r.querySelector('#solutions'));
   const inPackage = await page.locator('#pricing').evaluate(r => !!r.querySelector('#brands'));
   check(inAnalysis && inPackage, 'challenges and solutions sit in the business analysis; the brands in the package');
+  check(await page.getByText('Trusted by Leading Brands').count() === 0 && await page.locator('#brands img[src*="/logos/clients/"]').count() === 0, 'client logos that are not on the server are not drawn, and their heading hides (no invented logos)');
   check(await page.getByText('Rated 4.6 on Google from 120 reviews').isVisible() && await page.getByText('Gold Palace').first().isVisible(), 'the research shows strengths and competitors');
   const recs = page.getByTestId('recommendations');
   check(await recs.getByText('Missed customer enquiries').isVisible() && await recs.getByText('WhatsApp Chatbot').isVisible()
@@ -125,14 +126,15 @@ try {
   check(await op.getByText('10% offer applies').count() === 1, 'the recommendation the offer applies to says so; the others do not');
   await op.getByRole('button', { name: 'Add WhatsApp Chatbot' }).click();
   await op.getByRole('button', { name: /View Your Offer/ }).first().click();
-  const od = op.getByRole('dialog', { name: '10% off for Ruby Jewellers' });
+  const od = op.getByRole('dialog', { name: 'Unlock 10% Savings' });
   await od.waitFor();
   await op.waitForTimeout(400);
   const odText = await od.innerText();
-  check(/Total before offer\s*₹3,540/.test(odText) && /10% off \(incl\. GST\)\s*− ₹354/.test(odText) && (await od.getByTestId('offer-payable').innerText()).includes('3,186') && (await od.getByTestId('offer-saving').innerText()).includes('354'),
+  check(/Original quotation\s*₹3,540/.test(odText) && /Special discount \(10%\) incl\. GST\s*− ₹354/.test(odText) && (await od.getByTestId('offer-payable').innerText()).includes('3,186') && (await od.getByTestId('offer-saving').innerText()).includes('354'),
     'the popup opens at once: original ₹3,540, 10% off saves ₹354 (₹300 + GST), payable ₹3,186', odText);
-  check(/Ends .*left/.test(odText), 'the popup shows the real deadline and the time left');
-  await od.getByRole('button', { name: 'Accept & Proceed to Payment' }).click();
+  check(/Accept on or before .* to unlock your exclusive offer/.test(odText) && /\d+[dh] \d+[hm] left/.test(odText), 'the popup shows the real deadline and the time left');
+  check(await od.getByRole('button', { name: 'Negotiate Offer' }).isVisible(), 'the popup offers Accept Offer and Negotiate Offer');
+  await od.getByRole('button', { name: 'Accept Offer' }).click();
   await op.getByRole('button', { name: 'Confirm acceptance' }).click();
   await op.getByText(/You accepted this proposal/).waitFor();
   const oa = offerAnswers[0] ?? {};
