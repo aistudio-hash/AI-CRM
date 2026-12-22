@@ -212,5 +212,14 @@ Read and written through `lead_stage` and `lead_stage_set`, which check the lead
 | Mark a lead Lost (reason required) and reopen it (note required) | yes | own department | own team's leads | own leads | no |
 | Set Won by hand | no, never | no | no | no | no: Won follows Accounts |
 | Change the stage while Accounts has the lead, or after conversion | no | no | no | no | no (409) |
+
+### Pipeline overview and stage board (migration 20270604000100, docs/SALES_PIPELINE_BOARD.md)
+
+Read only, through `sales_pipeline_overview` and `sales_pipeline_leads`; the scope is applied on the row, with the same rule as the lead itself.
+
+| Capability | Managing Director | Department Head | Team Lead | Team Member | Anyone else (Support, Accounts, clients) |
+| --- | --- | --- | --- | --- | --- |
+| Counts per stage, follow-ups due, the lead cards | every department | own department | own and own members' leads | own leads | nothing (empty; clients refused) |
+| Employee-wise and department-wise counts | yes | own department | own team | own row only | nothing |
 | List the active packages | yes (also inactive) | yes | yes | yes | any signed-in employee |
 

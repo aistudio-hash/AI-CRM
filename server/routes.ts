@@ -329,6 +329,9 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/pipeline/customers/:id/stage', handler: pipeline.leadStage },
   { method: 'POST', path: '/pipeline/customers/:id/stage', handler: pipeline.setLeadStage, options: S },
   { method: 'GET', path: '/pipeline/customers/:id/pitches', handler: pipeline.leadPitches },
+  // (20270604000100) the pipeline overview and the stage board; the database applies the caller's scope
+  { method: 'GET', path: '/pipeline/board/overview', handler: pipeline.boardOverview },
+  { method: 'GET', path: '/pipeline/board/leads', handler: pipeline.boardLeads },
   { method: 'POST', path: '/pipeline/customers/:id/pitches', handler: pipeline.addLeadPitch },
   { method: 'POST', path: '/pipeline/customers/:id/send-to-accounts', handler: pipeline.sendToAccounts, options: S },
   { method: 'GET', path: '/pipeline/customers/:id/payment-overview', handler: pipeline.paymentOverview },

@@ -6560,3 +6560,26 @@ export const leadStageSetSchema = z.object({
   reasonCode: z.string().trim().regex(/^[A-Z][A-Z0-9_]{1,39}$/, 'Choose why the lead was lost.').nullable().optional(),
   note: z.string().trim().max(1000, 'Keep the note under 1000 characters.').nullable().optional()
 }).strict();
+
+// ---------------------------------------------------------------------------
+// Sales pipeline Phase 4a (20270604000100): the pipeline overview and the stage board
+// ---------------------------------------------------------------------------
+export const salesPipelineFiltersSchema = z.object({
+  departmentId: uuidSchema.optional(),
+  ownerId: uuidSchema.optional(),
+  teamLeadId: uuidSchema.optional(),
+  leadStatus: z.enum(LEAD_STATUSES).optional(),
+  source: trimmed(60).optional(),
+  serviceCode: z.string().regex(/^[A-Z][A-Z0-9_]{1,59}$/, 'Choose a service from the list.').optional(),
+  packageId: uuidSchema.optional(),
+  createdFrom: isoDate.optional(),
+  createdTo: isoDate.optional(),
+  followUpFrom: isoDate.optional(),
+  followUpTo: isoDate.optional(),
+  saleStatus: z.enum(['OPEN', 'WON', 'LOST']).optional(),
+  stage: z.enum(['NEW_LEAD', 'ASSIGNED', 'CONTACTED', 'PITCH_IN_PROGRESS', 'INTERESTED', 'DEMO_SCHEDULED', 'DEMO_COMPLETED', 'QUOTATION_SENT', 'NEGOTIATION', 'WON', 'LOST']).optional()
+}).strict();
+export const salesPipelineLeadsQuerySchema = salesPipelineFiltersSchema.extend({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25)
+}).strict();

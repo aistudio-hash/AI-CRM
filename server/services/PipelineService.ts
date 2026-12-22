@@ -20,6 +20,8 @@ import type {
   LeadPitch,
   LeadServiceInterest,
   LeadStageInfo,
+  SalesPipelineLead,
+  SalesPipelineOverview,
   ServicePackage,
   PartPaymentsPage,
   PaymentOverview,
@@ -56,6 +58,8 @@ import {
   leadInterestSaveSchema,
   leadPitchAddSchema,
   leadStageSetSchema,
+  salesPipelineFiltersSchema,
+  salesPipelineLeadsQuerySchema,
   serviceCodeParamSchema,
   servicePackageCreateSchema,
   servicePackageSaveSchema,
@@ -759,6 +763,16 @@ export class PipelineService {
     const v = parse(leadStageSetSchema, body);
     await this.repo.setLeadStage(customerId, v.stage, v.reasonCode ?? null, v.note ?? null);
     return this.repo.leadStage(customerId);
+  }
+
+  // The pipeline overview and the stage board (20270604000100). The database applies the caller's scope to every filter.
+  boardOverview(query: unknown): Promise<SalesPipelineOverview> {
+    return this.repo.boardOverview(parse(salesPipelineFiltersSchema, query ?? {}));
+  }
+
+  boardLeads(query: unknown): Promise<Paginated<SalesPipelineLead>> {
+    const { page, pageSize, ...filters } = parse(salesPipelineLeadsQuerySchema, query ?? {});
+    return this.repo.boardLeads(filters, page, pageSize);
   }
 
   leadPitches(id: string): Promise<LeadPitch[]> {

@@ -11364,3 +11364,50 @@ export interface LeadStageInfo {
   lostReasons: { code: string; label: string }[];
   history: LeadStageHistoryEntry[];
 }
+
+// ---------------------------------------------------------------------------
+// Sales pipeline Phase 4a (20270604000100): the pipeline overview and the stage board
+// ---------------------------------------------------------------------------
+export type SalesPipelineStageCounts = Partial<Record<LeadStage, number>>;
+export interface SalesPipelineEmployeeRow {
+  ownerId: string | null;
+  fullName: string | null;
+  total: number;
+  won: number;
+  lost: number;
+  followUpsDue: number;
+  stages: SalesPipelineStageCounts;
+}
+export interface SalesPipelineDepartmentRow {
+  departmentId: string;
+  name: string;
+  total: number;
+  won: number;
+  lost: number;
+  stages: SalesPipelineStageCounts;
+}
+export interface SalesPipelineOverview {
+  total: number;
+  stages: SalesPipelineStageCounts;
+  /** Open leads whose next follow-up date has passed. */
+  followUpsDue: number;
+  byEmployee: SalesPipelineEmployeeRow[];
+  byDepartment: SalesPipelineDepartmentRow[];
+}
+export interface SalesPipelineLead {
+  id: string;
+  name: string;
+  company: string | null;
+  /** LEAD opens on the lead page; the others (Potential, Onboarding, Lost) are shown here only. */
+  lifecycleStage: string;
+  stage: LeadStage;
+  leadStatus: string;
+  source: string | null;
+  owner: { id: string; fullName: string | null } | null;
+  department: string | null;
+  nextFollowUpAt: string | null;
+  dealAmount: number | null;
+  createdAt: string;
+  stageChangedAt: string;
+  services: string[];
+}
