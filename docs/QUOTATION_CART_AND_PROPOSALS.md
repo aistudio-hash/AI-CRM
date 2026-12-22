@@ -396,3 +396,16 @@ Recommended services before publishing. No paid research run is needed. A propos
 **No re-publish needed for an empty version (20270604000200).** A version that was published with no offers (before the research arrived,
 or before the industry defaults existed) reads the live recommendations on the client page and in the client's answer, priced by the
 server. A version published with offers keeps exactly what was published.
+
+## Offer popup and at most 4 recommendations (20270604000300)
+
+* **At most 4 recommendations** on the client page: research problems first, then the industry defaults; never a quoted service.
+* **View Your Offer** (replaces "View final offer") opens a popup at once: the total before the offer, the offer percentage, the saving, the final
+  payable amount and the deadline with the time left. Adding or removing a service recalculates it.
+* **The Business Associate sets the offer** in the proposal panel (Client offer: a percentage and a deadline, `PATCH /proposals/:id/offer`). It follows
+  the existing discount rules: a line takes the offer only when it has a standard price, an approved discount limit at or above the offer (catalogue
+  package `max_discount_pct` or the Department Head's price list) and no discount of its own, so two discounts never stack. An offer no quoted service
+  can take is refused (`FORBIDDEN`). It cannot outlast the proposal. It shows on the client's link at once, without publishing again.
+* **The server decides the amount**: the client page shows an estimate; `proposal_public_answer` computes the discount, the GST on the reduced
+  amount and the payable total, stores them on the response (`offer_pct`, `offer_discount`, `payable_total`) and writes them in the note the
+  Business Associate receives. After the deadline the page shows no offer and the answer applies none. The browser never sends an amount.

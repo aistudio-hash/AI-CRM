@@ -81,7 +81,7 @@ try {
   check(await totalBecomes('2,360') && await recs.getByText('WhatsApp Chatbot').isVisible() && await page.getByTestId('quote-cart').getByText('WhatsApp Chatbot').count() === 0, 'removing it from the quotation puts it back among the recommendations');
   await page.getByRole('button', { name: 'Add WhatsApp Chatbot' }).click();
   check(await totalBecomes('3,540'), 'adding it again updates the total once more');
-  check(await page.getByRole('button', { name: /View your final offer/ }).count() === 1, '"View your final offer" appears once on a wide screen (the final offer section)');
+  check(await page.getByRole('button', { name: /View Your Offer/ }).count() >= 1 && await page.getByRole('button', { name: /final offer/i }).count() === 0, '"View Your Offer" replaces "View final offer"');
   check(await page.getByRole('link', { name: 'WhatsApp' }).isVisible() && await page.getByRole('link', { name: 'Call' }).isVisible(), 'the associate can be reached on WhatsApp and by phone when a number exists');
   check(await page.getByText(/plus each service you add above/).isVisible(), 'the pricing hint shows when there is something to add');
   check(await page.getByTestId('quote-cart').getByText('Template Approval').count() === 0, 'a recommendation not added is not in the quotation');
@@ -93,8 +93,8 @@ try {
   await page.getByRole('button', { name: 'Remove Template Approval' }).click();
   check(await totalBecomes('3,540'), 'removing it brings the total back');
   check(await page.locator('input').evaluateAll(els => els.filter(e => e.type !== 'hidden' && !e.className.includes('hidden')).length) === 0, 'the client cannot type a price into the quotation');
-  await page.getByRole('button', { name: /View your final offer/ }).click();
-  const dlg = page.getByRole('dialog', { name: 'Your final offer' });
+  await page.getByRole('button', { name: /View Your Offer/ }).first().click();
+  const dlg = page.getByRole('dialog', { name: 'Your offer' });
   check(await dlg.getByText('WhatsApp Chatbot').isVisible() && (await dlg.innerText()).includes('3,540') && (await dlg.innerText()).includes('3 January 2027'), 'the final offer lists the chosen services, the total and the validity');
   const bd = await dlg.getByTestId('offer-breakdown').innerText();
   check(/Original quotation value\s*₹2,000/.test(bd) && /Additional services \(1\)\s*\+ ₹1,000/.test(bd) && !/discount/i.test(bd) && await dlg.getByRole('button', { name: 'Accept & Proceed to Payment' }).isVisible(),
@@ -110,6 +110,40 @@ try {
   check(errors.length === 0, 'no page errors', errors);
   await page.close();
 
+  // 20270604000300: the Business Associate's offer, live until its deadline, on the eligible lines and added services only; the server computes it again
+  const until = new Date(Date.now() + 2 * 86400000).toISOString();
+  const op = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const offerAnswers = [];
+  const withOffer = over => snapshot({ offer: { pct: 10, until, lines: [true] }, offers: snapshot().offers.map(o => ({ ...o, offerEligible: o.key === 1 })), ...over });
+  await op.route('**/api/v1/public/proposals/**', route => {
+    const req = route.request();
+    if (req.method() === 'POST') { offerAnswers.push(req.postDataJSON()); return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: { response: 'ACCEPTED', version: 1, respondedAt: '2026-12-22T10:00:00Z' } }) }); }
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: withOffer() }) });
+  });
+  await op.goto(`${base}/?t=${'F'.repeat(40)}`);
+  await op.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();
+  check(await op.getByText('10% offer applies').count() === 1, 'the recommendation the offer applies to says so; the others do not');
+  await op.getByRole('button', { name: 'Add WhatsApp Chatbot' }).click();
+  await op.getByRole('button', { name: /View Your Offer/ }).first().click();
+  const od = op.getByRole('dialog', { name: '10% off for Ruby Jewellers' });
+  await od.waitFor();
+  await op.waitForTimeout(400);
+  const odText = await od.innerText();
+  check(/Total before offer\s*₹3,540/.test(odText) && /10% off \(incl\. GST\)\s*− ₹354/.test(odText) && (await od.getByTestId('offer-payable').innerText()).includes('3,186') && (await od.getByTestId('offer-saving').innerText()).includes('354'),
+    'the popup opens at once: original ₹3,540, 10% off saves ₹354 (₹300 + GST), payable ₹3,186', odText);
+  check(/Ends .*left/.test(odText), 'the popup shows the real deadline and the time left');
+  await od.getByRole('button', { name: 'Accept & Proceed to Payment' }).click();
+  await op.getByRole('button', { name: 'Confirm acceptance' }).click();
+  await op.getByText(/You accepted this proposal/).waitFor();
+  const oa = offerAnswers[0] ?? {};
+  check(oa.kind === 'ACCEPTED' && JSON.stringify(oa.addons) === '[1]' && !('discount' in oa) && !('total' in oa) && !('payable' in oa), 'accepting sends only the chosen keys: the server applies the offer', oa);
+  await op.route('**/api/v1/public/proposals/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: withOffer({ offer: { pct: 10, until: '2026-01-01T00:00:00Z', lines: [true] } }) }) }));
+  await op.goto(`${base}/?t=${'G'.repeat(40)}`);
+  await op.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();
+  await op.getByRole('button', { name: /View Your Offer/ }).first().click();
+  check(await op.getByRole('dialog', { name: 'Your offer' }).isVisible() && await op.getByText(/% off/).count() === 0, 'after its deadline no offer is shown');
+  await op.close();
+
   const phone = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await phone.route('**/api/v1/public/proposals/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: snapshot() }) }));
   await phone.goto(`${base}/?t=${'T'.repeat(40)}#solutions`);
@@ -117,7 +151,7 @@ try {
   await phone.waitForTimeout(300);
   check(Math.abs(await phone.evaluate(() => document.getElementById('solutions').getBoundingClientRect().top)) < 40, 'a #solutions link scrolls to the section once the content has loaded');
   check(!(await phone.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)), 'nothing scrolls sideways at 390 px');
-  check(await phone.getByRole('button', { name: 'View final offer' }).isVisible(), 'a compact cart bar stays at the bottom on a phone');
+  check(await phone.getByRole('button', { name: 'View Your Offer', exact: true }).last().isVisible(), 'a compact cart bar stays at the bottom on a phone');
   await phone.route('**/api/v1/public/proposals/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: snapshot({ insights: {}, offers: [] }) }) }));
   await phone.goto(`${base}/?t=${'E'.repeat(40)}`);
   await phone.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();
