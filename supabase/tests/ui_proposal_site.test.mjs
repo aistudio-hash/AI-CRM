@@ -3,6 +3,9 @@
 // already quoted), Add to Cart moving it into the quotation and out of the recommendations with the total updating, the final offer screen,
 // a negotiation carrying the chosen services and the expected price, the mobile cart bar, and nothing scrolling sideways at 390 px. The
 // database decides which services are new and prices the chosen ones again (supabase/tests/quotation_proposals_test.sql).
+// The motion: the opening (once per tab, lifted by a tap, absent with reduced motion), the industry scene drawn behind the hero, the
+// confirmation and the cart count when a service is added, the offer that opens wrapped and shows its figures and a live countdown only
+// after "Reveal Your Offer", and the page working in full with reduced motion.
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -46,8 +49,10 @@ const snapshot = (over = {}) => ({
   expired: false, response: 'NONE', respondedAt: null, ...over
 });
 const browser = await chromium.launch();
+// the opening plays once per browser tab: these pages have "seen" it, so each check starts on the page itself (the opening is checked on its own below)
+const seen = async p => { await p.addInitScript(() => { try { sessionStorage.setItem('pp-intro', '1'); } catch { /* no storage */ } }); return p; };
 try {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const page = await seen(await browser.newPage({ viewport: { width: 1280, height: 900 } }));
   const errors = []; page.on('pageerror', e => errors.push(String(e)));
   const answers = [];
   await page.route('**/api/v1/public/proposals/**', route => {
@@ -72,12 +77,18 @@ try {
     'Problem -> Solution: an identified problem with a NEW service; the quoted WhatsApp API Panel is never recommended (even an old "included" offer)');
   check(await recs.getByText('Template Approval').isVisible() && await recs.getByText('Growth opportunity').isVisible(), 'a catalogue service without a research problem is recommended with its reason, never labelled as a problem');
   const total = () => page.getByTestId('quote-total').innerText();
-  // the total counts to its new value in about 200 ms
-  const totalBecomes = async x => { for (let i = 0; i < 20 && !(await total()).includes(x); i++) await page.waitForTimeout(50); return (await total()).includes(x); };
+  // the total counts to its new value in about 600 ms
+  const totalBecomes = async x => { for (let i = 0; i < 40 && !(await total()).includes(x); i++) await page.waitForTimeout(50); return (await total()).includes(x); };
   check((await total()).includes('2,360'), 'the total starts at the Business Associate\'s quotation');
   await page.getByRole('button', { name: 'Add WhatsApp Chatbot' }).click();
   check(await totalBecomes('3,540') && await recs.getByText('WhatsApp Chatbot').count() === 0 && await page.getByTestId('quote-cart').getByText('WhatsApp Chatbot').isVisible(),
     '+ Add to Cart: the chatbot (₹1,000 + GST) moves into the quotation, leaves the recommendations, and the total becomes ₹3,540');
+  check((await page.getByTestId('cart-toast').innerText()).includes('WhatsApp Chatbot added to your quotation') && (await page.getByTestId('cart-dock').innerText()).includes('1 added'),
+    'adding a service is confirmed in words and the cart dock counts it (the dock is there on a wide screen too)');
+  check(await page.locator('header canvas[data-testid="pp-scene"]').evaluate(async c => {
+    for (let i = 0; i < 40; i++) { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let j = 3; j < d.length; j += 4 * 97) if (d[j]) return true; await new Promise(r => setTimeout(r, 100)); }
+    return false;
+  }), 'the industry scene is drawn behind the hero');
   await page.getByRole('button', { name: 'Remove WhatsApp Chatbot' }).click();
   check(await totalBecomes('2,360') && await recs.getByText('WhatsApp Chatbot').isVisible() && await page.getByTestId('quote-cart').getByText('WhatsApp Chatbot').count() === 0, 'removing it from the quotation puts it back among the recommendations');
   await page.getByRole('button', { name: 'Add WhatsApp Chatbot' }).click();
@@ -113,7 +124,7 @@ try {
 
   // 20270604000300: the Business Associate's offer, live until its deadline, on the eligible lines and added services only; the server computes it again
   const until = new Date(Date.now() + 2 * 86400000).toISOString();
-  const op = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const op = await seen(await browser.newPage({ viewport: { width: 1280, height: 900 } }));
   const offerAnswers = [];
   const withOffer = over => snapshot({ offer: { pct: 10, until, lines: [true] }, offers: snapshot().offers.map(o => ({ ...o, offerEligible: o.key === 1 })), ...over });
   await op.route('**/api/v1/public/proposals/**', route => {
@@ -126,27 +137,81 @@ try {
   check(await op.getByText('10% offer applies').count() === 1, 'the recommendation the offer applies to says so; the others do not');
   await op.getByRole('button', { name: 'Add WhatsApp Chatbot' }).click();
   await op.getByRole('button', { name: /View Your Offer/ }).first().click();
+  const wrapped = op.getByRole('dialog', { name: 'Your personalised offer awaits' });
+  await wrapped.waitFor();
+  const wrappedText = await wrapped.innerText();
+  check(await wrapped.getByRole('button', { name: 'Reveal Your Offer' }).isVisible() && /Offer ends \d+ \w+ at /.test(wrappedText) && !/₹|%/.test(wrappedText),
+    'View Your Offer opens the offer wrapped: only its real deadline, no figure before it is opened', wrappedText);
+  await wrapped.getByRole('button', { name: 'Reveal Your Offer' }).click();
   const od = op.getByRole('dialog', { name: 'Unlock 10% Savings' });
   await od.waitFor();
-  await op.waitForTimeout(400);
+  // the amount runs from the quotation down to what is payable, and the saving up from nothing
+  await op.waitForFunction(() => document.querySelector('[data-testid="offer-payable"]')?.textContent?.includes('3,186') && document.querySelector('[data-testid="offer-saving"]')?.textContent?.includes('354.00'), null, { timeout: 6000 }).catch(() => {});
   const odText = await od.innerText();
   check(/Original quotation\s*₹3,540/.test(odText) && /Special discount \(10%\) incl\. GST\s*− ₹354/.test(odText) && (await od.getByTestId('offer-payable').innerText()).includes('3,186') && (await od.getByTestId('offer-saving').innerText()).includes('354'),
-    'the popup opens at once: original ₹3,540, 10% off saves ₹354 (₹300 + GST), payable ₹3,186', odText);
-  check(/Accept on or before .* to unlock your exclusive offer/.test(odText) && /\d+[dh] \d+[hm] left/.test(odText), 'the popup shows the real deadline and the time left');
+    'opened, the offer shows the real figures: original ₹3,540, 10% off saves ₹354 (₹300 + GST), payable ₹3,186', odText);
+  const timer = od.getByRole('timer');
+  const tick0 = await timer.innerText();
+  await op.waitForTimeout(1200);
+  check(/Accept on or before .* to unlock your exclusive offer/.test(odText) && /^\d+ days \d+ hours \d+ minutes left$/.test(await timer.getAttribute('aria-label')) && (await timer.innerText()) !== tick0,
+    'the popup shows the real deadline and counts the time left down every second');
+  check(!(await od.getByText('WhatsApp Chatbot').isVisible()), 'with an offer the price breakdown starts folded, so the figures and the buttons fit a phone');
+  await od.getByText(/Price breakdown · 2 services/).click();
+  check(await od.getByText('WhatsApp Chatbot').isVisible() && /Quoted services\s*₹2,000/.test(await od.getByTestId('offer-breakdown').innerText()), 'the price breakdown opens to the services and their amounts');
   check(await od.getByRole('button', { name: 'Negotiate Offer' }).isVisible(), 'the popup offers Accept Offer and Negotiate Offer');
   await od.getByRole('button', { name: 'Accept Offer' }).click();
   await op.getByRole('button', { name: 'Confirm acceptance' }).click();
   await op.getByText(/You accepted this proposal/).waitFor();
+  check(await op.getByTestId('accepted').isVisible() && await op.getByTestId('cart-dock').count() === 0, 'accepted: the confirmation replaces the form and the cart dock leaves');
   const oa = offerAnswers[0] ?? {};
   check(oa.kind === 'ACCEPTED' && JSON.stringify(oa.addons) === '[1]' && !('discount' in oa) && !('total' in oa) && !('payable' in oa), 'accepting sends only the chosen keys: the server applies the offer', oa);
   await op.route('**/api/v1/public/proposals/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: withOffer({ offer: { pct: 10, until: '2026-01-01T00:00:00Z', lines: [true] } }) }) }));
   await op.goto(`${base}/?t=${'G'.repeat(40)}`);
   await op.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();
   await op.getByRole('button', { name: /View Your Offer/ }).first().click();
-  check(await op.getByRole('dialog', { name: 'Your offer' }).isVisible() && await op.getByText(/% off/).count() === 0, 'after its deadline no offer is shown');
+  check(await op.getByRole('dialog', { name: 'Your offer' }).isVisible() && await op.getByText(/% off/).count() === 0 && await op.getByRole('button', { name: 'Reveal Your Offer' }).count() === 0 && await op.getByRole('timer').count() === 0,
+    'after its deadline no offer is shown: nothing wrapped, no countdown');
   await op.close();
 
-  const phone = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  // the opening: once per browser tab, over the page (which is already there underneath), lifted by a tap
+  const first = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await first.route('**/api/v1/public/proposals/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: withOffer() }) }));
+  await first.goto(`${base}/?t=${'I'.repeat(40)}`);
+  const opening = first.getByTestId('pp-intro');
+  await opening.waitFor();
+  check((await opening.innerText()).replace(/\s+/g, '').includes('RubyJewellers') && await opening.getAttribute('aria-hidden') === 'true' && await first.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).count() === 1,
+    'the opening shows Amuwa and the business name over the page, as decoration (the page and its one heading are already there)');
+  await opening.click();
+  await opening.waitFor({ state: 'detached', timeout: 3000 });
+  check(await first.getByRole('button', { name: 'View Your Offer', exact: true }).last().isVisible(), 'a tap lifts the opening at once and the page is in use');
+  await first.reload();
+  await first.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();
+  check(await first.getByTestId('pp-intro').count() === 0, 'the opening plays once per browser tab: a reload goes straight to the page');
+  await first.close();
+  // reduced motion: no opening, the scene still drawn (one picture), the offer opened without waiting, everything usable
+  const calm = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+  const still = await calm.newPage();
+  await still.route('**/api/v1/public/proposals/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: withOffer() }) }));
+  await still.goto(`${base}/?t=${'M'.repeat(40)}`);
+  await still.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();
+  check(await still.getByTestId('pp-intro').count() === 0 && await still.getByText('Rated 4.6 on Google from 120 reviews').evaluate(e => getComputedStyle(e.closest('.pp-rv')).opacity === '1'),
+    'reduced motion: no opening, and nothing waits to be animated in');
+  await still.getByRole('button', { name: 'Add WhatsApp Chatbot' }).click();
+  await still.getByRole('button', { name: 'View Your Offer', exact: true }).last().click();
+  await still.getByRole('button', { name: 'Reveal Your Offer' }).click();
+  check((await still.getByTestId('offer-payable').innerText()).includes('3,186') && await still.getByRole('button', { name: 'Accept Offer' }).isVisible(), 'reduced motion: the offer opens straight to its figures');
+  await calm.close();
+  // the Business Associate's preview inside the CRM (a scrolling box): the scene, but nothing fixed to the screen
+  const pre = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  await pre.route('**/api/v1/public/proposals/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: withOffer() }) }));
+  await pre.goto(`${base}/?t=${'V'.repeat(40)}&preview=1`);
+  await pre.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();
+  check(await pre.getByTestId('pp-intro').count() === 0 && await pre.getByTestId('cart-dock').count() === 0 && await pre.locator('header canvas').count() === 1
+        && await pre.evaluate(() => [...document.querySelectorAll('.pp-root *')].filter(e => getComputedStyle(e).position === 'fixed').length) === 0,
+    'the preview has the scene but no opening, cart dock or other layer fixed to the screen');
+  await pre.close();
+
+  const phone = await seen(await browser.newPage({ viewport: { width: 390, height: 844 } }));
   await phone.route('**/api/v1/public/proposals/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: snapshot() }) }));
   await phone.goto(`${base}/?t=${'T'.repeat(40)}#solutions`);
   await phone.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();

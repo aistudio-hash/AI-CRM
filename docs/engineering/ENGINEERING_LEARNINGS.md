@@ -421,3 +421,12 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
 * **Observation (not changed here).** `customer_code` is `'CUS-' || lpad(nextval(...)::text, 5, '0')`: `lpad` TRUNCATES, so from the 100,000th customer
   the code is cut to five digits (`CUS-10000`) and collides with an earlier customer. Found while loading 200,000 test customers. Open question for the owner: widen the code before the customer count nears 100,000.
 
+
+### L-42 A span inside a heading does not take the heading's font, and the first animation frame can run time backwards (verified, `ui_proposal_site.test.mjs` and screenshots)
+* **Trap: fonts.** `src/index.css` sets `*, ::before, ::after { font-family: var(--font-body) }` and gives headings `var(--font-heading) !important`. A
+  `<span>` inside an `<h1>` therefore renders in the **body** font, not the heading's. Splitting a title into spans (to animate its words) silently
+  changed the client proposal's serif titles to the sans face. Give such spans `font-family: var(--font-heading)` (the proposal uses `.pp-word *`).
+* **Trap: `requestAnimationFrame` time.** The timestamp a frame callback receives is the start of the frame, which can be a few milliseconds **before**
+  a `performance.now()` taken just before the loop was started. `dt = now - last` is then negative on the first frame; one canvas scene computed a
+  radius from the running time, `arc()` threw on the negative radius and the loop never scheduled its next frame, so that industry's scene stayed
+  blank. Clamp the step (`Math.max(0, …)`), in `src/components/quotations/proposalFx.ts`.
