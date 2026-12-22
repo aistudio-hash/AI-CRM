@@ -1,5 +1,5 @@
 import type {
-  InterviewProposal, RecruiterInterviewRequests, RecruiterTalentPool,
+  InterviewProposal, RecruiterInterviewRequests, RecruiterTalentPool, RecruiterVoiceTest, RecruiterVoiceTests,
   RecruiterApplicationDetail, RecruiterApplicationPage, RecruiterCall, RecruiterCallLists, RecruiterContext, RecruiterDecisionListItem, RecruiterDecisionResult,
   RecruiterFilterOptions, RecruiterInterview, RecruiterInterviewListItem, RecruiterOverview, RecruiterPerson, RecruiterAssessmentReview, RecruiterPipeline, RecruiterQuestionSet, RecruiterReports,
   RecruiterVacancy, RecruiterVacancyDetail, VacancyStatus
@@ -53,5 +53,10 @@ export const recruiterApi = {
   replyInterviewProposal: (proposalId: string, body: Record<string, unknown>) => api.post<InterviewProposal>(`/recruiter/interview-proposals/${proposalId}/reply`, body),
   decisions: (view: 'READY' | 'DECIDED') => api.get<RecruiterDecisionListItem[]>('/recruiter/decisions', { view }),
   reports: (q: RecruiterQuery = {}) => api.get<RecruiterReports>('/recruiter/reports', clean(q)),
-  resumeUrl: (fileId: string) => api.get<{ url: string }>(`/recruiter/resumes/${fileId}/url`)
+  resumeUrl: (fileId: string) => api.get<{ url: string }>(`/recruiter/resumes/${fileId}/url`),
+  // Voice test for telecalling (migration 20270605000100)
+  voiceTests: (applicationId: string) => api.get<RecruiterVoiceTests>(`/recruiter/applications/${applicationId}/voice-tests`),
+  requestVoiceTest: (applicationId: string, prompt: string) => api.post<RecruiterVoiceTest>(`/recruiter/applications/${applicationId}/voice-tests`, { prompt }),
+  reviewVoiceTest: (id: string, action: 'PASSED' | 'FAILED' | 'CANCEL', note?: string) => api.post<RecruiterVoiceTest>(`/recruiter/voice-tests/${id}/review`, note ? { action, note } : { action }),
+  voiceTestAudioUrl: (id: string) => api.get<{ url: string }>(`/recruiter/voice-tests/${id}/url`)
 };
