@@ -19962,6 +19962,86 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 404, 'recommendation prices API: an unknown proposal is not found (404)', r);
 }
 
+// Voice test for telecalling (migration 20270605000100): the real Hono -> PostgREST -> SQL path and private signed storage.
+{
+  const fake=await startFakeR2({key:'voice-test-key',secret:'voice-test-secret',bucket:'voice-test'});
+  Object.assign(process.env,{STORAGE_PROVIDER:'r2',R2_ENDPOINT:fake.endpoint,R2_ACCESS_KEY_ID:'voice-test-key',R2_SECRET_ACCESS_KEY:'voice-test-secret',R2_BUCKET:'voice-test'});
+  // a fresh application: candidate two applies to a new job (candidate one is the other candidate)
+  const pos=(await db.query(`insert into hr_positions(title,is_open) values ('Voice Test Position',true) returning id`)).rows[0].id;
+  let q=await api('hr','POST','/hr/recruitment/careers/postings',{position_id:pos,title:'Voice Test Telecaller',description:'A telecalling opportunity for the voice test integration test.',location:'Navi Mumbai',employment_type:'FULL_TIME',published:true,closes_at:null});
+  check(q.status===200,'voice test: HR publishes a job',q);
+  const job=q.json.data.find((j:{title:string})=>j.title==='Voice Test Telecaller').id;
+  q=await api('career2','GET','/candidate/profile');
+  q=await api('career2','PATCH','/candidate/profile',{name:'Voice Applicant',phone:'9847650322',city:'Navi Mumbai',state:'Maharashtra',education:'Graduate',experience:'Fresher',skills:'Hindi, English',bio:'',version:q.json.data.version});
+  check(q.status===200,'voice test: the candidate has a profile',q);
+  const pdf=Buffer.from('%PDF-1.4\nVoice test resume\n%%EOF');
+  q=await api('career2','POST','/candidate/resumes',{file_name:'resume.pdf',size_bytes:pdf.length});
+  const resume=q.json.data;
+  await fetch(resume.upload.url,{method:'PUT',headers:resume.upload.headers,body:pdf});
+  q=await api('career2','POST',`/candidate/resumes/${resume.file.id}/complete`,{});
+  q=await api('career2','POST','/candidate/applications',{posting_id:job,resume_id:resume.file.id});
+  check(q.status===200,'voice test: the candidate applied',q);
+  const app=q.json.data.id;
+
+  // HR asks
+  check((await api('a','GET',`/recruiter/applications/${app}/voice-tests`)).status===403,'voice test: ordinary staff cannot see voice tests');
+  check((await api('career2','GET',`/recruiter/applications/${app}/voice-tests`)).status===401,'voice test: a candidate cannot use the staff routes');
+  check((await api('rrec1','POST',`/recruiter/applications/${app}/voice-tests`,{prompt:'Please introduce yourself in Hindi for one minute.'})).status===404,'voice test: a Recruiter cannot ask on a vacancy that is not theirs');
+  check((await api('rasst','POST',`/recruiter/applications/${app}/voice-tests`,{prompt:'Short'})).status===422,'voice test: the prompt needs at least 10 characters');
+  check((await api('rasst','POST',`/recruiter/applications/${app}/voice-tests`,{prompt:'Please introduce yourself in Hindi for one minute.',status:'PASSED'})).status===422,'voice test: no field beyond the prompt is accepted');
+  q=await api('rasst','POST',`/recruiter/applications/${app}/voice-tests`,{prompt:'Please introduce yourself in Hindi for one minute.'});
+  check(q.status===200 && q.json.data.status==='REQUESTED' && q.json.data.hasAudio===false,'voice test: the HR Assistant asks for one',q);
+  const voice=q.json.data.id;
+  check((await api('rasst','POST',`/recruiter/applications/${app}/voice-tests`,{prompt:'Please read this paragraph aloud slowly.'})).status===409,'voice test: one waits at a time');
+  check((await api('rasst','GET',`/recruiter/voice-tests/${voice}/url`)).status===404,'voice test: nothing to listen to before the recording arrives');
+
+  // the candidate records
+  q=await api('career1','GET','/candidate/voice-tests');
+  check(q.status===200 && !q.json.data.items.some((v:{id:string})=>v.id===voice),'voice test: another candidate does not see it',q);
+  q=await api('career2','GET','/candidate/voice-tests');
+  check(q.status===200 && q.json.data.items.length===1 && q.json.data.items[0].status==='REQUESTED' && q.json.data.items[0].maxSeconds===60 && !('note' in q.json.data.items[0]),'voice test: the candidate sees the request',q);
+  check((await api(null,'GET','/candidate/voice-tests')).status===401,'voice test: signed out is refused');
+  const wav=Buffer.concat([Buffer.from('RIFF'),Buffer.from([0x24,0x08,0,0]),Buffer.from('WAVEfmt '),Buffer.alloc(2080,7)]);
+  check((await api('career2','POST',`/candidate/voice-tests/${voice}/upload`,{size_bytes:3145729})).status===422,'voice test: more than 3 MB is refused');
+  check((await api('career1','POST',`/candidate/voice-tests/${voice}/upload`,{size_bytes:wav.length})).status===404,'voice test: another candidate cannot record for it');
+  check((await api('career2','POST',`/candidate/voice-tests/${voice}/complete`,{})).status===409,'voice test: nothing recorded yet, nothing to complete');
+  q=await api('career2','POST',`/candidate/voice-tests/${voice}/upload`,{size_bytes:wav.length});
+  check(q.status===200 && !!q.json.data.upload.url && q.json.data.test.status==='REQUESTED' && !('upload' in q.json.data.test),'voice test: private signed upload target',q);
+  const first=q.json.data;
+  // a file that is not audio, of the reserved size: refused, and the test still waits
+  await fetch(first.upload.url,{method:'PUT',headers:first.upload.headers,body:Buffer.concat([Buffer.from('%PDF-1.4 '),Buffer.alloc(wav.length-9,32)])});
+  q=await api('career2','POST',`/candidate/voice-tests/${voice}/complete`,{});
+  check(q.status===422,'voice test: a file that is not a WAV is refused',q);
+  q=await api('career2','POST',`/candidate/voice-tests/${voice}/upload`,{size_bytes:wav.length});
+  const second=q.json.data;
+  check(q.status===200 && second.path!==first.path,'voice test: the candidate can record again',q);
+  check((await fetch(second.upload.url,{method:'PUT',headers:second.upload.headers,body:wav})).status===200,'voice test: direct storage upload succeeds');
+  check((await api('career1','POST',`/candidate/voice-tests/${voice}/complete`,{})).status===404,'voice test: another candidate cannot complete it');
+  q=await api('career2','POST',`/candidate/voice-tests/${voice}/complete`,{});
+  check(q.status===200 && q.json.data.status==='SUBMITTED' && !('upload' in q.json.data),'voice test: the server verifies and seals the recording',q);
+  q=await api('career2','POST',`/candidate/voice-tests/${voice}/complete`,{});
+  check(q.status===200 && q.json.data.status==='SUBMITTED','voice test: completing twice changes nothing',q);
+  check((await api('career2','POST',`/candidate/voice-tests/${voice}/upload`,{size_bytes:wav.length})).status===409,'voice test: a submitted test takes no second recording');
+
+  // HR listens and records the result
+  check((await api('rrec1','GET',`/recruiter/voice-tests/${voice}/url`)).status===404,'voice test: another Recruiter cannot listen');
+  check((await api('career2','GET',`/recruiter/voice-tests/${voice}/url`)).status===401,'voice test: the candidate cannot fetch the staff link');
+  await fetch(second.upload.url,{method:'PUT',headers:second.upload.headers,body:Buffer.concat([Buffer.from('RIFF'),Buffer.alloc(wav.length-4,1)])});
+  q=await api('rasst','GET',`/recruiter/voice-tests/${voice}/url`);
+  const heard=q.status===200?await fetch(q.json.data.url):null;
+  check(!!heard && Buffer.from(await heard.arrayBuffer()).equals(wav),'voice test: HR hears the sealed recording; reusing the upload link cannot change it',q);
+  check((await api('rasst','POST',`/recruiter/voice-tests/${voice}/review`,{action:'MAYBE'})).status===422,'voice test: the result must be passed, failed or cancel');
+  q=await api('rasst','POST',`/recruiter/voice-tests/${voice}/review`,{action:'PASSED',note:'Clear voice, private HR note'});
+  check(q.status===200 && q.json.data.status==='PASSED' && q.json.data.note==='Clear voice, private HR note','voice test: HR records the result',q);
+  check((await api('rasst','POST',`/recruiter/voice-tests/${voice}/review`,{action:'FAILED'})).status===409,'voice test: a result is recorded once');
+  q=await api('career2','GET','/candidate/voice-tests');
+  check(q.status===200 && q.json.data.items[0].status==='REVIEWED' && !JSON.stringify(q.json.data).includes('private HR note') && !JSON.stringify(q.json.data).includes('PASSED'),'voice test: the candidate never sees the result or the note',q);
+  q=await api('rasst','GET',`/recruiter/applications/${app}/voice-tests`);
+  check(q.status===200 && q.json.data.canRequest===true && q.json.data.items.length===1,'voice test: HR sees the history and may ask again',q);
+  check((await db.query(`select stage from career_applications where id=$1`,[app])).rows[0].stage==='SUBMITTED','voice test: the application stage did not move');
+  await new Promise<void>(resolve=>fake.server.close(()=>resolve()));
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();
