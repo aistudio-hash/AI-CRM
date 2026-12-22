@@ -10,6 +10,7 @@ import { CALL_OUTCOME_LABEL, CATEGORY_LABEL, Empty, MODE_LABEL, RESULT_LABEL, RO
 import { confirmAction } from '../feedback/AppFeedback';
 import { Paged } from '../common/Paged';
 import { TestReview } from './TestReview';
+import { VoiceTests } from './VoiceTests';
 
 type Tab = 'details' | 'resume' | 'history' | 'calls' | 'assessment' | 'interviews' | 'notes';
 const TABS: { id: Tab; label: string }[] = [
@@ -151,8 +152,8 @@ export const CandidateProfile: React.FC<{ id: string; ctx: RecruiterContext; onB
               </li>))}</ul>}
           </div>
         )}
-        {tab === 'assessment' && (
-          d.assessments.length === 0 ? <Empty title="No assessment yet" hint="Use “Invite to test” to send the candidate an assessment." /> : (
+        {tab === 'assessment' && (<>
+          {d.assessments.length === 0 ? <Empty title="No assessment yet" hint="Use “Invite to test” to send the candidate an assessment." /> : (
             <>
             <ul className="divide-y divide-slate-100">{d.assessments.map(a => (
               <li key={a.id} className="py-2.5 text-sm flex flex-wrap justify-between gap-2">
@@ -161,8 +162,9 @@ export const CandidateProfile: React.FC<{ id: string; ctx: RecruiterContext; onB
               </li>))}</ul>
             <TestReview applicationId={id} />
             </>
-          )
-        )}
+          )}
+          <VoiceTests applicationId={id} />
+        </>)}
         {tab === 'interviews' && (
           <div className="space-y-3">
             <div className="flex justify-end gap-2"><button type="button" className={btn.secondary} onClick={() => setDialog('propose')} disabled={closed}>Propose a time</button><button type="button" className={btn.secondary} onClick={() => { setReschedule(null); setDialog('interview'); }} disabled={closed}>Schedule interview</button></div>

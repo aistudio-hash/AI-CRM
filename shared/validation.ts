@@ -6477,6 +6477,12 @@ export const salesAutomationIntegrationUpdateSchema = z.object({
 export const salesAutomationAuditQuerySchema = z.object({ limit: z.coerce.number().int().min(1).max(200).default(50) }).strict();
 export const salesAutomationIntegrationIdSchema = z.object({ id: uuidSchema }).strict();
 
+// ---- Voice test for telecalling (migration 20270605000100): HR asks, the candidate records one short WAV, HR listens and records the result ----
+export const CAREER_VOICE_MAX_BYTES = 3145728;
+export const careerVoiceUploadSchema = z.object({ size_bytes: z.number().int().min(1).max(CAREER_VOICE_MAX_BYTES) }).strict();
+export const recruiterVoiceRequestSchema = z.object({ prompt: trimmed(1000).min(10, 'Write what the candidate should say (at least 10 characters).') }).strict();
+export const recruiterVoiceReviewSchema = z.object({ action: z.enum(['PASSED', 'FAILED', 'CANCEL']), note: trimmed(1000).optional() }).strict();
+
 // ---- Sales leads bulk upload from Google Sheets (migration 20270527000100; docs/SALES_AUTOMATION_API.md) ------------------------------------
 // The body of POST /sales-automation/leads/bulk (and /validate). The envelope is strict; a ROW with a wrong value is not a refused request: it is
 // reported with its row number and the other rows go on (partial success). The row's values are checked with the Add Lead rules (leadCreateSchema's fields).
