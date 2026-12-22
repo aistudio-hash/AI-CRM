@@ -5677,6 +5677,8 @@ export interface CareerAttempt {
  id: string; application_id: string; title: string; available_until: string; duration_minutes?: number; question_count?: number;
  started_at: string | null; deadline: string | null; submitted_at: string | null; score: number | null; passed: boolean | null;
  version: number; answers?: Record<string,number>; questions?: CareerQuestion[]; server_time?: string;
+ /** HR's "Instructions for the candidate" of the question set (what to study, what to keep ready); null when none. Absent before migration 20270605000300. */
+ instructions?: string | null;
 }
 export interface CareerInterview {
  id: string; application_id: string; round: 'HR'|'DEPARTMENT_HEAD'|'MANAGEMENT'; scheduled_at: string; location: string;
