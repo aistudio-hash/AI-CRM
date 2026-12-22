@@ -8,7 +8,7 @@ import { Reviews, TrustedBrands } from './ProposalProof';
  * The client's web proposal (/proposal/<token>): no login, a single-scrolling sales page in the business's own industry theme (the server picks
  * the theme from the category: server/proposals/theme.ts industryTheme). Parts: introduction, Amuwa, the research (strengths, growth,
  * competitors, recommendations), each research challenge with its Amuwa solution (the client may add an approved package), the interactive
- * price, the Amuwa group's brands, the final offer, then accept or negotiate. Everything comes from the published snapshot; the server prices
+ * price, the brands Amuwa works with, the final offer, then accept or negotiate. Everything comes from the published snapshot; the server prices
  * any added service again, decides expiry and records the answer against the exact version shown.
  */
 
@@ -98,13 +98,13 @@ const STYLE = `
   .pp-shimmer{background:linear-gradient(110deg,#fff 42%,var(--pp-shine) 50%,#fff 58%);background-size:260% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:pp-shine 7s ease-in-out infinite}
   .pp-marquee{animation:pp-scroll 32s linear infinite}
   .pp-marquee:hover{animation-play-state:paused}
-  .pp-logo{transition:transform .25s ease}
-  .pp-logo:hover{transform:scale(1.06)}
+  .pp-logo{transition:transform .25s ease,box-shadow .25s ease}
+  .pp-logo:hover{transform:translateY(-3px);box-shadow:0 10px 20px -14px rgba(0,0,0,.35)}
   .pp-row{animation:pp-up .5s cubic-bezier(.2,.8,.2,1) both}
   .pp-cta{position:relative;overflow:hidden}
   .pp-cta::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 35%,rgba(255,255,255,.35) 50%,transparent 65%);transform:translateX(-100%);animation:pp-sweep 3.2s ease-in-out infinite}
 }
-@media (prefers-reduced-motion: reduce){.pp-marquee{flex-wrap:wrap;justify-content:center;width:100%!important}.pp-dupe{display:none}}
+@media (prefers-reduced-motion: reduce){.pp-marquee{flex-wrap:wrap;justify-content:center;width:100%!important}.pp-logo{margin-bottom:.75rem}.pp-dupe{display:none}}
 @keyframes pp-drift{0%{transform:translate3d(-4%,-3%,0) scale(1)}100%{transform:translate3d(4%,3%,0) scale(1.12)}}
 @keyframes pp-shine{0%,100%{background-position:100% 0}50%{background-position:0 0}}
 @keyframes pp-scroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}
@@ -504,7 +504,7 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
             </div>
             <div className={preview ? '' : 'lg:sticky lg:top-4'}>{Summary}</div>
           </div>
-          <TrustedBrands theme={t} />
+          <TrustedBrands theme={t} heading={display} />
           <Reviews theme={t} />
         </Part>
 
