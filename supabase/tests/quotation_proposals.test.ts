@@ -20,9 +20,12 @@ function check(ok: unknown, label: string, extra?: unknown) {
 }
 
 // ---------------------------------------------------------------- themes: two industries and the fallback
-check(presetFor('Jewellery', 'Ruby Jewellers').preset === 'jewellery', 'a jeweller gets the ivory, gold and brown preset');
+check(presetFor('Jewellery', 'Ruby Jewellers').preset === 'jewellery', 'a jeweller gets the champagne gold, ivory and black preset');
 check(presetFor('Restaurant', 'Spice Route').preset === 'restaurant', 'a restaurant gets the warm preset');
 check(presetFor(null, 'Glow Salon & Spa').preset === 'salon', 'the business name decides when the category is empty');
+check(presetFor('Bakery', 'Sweet Crumbs').preset === 'bakery' && presetFor('Cake shop', null).preset === 'bakery' && presetFor('Cafe', null).preset === 'restaurant', 'a bakery gets its own pastel preset, a cafe stays a restaurant');
+check(presetFor('IT services', null).preset === 'technology' && presetFor('Software company', null).preset === 'technology', 'a technology business gets the midnight and purple preset');
+check(presetFor('Plastic manufacturer', null).preset === 'manufacturing' && presetFor('Engineering works', null).preset === 'manufacturing', 'a manufacturer gets the steel and navy preset');
 check(presetFor('Something new', null).preset === 'general', 'an unknown industry falls back to the general preset');
 check(presetFor('Fashion Studio', null).preset === 'fashion' && presetFor('Boutique', null).preset === 'fashion', 'a fashion studio or boutique gets the fashion preset, not a shop');
 check(presetFor('Interior designer', null).preset === 'realestate' && presetFor('Skin clinic', null).preset === 'healthcare', 'designers and clinics keep their earlier industries');
