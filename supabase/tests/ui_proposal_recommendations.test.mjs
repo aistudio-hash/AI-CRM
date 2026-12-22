@@ -58,7 +58,7 @@ try {
     && await sec.getByText('Client must request pricing').first().isVisible(), 'the BA has the optional selling price, include and request-pricing options');
   check(await sec.getByText('Standard price ₹2,000').isVisible(), 'a service with a standard price shows it');
   check(await sec.getByText(/No Amuwa catalogue product/).isVisible() && await sec.getByText('Client sees the problem; no Amuwa product to add yet').isVisible(), 'a problem with no product is listed, with no price to enter');
-  check(await sec.getByText('Why we suggest it').isVisible(), 'a catalogue suggestion is not labelled as a research problem');
+  check(await sec.getByText('Growth opportunity').isVisible(), 'a catalogue suggestion is not labelled as a research problem');
   check((await sec.getByTestId('client-sees').allInnerTexts()).filter(x => x === 'Client sees Request Price').length === 2, 'unpriced services default to Request Price, never hidden');
   check(await sec.getByRole('button', { name: 'Save recommendations' }).isDisabled(), 'nothing to save before a change');
   await sec.getByLabel('Optional selling price (₹)').first().fill('15000');

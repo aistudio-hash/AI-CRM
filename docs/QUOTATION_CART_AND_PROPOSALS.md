@@ -378,3 +378,17 @@ the published version, whether package or service). REQUEST_PRICE: "Price on req
 "Please share the price for …" (the existing answer and notification to the BA). NO_PRODUCT: the problem with "{BA} will advise you on this". The
 lead line distinguishes: services to add / services with price on request / problems with no Amuwa product yet / no additional services /
 research not completed. A research problem is never hidden for want of a price. Versions published before this keep their offers (always priced).
+
+## Default recommendations by industry (20270604000100)
+
+Every proposal recommends additional Amuwa services by default, with or without a Business Research run:
+
+1. **Research first:** each research problem with its service (unchanged, 20270602000100), labelled "Identified problem".
+2. **Industry defaults:** from the customer's business category, company and name, labelled "Growth opportunity" (never presented as a
+   verified problem). Jewellery: AIQR, Gold Rate Automation, WhatsApp Chatbot. Restaurant / café / bakery: AIQR, Petpooja Integration,
+   WhatsApp Chatbot. Salon: Booking Automation, AIQR, Sales Automation. Healthcare: Booking Automation, Lead Calling Automation. Retail:
+   Sales Automation, AIQR, WhatsApp Chatbot. Only active, purchasable catalogue packages.
+3. **Never a quoted service:** by code, by service name, and by name without spaces or punctuation (a line "AI QR" excludes AIQR).
+
+No price is invented: a package without a standard price is shown as Request Price until the Business Associate enters a selling price in
+Recommended services before publishing. No paid research run is needed. A proposal published earlier shows the defaults after Publish again.
