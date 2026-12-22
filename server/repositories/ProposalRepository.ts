@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { CatalogImportResult, CatalogList, CatalogPackage, ProposalDetail, ProposalList, ProposalRecommendation, ProposalSummary } from '../../shared/contracts.js';
+import type { CatalogImportResult, CatalogList, CatalogPackage, ProposalDetail, ProposalList, ProposalOfferSettings, ProposalRecommendation, ProposalSummary } from '../../shared/contracts.js';
 import { unwrap } from './base.js';
 
 /** The package catalogue and the web proposals. Who may read, change, publish or send is decided inside the database functions (20270520000100). */
@@ -23,6 +23,8 @@ export class ProposalRepository {
     return this.rpc<ProposalSummary>('proposal_prepare', { p_quotation: quotationId, p_insights: insights ?? null, p_theme: theme ?? null, p_theme_source: themeSource });
   }
   recommendations(id: string) { return this.rpc<ProposalRecommendation[]>('proposal_recommendations', { p_id: id }); }
+  offer(id: string) { return this.rpc<ProposalOfferSettings>('proposal_offer', { p_id: id }); }
+  setOffer(id: string, pct: number | null, until: string | null) { return this.rpc<ProposalOfferSettings>('proposal_set_offer', { p_id: id, p_pct: pct, p_until: until }); }
   setRecommendations(id: string, items: unknown[]) { return this.rpc<ProposalRecommendation[]>('proposal_set_recommendations', { p_id: id, p_items: items }); }
   approveInsights(id: string) { return this.rpc<ProposalSummary>('proposal_approve_insights', { p_id: id }); }
   publish(id: string) { return this.rpc<ProposalSummary>('proposal_publish', { p_id: id }); }

@@ -6361,6 +6361,15 @@ export const proposalRecommendationsSchema = z
     }).strict()).max(20)
   })
   .strict();
+// ---- The client's offer on a proposal (migration 20270604000300) ----
+export const proposalOfferSchema = z
+  .object({
+    /** 0 or null removes the offer */
+    pct: z.preprocess(v => (v === '' || v === undefined ? null : v), z.coerce.number().min(0, 'Enter the offer between 0 and 100 %.').max(100, 'Enter the offer between 0 and 100 %.').nullable()),
+    until: z.string().datetime({ offset: true, message: 'Choose the offer deadline.' }).nullable().optional()
+  })
+  .strict()
+  .refine(r => !r.pct || !!r.until, { message: 'Choose the offer deadline.', path: ['until'] });
 // ---- Employee Performance reports (migration 20270507000100) ----
 export const PERF_DESIGNATION_VALUES = ['TELECALLER', 'BUSINESS_ASSOCIATE', 'SALES_EXECUTIVE'] as const;
 const perfFields = {

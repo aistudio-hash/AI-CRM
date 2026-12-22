@@ -11184,6 +11184,8 @@ export interface PublicProposal {
   associate: { name: string | null; phone: string | null; email: string | null } | null;
   /** research problems with the recommended Amuwa service (20270528000100; absent before it): included, or an approved package to add */
   offers?: ProposalOffer[];
+  /** the Business Associate's offer while it lasts (20270604000300; absent before it, null after its deadline): which quotation lines take it, in order */
+  offer?: { pct: number; until: string; lines: boolean[] } | null;
   expired: false;
   response: ProposalResponse;
   respondedAt: string | null;
@@ -11201,7 +11203,11 @@ export interface ProposalOffer {
   /** 20270602000100 (absent before it: an offer then always has a price): PRICED can be added; REQUEST_PRICE the client asks for the price;
    *  NO_PRODUCT the research problem has no Amuwa product yet */
   status?: ProposalOfferStatus;
+  /** 20270604000300: the live offer applies to this service when it is added */
+  offerEligible?: boolean;
 }
+/** The offer the Business Associate sets on a proposal (20270604000300). */
+export interface ProposalOfferSettings { pct: number | null; until: string | null; active: boolean; expiresAt: string | null; eligibleLines: number; lines: number; maxPct: number | null }
 // ---- Recommended services the Business Associate prices (migration 20270602000100) ----
 export type ProposalOfferStatus = 'PRICED' | 'REQUEST_PRICE' | 'NO_PRODUCT';
 /** One recommendation on the Business Associate's list: the research problem (or catalogue reason), the service and its price state. */
