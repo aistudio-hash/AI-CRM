@@ -843,6 +843,7 @@ export const pipelineController = {
   setLeadStage: (async ctx => ok(await svc(ctx).pipeline.setLeadStage(ctx.params.id, ctx.req.body))) as Handler,
   boardOverview: (async ctx => ok(await svc(ctx).pipeline.boardOverview(ctx.req.query))) as Handler,
   boardLeads: (async ctx => ok(await svc(ctx).pipeline.boardLeads(ctx.req.query))) as Handler,
+  salesReport: (async ctx => ok(await svc(ctx).pipeline.salesReport(ctx.params.report, ctx.req.query))) as Handler,
   leadPitches: (async ctx => ok(await svc(ctx).pipeline.leadPitches(ctx.params.id))) as Handler,
   addLeadPitch: (async ctx => ok(await svc(ctx).pipeline.addLeadPitch(ctx.params.id, ctx.req.body), 201)) as Handler,
   sendToAccounts: (async ctx => ok(await svc(ctx).pipeline.sendToAccounts(ctx.params.id, ctx.req.body))) as Handler,

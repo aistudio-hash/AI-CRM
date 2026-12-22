@@ -180,6 +180,7 @@ import type {
   LeadStageInfo,
   SalesPipelineLead,
   SalesPipelineOverview,
+  SalesPipelineReport,
   ServicePackage,
   FollowUpOutcome,
   LeadAccountsFilter,
@@ -433,6 +434,7 @@ export const pipelineApi = {
   // (20270604000100) the pipeline overview and the stage board
   boardOverview: (q: Record<string, string | undefined> = {}) => api.get<SalesPipelineOverview>('/pipeline/board/overview', { ...q }),
   boardLeads: (q: Record<string, string | number | undefined> = {}) => api.get<Paginated<SalesPipelineLead>>('/pipeline/board/leads', { ...q }),
+  salesReport: (report: string, q: Record<string, string | undefined> = {}) => api.get<SalesPipelineReport>(`/pipeline/reports/${report}`, { ...q }),
   leadPitches: (customerId: string) => api.get<LeadPitch[]>(`/pipeline/customers/${customerId}/pitches`),
   addLeadPitch: (customerId: string, body: Record<string, unknown>) => api.post<LeadPitch[]>(`/pipeline/customers/${customerId}/pitches`, body),
   paymentProofs: (customerId: string) => api.get<PaymentProof[]>(`/pipeline/customers/${customerId}/payment-proofs`),

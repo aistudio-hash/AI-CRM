@@ -223,3 +223,13 @@ Read only, through `sales_pipeline_overview` and `sales_pipeline_leads`; the sco
 | Employee-wise and department-wise counts | yes | own department | own team | own row only | nothing |
 | List the active packages | yes (also inactive) | yes | yes | yes | any signed-in employee |
 
+### Pipeline reports (migration 20270606000100, docs/SALES_PIPELINE_REPORTS.md)
+
+Read only, through `sales_pipeline_report`; the lead reports use the same row source and scope as the board.
+
+| Capability | Managing Director | Department Head | Team Lead | Team Member | Anyone else (Support, Accounts, clients) |
+| --- | --- | --- | --- | --- | --- |
+| Conversion, service, package, follow-up, lost-reason and source reports | every department | own department | own and own members' leads | own leads | nothing (empty; clients refused) |
+| CEO-wise pipeline | yes | no (`restricted`) | no | no | no |
+| Google Sheets import history | every import | own department's imports | no (`restricted`) | no (`restricted`) | no |
+

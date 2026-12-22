@@ -490,3 +490,16 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
 * **Trap: a superuser SQL test inherits the last `test.login`.** After `reset role` the JWT claims remain, so an `insert into customers` is checked as that
   person ("You cannot assign customers to this user"). Clear `request.jwt.claims`, or set it to the owner, before the insert.
 * **Trap: a browser test of a filter bar has to open the phone fold first.** `PhoneFold` hides the filters below 768 px; click its toggle before `selectOption`.
+* **Trap: a lead's services are `customer_services`, not `lead_service_interests`.** The form's services live in `customer_services`; the interest table
+  holds only what Sales saved (status, package, price). A report over the interest table alone misses every lead nobody has edited (3 of 7 in the test).
+  Join the two as `public.lead_interests` does (`coalesce(i.status, 'INTERESTED')`).
+* **Trap: the pitch screen refuses a follow-up date in the past, a missed-follow-up report needs one.** `lead_pitch_add` raises "Choose a follow-up date from
+  now to a year ahead". In a SQL test insert the history rows directly, with explicit `created_at` so "a later entry exists" is deterministic.
+* **Trap: a CEO cannot be a second Sales head of the department they supervise.** The one-Sales-head trigger refuses it; give the CEO their own home
+  department and grant the supervised one in `operations_head_departments` (that is how a real CEO is set up).
+* **Pattern: one read function per report family, named by the caller.** `sales_pipeline_report(report, filters)` answers nine reports from the scoped row
+  source of the board; a role that may not see one gets `restricted: true` and no rows (a stable answer the screen can explain), not an error.
+* **Trap: a hidden filter must not stay active.** A date set on the follow-up report kept being sent (and counted) on the others while its field was
+  hidden; the browser test caught it. Send and count only the filters the current view shows.
+* **Trap: a browser test of a table report waits on text that also exists in a filter `<option>`.** `getByText('Referral')` resolves to the hidden option
+  first; wait inside the table (`getByTestId('report-table').getByText(...)`).

@@ -22,6 +22,7 @@ import type {
   LeadStageInfo,
   SalesPipelineLead,
   SalesPipelineOverview,
+  SalesPipelineReport,
   ServicePackage,
   PartPaymentsPage,
   PaymentOverview,
@@ -60,6 +61,8 @@ import {
   leadStageSetSchema,
   salesPipelineFiltersSchema,
   salesPipelineLeadsQuerySchema,
+  salesPipelineReportCode,
+  salesPipelineReportSchema,
   serviceCodeParamSchema,
   servicePackageCreateSchema,
   servicePackageSaveSchema,
@@ -768,6 +771,11 @@ export class PipelineService {
   // The pipeline overview and the stage board (20270604000100). The database applies the caller's scope to every filter.
   boardOverview(query: unknown): Promise<SalesPipelineOverview> {
     return this.repo.boardOverview(parse(salesPipelineFiltersSchema, query ?? {}));
+  }
+
+  // The reports (20270606000100): one function, the report named in the path; the database applies the caller's scope.
+  salesReport(report: string, query: unknown): Promise<SalesPipelineReport> {
+    return this.repo.salesReport(salesPipelineReportCode(parse(salesPipelineReportSchema, report)), parse(salesPipelineFiltersSchema, query ?? {}));
   }
 
   boardLeads(query: unknown): Promise<Paginated<SalesPipelineLead>> {
