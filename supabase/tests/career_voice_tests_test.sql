@@ -11,6 +11,12 @@
 reset role;
 \i supabase/migrations/20270605000100_career_voice_tests.sql
 \i supabase/migrations/20270605000100_career_voice_tests.sql
+-- its own storage bucket (20270605000200), also twice
+\i supabase/migrations/20270605000200_career_voice_bucket.sql
+\i supabase/migrations/20270605000200_career_voice_bucket.sql
+select test.check((select not public and file_size_limit = 3145728 and allowed_mime_types = array['audio/wav'] from storage.buckets where id = 'career-voice'),
+  'voice recordings have a private bucket of their own: audio/wav, at most 3 MB');
+select test.check((select allowed_mime_types = array['application/pdf'] from storage.buckets where id = 'career-resumes'), 'the resume bucket still accepts only PDF');
 
 create temp table vt (k text primary key, v uuid);
 grant all on vt to authenticated, service_role;
@@ -74,7 +80,7 @@ select test.must_fail($$select career_voice_test((select v from vtt where k = 't
 select test.must_fail($$select career_voice_test((select v from vtt where k = 't1'), '{"action":"BEGIN","size_bytes":"1000","storage_provider":"R2"}')$$, 'the size must be a number', 'at most one minute');
 select test.must_fail($$select career_voice_test((select v from vtt where k = 't1'), '{"action":"BEGIN","size_bytes":1000,"storage_provider":"DROPBOX"}')$$, 'an unknown storage is refused', 'at most one minute');
 select test.must_fail($$select career_voice_test_verified((select v from vtt where k = 't1'), 1000, 'x/voice/sealed/y.wav')$$, 'the candidate cannot mark their own upload as submitted', 'permission denied');
-select test.check((select x -> 'upload' ->> 'path' like (select v::text from vt where k = 'cand') || '/voice/%.wav' and (x -> 'upload' ->> 'size')::int = 1000 and x -> 'upload' ->> 'provider' = 'R2'
+select test.check((select x -> 'upload' ->> 'path' like (select v::text from vt where k = 'cand') || '/voice/%.wav' and (x -> 'upload' ->> 'size')::int = 1000 and x -> 'upload' ->> 'provider' = 'R2' and x -> 'upload' ->> 'bucket' = 'career-voice'
                      from (select career_voice_test((select v from vtt where k = 't1'), '{"action":"BEGIN","size_bytes":1000,"storage_provider":"R2"}') x) y),
   'the upload is reserved under the candidate''s own folder');
 select test.check((select x -> 'upload' ->> 'path' is not null and x ->> 'status' = 'REQUESTED' from (select career_voice_test((select v from vtt where k = 't1'), '{"action":"READ_UPLOAD"}') x) y),
@@ -115,7 +121,7 @@ select test.must_fail($$select recruiter_voice_test_review((select v from vtt wh
 select test.login('tm_a');
 select test.must_fail($$select recruiter_voice_test_audio((select v from vtt where k = 't1'))$$, 'another department cannot listen');
 select test.login('rr_asst');
-select test.check((select x ->> 'path' = 'cand/voice/sealed/one.wav' and x ->> 'bucket' = 'career-resumes' and x ->> 'fileName' like 'voice-test-%.wav'
+select test.check((select x ->> 'path' = 'cand/voice/sealed/one.wav' and x ->> 'bucket' = 'career-voice' and x ->> 'fileName' like 'voice-test-%.wav'
                      from (select recruiter_voice_test_audio((select v from vtt where k = 't1')) x) y), 'the HR Assistant can listen to any application''s recording');
 select test.login('rr_rec1');
 select test.must_fail($$select recruiter_voice_test_review((select v from vtt where k = 't1'), 'MAYBE')$$, 'the result must be passed or failed', 'passed, failed or cancel');
@@ -162,6 +168,22 @@ select test.login('rr_rec1');
 select test.check((recruiter_voice_test_review((select v from vtt where k = 't3'), 'CANCEL') ->> 'status') = 'CANCELLED', 'HR can still cancel the waiting test of a closed application');
 select test.must_fail($$select recruiter_voice_test_request((select v from vt where k = 'app'), 'Please read this paragraph aloud, slowly and clearly.')$$, 'and cannot ask a closed application for a new one', 'closed');
 reset role;
+
+-- ------------------------------------------------------------------ tests made before the bucket existed (20270605000200)
+\echo '   a test from before the voice bucket: a waiting one moves, a recorded one stays where its recording is'
+reset role;
+update career_applications set stage = 'SCREENING' where id = (select v from vt where k = 'app');
+insert into career_voice_tests (application_id, prompt, requested_by, status, storage_bucket, upload_path, upload_size, storage_provider)
+  values ((select v from vt where k = 'app'), 'Please introduce yourself in Hindi for one minute.', test.id('rr_rec1'), 'REQUESTED', 'career-resumes', 'cand/voice/old.wav', 500, 'SUPABASE') returning id \gset old_
+insert into career_voice_tests (application_id, prompt, requested_by, status, storage_bucket, storage_path, size_bytes, storage_provider, submitted_at)
+  values ((select v from vt where k = 'otherapp'), 'Please introduce yourself in Hindi for one minute.', test.id('rr_rec1'), 'SUBMITTED', 'career-resumes', 'other/voice/sealed/kept.wav', 500, 'R2', now()) returning id \gset kept_
+\i supabase/migrations/20270605000200_career_voice_bucket.sql
+select test.check((select storage_bucket = 'career-voice' and upload_path is null and upload_size is null and status = 'REQUESTED' from career_voice_tests where id = :'old_id'),
+  'a waiting test moves to the voice bucket and its unfinished upload is dropped (the candidate sends again)');
+select test.check((select storage_bucket = 'career-resumes' and storage_path = 'other/voice/sealed/kept.wav' and status = 'SUBMITTED' from career_voice_tests where id = :'kept_id'),
+  'a test that already has a recording keeps the bucket it was stored in');
+delete from career_voice_tests where id in (:'old_id', :'kept_id');
+update career_applications set stage = 'REJECTED' where id = (select v from vt where k = 'app');
 
 -- anonymous visitors reach nothing
 set role anon;
