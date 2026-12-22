@@ -20324,7 +20324,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   await db.query(`delete from public.customers where id = $1`, [leadId]);
 }
 
-// Sales pipeline Phase 4a (20270530000100; docs/SALES_PIPELINE_BOARD.md): the pipeline overview and the stage board
+// Sales pipeline Phase 4a (20270604000100; docs/SALES_PIPELINE_BOARD.md): the pipeline overview and the stage board
 {
   const mk = async (who: string, name: string, phone: string, source: string, services: string[]) => {
     const r = await api(who, 'POST', '/pipeline/leads', { name, company: `${name} Co`, phone, leadSource: source, services });

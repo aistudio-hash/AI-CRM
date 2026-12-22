@@ -329,7 +329,7 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/pipeline/customers/:id/stage', handler: pipeline.leadStage },
   { method: 'POST', path: '/pipeline/customers/:id/stage', handler: pipeline.setLeadStage, options: S },
   { method: 'GET', path: '/pipeline/customers/:id/pitches', handler: pipeline.leadPitches },
-  // (20270530000100) the pipeline overview and the stage board; the database applies the caller's scope
+  // (20270604000100) the pipeline overview and the stage board; the database applies the caller's scope
   { method: 'GET', path: '/pipeline/board/overview', handler: pipeline.boardOverview },
   { method: 'GET', path: '/pipeline/board/leads', handler: pipeline.boardLeads },
   { method: 'POST', path: '/pipeline/customers/:id/pitches', handler: pipeline.addLeadPitch },
@@ -748,12 +748,14 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/employee-performance/access', handler: perfReports.access },
   { method: 'GET', path: '/employee-performance/options', handler: perfReports.options },
   { method: 'GET', path: '/employee-performance/report', handler: perfReports.report },
+  { method: 'GET', path: '/employee-performance/daily', handler: perfReports.daily },
   { method: 'GET', path: '/employee-performance/pdf', handler: perfReports.pdf, options: S },
   // HR's direct access to the Crocodial activity (20270503000100)
   { method: 'GET', path: '/crocodial/hr/activity', handler: crocReports.hrActivity },
   { method: 'GET', path: '/crocodial/hr/options', handler: crocReports.hrOptions },
   { method: 'GET', path: '/crocodial/hr/pdf', handler: crocReports.hrPdf, options: S },
   { method: 'GET', path: '/crocodial/hr/employee', handler: crocReports.hrEmployee },
+  { method: 'GET', path: '/crocodial/hr/employee/daily', handler: crocReports.hrEmployeeDaily },
   { method: 'GET', path: '/crocodial/hr/employee/pdf', handler: crocReports.hrEmployeePdf, options: S },
   { method: 'GET', path: '/sales/lead-whatsapp/settings', handler: leadWhatsApp.settings },
   { method: 'POST', path: '/sales/lead-whatsapp/settings', handler: leadWhatsApp.setSettings, options: S },

@@ -1,4 +1,4 @@
-// Browser test of the Sales "Pipeline board" (20270530000100): the summary cards, the Kanban columns (counts, cards, "Load more", which card opens a lead),
+// Browser test of the Sales "Pipeline board" (20270604000100): the summary cards, the Kanban columns (counts, cards, "Load more", which card opens a lead),
 // the filters (what is sent, the board follows, Clear), the table (paging), the employee-wise and department-wise views (a click narrows the board), a board
 // fixed to one department, an old database (a note), a role that may not see it (nothing) and a server error (a banner). Desktop and phone width. The API is
 // a fake. Synthetic names only.

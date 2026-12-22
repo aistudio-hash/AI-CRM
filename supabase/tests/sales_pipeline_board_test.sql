@@ -1,5 +1,5 @@
 -- =============================================================================
--- Sales pipeline Phase 4a (migration 20270530000100): the pipeline overview and the stage board.
+-- Sales pipeline Phase 4a (migration 20270604000100): the pipeline overview and the stage board.
 -- Synthetic departments only:
 --   sbd-a: Sales team "Sales One" (tl1 Team Lead; m1, m2 members), Sales team "Sales Two" (tl2; m3), a Support team (sup); Department Head dha
 --   sbd-b: Sales team (mb); Department Head dhb
@@ -8,8 +8,8 @@
 \set QUIET 1
 \echo '--- 140. Sales Phase 4a: pipeline overview and stage board'
 reset role;
-\i supabase/migrations/20270530000100_sales_pipeline_board.sql
-\i supabase/migrations/20270530000100_sales_pipeline_board.sql
+\i supabase/migrations/20270604000100_sales_pipeline_board.sql
+\i supabase/migrations/20270604000100_sales_pipeline_board.sql
 
 delete from customers where department_id in (select id from departments where slug like 'sbd-%') or name like 'SBD %';
 delete from department_access where profile_id in (select id from profiles where email like 'sbd.%@example.com');

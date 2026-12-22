@@ -224,7 +224,7 @@ const GroupTable: React.FC<{ rows: { key: string; label: string; total: number; 
 /**
  * "Pipeline board" (Sales pipeline, Phase 4a): the count of leads at every stage, the follow-ups that are due, and the leads as a Kanban board, a table,
  * per employee or per department, with the filters of the sales spec. The database applies the caller's scope; nothing here decides who sees what.
- * It loads on its own, so an older database (migration 20270530000100 not run yet) shows a note and the rest of the page works.
+ * It loads on its own, so an older database (migration 20270604000100 not run yet) shows a note and the rest of the page works.
  */
 export const StageBoard: React.FC<{ onOpen?: (id: string) => void; /** The board is about one department (the Managing Director's Wabastore Sales page): the department filter is fixed. */ departmentId?: string }> = ({ onOpen, departmentId }) => {
   const [view, setView] = useState<View>('kanban');

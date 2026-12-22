@@ -16,7 +16,7 @@ import { useSalesOverview } from './useSalesOverview';
 export const SalesLeads: React.FC<{ departmentId: string | undefined; initialOwnerId?: string }> = ({ departmentId, initialOwnerId }) => {
   const { data } = useSalesOverview(departmentId);
   const [openId, setOpenId] = useState<string | null>(null);
-  // the list, or the stage board over the same department's leads (20270530000100)
+  // the list, or the stage board over the same department's leads (20270604000100)
   const [boardOn, setBoardOn] = useState(false);
   if (!departmentId) return null;
   const tab = (on: boolean) => `px-3 py-1.5 rounded-lg text-xs font-semibold ${on ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`;

@@ -44,7 +44,7 @@ export const PipelineWorkspace: React.FC<{
   // a Department Head has no team: their lead form asks who owns the lead (Myself first)
   const isHead = useAuth().profile?.role === 'DEPARTMENT_HEAD';
   const [pendingOpen, setPendingOpen] = useState<string | null>(null);
-  // the Leads list, or the stage board over the same leads (20270530000100)
+  // the Leads list, or the stage board over the same leads (20270604000100)
   const [boardOn, setBoardOn] = useState(false);
   useEffect(() => onListChange?.(page.kind === 'list'), [page.kind]); // eslint-disable-line react-hooks/exhaustive-deps
 

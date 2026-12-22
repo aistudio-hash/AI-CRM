@@ -213,7 +213,7 @@ Read and written through `lead_stage` and `lead_stage_set`, which check the lead
 | Set Won by hand | no, never | no | no | no | no: Won follows Accounts |
 | Change the stage while Accounts has the lead, or after conversion | no | no | no | no | no (409) |
 
-### Pipeline overview and stage board (migration 20270530000100, docs/SALES_PIPELINE_BOARD.md)
+### Pipeline overview and stage board (migration 20270604000100, docs/SALES_PIPELINE_BOARD.md)
 
 Read only, through `sales_pipeline_overview` and `sales_pipeline_leads`; the scope is applied on the row, with the same rule as the lead itself.
 

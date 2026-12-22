@@ -10775,10 +10775,16 @@ export interface CrocReportCalls {
   /** outgoing calls whose connection Crocodial left empty: in neither column, never counted as failed */
   unknownStatus: number;
   connectRate: number | null; talkSeconds: number; uniqueNumbers: number; incoming: number; missed: number;
+  /** different CRM customers (Crocodial leads linked to a customer) the person called or took a call from (20270603000100; absent before it: N/A, never 0) */
+  customersApproached?: number | null;
 }
 export interface CrocReportFollowups { scheduled: number; completed: number; pending: number; overdue: number; completionRate: number | null }
+/** The operational Sales job role (20270602000100), kept apart from the hierarchy designation (Department Head / Team Lead / Team Member). */
+export type CrocReportJobRole = 'TELECALLER' | 'BUSINESS_ASSOCIATE' | 'SALES_EXECUTIVE';
 export interface CrocReportPerson {
   profileId: string; name: string; role: CrocReportDesignationFilter; designation: string; roleDetail: string | null; teamName: string | null; timezone: string;
+  /** the Sales job role; null for Support people and for a Team Lead / Department Head who has none (older databases do not send it) */
+  jobRole?: CrocReportJobRole | null;
   departmentId: string; departmentName: string; division: CrocReportDivision;
   /** false: Crocodial data has not been read for this person yet: no figures (never zeros) */
   available: boolean; stale: boolean; lastSyncAt: string | null;
@@ -10789,6 +10795,8 @@ export interface CrocReportPerson {
 export interface CrocReportTotals {
   made: number; connected: number; notConnected: number; unknownStatus: number; connectRate: number | null; talkSeconds: number; uniqueNumbers: number;
   incoming: number; missed: number; followupsScheduled: number; followupsCompleted: number; followupsPending: number; followupsOverdue: number;
+  /** each CRM customer once across the section's people (20270603000100; absent before it) */
+  customersApproached?: number | null;
 }
 /** One department and one side. Sales and Support are never added together. */
 export interface CrocReportSection {
@@ -10802,7 +10810,7 @@ export interface CrocReportSection {
 }
 export interface CrocReport {
   from: string; to: string; timezone: string; generatedAt: string;
-  filters: { departmentId: string | null; division: CrocReportDivision | null; designation: CrocReportDesignationFilter | null; profileId: string | null };
+  filters: { departmentId: string | null; division: CrocReportDivision | null; designation: CrocReportDesignationFilter | null; profileId: string | null; jobRole?: CrocReportJobRole | null };
   caller: { id: string; name: string; designation: 'OH' | 'DH' | 'HR'; designationName: string };
   hasData: boolean; sections: CrocReportSection[];
 }
@@ -11044,6 +11052,15 @@ export interface CrocHrEmployeeActivity {
   calls: { total: number; offset: number; limit: number; items: CrocHrCall[] };
   followups: { total: number; items: CrocHrFollowup[] };
 }
+/**
+ * One employee's activity for each day of a period (HR's Weekly view): one consolidated card per date, no individual calls. `person` carries the figures of the
+ * whole period (counted over the period, not added up from the days: the connection % and the unique numbers would be wrong that way).
+ */
+export interface CrocHrEmployeeDay { date: string; calls: CrocReportCalls | null; followups: CrocReportFollowups | null }
+export interface CrocHrEmployeeByDay {
+  person: CrocReportPerson; from: string; to: string; timezone: string; generatedAt: string; caller: CrocReport['caller'];
+  days: CrocHrEmployeeDay[];
+}
 export interface CrocHrOptions { departments: { id: string; name: string; divisions: CrocReportDivision[] }[] }
 
 // ---------------------------------------------------------------------------
@@ -11185,6 +11202,16 @@ export interface PerfSection {
   departmentId: string; departmentName: string; designation: PerfDesignation; employeeCount: number; employees: PerfEmployee[];
   /** the people added up; a key is null when nobody's figure was available; `unavailable` says how many people had none */
   totals: Record<string, number | null>; unavailable: Record<string, number>;
+}
+/**
+ * One employee's performance date by date (HR's Weekly report): the metrics of the employee's JOB ROLE for each day, and the whole period's figures read in one go
+ * (not added up from the days: a lead, shop or proposal seen on two days is one in the period). Built from the same database function as PerfReport.
+ */
+export interface PerfDaily {
+  from: string; to: string; timezone: string; generatedAt: string; caller: { id: string; name: string };
+  hasData: boolean; missingRole?: boolean;
+  employee: PerfEmployee | null;
+  days: { date: string; metrics: Record<string, number | null> }[];
 }
 export interface PerfReport {
   from: string; to: string; timezone: string; generatedAt: string;
@@ -11339,7 +11366,7 @@ export interface LeadStageInfo {
 }
 
 // ---------------------------------------------------------------------------
-// Sales pipeline Phase 4a (20270530000100): the pipeline overview and the stage board
+// Sales pipeline Phase 4a (20270604000100): the pipeline overview and the stage board
 // ---------------------------------------------------------------------------
 export type SalesPipelineStageCounts = Partial<Record<LeadStage, number>>;
 export interface SalesPipelineEmployeeRow {

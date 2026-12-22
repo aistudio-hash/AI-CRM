@@ -2,7 +2,7 @@
 
 Status marks: **verified** (seen running in the tests named), **decision**, **known limit**. Written 20 Dec 2026.
 Plan and phases: [SALES_PIPELINE_PLAN.md](SALES_PIPELINE_PLAN.md); the stage itself: [SALES_STAGE_HISTORY.md](SALES_STAGE_HISTORY.md).
-Migration: `supabase/migrations/20270530000100_sales_pipeline_board.sql` (read functions only: no table, column or existing function is
+Migration: `supabase/migrations/20270604000100_sales_pipeline_board.sql` (read functions only: no table, column or existing function is
 changed; safe to run twice; run by the owner in the Supabase SQL editor). The code works before it is run (the board shows a note).
 Phase 4 is split: **4a** (this), **4b** reports (conversion by employee / department / CEO, service and package interest, follow-up completion, lost
 reasons, source performance, import history), **4c** notifications (assigned, reassigned, follow-up due, demo, quotation, won, lost).

@@ -765,7 +765,7 @@ export class PipelineService {
     return this.repo.leadStage(customerId);
   }
 
-  // The pipeline overview and the stage board (20270530000100). The database applies the caller's scope to every filter.
+  // The pipeline overview and the stage board (20270604000100). The database applies the caller's scope to every filter.
   boardOverview(query: unknown): Promise<SalesPipelineOverview> {
     return this.repo.boardOverview(parse(salesPipelineFiltersSchema, query ?? {}));
   }
