@@ -503,3 +503,6 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
   hidden; the browser test caught it. Send and count only the filters the current view shows.
 * **Trap: a browser test of a table report waits on text that also exists in a filter `<option>`.** `getByText('Referral')` resolves to the hidden option
   first; wait inside the table (`getByTestId('report-table').getByText(...)`).
+* **Trap: a debounce that resets the page fires on opening, too.** `SalesRoleSection` ran `setTerm(search); setPage(1)` 300 ms after it mounted, with the same
+  empty search, so a "Next page" clicked in the first 300 ms went back to page 1 (and `ui_sales_role_dashboards` failed about half its runs, on `main` too).
+  Reset the page only when the applied search text differs from the last one applied.
