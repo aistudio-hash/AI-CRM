@@ -421,6 +421,28 @@ select test.check((select count(*) filter (where t ->> 'service' ~* '^petpooja')
   'offers: a restaurant gets Petpooja Integration and AIQR by default');
 drop function test.qpt_offers(jsonb);
 
+\echo '   the client page reads the live recommendations when its version was published without any (20270604000200)'
+\i supabase/migrations/20270604000200_proposal_live_offers.sql
+\i supabase/migrations/20270604000200_proposal_live_offers.sql
+-- the Cake of The Day case: published before any recommendation existed, never published again
+update quotation_proposal_versions v set snapshot = v.snapshot || '{"offers":[]}'::jsonb
+  from quotation_proposals p where p.id = test.qp('p1') and v.proposal_id = p.id and v.version = p.version;
+set session_replication_role = replica;
+update quotation_proposals set response = 'NONE', response_version = null where id = test.qp('p1');
+set session_replication_role = origin;
+select set_config('request.jwt.claims', '{"role":"service_role"}', false);
+set role service_role;
+select test.check((select count(*) filter (where o ->> 'service' = 'AIQR' and o ->> 'status' = 'PRICED' and (o ->> 'price')::numeric = 4000) = 1
+                      and count(*) filter (where o ->> 'service' = 'Gold Rate Automation' and o ->> 'status' = 'REQUEST_PRICE') = 1
+                      and bool_and(not (o::text ~ 'serviceCode|packageId'))
+                   from proposal_public_view(test.qptok(), false) v, jsonb_array_elements(v -> 'offers') o),
+  'a version published with no offers shows the live defaults, at the BA''s selling price, without a re-publish');
+select test.check((select (proposal_public_answer(test.qptok(), p.version, 'ACCEPTED', 'Ravi', null,
+                     array[(select (o ->> 'key')::int from jsonb_array_elements(proposal_public_view(test.qptok(), false) -> 'offers') o where o ->> 'service' = 'AIQR')]) ->> 'addonsTotal')::numeric = 4720
+                   from quotation_proposals p where p.id = test.qp('p1')),
+  'the client adds a live default to the quotation and accepts (Rs 4,000 + 18 % GST, priced by the server)');
+reset role;
+
 select test.check((select contact_id is not null from quotation_proposals where id = test.qp('p1')), 'the proposal has its contact');
 update quotation_proposals set contact_id = null where id = test.qp('p1');
 select test.check((select contact_id = (select c.id from ba_contacts c where c.lead_id = p.customer_id) from quotation_proposals p where p.id = test.qp('p1'))
