@@ -392,3 +392,7 @@ Every proposal recommends additional Amuwa services by default, with or without 
 
 No price is invented: a package without a standard price is shown as Request Price until the Business Associate enters a selling price in
 Recommended services before publishing. No paid research run is needed. A proposal published earlier shows the defaults after Publish again.
+
+**No re-publish needed for an empty version (20270604000200).** A version that was published with no offers (before the research arrived,
+or before the industry defaults existed) reads the live recommendations on the client page and in the client's answer, priced by the
+server. A version published with offers keeps exactly what was published.
