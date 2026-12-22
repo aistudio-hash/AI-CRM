@@ -10775,6 +10775,8 @@ export interface CrocReportCalls {
   /** outgoing calls whose connection Crocodial left empty: in neither column, never counted as failed */
   unknownStatus: number;
   connectRate: number | null; talkSeconds: number; uniqueNumbers: number; incoming: number; missed: number;
+  /** different CRM customers (Crocodial leads linked to a customer) the person called or took a call from (20270603000100; absent before it: N/A, never 0) */
+  customersApproached?: number | null;
 }
 export interface CrocReportFollowups { scheduled: number; completed: number; pending: number; overdue: number; completionRate: number | null }
 /** The operational Sales job role (20270602000100), kept apart from the hierarchy designation (Department Head / Team Lead / Team Member). */
@@ -10793,6 +10795,8 @@ export interface CrocReportPerson {
 export interface CrocReportTotals {
   made: number; connected: number; notConnected: number; unknownStatus: number; connectRate: number | null; talkSeconds: number; uniqueNumbers: number;
   incoming: number; missed: number; followupsScheduled: number; followupsCompleted: number; followupsPending: number; followupsOverdue: number;
+  /** each CRM customer once across the section's people (20270603000100; absent before it) */
+  customersApproached?: number | null;
 }
 /** One department and one side. Sales and Support are never added together. */
 export interface CrocReportSection {

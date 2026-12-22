@@ -134,3 +134,31 @@ week is Monday to Sunday) and **Individual Employee PDF / Team Lead PDF / Comple
 The PDFs are made in the browser from the same list and detail calls as the screen (`src/components/ai-studio/reportDownloads.ts`), so the database still decides
 which reports the caller reads: the submitted Work Completed, Work Pending and Additional Notes word for word, the submission date and status, the employee,
 designation, team and Team Lead, the period and the task completion details. Drafts never appear. No migration.
+
+## Support employees: the standard report plus Support parameters (migration `20270603000100_crocodial_support_customers_approached.sql`)
+
+Every employee on the **Support** side (any department) gets the standard Crocodial Activity report with the Support parameters added,
+automatically: nothing is set per person, and a newly mapped Support employee has it at once. Who may see whom is unchanged (`croc_report_visible`).
+Sales employees keep their job-role reports (Telecaller, Business Associate, Sales Executive); nothing about them changed.
+
+| Figure | Source |
+| --- | --- |
+| Total Outgoing Calls, Connected Calls, Not Connected Calls, Connection % | existing (outgoing calls) |
+| Total Incoming Calls, Missed Calls | existing (shown as two cards, no longer "incoming / missed") |
+| Total Call Duration | existing talk time (connected outgoing calls) |
+| Unique Numbers | existing (each phone number called once) |
+| Follow-ups | existing (completed / scheduled) |
+| **Customers Approached** | **new**: the different CRM customers behind the employee's outgoing and incoming calls: the call's Crocodial lead, linked to a customer by the existing lead reconciliation (`crocodial_crm_lead_links`). A customer called ten times, or reached through two Crocodial leads, is one. Missed calls do not count. Kept apart from Unique Numbers. |
+
+* One list (`shared/crocodialSupport.ts`) feeds the screen and every PDF, so they cannot differ.
+* **Never 0 for missing data:** Customers Approached is `null` (N/A) before the migration is run, for an employee whose Crocodial data was not read, and
+  when no lead of the employee's Crocodial account is linked to the CRM (lead linking not in use there). Once the account links leads, 0 is a real 0.
+* Daily / Monthly / Custom: the ten figures as cards, with the detailed call history and the follow-ups under them, as before.
+* Weekly: the week's figures, then one row for each date and a **Weekly Total** row counted over the whole period (not added up from the days: a customer
+  approached on two days is one). The individual weekly PDF is **one A4 landscape page** with the same table.
+* Department PDF (Support section): the ten figures as cards, an employee table with all ten columns and a department total (each customer and number once
+  across the employees).
+* The department report's data hash is unchanged, so a report already sent to HR is still recognised as sent.
+* Tests: `crocodial_activity_reports_test.sql` (two Support employees, repeated calls, two leads for one customer, a missed-call-only customer, an
+  unlinked lead, the department total, one date, N/A before linking, scope refusal), `crocodial_report_pdf.test.ts`, `ui_crocodial_reports.test.mjs`.
+  Evidence files (scratch-database data, test names only): `docs/screenshots/support-crocodial-report/`.

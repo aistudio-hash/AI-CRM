@@ -56,6 +56,8 @@ function reportFor(q) {
   let salesPeople = [person('p1', 'Anita Shah', 'Team Lead', 'TEAM_HEAD', 1, { jobRole: 'SALES_EXECUTIVE' }), person('p2', 'Bharat Joshi', 'Team Member', 'TEAM_MEMBER', 2, { jobRole: 'BUSINESS_ASSOCIATE' }),
     person('p3', 'Chetan Rao', 'Team Member', 'TEAM_MEMBER', 0, { jobRole: 'TELECALLER', available: false, calls: null, followups: null, lastSyncAt: null, stale: true }), person('p4', 'Old Data', 'Team Member', 'TEAM_MEMBER', 1, { jobRole: 'BUSINESS_ASSOCIATE', stale: true })];
   let supportPeople = [person('p5', 'Deepa Nair', 'Team Member', 'TEAM_MEMBER', 3, { division: 'SUPPORT', jobRole: null })];
+  // Support's Customers Approached (20270603000100): the period has it; the days of the fake Weekly answer do not (N/A, never 0)
+  supportPeople[0].calls = { ...supportPeople[0].calls, incoming: 5, missed: 2, customersApproached: 4 };
   if (jobRole) { salesPeople = salesPeople.filter(p => p.jobRole === jobRole); supportPeople = supportPeople.filter(p => p.jobRole === jobRole); }
   if (designation) { salesPeople = salesPeople.filter(p => p.role === designation); supportPeople = supportPeople.filter(p => p.role === designation); }
   if (profile) { salesPeople = salesPeople.filter(p => p.profileId === profile); supportPeople = supportPeople.filter(p => p.profileId === profile); }
@@ -414,8 +416,41 @@ try {
       await wk.waitFor({ state: 'detached' });
     }
     check(new Set(headSets).size === 3, `${label}: the three job roles get three different Weekly reports`);
+    // a Support employee: the standard Crocodial figures plus the Support parameters, date by date with the week's own totals
+    const SUPPORT_LABELS = ['Total Outgoing Calls', 'Total Incoming Calls', 'Connected Calls', 'Not Connected Calls', 'Connection %', 'Total Call Duration', 'Unique Numbers', 'Customers Approached', 'Follow-ups', 'Missed Calls'];
+    {
+      await page.locator('[data-testid="hr-employee-row"]').filter({ hasText: 'Deepa Nair' }).getByRole('button', { name: /View activity of Deepa Nair/ }).click();
+      const sw = page.getByTestId('hr-employee-panel');
+      await sw.getByTestId('hr-support-week').waitFor();
+      const heads = (await sw.getByTestId('hr-support-week').locator('thead th').allTextContents()).map(x => x.trim());
+      check(heads.join('|') === ['Date', ...SUPPORT_LABELS].join('|'), `${label}: the Support Weekly report has the date and the Support parameters`, heads);
+      check(await sw.getByTestId('hr-support-week-row').count() === 7 && /Weekly Total/.test(await sw.getByTestId('hr-support-week-total').innerText()), `${label}: Support: a row for each of the seven dates and the weekly total`);
+      const tot = (await sw.getByTestId('hr-support-week-total').locator('td').allTextContents()).map(x => x.trim());
+      check(tot[1] === '30' && tot[2] === '5' && tot[8] === '4' && tot[10] === '2', `${label}: Support: the weekly total is the period's own figures (30 outgoing, 5 incoming, 4 customers approached, 2 missed)`, tot);
+      const day = (await sw.getByTestId('hr-support-week-row').first().locator('td').allTextContents()).map(x => x.trim());
+      check(day[8] === 'N/A', `${label}: Support: a date whose Customers Approached is not available says N/A, never 0`, day);
+      check(await sw.getByTestId('perf-daily-table').count() === 0 && await sw.getByTestId('hr-employee-calls').count() === 0, `${label}: Support: no job-role table and no individual call in the Weekly view`);
+      const [dlS] = await Promise.all([page.waitForEvent('download'), sw.getByTestId('hr-employee-pdf').click()]);
+      const sq = last('GET', '/crocodial/hr/employee/pdf').query;
+      check(sq.profileId === 'p5' && sq.layout === 'daily' && dlS.suggestedFilename().endsWith('.pdf'), `${label}: Support: the Weekly PDF is the Crocodial weekly report of that employee`, sq);
+      if (process.env.CROC_SHOT_DIR && label.startsWith('desktop')) await sw.screenshot({ path: `${process.env.CROC_SHOT_DIR}/weekly-support.png` });
+      await sw.getByRole('button', { name: 'Back to all employees' }).click();
+      await sw.waitFor({ state: 'detached' });
+    }
     await page.getByRole('button', { name: 'Daily', exact: true }).click();
     await page.waitForFunction(() => document.querySelectorAll('[data-testid="hr-employee-row"]').length > 0);
+    {
+      // Support, Daily: the ten figures as cards, and the detailed call history under them
+      await page.locator('[data-testid="hr-employee-row"]').filter({ hasText: 'Deepa Nair' }).getByRole('button', { name: /View activity of Deepa Nair/ }).click();
+      const sd = page.getByTestId('hr-employee-panel');
+      await sd.getByTestId('hr-support-figures').waitFor();
+      const txt = await sd.getByTestId('hr-support-figures').innerText();
+      check(SUPPORT_LABELS.every(l => txt.toLowerCase().includes(l.toLowerCase())) && /Customers Approached\s*4/i.test(txt) && /Missed Calls\s*2/i.test(txt), `${label}: Support Daily view shows every Support parameter`, txt);
+      check(await sd.getByTestId('hr-employee-stats').count() === 0 && await sd.getByTestId('hr-employee-calls').isVisible(), `${label}: Support: no duplicate generic cards, and the call history is kept`);
+      if (process.env.CROC_SHOT_DIR && label.startsWith('desktop')) await sd.screenshot({ path: `${process.env.CROC_SHOT_DIR}/daily-support.png` });
+      await sd.getByRole('button', { name: 'Back to all employees' }).click();
+      await sd.waitFor({ state: 'detached' });
+    }
     // PDFs from the list
     const [dlR] = await Promise.all([page.waitForEvent('download'), anita.getByRole('button', { name: /Download PDF of Anita Shah/ }).click()]);
     check(/^Employee-Performance-INDIVIDUAL/.test(dlR.suggestedFilename()) && last('GET', '/employee-performance/pdf').query.from === hrq().from && last('GET', '/employee-performance/pdf').query.profileId === 'p1', `${label}: Download PDF against a Sales employee is the role-specific report`);
