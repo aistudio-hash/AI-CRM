@@ -423,3 +423,11 @@ server. A version published with offers keeps exactly what was published.
 * **Customer reviews**: shown only from `TESTIMONIALS` in the same file (approved quotes and photos only); empty today, so hidden.
 * **Offer popup** with a live offer: "Your exclusive business offer", "Unlock N% Savings", the deadline and time left, original quotation struck
   through, special discount, final payable amount and "You save", then Accept Offer / Negotiate Offer. All animations stop with reduced motion.
+## Automatic offer (20270604000400)
+
+* The owner's rule: every proposal gets an offer on every product. On the client's **first visit** to the link (not the Business Associate's
+  preview) the server sets a random whole 5–10 %, valid until 23:59 India time on the third day after (never beyond the proposal's validity).
+* Once per proposal: it is not renewed after its deadline and never restarted after the Business Associate changed or removed it
+  (`quotation_proposals.offer_decided`). The Business Associate can still change or remove it in the Client offer box.
+* Every product takes an offer up to 10 % without a separate limit; an approved limit below the offer still applies, and a line with its own
+  discount takes none (no stacking). The server computes the amounts and enforces the deadline as before.
