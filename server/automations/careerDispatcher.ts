@@ -3,6 +3,7 @@ import type { StorageProviderName } from '../storage/types.js';
 import { getServiceClient, hasServiceClient } from '../db/supabase.js';
 import { automationSettings, liveChannels, senderSettings } from './config.js';
 import { sendEmail } from './providers.js';
+import { isStaging } from '../security/stagingGuard.js';
 interface CareerMail {
   id: string;
   recipient: string;
@@ -39,6 +40,14 @@ export function careerMailContent(job: CareerMail, careersUrl = process.env.CARE
   };
 }
 /** Separate opt-in from existing customer/finance automations; messages contain no candidate personal documents. */
+/**
+ * Are the candidate e-mails held back because a testers' list is set?
+ * On the live CRM a testers' list means "not launched yet": nothing is claimed, so no job is used up for a person who would not get the message.
+ * On the test site the list is always set, and every e-mail already passes the staging guard inside sendEmail (a tester receives it, anyone else
+ * goes to the shared test inbox or is not sent), so the candidate e-mails can be tested there like every other e-mail.
+ */
+export const careerMailHeldBack = (hasTestRecipients: boolean, staging: boolean): boolean => hasTestRecipients && !staging;
+
 export async function runCareerAutomation() {
   if (!hasServiceClient()) return { skipped: 'No service key.' };
   const db = getServiceClient();
@@ -83,8 +92,7 @@ export async function runCareerAutomation() {
   const settings = senderSettings('careers', automationSettings());
   if (mode === 'live' && !liveChannels(settings).includes('EMAIL'))
     return { mode, skipped: 'Email provider is not configured.' };
-  // Respect the existing recipient safety allowlist; never consume jobs for non-test recipients.
-  if (settings.testRecipients)
+  if (careerMailHeldBack(!!settings.testRecipients, isStaging()))
     return {
       mode,
       skipped:
