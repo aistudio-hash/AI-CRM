@@ -21,6 +21,7 @@ const built = await build({ entryPoints: ['supabase/tests/ui/proposal_site_harne
 const srv = createServer((req, res) => {
   if (req.url === '/app.js') { res.writeHead(200, { 'Content-Type': 'application/javascript' }); return res.end(built.outputFiles[0].text); }
   if (req.url === '/app.css') { res.writeHead(200, { 'Content-Type': 'text/css' }); return res.end(css); }
+  if (/^\/logos\/clients\/[a-z-]+\.png$/.test(req.url) && existsSync(`public${req.url}`)) { res.writeHead(200, { 'Content-Type': 'image/png' }); return res.end(readFileSync(`public${req.url}`)); }
   if (req.url.startsWith('/logos/') || req.url === '/amuwa-logo.png') { res.writeHead(404); return res.end(); }
   res.writeHead(200, { 'Content-Type': 'text/html' }); res.end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/app.css"><div id="root"></div><script src="/app.js"></script>');
 });
@@ -64,7 +65,9 @@ try {
   const inAnalysis = await page.locator('#research').evaluate(r => !!r.querySelector('#solutions'));
   const inPackage = await page.locator('#pricing').evaluate(r => !!r.querySelector('#brands'));
   check(inAnalysis && inPackage, 'challenges and solutions sit in the business analysis; the brands in the package');
-  check(await page.getByText('Trusted by Leading Brands').count() === 0 && await page.locator('#brands img[src*="/logos/clients/"]').count() === 0, 'client logos that are not on the server are not drawn, and their heading hides (no invented logos)');
+  const brands = await page.locator('#brands [data-brand]').evaluateAll(els => Promise.all(els.map(async e => { const i = e.querySelector('img'); await i.decode().catch(() => {}); const r = i.getBoundingClientRect(); return { name: e.innerText.trim(), drawn: i.naturalWidth > 0, ratio: Math.abs(r.width / r.height / (i.naturalWidth / i.naturalHeight) - 1) < 0.02 }; })));
+  check(brands.map(b => b.name).join('|') === "Tanishq|Reliance Trends|Malabar Gold & Diamonds|PNG Jewellers|Bharati Vidyapeeth|Lodha|J.K. Shah Classes|Kolte-Patil Developers|Raymond" && brands.every(b => b.drawn && b.ratio), 'the nine client brands show with their names and logos, undistorted', brands);
+  check(await page.getByText('Trusted by Leading Brands').count() === 1 && await page.getByText(/Part of the Amuwa group/i).count() === 0 && await page.locator('#brands img:not([src^="/logos/clients/"])').count() === 0, 'one brands section, with none of the Amuwa group\'s own logos');
   check(await page.getByText('Rated 4.6 on Google from 120 reviews').isVisible() && await page.getByText('Gold Palace').first().isVisible(), 'the research shows strengths and competitors');
   const recs = page.getByTestId('recommendations');
   check(await recs.getByText('Missed customer enquiries').isVisible() && await recs.getByText('WhatsApp Chatbot').isVisible()
