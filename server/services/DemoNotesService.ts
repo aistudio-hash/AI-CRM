@@ -1,9 +1,14 @@
-import type { BaDailyFacts, BaDemoReport, CrocReportFile, DemoMeeting, DemoMeetingDetail, DemoMeetingList, PerfDemoReports } from '../../shared/contracts.js';
-import { baDemoReportQuerySchema, demoNotesDraftQuerySchema, demoNotesQuerySchema, demoNotesSaveSchema, perfDemoReportsQuerySchema, uuidSchema } from '../../shared/validation.js';
+import type { BaDailyFacts, BaDemoReport, BaDemoReports, CrocReportFile, DemoMeeting, DemoMeetingDetail, DemoMeetingList } from '../../shared/contracts.js';
+import { baDemoReportQuerySchema, demoNotesDraftQuerySchema, demoNotesQuerySchema, demoNotesSaveSchema, demoReportsPdfQuerySchema, demoReportsQuerySchema, uuidSchema } from '../../shared/validation.js';
 import { AppError } from '../http/errors.js';
 import { parse } from '../http/validate.js';
 import { runDemoNotes } from '../meetings/smartNotes.js';
+import type { DemoReportDoc } from '../reports/demoReportPdf.js';
 import type { DemoNotesRepository } from '../repositories/DemoNotesRepository.js';
+
+// pdf-lib is loaded only when a PDF is drawn
+const pdf = () => import('../reports/demoReportPdf.js');
+const file = async (doc: DemoReportDoc): Promise<CrocReportFile> => ({ fileName: doc.fileName, contentBase64: Buffer.from(await (await pdf()).renderDemoReportPdf(doc)).toString('base64') });
 
 /** Gemini's meeting notes of the Business Associates' demos (docs/DEMO_MEETING_NOTES.md). The database decides who may read and change them. */
 export class DemoNotesService {
@@ -25,20 +30,25 @@ export class DemoNotesService {
   dailyDraft(query: unknown): Promise<BaDailyFacts | null> { return this.quiet(this.repo.dailyDraft(parse(demoNotesDraftQuerySchema, query ?? {}).date ?? null), null); }
   forReport(report: unknown): Promise<DemoMeeting[]> { return this.quiet(this.repo.forReport(parse(uuidSchema, report)), []); }
 
-  // ---- the Daily Demo Report (20270611000100). Every PDF is drawn from the answer the database gave this very person.
+  // ---- the demo reports (20270611000100, 20270612000100). Every PDF is drawn from the answer the database gave this very person.
   myReport(query: unknown): Promise<BaDemoReport> { const q = parse(baDemoReportQuerySchema, query); return this.repo.myReport(q.from, q.to); }
   report(report: unknown): Promise<BaDemoReport | null> { return this.quiet(this.repo.report(parse(uuidSchema, report)), null); }
-  submitted(query: unknown): Promise<PerfDemoReports> { return this.quiet(this.repo.submitted(parse(perfDemoReportsQuerySchema, query)), { total: 0, items: [] }); }
-  async myReportPdf(query: unknown): Promise<CrocReportFile> { return this.pdf(await this.myReport(query)); }
+  async reports(query: unknown): Promise<BaDemoReports> { return this.repo.reports(parse(demoReportsQuerySchema, query)); }
+
+  async myReportPdf(query: unknown): Promise<CrocReportFile> { const m = await pdf(); return file(m.ownReport(await this.myReport(query))); }
   async reportPdf(report: unknown): Promise<CrocReportFile> {
     const r = await this.repo.report(parse(uuidSchema, report));
     if (!r) throw new AppError('NOT_FOUND', 'This report has no demos.');
-    return this.pdf(r);
+    const m = await pdf();
+    return file(m.ownReport(r));
   }
-  private async pdf(r: BaDemoReport): Promise<CrocReportFile> {
-    // pdf-lib is loaded only when a PDF is drawn
-    const m = await import('../reports/demoReportPdf.js');
-    return { fileName: m.demoReportFileName(r), contentBase64: Buffer.from(await m.renderDemoReportPdf(r)).toString('base64') };
+  /** One PDF of what the filters show, arranged by Business Associate, date, client, team or department. */
+  async reportsPdf(query: unknown): Promise<CrocReportFile> {
+    const { group, ...q } = parse(demoReportsPdfQuerySchema, query);
+    const m = await pdf();
+    const r = await this.repo.reports({ ...q, limit: m.PDF_DEMOS, offset: 0 });
+    if (!r.total) throw new AppError('NOT_FOUND', 'There are no demos to download for this selection.');
+    return file(m.groupedReport(r, group, q.client));
   }
 
   /** Before the migration is run the daily report works as before, without these. */

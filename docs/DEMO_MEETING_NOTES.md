@@ -30,16 +30,30 @@ notes tab says that a database update is needed.
 **The demo's own status is never changed by this.** Completing a demo is the Business Associate's decision and pays incentives. A meeting Google shows as
 held whose outcome is not recorded is listed in the daily report's Work Pending ("Demo outcome to record").
 
-## Daily Demo Report (migration `20270611000100`)
+## Business Associate demo reports (migration `20270612000100`)
 
-- Work Reports > Daily Demo Report (the Business Associate's first tab): every demo of the day with its complete notes beside it, the day's figures, PDF.
-  Daily, Weekly, Monthly, Custom to look; one day at a time to send. **Send Today's Report** submits the person's ordinary daily report
-  (`work_report_save` / `work_report_submit`), so one per day, the same reviewers and notifications. A saved draft is sent in its own words.
-- On submission a trigger on `work_reports` stores the demos, notes and figures in `ba_demo_reports`. Later corrections and syncs do not change them; only
-  a demo that had no notes shows them once they exist, marked as added later. A report that is sent back can be corrected and is stored anew.
-- Figures: `private.perf_employee`, the same as Employee Performance. Conducted = recorded as Completed; a held demo without an outcome is "Outcome to record".
-- HR is not notified; the report appears in HR > Employee Performance. The PDF font has Latin letters only.
-- Reports sent before the migration show the day's demos as they are now.
+Nobody writes, sends or approves them. They are read from Appointo's demos and the notes each time they are opened, so notes that arrive later and the Business
+Associate's corrections are in them at once.
+
+- **Business Associate**: Work Reports > Daily Demo Report. The day (or week, month, custom period), ten figures, and client by client the notes as short points. The only
+  action is **Correct notes**. The ordinary Daily Report tab is unchanged.
+- **HR**: Reports > Business Associate Demo Reports (also in a Department HR's dashboard). Every Business Associate, with department, name, client and period filters; date by
+  date and client by client. PDF arranged by Business Associate (individual when one is chosen), date, client, team or department, always with the notes; at most the latest 300 demos.
+- Database: `ba_demo_report(from, to)` (one's own) and `ba_demo_reports(from, to, department, associate, client, limit, offset)`. Whose demos a person sees is
+  `private.perf_roster`, the rule of Employee Performance.
+
+Rules:
+
+- **Conducted** = recorded as Completed, or Google's own record shows that the meeting took place. The second part matters because Appointo marks "Business Associate did not
+  start" by itself when Start is not tapped. Employee Performance's "Demos given" still counts recorded outcomes only, so it can be lower. **The demo's status is never changed.**
+- **Duration** = Google's; without it, Start to End as tapped in Appointo. **Day** = the day in India of the booked time; the time shown is when it really began.
+- **Once**: one row per demo; the same client booked twice for the same moment counts once; a booking cancelled because the client was booked again that day is left out.
+- Calls, leads, proposals, follow-ups and money are `private.perf_employee`'s. N/A means Crocodial could not be read. With a client filter only the demo figures are given.
+- The notes on screen (`shared/demoNotesView.ts`) are Gemini's own words: split into points, repeated sentences and Google's footer left out. No AI, nothing stored is changed. The
+  full original and the document's link stay in Appointo > Meeting notes; the link is shown to the Business Associate only (the document is in their Google account).
+- The screen reads again on focus, and every two minutes only while a demo still waits for its notes.
+
+A submitted **daily report** still keeps the day's demos as they were when it was submitted (`ba_demo_reports` the table, migration `20270611000100`), for whoever reviews it.
 
 ## Set-up (administrator, once per environment)
 
@@ -67,8 +81,8 @@ needs a service account (new code) and, in Admin console › Security › API co
 
 - The notes in full: the presenter, the client's Business Associate, and whoever may read the client (their Team Lead, Department Head, the Super Admin).
 - Edit and Sync again: the presenter and the client's Business Associate only.
-- The Daily Demo Report (complete notes, without the Google document's link): whoever may read the submitted daily report, and HR and management under
-  Employee Performance's own rule, at once after it is sent. Demos of days not sent yet: Employee Performance shows them without the discussion points.
+- The demo reports (complete notes, without the Google document's link): the Business Associate, and HR and management under Employee Performance's own rule, without any submission.
+  The demos beside a submitted daily report: whoever may read that report.
 - Never: the Telecaller who booked the demo, other Business Associates, clients, public proposal pages.
 - The client is told that notes may be taken: a line in the demo's confirmation and reminder e-mails, and Google Meet's own notice in the call. The WhatsApp
   message is a Meta-approved template and does not say it.
@@ -82,5 +96,5 @@ needs a service account (new code) and, in Admin console › Security › API co
 
 ## Tests
 
-`demo_meeting_notes_test.sql`, `demo_meeting_notes.test.ts`, `ba_daily_demo_reports_test.sql`, `ui_meeting_notes.test.mjs`, and the "demo meeting notes" block of `api_integration.test.ts` (Google is a fake in
+`demo_meeting_notes_test.sql`, `demo_meeting_notes.test.ts`, `ba_daily_demo_reports_test.sql`, `ba_demo_reports_automatic_test.sql`, `ba_demo_reports.test.ts`, `ui_meeting_notes.test.mjs`, `ui_ba_demo_reports.test.mjs`, and the "demo meeting notes" block of `api_integration.test.ts` (Google is a fake in
 all of them). A real meeting has to be tried on the testing site after the set-up: book a demo, hold it for 15 minutes in English, and wait for Synced.
