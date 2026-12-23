@@ -22,6 +22,7 @@ select set_config('request.jwt.claims', '', false);
 \i supabase/migrations/20270526000100_employee_performance_any_role.sql
 \i supabase/migrations/20270602000100_sales_job_roles.sql
 \i supabase/migrations/20270602000100_sales_job_roles.sql
+\i supabase/migrations/20270608000100_job_role_choice.sql
 
 delete from crocodial_connections where credential_ref = 'CROCODIAL_TOKEN_JRTEST';
 drop table if exists public.jr_before;
