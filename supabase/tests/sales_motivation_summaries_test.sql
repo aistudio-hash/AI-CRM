@@ -64,6 +64,20 @@ begin
 end $$;
 grant execute on function test.check(boolean, text, anyelement) to authenticated, anon, service_role;
 -- the notice a person got for an event kind on a day of the schedule (title and body), or null
+-- The scheduled run works through at most 300 people per call (the Worker calls it again every few minutes), and the database of the full
+-- suite holds more than that from earlier tests: run it until everybody has been seen, and add up what it wrote.
+create or replace function test.smsrun(p_now timestamptz) returns jsonb language plpgsql as $$
+declare r jsonb; t jsonb; n int;
+begin
+  r := public.sales_motivation_schedule_run(p_now);
+  if r ? 'skipped' then return r; end if;
+  for n in 1..5 loop
+    t := public.sales_motivation_schedule_run(p_now);
+    r := jsonb_build_object('reminders', (r->>'reminders')::int + (t->>'reminders')::int, 'weekly', (r->>'weekly')::int + (t->>'weekly')::int,
+                            'monthly', (r->>'monthly')::int + (t->>'monthly')::int);
+  end loop;
+  return r;
+end $$;
 create or replace function test.smsnote(p_who text, p_kind text, p_day date) returns text language sql as $$
   select n.title || ' | ' || n.body from sales_motivation_events e join notifications n on n.id = e.notification_id
    where e.profile_id = test.id(p_who) and e.kind = p_kind and e.day = p_day $$;
@@ -152,7 +166,7 @@ select test.check((select count(*) from sales_motivation_schedule_log l join pro
 
 -- ---- 2. the daily reminder --------------------------------------------------------------------------------------------------------------------
 \echo '   2. the daily reminder: what is still open today, nothing when nothing is'
-select test.check((public.sales_motivation_schedule_run(timestamptz '2026-05-26 17:45+05:30')->>'reminders')::int >= 3, 'at 17:45 the reminders are written', 0);
+select test.check((test.smsrun(timestamptz '2026-05-26 17:45+05:30')->>'reminders')::int >= 3, 'at 17:45 the reminders are written', 0);
 select test.check(test.smsnote('ss_tc', 'DAILY_REMINDER', date '2026-05-26') like 'Your day so far | You are 6 calls away from today''s call target. Reach it to earn 20 motivation points. You can do it!',
   'Telecaller: 4 of 10 calls, 6 to go, and what reaching it earns', test.smsnote('ss_tc', 'DAILY_REMINDER', date '2026-05-26'));
 select test.check(test.smsnote('ss_ba', 'DAILY_REMINDER', date '2026-05-26') like '%You have completed 2 of 5 demos today.%', 'Business Associate: 2 of 5 demos',
@@ -169,7 +183,7 @@ select test.check((select category from sales_motivation_events where profile_id
   and (select type from notifications n join sales_motivation_events e on e.notification_id = n.id where e.profile_id = test.id('ss_tc') and e.kind = 'DAILY_REMINDER') = 'SM_DAILY_REMINDER',
   'it is a Reminder in the Notification Center', 0);
 create temp table smsn as select test.smsevents('DAILY_REMINDER') as n, (select count(*) from notifications where recipient_id in (select id from profiles where email like 'sms.%@example.com')) as notes;
-select test.check((public.sales_motivation_schedule_run(timestamptz '2026-05-26 17:50+05:30')->>'reminders')::int = 0, 'a second run writes nothing more', 0);
+select test.check((test.smsrun(timestamptz '2026-05-26 17:50+05:30')->>'reminders')::int = 0, 'a second run writes nothing more', 0);
 select test.check(test.smsevents('DAILY_REMINDER') = (select n from smsn) and (select count(*) from notifications where recipient_id in (select id from profiles where email like 'sms.%@example.com')) = (select notes from smsn),
   'no event and no notice twice', 0);
 
@@ -238,7 +252,7 @@ reset role; select set_config('request.jwt.claims', '', false);
 \echo '   5. the weekly summary (25 to 31 May) and the monthly summary (May)'
 select test.check(public.sales_motivation_schedule_run(timestamptz '2026-06-01 09:15+05:30')->>'weekly' = '0', 'before 09:30 nothing is sent', 0);
 select test.check(public.sales_motivation_schedule_run(timestamptz '2026-05-30 10:00+05:30')->>'weekly' = '0', 'not on a Saturday', 0);
-create temp table smsr as select public.sales_motivation_schedule_run(timestamptz '2026-06-01 10:00+05:30') as r;
+create temp table smsr as select test.smsrun(timestamptz '2026-06-01 10:00+05:30') as r;
 select test.check(((select r from smsr)->>'weekly')::int >= 3 and ((select r from smsr)->>'monthly')::int >= 3, 'on Monday the 1st both are written', (select r from smsr));
 -- what the ledger says for the week
 create temp table smsp as
@@ -299,7 +313,7 @@ insert into crocodial_ext_calls (connection_id, external_id, called_by_ext, phon
 update sales_motivation_settings set daily_cap = 1;
 insert into sales_motivation_events (profile_id, kind, category, metric, day, points, dedupe_key, status, occurred_at)
   values (test.id('ss_tc'), 'CALLS_50', 'TARGET', 'CALLS', date '2026-06-08', 0, 'SMS:cap', 'SENT', timestamptz '2026-06-08 09:40+05:30');
-select public.sales_motivation_schedule_run(timestamptz '2026-06-08 10:00+05:30');
+select test.smsrun(timestamptz '2026-06-08 10:00+05:30');
 update sales_motivation_settings set daily_cap = 10;
 select test.check(test.smsevent('ss_tc', 'WEEKLY_SUMMARY', date '2026-06-08') = 'SUPPRESSED:DAILY_CAP' and test.smslog('ss_tc', 'WEEKLY_SUMMARY', '2026-06-01') = 'NOTICE'
   and (select count(*) from notification_deliveries d join sales_motivation_events e on d.tag = 'sm-' || e.id where e.profile_id = test.id('ss_tc') and e.day = date '2026-06-08') = 0,
