@@ -49,6 +49,10 @@ Business Associate
 Amuwa Corporation
 ```
 
+**Reschedule link (`{{6}}`).** A confirmation template that ends with a "Reschedule Demo" link gets it as `{{6}}` (and as `reschedule_link` in
+the webhook JSON) from the Worker variable `DEMO_RESCHEDULE_URL` (https; one fixed page for every client). Unset, the confirmation keeps its five
+parameters, so set the variable and switch to the six-parameter template together. Rescheduled and cancelled messages never get it.
+
 `amuwa_demo_rescheduled`, same variables: `Hi {{1}}, your demo has been moved to {{2}} at {{3}} with {{4}}. Join here: {{5}}`
 
 `amuwa_demo_cancelled`, `{{1}}` client name, `{{2}}` date and time they were told, `{{3}}` Business Associate:

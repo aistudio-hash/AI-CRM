@@ -101,16 +101,25 @@ export function demoTime(iso: string, timeZone: string): string {
 /**
  * The template's parameters in order, never empty (WhatsApp refuses an empty parameter):
  *   BOOKED / RESCHEDULED  {{1}} client name, {{2}} date, {{3}} time, {{4}} Business Associate, {{5}} Meet link
+ *   BOOKED also           {{6}} reschedule link, when DEMO_RESCHEDULE_URL is set
  *   CANCELLED             {{1}} client name, {{2}} the date and time they were told, {{3}} Business Associate
  */
-export function demoWhatsAppParameters(job: DemoWhatsAppJob): string[] {
+export function demoWhatsAppParameters(job: DemoWhatsAppJob, env: NodeJS.ProcessEnv = process.env): string[] {
   const name = (job.leadName ?? '').trim() || 'there';
   const ba = (job.baName ?? '').trim() || 'our team';
   const tz = job.timezone || 'Asia/Kolkata';
   const date = demoDate(job.startsAt, tz);
   const time = demoTime(job.startsAt, tz);
   if (job.kind === 'CANCELLED') return [name, `${date}, ${time}`, ba];
-  return [name, date, time, ba, (job.meetLink ?? '').trim() || 'your Business Associate will share the link'];
+  const params = [name, date, time, ba, (job.meetLink ?? '').trim() || 'your Business Associate will share the link'];
+  // {{6}} only on the confirmation (amuwa_demo_rescheduled has five) and only once the link is set, so a 5-parameter template keeps working
+  const reschedule = job.kind === 'BOOKED' ? demoRescheduleUrl(env) : null;
+  return reschedule ? [...params, reschedule] : params;
+}
+
+/** The "Reschedule Demo" link ({{6}}): one fixed page for every client, the Worker variable DEMO_RESCHEDULE_URL (https only). */
+export function demoRescheduleUrl(env: NodeJS.ProcessEnv = process.env): string | null {
+  return safeHookUrl(env.DEMO_RESCHEDULE_URL);
 }
 
 /** The request to Wabastore (same shape as the other WhatsApp messages; PROVISIONAL until Wabastore's send API is settled). */
@@ -204,6 +213,7 @@ export function demoWebhookPayload(job: DemoWhatsAppJob, now = new Date()): Reco
     product: job.serviceName ?? job.service ?? '',
     business_associate_name: (job.baName ?? '').trim(),
     google_meet_link: link ?? '',
+    reschedule_link: job.kind === 'BOOKED' ? demoRescheduleUrl() ?? '' : '',
     sent_on_behalf_of: (job.baName ?? '').trim(),
     template_name: job.template.name,
     template_language: job.template.language,

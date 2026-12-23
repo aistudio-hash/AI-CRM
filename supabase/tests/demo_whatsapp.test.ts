@@ -35,6 +35,14 @@ check(JSON.stringify(demoWhatsAppParameters(job())) === JSON.stringify(['Ravi', 
 check(JSON.stringify(demoWhatsAppParameters(job({ kind: 'CANCELLED', meetLink: null }))) === JSON.stringify(['Ravi', '15 Dec 2026, 03:00 PM', 'Priya']),
   'CANCELLED: name, the time they were told, BA', demoWhatsAppParameters(job({ kind: 'CANCELLED' })));
 check(demoWhatsAppParameters(job({ timezone: 'Asia/Dubai' }))[2] === '01:30 PM', 'a client abroad gets their own time');
+{
+  const env = { DEMO_RESCHEDULE_URL: 'https://example.com/reschedule' } as any;
+  check(demoWhatsAppParameters(job(), env)[5] === 'https://example.com/reschedule' && demoWhatsAppParameters(job(), env).length === 6,
+    'DEMO_RESCHEDULE_URL set: BOOKED gets the reschedule link as {{6}}', demoWhatsAppParameters(job(), env));
+  check(demoWhatsAppParameters(job({ kind: 'CANCELLED' }), env).length === 3 && demoWhatsAppParameters(job({ kind: 'RESCHEDULED' }), env).length === 5,
+    'only the confirmation gets the reschedule link (cancelled and rescheduled templates keep theirs)');
+  check(demoWhatsAppParameters(job(), { DEMO_RESCHEDULE_URL: 'http://example.com/x' } as any).length === 5, 'a link that is not https is not sent');
+}
 check(demoWhatsAppParameters(job({ startsAt: '2026-09-01T03:00:00Z' }))[1] === '01 Sep 2026', 'September is written Sep');
 {
   const p = demoWhatsAppParameters(job({ leadName: null, baName: '  ', meetLink: null }));
