@@ -221,3 +221,9 @@ Each opens its own address. The desktop menu is unchanged, as the approved propo
 * **Limits:** 1 to 100 questions, 2 to 6 choices, one correct choice, 1 to 180 minutes, pass mark 1 to 100. Marks per question, negative marking and
   several correct answers are not supported yet (the scoring function counts one point per question); they wait for the owner's final Excel layout.
 * **Tests:** the question-bank block in `supabase/tests/recruiter_workflow_test.sql`, and `supabase/tests/question_sheet.test.ts` (the Excel reader).
+
+## One interview per round (23 Dec 2026)
+Migration `20270608000400_interview_one_per_round.sql`. A time agreed through the suggested-times conversation replaces the interview booked for the same
+round (the old row is cancelled and `rescheduled_from` points at it), as **Reschedule** already did. **Schedule interview** for a round that is still
+booked is refused with "Use Reschedule". While an interview is booked the candidate may ask for another time; the booked one stays until a new time is
+agreed. An interview that took place must be **Completed** before a new time is accepted for its round, otherwise it is shown as cancelled.
