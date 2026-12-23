@@ -15,6 +15,8 @@ interface CareerMail {
   /** the candidate's name and the title of the job applied for (migration 20270606000200) */
   name?: string | null;
   role?: string | null;
+  /** when HR will call (CAREER_CALL_SCHEDULED, migration 20270608000300) */
+  at?: string | null;
   postingId?: string | null;
 }
 
@@ -40,6 +42,11 @@ const CANDIDATE_MAILS: Record<string, { template: string; subject: string; lines
     lines: ['Thank you for applying to Amuwa Corporation. We have received your application{role}.',
       'What happens next: our recruitment team will read your application carefully. If it moves ahead, you may get a call, an online test or a voice test, and then an interview.',
       'We will e-mail you at every step, so there is nothing more you need to do right now.'],
+  },
+  CAREER_CALL_SCHEDULED: {
+    template: 'candidate-call-scheduled', subject: 'We will call you about your application – Amuwa Corporation', page: '/applications', action: 'See my application',
+    lines: ['Our recruitment team would like to speak with you about your application{role}. We will call you {when}, on the mobile number in your profile.',
+      'Please keep your phone reachable, and find a quiet place if you can. If we gave you another time before, this one replaces it.'],
   },
   CAREER_TEST_INVITED: {
     template: 'candidate-test-invited', subject: 'You have an online test to take – Amuwa Corporation', page: '/assessments', action: 'Open my test',
@@ -136,6 +143,13 @@ export const greeting = (name?: string | null) => {
   const first = (name ?? '').trim().split(/\s+/)[0] ?? '';
   return /^\p{L}[\p{L}\p{M}'’-]{1,29}$/u.test(first) ? `Dear ${first},` : 'Dear candidate,';
 };
+/** "on Thursday, 24 December at 11:00 am (India time)" */
+const callTime = (at?: string | null) => {
+  const d = at ? new Date(at) : null;
+  if (!d || Number.isNaN(d.getTime())) return 'soon';
+  const f = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', ...o }).format(d);
+  return `on ${f({ weekday: 'long', day: 'numeric', month: 'long' })} at ${f({ hour: 'numeric', minute: '2-digit', hour12: true })} (India time)`;
+};
 const forRole = (role?: string | null) => {
   const r = (role ?? '').replace(/\s+/g, ' ').trim();
   return r ? ` for the role of ${r}` : '';
@@ -162,7 +176,7 @@ export function careerMailContent(job: CareerMail, careersUrl = process.env.CARE
   if (m) {
     const link = base ? `${base}${m.page}` : '';
     const where = link ? `${m.action}: ${link}` : 'Sign in to the Amuwa candidate portal to see it.';
-    const body = [greeting(job.name), ...m.lines.map((l) => l.replace('{role}', () => forRole(job.role)))];
+    const body = [greeting(job.name), ...m.lines.map((l) => l.replace('{role}', () => forRole(job.role)).replace('{when}', () => callTime(job.at)))];
     return {
       subject: m.subject,
       text: [...body, where, SIGN_OFF.join('\n'), automatic(m.about)].join('\n\n'),
@@ -228,6 +242,15 @@ export async function runCareerAutomation() {
   if (talent.error && talent.error.code !== 'PGRST202')
     throw new Error('Talent pool matching failed.');
   return runCareerMailDispatch();
+}
+
+/** Right after a change by HR or the candidate (server/app.ts): the e-mail goes out in seconds. Never throws; the 5-minute run is the safety net. */
+export async function careerMailQuietly(): Promise<void> {
+  try {
+    await runCareerMailDispatch();
+  } catch (e) {
+    console.error(JSON.stringify({ level: 'error', msg: 'candidate e-mails right after a change failed', error: (e as Error)?.message }));
+  }
 }
 
 /**
