@@ -1,16 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, ChevronDown, Clock3, Gift, Handshake, X } from 'lucide-react';
-import type { ProposalTheme } from '../../../shared/contracts';
-import { Countdown, GiftBox, Magnet, Scene, reduced, useCountTo } from './ProposalMotion';
+import { CineTitle, Countdown, GiftBox, Magnet, Scene, deepWash, fill, reduced, useCountTo } from './ProposalMotion';
+import type { Dress } from './proposalPalette';
 
 /**
  * "View Your Offer": the pop-up of the client's proposal. With a live offer it opens wrapped (a gift to open); opening it throws the
- * industry's confetti and shows the real figures: the quotation crossed out, the discount, the amount to pay counting down to its new
- * value, the saving, and the time left counted from the offer's real deadline. Without a live offer it is the plain summary: nothing is
+ * industry's confetti, floods the sheet with its light and shows the real figures: the quotation crossed out, the discount, the amount to pay
+ * counting down to its new value, the saving bursting up, and the time left counted from the offer's real deadline. Without a live offer it is the plain summary: nothing is
  * invented, and after the deadline the page shows no offer (the database applies none either).
  */
 export interface OfferSheetProps {
-  theme: ProposalTheme;
+  theme: Dress;
   font: React.CSSProperties;
   money: (n: number) => string;
   quotationNo: string;
@@ -27,7 +27,7 @@ export interface OfferSheetProps {
   ba: string; answered: boolean; canAnswer: boolean;
   onClose: () => void; onAccept: () => void; onNegotiate: () => void; onExpire: () => void;
   /** throws the confetti from a point of the screen (shares of its width and height) */
-  boom: (x: number, y: number) => void;
+  boom: (x: number, y: number, more?: { n?: number; power?: number; spread?: number }) => void;
 }
 
 const primaryBtn = 'inline-flex items-center justify-center gap-2 min-h-[52px] px-6 rounded-xl font-bold text-white shadow-sm disabled:opacity-60';
@@ -38,6 +38,14 @@ const Details: React.FC<OfferSheetProps & { live: boolean; fresh: boolean; close
   // the first time the offer is opened the amount runs from the quotation down to what is payable, and the saving up from nothing
   const payable = useCountTo(p.payable, fresh ? 1300 : 600, fresh ? p.total : undefined);
   const saving = useCountTo(p.saving, fresh ? 1200 : 600, fresh ? 0 : undefined);
+  const saveRef = useRef<HTMLParagraphElement>(null);
+  const { boom } = p;
+  // the saving arrives last, with its own sparks
+  useEffect(() => {
+    if (!fresh || reduced()) return;
+    const id = window.setTimeout(() => { const r = saveRef.current?.getBoundingClientRect(); if (r) boom((r.left + r.width / 2) / window.innerWidth, r.top / window.innerHeight, { n: 44, power: 560, spread: 1.2 }); }, 1250);
+    return () => window.clearTimeout(id);
+  }, [fresh, boom]);
   const count = p.lines.length + p.added.length;
   const breakdown = (
     <details className="group rounded-xl border px-3 py-2 text-[15px]" open={!live} style={{ borderColor: `${t.muted}33` }}>
@@ -58,13 +66,14 @@ const Details: React.FC<OfferSheetProps & { live: boolean; fresh: boolean; close
     </details>
   );
   return (
-    <div className="pp-stage">
-      <div className="relative overflow-hidden rounded-t-3xl px-5 pb-5 pt-5 text-white" style={{ backgroundColor: t.primary, backgroundImage: `radial-gradient(ellipse at 100% 0%, ${t.accent}66, transparent 60%)` }}>
-        {live && <Scene theme={t} />}
+    <div className="pp-stage relative" style={{ ['--pp-shine' as string]: t.accent, ['--pp-shine2' as string]: t.glow }}>
+      {fresh && <i aria-hidden="true" className="pp-flashout" />}
+      <div className="relative overflow-hidden rounded-t-3xl px-5 pb-5 pt-5 text-white" style={{ backgroundColor: t.deep[0], backgroundImage: deepWash(t) }}>
+        <Scene theme={t} shade="even" />
         <button ref={p.closeRef} type="button" onClick={p.onClose} className="absolute right-3 top-3 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full bg-white/15" aria-label="Close"><X className="h-5 w-5" /></button>
         <div className="relative">
           <p className="pr-12 text-[11px] font-bold uppercase tracking-[0.22em] opacity-90">{p.offer ? 'Your exclusive business offer' : `${p.discountTotal > 0 ? 'Approved offer' : 'Your proposal'} · ${p.quotationNo}`}</p>
-          <h2 id="final-offer-title" className="mt-1 text-[28px] leading-tight" style={p.font}>{p.offer ? `Unlock ${p.offer.pct}% Savings` : 'Your offer'}</h2>
+          <h2 id="final-offer-title" className="mt-1 text-[28px] leading-tight" style={p.font}>{p.offer ? <CineTitle text={`Unlock ${p.offer.pct}% Savings`} delay={fresh ? 260 : 60} /> : 'Your offer'}</h2>
           <p className="mt-1 text-sm opacity-90">{p.offer ? `Accept on or before ${p.untilText} to unlock your exclusive offer.` : 'Your smarter business starts here.'}</p>
           {p.offer && <div className="mt-3"><Countdown until={p.offer.until} onEnd={p.onExpire} /></div>}
         </div>
@@ -82,13 +91,13 @@ const Details: React.FC<OfferSheetProps & { live: boolean; fresh: boolean; close
           {p.offer && p.saving === 0 && <p className="mt-2 text-xs" style={{ color: t.muted }}>The {p.offer.pct}% offer applies to eligible services only; none of the selected services is eligible.</p>}
           <div className="pp-row mt-3 border-t pt-3" style={{ borderColor: `${t.muted}33`, animationDelay: '.7s' }}>
             <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: t.muted }}>Final payable amount</p>
-            <p className="text-[36px] font-extrabold leading-tight tabular-nums" style={{ color: t.primary }} data-testid="offer-payable">{money(payable)}</p>
-            {p.saving > 0 && <p className="pp-save mt-2 inline-flex items-baseline gap-2 rounded-full px-3 py-1 text-white" style={{ background: t.primary }} data-testid="offer-saving"><span className="text-xs font-semibold uppercase tracking-wider">You save</span><span className="text-lg font-extrabold tabular-nums">{money(saving)}</span></p>}
+            <p className="text-[36px] font-extrabold leading-tight tabular-nums" style={{ color: t.primary }} data-testid="offer-payable"><span className={`pp-ink inline-block${fresh ? ' pp-slam' : ''}`} style={{ backgroundImage: `linear-gradient(100deg, ${t.btn[0]}, ${t.btn[1]} 45%, ${t.btn[0]} 80%)` }}>{money(payable)}</span></p>
+            {p.saving > 0 && <p ref={saveRef} className="pp-save pp-fill mt-2 inline-flex items-baseline gap-2 rounded-full px-3 py-1 text-white" style={fill(t)} data-testid="offer-saving"><span className="text-xs font-semibold uppercase tracking-wider">You save</span><span className="text-lg font-extrabold tabular-nums">{money(saving)}</span></p>}
             {!p.offer && <p className="mt-1 flex items-center gap-1.5 text-sm font-semibold" style={{ color: t.primary }}><Clock3 className="h-4 w-4" aria-hidden="true" /> {p.discountTotal > 0 ? 'This discounted offer is valid until' : 'This quotation is valid until'} {p.validText}.</p>}
           </div>
         </div>
         {!p.answered && <div className="grid grid-cols-1 gap-2">
-          <Magnet type="button" disabled={!p.canAnswer} onClick={p.onAccept} className={`${primaryBtn} pp-cta${live ? ' pp-halo' : ''}`} style={{ background: t.primary }}><CheckCircle2 className="h-5 w-5" aria-hidden="true" /> {p.offer ? 'Accept Offer' : 'Accept & Proceed to Payment'}</Magnet>
+          <Magnet type="button" disabled={!p.canAnswer} onClick={p.onAccept} className={`${primaryBtn} pp-cta${live ? ' pp-halo' : ''}`} style={fill(t)}><CheckCircle2 className="h-5 w-5" aria-hidden="true" /> {p.offer ? 'Accept Offer' : 'Accept & Proceed to Payment'}</Magnet>
           <button type="button" disabled={!p.canAnswer} onClick={p.onNegotiate} className={ghostBtn} style={{ borderColor: t.primary, color: t.primary }}><Handshake className="h-5 w-5" aria-hidden="true" /> {p.offer ? 'Negotiate Offer' : `Negotiate with ${p.ba}`}</button>
         </div>}
         {live && breakdown}
@@ -128,16 +137,16 @@ export const OfferSheet: React.FC<OfferSheetProps> = p => {
 
   return (
     <div className="pp-backdrop fixed inset-0 z-40 flex items-end justify-center bg-black/60 p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="final-offer-title" onClick={onClose}>
-      <div className="pp-sheet pp-sheet-h relative w-full overflow-y-auto rounded-t-3xl shadow-2xl sm:max-w-md sm:rounded-3xl" style={{ background: teaser ? t.primary : t.surface, color: t.text }} onClick={e => e.stopPropagation()}>
+      <div className="pp-sheet pp-sheet-h relative w-full overflow-y-auto rounded-t-3xl shadow-2xl sm:max-w-md sm:rounded-3xl" style={{ background: teaser ? t.deep[0] : t.surface, color: t.text }} onClick={e => e.stopPropagation()}>
         {teaser ? (
-          <div className="relative overflow-hidden px-6 pb-[max(1.75rem,env(safe-area-inset-bottom))] pt-6 text-center text-white" style={{ backgroundColor: t.primary, backgroundImage: `radial-gradient(ellipse at 50% 34%, ${t.accent}5c, transparent 64%)` }} data-testid="offer-teaser">
-            <Scene theme={t} />
+          <div className="relative overflow-hidden px-6 pb-[max(1.75rem,env(safe-area-inset-bottom))] pt-6 text-center text-white" style={{ backgroundColor: t.deep[0], backgroundImage: deepWash(t), ['--pp-shine' as string]: t.accent, ['--pp-shine2' as string]: t.glow }} data-testid="offer-teaser">
+            <Scene theme={t} shade="middle" />
             <button ref={closeRef} type="button" onClick={onClose} className="absolute right-3 top-3 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full bg-white/15" aria-label="Close"><X className="h-5 w-5" /></button>
             <div className="relative">
               <p className="text-[11px] font-bold uppercase tracking-[0.26em] opacity-90">Exclusive business offer</p>
               <h2 id="final-offer-title" className="mx-auto mt-2 max-w-[15ch] text-[30px] leading-[1.1]" style={p.font}>Your personalised offer awaits</h2>
               <p className="mt-1.5 text-sm opacity-90">Discover your exclusive savings</p>
-              <div ref={giftRef} className="my-1 flex justify-center"><GiftBox accent={t.accent} open={opening} /></div>
+              <div ref={giftRef} className="my-1 flex justify-center"><GiftBox theme={t} open={opening} /></div>
               <Magnet type="button" onClick={reveal} className="pp-cta pp-halo inline-flex min-h-[52px] w-full max-w-xs items-center justify-center gap-2 rounded-2xl bg-white px-6 text-base font-extrabold shadow-xl" style={{ color: t.primary }}><Gift className="h-5 w-5" aria-hidden="true" /> Reveal Your Offer</Magnet>
               <p className="mt-3 flex items-center justify-center gap-1.5 text-xs opacity-85"><Clock3 className="h-3.5 w-3.5" aria-hidden="true" /> Offer ends {p.untilText}</p>
             </div>

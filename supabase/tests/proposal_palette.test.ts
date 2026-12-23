@@ -1,0 +1,32 @@
+/**
+ * The client proposal's palettes (src/components/quotations/proposalPalette.ts): every industry the server can choose has one, no two look the
+ * same, and every text colour is readable (WCAG AA) on every surface it lands on, including both ends of a button's gradient.
+ */
+import { contrast, PROPOSAL_PRESETS } from '../../server/proposals/theme.js';
+import { dress, mix, PALETTES } from '../../src/components/quotations/proposalPalette.js';
+
+let passed = 0;
+function check(ok: unknown, label: string, extra?: unknown) {
+  if (!ok) { console.error(`FAILED: ${label}`, extra === undefined ? '' : JSON.stringify(extra)); process.exit(1); }
+  passed++; console.log(`ok - ${label}`);
+}
+
+const presets = Object.keys(PROPOSAL_PRESETS);
+check(presets.every(p => PALETTES[p]) && Object.keys(PALETTES).every(p => presets.includes(p)), 'every industry preset has its own palette and none is left over', { presets, palettes: Object.keys(PALETTES) });
+check(new Set(Object.values(PALETTES).map(p => p.primary)).size === presets.length && new Set(Object.values(PALETTES).map(p => p.deep.join())).size === presets.length, 'no two industries share their colours');
+
+const readable = (d: ReturnType<typeof dress>) => {
+  const light = [d.background, d.surface, ...d.tints];
+  const poor: [string, number][] = [];
+  const need = (what: string, a: string, b: string) => { const c = contrast(a, b); if (c < 4.5) poor.push([what, Math.round(c * 100) / 100]); };
+  for (const on of light) { need(`text on ${on}`, d.text, on); need(`muted on ${on}`, d.muted, on); need(`primary on ${on}`, d.primary, on); }
+  for (const on of [d.primary, ...d.btn, mix(d.btn[0], d.btn[1], 0.5), d.deep[0]]) need(`white on ${on}`, '#FFFFFF', on);
+  return poor;
+};
+for (const p of presets) { const poor = readable(dress(PROPOSAL_PRESETS[p])); check(poor.length === 0, `${p}: every text is readable on every surface, tint and button`, poor); }
+
+const ai = { ...PROPOSAL_PRESETS.general, preset: 'ai', primary: '#0B5A3C', accent: '#D98A1F' };
+const own = dress(ai);
+check(own.primary === ai.primary && own.accent === ai.accent && own.background === ai.background && readable(own).length === 0, 'a theme outside the list keeps its own colours and gets a readable palette derived from them', readable(own));
+check(dress(PROPOSAL_PRESETS.jewellery).fontHeading === PROPOSAL_PRESETS.jewellery.fontHeading, 'the palette changes colours only: the fonts are the theme\'s');
+console.log(`\n${passed} PROPOSAL PALETTE CHECKS PASSED`);
