@@ -256,8 +256,8 @@ export class ProfileRepository {
   }
 
   /** Managing Director / CEO: the Sales job role of a Team Lead or Department Head (null = Not assigned). A Team Member's is their Sales role. */
-  async setJobRole(id: string, role: CrocReportJobRole | null): Promise<StaffJobRoleResult> {
-    return unwrap(await this.db.rpc('staff_set_job_role', { p_profile: id, p_job_role: role })) as StaffJobRoleResult;
+  async setJobRole(id: string, role: CrocReportJobRole | null, note?: string | null): Promise<StaffJobRoleResult> {
+    return unwrap(await this.db.rpc('staff_set_job_role', { p_profile: id, p_job_role: role, p_note: note ?? null })) as StaffJobRoleResult;
   }
 
   async delete(id: string): Promise<void> {

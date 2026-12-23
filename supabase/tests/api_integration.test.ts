@@ -20502,8 +20502,10 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     check(r.status === 422 && words.test(r.json.error.message), `job role API: ${label}`, r);
   }
   check((await listed(lead))?.jobRole === 'BUSINESS_ASSOCIATE', 'job role API: none of the refusals changed it');
-  r = await api('sa', 'POST', `/users/${lead}/job-role`, { role: null });
+  r = await api('sa', 'POST', `/users/${lead}/job-role`, { role: null, note: ' Left the Sales team ' });
   check(r.status === 200 && r.json.data.changed === true && (await listed(lead))?.jobRole === null, 'job role API: back to "Not assigned"', r);
+  const notes = (await db.query(`select metadata ->> 'note' as note from audit_logs where action = 'SALES_SUB_ROLE_SET' and entity_id = $1 order by created_at`, [lead])).rows;
+  check(notes.length === 2 && notes[0].note === null && notes[1].note === 'Left the Sales team', 'job role API: the note is in the audit record', notes);
 
   // Make Team Lead (another screen and another database function than Change role / team) keeps it too
   r = await api('sa', 'POST', `/users/${member}/sales-sub-role`, { role: 'BUSINESS_ASSOCIATE' });

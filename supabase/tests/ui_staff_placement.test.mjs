@@ -47,9 +47,9 @@ const apiScript = () => {
     const u = new URL(url, 'http://localhost');
     const method = (init.method || 'GET').toUpperCase();
     const p = u.pathname.replace('/api/v1', '');
-    const { sharedHead, olderLead, olderAssociate, ...placed } = window.__people;
-    if (p === '/users' && method === 'GET') return list(u.searchParams.get('teamId') ? leads[u.searchParams.get('teamId')] ?? [] : u.searchParams.get('role') === 'DEPARTMENT_HEAD' ? [] : Object.values(placed));
-    if (p === '/users/department-heads') return json([{ profile: sharedHead, access: [] }]);
+    const placed = Object.values(window.__people).filter(x => x.departmentId === window.__shown && 'jobRole' in x);
+    if (p === '/users' && method === 'GET') return list(u.searchParams.get('teamId') ? leads[u.searchParams.get('teamId')] ?? [] : u.searchParams.get('role') === 'DEPARTMENT_HEAD' ? [] : placed);
+    if (p === '/users/department-heads') return json([{ profile: window.__people.sharedHead, access: [] }]);
     if (p === '/teams') return json(window.__teams);
     if (p === '/reassignment-queue') return json([]);
     const [, id, call] = p.match(/^\/users\/([^/]+)\/(placement|job-role|meta-verifier|technical-consultant)$/) ?? [];
@@ -64,7 +64,10 @@ const apiScript = () => {
       return json({ id, jobRole: body.role, changed: true });
     }
     if (call !== 'placement') return json({ id });
-    window.__people[key] = { ...window.__people[key], role: body.role, teamId: body.teamId ?? null, team: (window.__teams ?? []).find(t => t.id === body.teamId) ?? null, managerId: body.teamLeadId ?? null, salesSubRole: body.salesSubRole ?? null };
+    const was = window.__people[key];
+    // the database keeps the job role of a Sales Team Member who is promoted
+    const kept = was.role === 'TEAM_MEMBER' && body.role !== 'TEAM_MEMBER' && was.team?.division === 'SALES' ? { jobRole: was.salesSubRole ?? 'SALES_EXECUTIVE' } : {};
+    window.__people[key] = { ...was, role: body.role, teamId: body.teamId ?? null, team: (window.__teams ?? []).find(t => t.id === body.teamId) ?? null, managerId: body.teamLeadId ?? null, salesSubRole: body.salesSubRole ?? null, ...kept };
     return json({ id, role: body.role, departmentId: 'c0000000-0000-4000-8000-000000000001', teamId: body.teamId ?? null, managerId: body.teamLeadId ?? null, salesSubRole: body.salesSubRole ?? null, defaultDashboard: null, membersMoved: 0, pendingReportsMoved: 0 });
   };
 };
@@ -77,10 +80,10 @@ const newPage = async (vp = { width: 1280, height: 900 }) => {
   await page.addScriptTag({ content: bundle });
   return page;
 };
-const open = async (who, { viewport, divisions, before } = {}) => {
+const open = async (who, { viewport, divisions, slug, before } = {}) => {
   const page = await newPage(viewport);
   if (before) await page.evaluate(before);
-  await page.evaluate(([v, d]) => window.mount(v, d ?? undefined), [who, divisions ?? null]);
+  await page.evaluate(([v, d, s]) => window.mount(v, d ?? undefined, s ?? undefined), [who, divisions ?? null, slug ?? null]);
   await page.waitForSelector('[data-testid="change-placement-dialog"]');
   return page;
 };
@@ -118,15 +121,30 @@ try {
     check(true, 'a success toast says what changed');
     await page.close();
   }
-  { // a promotion keeps the job role: placement first, then the job role
-    const page = await open('associate');
+  { // a promotion keeps the job role: the database does that, so it also works while the database update is missing
+    const page = await open('associate', { before: () => { window.__refuseJobRole = true; } });
     await at(page, 'placement-role').selectOption('TEAM_HEAD');
     check(await optionsOf(page, 'placement-job-role') === LEAD_JOB_ROLES && await at(page, 'placement-job-role').inputValue() === 'BUSINESS_ASSOCIATE', 'a Business Associate made Team Lead: the box opens on Business Associate', await optionsOf(page, 'placement-job-role'));
     await shot(page, 'promotion');
     await at(page, 'placement-save').click();
+    await page.waitForSelector('[data-testid="toast-success"], [role="alert"]');
+    const sent = await sentBy(page);
+    check(sent.length === 1 && sent[0].call === 'placement' && sent[0].body.role === 'TEAM_HEAD' && !sent[0].body.salesSubRole && await page.evaluate(() => window.__closed === true), 'left as it is, only the promotion is sent, and it succeeds', sent);
+    check(!/job role/.test(await at(page, 'toast-success').innerText()), 'the toast names no job role: it was not changed', await at(page, 'toast-success').innerText());
+    await page.close();
+  }
+  { // a promotion with another job role: placement first, then the job role, both with the note
+    const page = await open('associate');
+    await at(page, 'placement-role').selectOption('TEAM_HEAD');
+    await at(page, 'placement-job-role').selectOption('SALES_EXECUTIVE');
+    await page.fill('input[placeholder^="e.g. Promoted"]', ' Field visits from now on ');
+    await at(page, 'placement-save').click();
     await page.waitForFunction(() => window.__closed === true);
     const sent = await sentBy(page);
-    check(sent.length === 2 && sent[0].call === 'placement' && sent[0].body.role === 'TEAM_HEAD' && !sent[0].body.salesSubRole && sent[1].call === 'job-role' && sent[1].body.role === 'BUSINESS_ASSOCIATE', 'made Team Lead, then the job role on the screen is saved', sent);
+    check(sent.length === 2 && sent[0].call === 'placement' && sent[1].call === 'job-role' && sent[1].body.role === 'SALES_EXECUTIVE', 'made Team Lead, then the job role that was picked is saved', sent);
+    check(sent.every(s => s.body.note === 'Field visits from now on'), 'the note goes with both', sent);
+    await page.waitForSelector('[data-testid="toast-success"]:has-text("(job role: Sales Executive)")');
+    check(true, 'and the toast names the new job role');
     await page.close();
   }
   { // an Influencer has nothing a Team Lead can keep
@@ -144,18 +162,20 @@ try {
     check(await optionsOf(page, 'placement-job-role') === LEAD_JOB_ROLES && await at(page, 'placement-job-role').inputValue() === 'NOT_ASSIGNED' && await at(page, 'placement-save').isDisabled(), 'a Sales Department Head opens on Not assigned, with nothing to save');
     await at(page, 'placement-job-role').selectOption('BUSINESS_ASSOCIATE');
     check(await at(page, 'placement-dashboard').count() === 0, 'their dashboard does not change, so the dialog does not announce one');
+    await page.fill('input[placeholder^="e.g. Promoted"]', 'Agreed with HR');
     await shot(page, 'department-head');
     await at(page, 'placement-save').click();
     await page.waitForFunction(() => window.__closed === true && window.__changed === true);
     const sent = await sentBy(page);
     check(sent.length === 1 && sent[0].call === 'job-role' && sent[0].id === 'a0000000-0000-4000-8000-000000000008' && sent[0].body.role === 'BUSINESS_ASSOCIATE', 'only the job role is sent: the placement stays untouched', sent);
+    check(sent[0].body.note === 'Agreed with HR', 'with the note that was typed', sent);
     await page.waitForSelector('[data-testid="toast-success"]:has-text("job role is now Business Associate")');
     check(true, 'and the toast says exactly that');
     await page.close();
   }
-  { // a Department Head with no side set, in a department with a Sales team; and back to "Not assigned"
-    const page = await open('openHead');
-    check(await at(page, 'placement-job-role').inputValue() === 'TELECALLER', 'a Department Head with no side set has a job role where there is a Sales team');
+  for (const [divisions, where] of [[['SALES', 'SUPPORT'], 'where there is a Sales team'], [['SUPPORT'], 'they already have, also where there is no Sales team']]) { // and back to "Not assigned"
+    const page = await open('openHead', { divisions });
+    check(await optionsOf(page, 'placement-job-role') === LEAD_JOB_ROLES && await at(page, 'placement-job-role').inputValue() === 'TELECALLER', `a Department Head with no side set shows the job role ${where}`);
     await at(page, 'placement-job-role').selectOption('NOT_ASSIGNED');
     await at(page, 'placement-save').click();
     await page.waitForFunction(() => window.__closed === true);
@@ -164,7 +184,8 @@ try {
     await page.close();
   }
   { // nobody else has a job role
-    for (const [who, options, label] of [['supportHead', {}, 'the head of the Support side'], ['supportLead', {}, 'a Support Team Lead'], ['openHead', { divisions: ['SUPPORT'] }, 'a Department Head without a Sales team'], ['olderLead', {}, 'a Team Lead on a database without job roles']]) {
+    for (const [who, options, label] of [['supportHead', {}, 'the head of the Support side'], ['supportLead', {}, 'a Support Team Lead'], ['officeHead', { divisions: ['GENERAL'], slug: 'office' }, 'the head of a department without Sales'],
+      ['studioHead', { divisions: ['SALES', 'SUPPORT', 'GENERAL'], slug: 'designstudio' }, 'the head of Amuwa Design Studio, although it still has an old Sales team'], ['olderLead', {}, 'a Team Lead on a database without job roles']]) {
       const page = await open(who, options);
       check(await at(page, 'placement-job-role').count() === 0 && !/Not assigned|Telecaller/.test(await at(page, 'change-placement-dialog').innerText()), `no job role for ${label}`);
       await page.close();
@@ -268,15 +289,32 @@ try {
     await page.evaluate(() => { window.__refuseJobRole = true; window.__bodies.length = 0; });
     await openFor('Bela Associate');
     await at(page, 'placement-role').selectOption('TEAM_HEAD');
+    await at(page, 'placement-job-role').selectOption('TELECALLER');
     await at(page, 'placement-save').click();
     await page.waitForSelector('[role="alert"]:has-text("The role and team were saved, but: This feature needs a database update")');
-    await page.waitForSelector('[data-testid="change-placement-dialog"]:has-text("Now: Team Lead · Not assigned")');
-    check(await at(page, 'placement-job-role').inputValue() === 'BUSINESS_ASSOCIATE', 'a refused job role: the dialog says that the role and team were saved, and stays open on what was chosen');
+    await page.waitForSelector('[data-testid="change-placement-dialog"]:has-text("Now: Team Lead · Business Associate")');
+    check(await at(page, 'placement-job-role').inputValue() === 'TELECALLER', 'a refused job role: the dialog says that the role and team were saved, and stays open on what was chosen');
     await page.evaluate(() => { window.__refuseJobRole = false; });
     await at(page, 'placement-save').click();
-    await row('Bela Associate').filter({ hasText: 'Team Lead' }).filter({ hasText: 'Business Associate' }).waitFor();
+    await row('Bela Associate').filter({ hasText: 'Team Lead' }).filter({ hasText: 'Telecaller' }).waitFor();
     const calls = (await sentBy(page)).map(b => b.call).join(', ');
     check(calls === 'placement, job-role, job-role' && await at(page, 'change-placement-dialog').count() === 0, 'saving again sends only the job role, not the placement a second time', calls);
+    await page.close();
+  }
+  { // International: one team for Sales and Support, so its head can have a job role, but the list does not ask for one
+    const page = await newPage();
+    await page.evaluate(() => { window.__people.sharedHead.headDivision = null; window.mountList('international', ['GENERAL']); });
+    const row = page.locator('tr', { hasText: 'Ira Abroad' });
+    await row.waitFor();
+    await page.locator('tr', { hasText: 'Shan Shared' }).filter({ hasText: 'Job role not assigned' }).waitFor();
+    check(true, 'the head of another department who works there too is still listed as "not assigned"');
+    check(!/Job role/.test(await row.innerText()), 'the list does not call the head of International "not assigned"', await row.innerText());
+    await row.locator('[data-testid="change-placement"]').click();
+    check(await optionsOf(page, 'placement-job-role') === LEAD_JOB_ROLES && await at(page, 'placement-job-role').inputValue() === 'NOT_ASSIGNED', 'but they can be given a job role');
+    await at(page, 'placement-job-role').selectOption('BUSINESS_ASSOCIATE');
+    await at(page, 'placement-save').click();
+    await row.filter({ hasText: 'Business Associate' }).waitFor();
+    check((await sentBy(page)).map(b => b.call).join(', ') === 'job-role', 'which the list then shows');
     await page.close();
   }
 } finally {

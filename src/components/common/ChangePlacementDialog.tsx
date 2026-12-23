@@ -4,7 +4,7 @@ import { staffPlacementSchema } from '../../../shared/validation';
 import { usersApi } from '../../lib/api/endpoints';
 import { errorMessage } from '../../lib/api/client';
 import { toast } from '../../lib/feedback/feedbackStore';
-import { JOB_ROLE_LABELS, currentJobRole, headSide, jobRoleChoices, jobRoleFor, type JobRole } from '../../lib/auth/jobRoles';
+import { JOB_ROLE_LABELS, currentJobRole, headSide, jobRoleFor, offeredJobRoles, type JobRole } from '../../lib/auth/jobRoles';
 import { ROLE_LABELS, defaultDashboardLabel } from '../../lib/auth/roleMapping';
 import { Dialog } from '../team-member/pipeline/shared';
 
@@ -38,13 +38,13 @@ export function useTeamLeads(teamId: string | null | undefined): { leads: Profil
  */
 export const ChangePlacementDialog: React.FC<{
   member: Profile;
-  /** The teams of the department being managed. */
+  /** The department being managed: its teams and slug decide which job roles there are, its id is where a new Department Head is placed. */
   teams: Team[];
-  /** The department a new Department Head is placed in. */
+  departmentSlug: string;
   departmentId: string | undefined;
   onClose: () => void;
   onChanged: () => void;
-}> = ({ member, teams, departmentId, onClose, onChanged }) => {
+}> = ({ member, teams, departmentSlug, departmentId, onClose, onChanged }) => {
   const [role, setRole] = useState<PlacementRole>(member.role === 'SUPER_ADMIN' ? 'TEAM_MEMBER' : member.role);
   const [teamId, setTeamId] = useState(member.teamId ?? '');
   const [leadId, setLeadId] = useState(member.managerId ?? '');
@@ -57,11 +57,11 @@ export const ChangePlacementDialog: React.FC<{
   const isMember = role === 'TEAM_MEMBER';
   const isHead = role === 'DEPARTMENT_HEAD';
   const team = isHead ? undefined : teams.find(t => t.id === teamId);
-  const side = isHead ? headSide(member, teams) : team?.division;
-  // the job roles follow the chosen role and team; what is shown is worked out from them (never reset), so switching back brings the first choice back.
-  // A Team Lead's or Department Head's is a column of its own: a database without it (no member.jobRole) has nothing to choose.
-  const jobRoles = isMember || member.jobRole !== undefined ? jobRoleChoices(role, side) : [];
-  const currentRole = currentJobRole(member, teams);
+  const shown = { slug: departmentSlug, teams };
+  const side = isHead ? headSide(member, shown) : team?.division;
+  // the job roles follow the chosen role and team; what is shown is worked out from them (never reset), so switching back brings the first choice back
+  const jobRoles = offeredJobRoles(member, role, side);
+  const currentRole = currentJobRole(member, shown);
   const jobRole = jobRoleFor(jobRoles, pickedJobRole, currentRole);
   const salesSubRole = isMember && side === 'SALES' && jobRole !== 'SALES_EXECUTIVE' ? (jobRole as SalesSubRole) : null;
   const position = isMember ? supportPosition(jobRole) : null;
@@ -85,9 +85,8 @@ export const ChangePlacementDialog: React.FC<{
   const placementUnchanged = useMemo(() => role === member.role && (isHead || teamId === (member.teamId ?? ''))
     && (!isMember || (leadId === (member.managerId ?? '') && salesSubRole === (member.salesSubRole ?? null))), [role, member, isHead, isMember, teamId, leadId, salesSubRole]);
   const positionUnchanged = !isMember || position === startPosition;
-  // after a new placement the job role on the screen is always sent, unless there is none now and none before
-  const jobRoleUnchanged = isMember || !jobRoles.length
-    || (placementUnchanged ? jobRole === currentRole : !storedJobRole(jobRole) && !storedJobRole(currentRole));
+  // the box opens on what the database keeps by itself (private.tg_profiles_job_role), so only another choice is sent: a plain promotion is one request
+  const jobRoleUnchanged = isMember || jobRole === jobRoleFor(jobRoles, null, currentRole);
   const unchanged = placementUnchanged && positionUnchanged && jobRoleUnchanged;
   // what the person opens after the change (the database decides it the same way: private.tg_profiles_default_dashboard)
   const newDashboard = defaultDashboardLabel(role, team?.division, member.department?.name, position === 'TECHNICAL_CONSULTANT',
@@ -122,8 +121,8 @@ export const ChangePlacementDialog: React.FC<{
         if (position === 'META_VERIFIER') await usersApi.setMetaVerifier(member.id, true);
         if (position === 'TECHNICAL_CONSULTANT') await usersApi.setTechnicalConsultant(member.id, true);
       }
-      if (!jobRoleUnchanged) await usersApi.setJobRole(member.id, storedJobRole(jobRole));
-      const as = jobRole ? JOB_ROLE_LABELS[jobRole] : null;
+      if (!jobRoleUnchanged) await usersApi.setJobRole(member.id, storedJobRole(jobRole), parsed.data.note);
+      const as = jobRole && (isMember || !jobRoleUnchanged) ? JOB_ROLE_LABELS[jobRole] : null;
       toast.success(dashboardMayChange
         ? `${member.fullName} is now ${ROLE_LABELS[role]}${team ? ` in ${team.name}` : ''}${as ? ` (job role: ${as})` : ''}. They open the ${newDashboard}; their dashboard switches by itself, and their customers and history stay with them.`
         : `${member.fullName}'s job role is now ${as}. Their role, team and dashboard stay the same.`);

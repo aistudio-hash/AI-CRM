@@ -719,7 +719,7 @@ export const usersApi = {
   /** Managing Director / CEO: role, team, Team Lead and Sales role in one step. */
   changePlacement: (id: string, body: StaffPlacementInput) => api.post<StaffPlacementResult>(`/users/${id}/placement`, body),
   /** Managing Director / CEO: the Sales job role of a Team Lead or Department Head (null = Not assigned). */
-  setJobRole: (id: string, role: CrocReportJobRole | null) => api.post<StaffJobRoleResult>(`/users/${id}/job-role`, { role }),
+  setJobRole: (id: string, role: CrocReportJobRole | null, note?: string | null) => api.post<StaffJobRoleResult>(`/users/${id}/job-role`, { role, note }),
   remove: (id: string) => api.delete<null>(`/users/${id}`)
 };
 

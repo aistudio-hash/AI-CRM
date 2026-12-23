@@ -145,6 +145,12 @@ Each entry: **Problem** / **Where** / **Cause** / **What did not work** (if anyt
   head, even with a job role stored: the value was written, audited and never shown. Test a rule about people with a head, a head with no side set, and a CEO.
 * **Trap: two columns for one idea lose the value at the border.** A Team Member's job role is `sales_sub_role` and a Team Lead's is `job_role`; the promotion cleared
   the first and filled neither. A `before update` trigger (`profiles_job_role`, `20270608000100`) carries it on every path, instead of each function that promotes.
+* **Trap: a second request that repeats what the database does by itself.** The dialog first sent the job role after every promotion. Between the deployment and the
+  migration that second request fails, so every promotion of a Sales Team Member would have ended in an error. Send only what the person changed.
+* **Trap: a rule about who may be GIVEN a value also stops it from being taken away.** Values written by SQL, or left by a transfer, then stay on people whom no
+  screen can correct. Check the target when giving; let removing pass.
+* **Trap: "the department has a Sales team" is not "the department does Sales".** International and Reseller do Sales in one General team, and Amuwa Design Studio
+  still has an old Sales team without Sales roles. Ask `private.department_has_sales` / `departmentHasSales`.
 * **Pattern: a notification type of its own when nothing on the dashboard changes.** `ROLE_CHANGED` reloads the person's open CRM (`PLACEMENT_CHANGE_TYPES`).
 * **Pattern: read a new column on a list by repeating the read without it on `42703`** (`withJobRole` in `ProfileRepository.ts`), so the list works on a database
   where the migration has not been run, and the screen can tell "no value" (`null`) from "not known" (absent).

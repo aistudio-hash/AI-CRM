@@ -1,4 +1,5 @@
 import { SALES_EXECUTIVE_LABEL, SALES_SUB_ROLES, SALES_SUB_ROLE_LABELS, type Profile, type Role, type SalesSubRole, type Team, type TeamDivision } from '../../../shared/contracts';
+import { departmentHasSales, hasNoSalesSupport, isUnifiedDepartment } from './departmentRoles';
 import { META_VERIFIER_LABEL, TECHNICAL_CONSULTANT_LABEL, isMetaVerifier, isTechnicalConsultant } from './roleMapping';
 
 /**
@@ -33,17 +34,31 @@ export function jobRoleChoices(role: Role, side: TeamDivision | null | undefined
   return (side && OFFERED[side]?.[role]) || [];
 }
 
-/** The side a Department Head works on: the one they are labelled with, or Sales when there is no label and the department has a Sales team. A CEO has none. */
-export function headSide(p: Pick<Profile, 'headDivision' | 'isOperationsHead'>, teams: Pick<Team, 'division'>[]): TeamDivision | null {
+/** The department whose people a screen shows (a head who works in several is listed in each of them). */
+export interface ShownDepartment { slug: string | null | undefined; teams: Pick<Team, 'division'>[] }
+
+/** The side a Department Head works on: the one they are labelled with, or Sales when there is no label and the department does Sales work. A CEO has none. */
+export function headSide(p: Pick<Profile, 'headDivision' | 'isOperationsHead'>, shown: ShownDepartment): TeamDivision | null {
   if (p.isOperationsHead) return null;
-  return p.headDivision ?? (teams.some(t => t.division === 'SALES') ? 'SALES' : null);
+  return p.headDivision ?? (departmentHasSales(shown.slug, shown.teams) ? 'SALES' : null);
 }
 
-/** What a person works as now; null when their position has no job role, or the database has no job roles for it yet. teams: those of the department shown. */
-export function currentJobRole(p: Profile, teams: Pick<Team, 'division'>[]): JobRole | null {
-  const side = p.role === 'DEPARTMENT_HEAD' ? headSide(p, teams) : p.team?.division;
-  if (!jobRoleChoices(p.role, side).length) return null;
-  if (p.role !== 'TEAM_MEMBER') return p.jobRole === undefined ? null : p.jobRole ?? 'NOT_ASSIGNED';
+/**
+ * What a form offers this person for a position. Only Team Members have a job role on a database without profiles.job_role, and nobody who leads in the
+ * Design Studios has one. A Department Head who has one keeps the choice in a department without Sales too: HR's lists show it, so it must be possible to
+ * correct it.
+ */
+export function offeredJobRoles(p: Profile, role: Role, side: TeamDivision | null | undefined): JobRole[] {
+  if (role === 'TEAM_MEMBER') return jobRoleChoices(role, side);
+  if (p.jobRole === undefined || hasNoSalesSupport(p.department?.slug)) return [];
+  return jobRoleChoices(role, role === 'DEPARTMENT_HEAD' && p.role === role && p.jobRole && !side ? 'SALES' : side);
+}
+
+/** What a person works as now; null when their position has no job role, or the database has no job roles for it yet. */
+export function currentJobRole(p: Profile, shown: ShownDepartment): JobRole | null {
+  const side = p.role === 'DEPARTMENT_HEAD' ? headSide(p, shown) : p.team?.division;
+  if (!offeredJobRoles(p, p.role, side).length) return null;
+  if (p.role !== 'TEAM_MEMBER') return p.jobRole ?? 'NOT_ASSIGNED';
   if (side === 'SALES') return p.salesSubRole ?? 'SALES_EXECUTIVE';
   return isMetaVerifier(p) ? 'META_VERIFIER' : isTechnicalConsultant(p) ? 'TECHNICAL_CONSULTANT' : 'SUPPORT_MEMBER';
 }
@@ -54,8 +69,9 @@ export function jobRoleFor(choices: JobRole[], picked: JobRole | null, current: 
 }
 
 /** The staff list: the job role of a Sales Team Lead or Department Head. Null where there is none to show (a Team Member's Sales role is in the list already). */
-export function staffJobRoleText(p: Profile, teams: Pick<Team, 'division'>[]): string | null {
-  const jobRole = p.role === 'TEAM_MEMBER' ? null : currentJobRole(p, teams);
-  if (jobRole === 'NOT_ASSIGNED') return p.status === 'ACTIVE' ? 'Job role not assigned' : null;
+export function staffJobRoleText(p: Profile, shown: ShownDepartment): string | null {
+  const jobRole = p.role === 'TEAM_MEMBER' ? null : currentJobRole(p, shown);
+  // a reminder for active people only; not for International and Reseller, whose people do Sales and Support in one
+  if (jobRole === 'NOT_ASSIGNED') return p.status === 'ACTIVE' && !isUnifiedDepartment(p.department?.slug) ? 'Job role not assigned' : null;
   return jobRole && JOB_ROLE_LABELS[jobRole];
 }

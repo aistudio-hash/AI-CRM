@@ -1150,7 +1150,7 @@ export const StaffManagementPanel: React.FC<StaffManagementPanelProps> = ({ depa
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map(m => { const act = manage && canActOn(profile, m); const jobRole = staffJobRoleText(m, teams); return (
+                  {rows.map(m => { const act = manage && canActOn(profile, m); const jobRole = staffJobRoleText(m, { slug: departmentSlug, teams }); return (
                     <tr key={m.id} className="border-b border-slate-50 align-top">
                       <td className="py-2.5 pr-3">
                         <div className="font-semibold text-slate-900">{m.fullName}</div>
@@ -1375,7 +1375,7 @@ export const StaffManagementPanel: React.FC<StaffManagementPanelProps> = ({ depa
       {(profile?.role === 'SUPER_ADMIN' || profile?.role === 'DEPARTMENT_HEAD') && view !== 'members' && !lockedRole && <ReassignmentQueuePanel />}
       {placementFor && (
         // the reloaded person while the dialog is still open (their position was saved, their job role refused): saving again sends only what is left
-        <ChangePlacementDialog member={rows.find(m => m.id === placementFor.id) ?? placementFor} teams={teams} departmentId={departmentId} onClose={() => setPlacementFor(null)} onChanged={() => { void loadMembers(); void loadHeadAccess(); }} />
+        <ChangePlacementDialog member={rows.find(m => m.id === placementFor.id) ?? placementFor} teams={teams} departmentSlug={departmentSlug} departmentId={departmentId} onClose={() => setPlacementFor(null)} onChanged={() => { void loadMembers(); void loadHeadAccess(); }} />
       )}
       {offboardFor && <OffboardingDialog member={offboardFor} onClose={() => { setOffboardFor(null); void loadMembers(); }} />}
       {deleteCrmFor && <DeleteCrmDialog person={{ id: deleteCrmFor.id, name: deleteCrmFor.fullName }} onClose={() => setDeleteCrmFor(null)} />}

@@ -261,9 +261,9 @@ export class UserService {
       throw new AppError('FORBIDDEN', 'Only the Managing Director or a CEO can change a person\'s job role.');
     }
     const userId = parse(uuidSchema, id);
-    const { role } = parse(staffJobRoleSchema, body);
+    const { role, note } = parse(staffJobRoleSchema, body);
     await this.refuseSuperAdminTarget(userId);
-    return this.profiles.setJobRole(userId, role);
+    return this.profiles.setJobRole(userId, role, note);
   }
 
   /** Give a Sales team member a Sales role (Telecaller, ...) or clear it. The database lets only the Super Admin and the Department Head of that department do it. */

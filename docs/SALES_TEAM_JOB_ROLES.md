@@ -31,21 +31,27 @@ Team Members → a person → **Change role / team** has a **Job role** box next
 | Position after the change | Job role offers | Saved as |
 | --- | --- | --- |
 | Team Member of a Sales team | Sales Executive, Telecaller, Business Associate, Influencer, Visit Sales, Business Partner | the Sales role (`sales_sub_role`, `staff_change_placement`): it decides their dashboard and hand-overs, as before |
-| Team Lead of a Sales team; Department Head on the Sales side, or with no side set in a department that has a Sales team | Not assigned, Business Associate, Telecaller, Sales Executive | `profiles.job_role`, `POST /users/:id/job-role` → `public.staff_set_job_role` |
+| Team Lead of a Sales team; Department Head on the Sales side, or with no side set in a department that does Sales work (a Sales team, or one team for Sales and Support together: International, Reseller) | Not assigned, Business Associate, Telecaller, Sales Executive | `profiles.job_role`, `POST /users/:id/job-role` → `public.staff_set_job_role` |
+| Department Head who has a job role already, whatever teams the department has | the same list, so what HR's reports show can be changed or taken away | the same |
 | Team Member of a Support team | Support Team Member, Technical Consultant, Meta Verifier | the two Support flags ([META_VERIFIER_DEPARTMENTS.md](META_VERIFIER_DEPARTMENTS.md)) |
-| Everyone else (Support Team Leads and heads, CEOs, HR, Accounts, General teams) | no box | |
+| Everyone else (Support Team Leads and heads, CEOs, HR, Accounts, General teams, whoever leads in Amuwa Design Studio or AI Design Studio) | no box | |
 
 * **Who:** the Managing Director, and a CEO for people in the departments they oversee; the database decides (`staff_set_job_role`). Nobody changes their own.
 * **For a Team Lead or Department Head it decides only what HR's reports list them as.** No permission, team, dashboard or hand-over changes. The change is in the
-  audit log (`SALES_SUB_ROLE_SET`, before and after) and the person is told (`USER_JOB_ROLE_CHANGED`, which does not reload their open dashboard).
+  audit log (`SALES_SUB_ROLE_SET`: before, after and the note) and the person is told (`USER_JOB_ROLE_CHANGED`, which does not reload their open dashboard).
 * **A promotion keeps it.** A Team Member made Team Lead or Department Head, with this dialog or with the *Make Team Lead* / *Make Department Head* buttons,
-  keeps the job role they worked as. Influencer, Visit Sales and Business Partner have no equivalent there: "Not assigned".
-* **It is cleared where it cannot apply:** a team outside Sales, a Department Head on the Support side, a CEO (trigger `profiles_job_role`).
-* **The staff list** shows it for Sales Team Leads and Department Heads, and "Job role not assigned" when there is none.
+  keeps the job role they worked as. Influencer, Visit Sales and Business Partner have no equivalent there: "Not assigned". The database does this, so the dialog
+  sends a job role only when another one was chosen.
+* **It is cleared where it cannot apply** (trigger `profiles_job_role`): a team outside Sales, a Department Head on the Support side, a CEO, a head who comes into a
+  department without Sales. The audit log then has a `SALES_SUB_ROLE_SET` record with the job role before it and the reason. A head who stays where they are keeps
+  what they were given, also by SQL.
+* **The staff list** shows it for Sales Team Leads and Department Heads, and "Job role not assigned" when there is none. The heads of International and Reseller
+  are not reminded.
 * **HR > Employee Performance** of a department, and its PDF, also list the Department Heads who have a job role, for HR and the Managing Director only.
-* **Before the migration is run** everything works as it did: positions and Sales roles are saved, and a job role for a Team Lead or Department Head answers
-  "needs a database update". On a database without `profiles.job_role` the box is not shown for them.
-* **Known limit:** a Team Lead or Department Head added with the *Add Team Member* form starts as "Not assigned"; choose the job role here afterwards.
+* **Before the migration is run** everything works as it did, promotions included: only choosing a job role for a Team Lead or Department Head answers "needs a
+  database update", and a promotion does not carry the job role over yet. On a database without `profiles.job_role` the box is not shown for them.
+* **Known limits:** a Team Lead or Department Head added with the *Add Team Member* form starts as "Not assigned"; choose the job role here afterwards. Team Members
+  and Team Leads of International and Reseller stay "Not assigned" in HR's lists: their one team is not a Sales team, and those departments have no Sales roles.
 
 Code: `src/lib/auth/jobRoles.ts` (what each position offers), `ChangePlacementDialog.tsx`, `StaffManagementPanel.tsx`. Tests: `job_role_choice_test.sql`,
 `job_role_choice.test.ts`, `ui_staff_placement.test.mjs` and the "job role API" block of `api_integration.test.ts`.

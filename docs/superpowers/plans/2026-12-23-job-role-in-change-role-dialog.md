@@ -12,6 +12,10 @@ position offers, and the dialog and staff list that use it. `staff_change_placem
 
 **Spec:** `docs/superpowers/specs/2026-12-23-job-role-in-change-role-dialog-design.md`
 
+**After the final review** the behaviour changed in a few places (the spec's §2, §5 and §6 are the current version): the job role is sent only when another one is
+chosen, with the note; `staff_set_job_role` has a third argument, `p_note`; International, Reseller and the Design Studios; a job role a head already has can
+always be changed or taken away; what a move takes away is in the audit log.
+
 ## Global Constraints
 
 - Branch `claude/serene-maxwell-28kon2` from `origin/main`; the pull request goes into `main` (the owner asked for that), then the same change into `staging`.
