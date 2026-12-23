@@ -11734,3 +11734,114 @@ export interface SalesMotivationPointRow {
   reversal: boolean;
   createdAt: string;
 }
+
+// ---------------------------------------------------------------------------
+// Sales Motivation stage 4 (20270613000100): the Super Admin's settings and the leaderboard for the Managing Director, Department Heads and Team Leads.
+// ---------------------------------------------------------------------------
+export type SalesMotivationPeriod = 'TODAY' | 'WEEK' | 'MONTH' | 'CUSTOM';
+export type SalesMotivationScope = 'COMPANY' | 'DEPARTMENT' | 'TEAM';
+export interface SalesMotivationSettings {
+  enabled: boolean;
+  quietStart: string;
+  quietEnd: string;
+  dailyCap: number;
+  cooldownMinutes: number;
+  pushEnabled: boolean;
+  emailEnabled: boolean;
+  successfulCallSeconds: number;
+  updatedAt: string;
+}
+export interface SalesMotivationTarget {
+  id: string;
+  salesRole: SalesMotivationRole;
+  metric: string;
+  dailyValue: number | null;
+  monthlyValue: number | null;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+}
+export interface SalesMotivationRule {
+  code: string;
+  name: string;
+  kind: string;
+  salesRoles: SalesMotivationRole[];
+  threshold: number;
+  points: number;
+  maxAwardsPerDay: number;
+  active: boolean;
+  description: string | null;
+  updatedAt: string;
+}
+/** One employee of the leaderboard: only the name, role, department and numbers (nothing private). */
+export interface SalesMotivationBoardRow {
+  rank: number;
+  profileId: string;
+  name: string;
+  role: SalesMotivationRole;
+  departmentId: string;
+  department: string;
+  points: number;
+  calls: number;
+  demos: number;
+  conversions: number;
+  /** the primary metric of the role against its target for the period; null when no target applies */
+  targetPercent: number | null;
+}
+export interface SalesMotivationBoard {
+  period: SalesMotivationPeriod;
+  from: string;
+  to: string;
+  scope: SalesMotivationScope;
+  total: number;
+  page: number;
+  pageSize: number;
+  items: SalesMotivationBoardRow[];
+}
+export interface SalesMotivationOverview {
+  period: SalesMotivationPeriod;
+  from: string;
+  to: string;
+  scope: SalesMotivationScope;
+  totals: { employees: number; points: number; calls: number; demos: number; conversions: number; withPoints: number };
+  notices: { sent: number; suppressed: number; unread: number };
+  achievements: { today: number; week: number; month: number };
+  achievementsByDay: { day: string; achievements: number }[];
+  departments: { departmentId: string; department: string; employees: number; points: number; calls: number; demos: number; conversions: number }[];
+  byRole: { role: SalesMotivationRole; employees: number; points: number }[];
+  topPerformers: { profileId: string; name: string; role: SalesMotivationRole; department: string; points: number }[];
+}
+export interface SalesMotivationPersonPoints {
+  profileId: string;
+  name: string;
+  role: SalesMotivationRole;
+  department: string;
+  sum: number;
+  total: number;
+  page: number;
+  pageSize: number;
+  items: { id: string; day: string; points: number; ruleCode: string; ruleName: string; reason: string | null; reversal: boolean; createdAt: string }[];
+}
+export interface SalesMotivationDelivery {
+  id: string;
+  profileId: string;
+  name: string;
+  role: SalesMotivationRole;
+  kind: string;
+  category: SalesMotivationCategory;
+  title: string | null;
+  day: string;
+  points: number;
+  status: 'SENT' | 'SUPPRESSED';
+  reason: 'QUIET_HOURS' | 'DAILY_CAP' | 'COOLDOWN' | null;
+  occurredAt: string;
+  readAt: string | null;
+}
+export interface SalesMotivationDeliveries {
+  from: string;
+  to: string;
+  status: string;
+  total: number;
+  page: number;
+  pageSize: number;
+  items: SalesMotivationDelivery[];
+}
