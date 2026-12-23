@@ -117,7 +117,7 @@ export const SalesMotivationSettings: React.FC = () => {
   const [targets, setTargets] = useState<SalesMotivationTarget[] | null>(null);
   const [rules, setRules] = useState<SalesMotivationRule[] | null>(null);
   const [error, setError] = useState('');
-  const [form, setForm] = useState({ quietStart: '21:00', quietEnd: '09:00', dailyCap: '4', cooldownMinutes: '60', successfulCallSeconds: '60', pushEnabled: true });
+  const [form, setForm] = useState({ quietStart: '21:00', quietEnd: '09:00', dailyCap: '4', cooldownMinutes: '60', successfulCallSeconds: '60', pushEnabled: true, reminderTime: '17:30', summariesEnabled: true });
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(() => {
@@ -125,7 +125,7 @@ export const SalesMotivationSettings: React.FC = () => {
     Promise.all([salesMotivationAdminApi.settings(), salesMotivationAdminApi.targets(), salesMotivationAdminApi.rules()]).then(
       ([s, t, r]) => {
         setSettings(s); setTargets(t); setRules(r);
-        setForm({ quietStart: s.quietStart, quietEnd: s.quietEnd, dailyCap: String(s.dailyCap), cooldownMinutes: String(s.cooldownMinutes), successfulCallSeconds: String(s.successfulCallSeconds), pushEnabled: s.pushEnabled });
+        setForm({ quietStart: s.quietStart, quietEnd: s.quietEnd, dailyCap: String(s.dailyCap), cooldownMinutes: String(s.cooldownMinutes), successfulCallSeconds: String(s.successfulCallSeconds), pushEnabled: s.pushEnabled, reminderTime: s.reminderTime ?? '17:30', summariesEnabled: s.summariesEnabled ?? true });
       },
       e => setError(errorMessage(e))
     );
@@ -148,7 +148,9 @@ export const SalesMotivationSettings: React.FC = () => {
     try {
       const s = await salesMotivationAdminApi.updateSettings({
         quietStart: form.quietStart, quietEnd: form.quietEnd, dailyCap: Number(form.dailyCap), cooldownMinutes: Number(form.cooldownMinutes),
-        successfulCallSeconds: Number(form.successfulCallSeconds), pushEnabled: form.pushEnabled
+        successfulCallSeconds: Number(form.successfulCallSeconds), pushEnabled: form.pushEnabled,
+        // before the stage 5 migration is run the database does not know these two: send them only when it reported them
+        ...(settings?.reminderTime !== undefined ? { reminderTime: form.reminderTime, summariesEnabled: form.summariesEnabled } : {})
       });
       setSettings(s);
       toast.success('Settings saved.');
@@ -180,7 +182,13 @@ export const SalesMotivationSettings: React.FC = () => {
             <label className="text-xs text-slate-600">Notices a day, at most (1 to 20)<input type="number" min={1} max={20} className={inputCls} value={form.dailyCap} onChange={e => setForm({ ...form, dailyCap: e.target.value })} /></label>
             <label className="text-xs text-slate-600">Minutes between two notices (0 to 1440)<input type="number" min={0} max={1440} className={inputCls} value={form.cooldownMinutes} onChange={e => setForm({ ...form, cooldownMinutes: e.target.value })} /></label>
             <label className="text-xs text-slate-600">A successful call lasts at least (seconds)<input type="number" min={5} max={3600} className={inputCls} value={form.successfulCallSeconds} onChange={e => setForm({ ...form, successfulCallSeconds: e.target.value })} /></label>
+            {settings.reminderTime !== undefined && (
+              <label className="text-xs text-slate-600">Daily reminder time (India time, outside the quiet hours)<input type="time" className={inputCls} value={form.reminderTime} onChange={e => setForm({ ...form, reminderTime: e.target.value })} /></label>
+            )}
             <div className="text-xs text-slate-600 space-y-2">
+              {settings.summariesEnabled !== undefined && (
+                <div className="flex items-center justify-between gap-2"><span>Daily reminder, weekly and monthly summaries</span><Switch label="Reminder and summaries" checked={form.summariesEnabled} onChange={v => setForm({ ...form, summariesEnabled: v })} testId="motivation-summaries" /></div>
+              )}
               <div className="flex items-center justify-between gap-2"><span>Push notifications</span><Switch label="Push notifications" checked={form.pushEnabled} onChange={v => setForm({ ...form, pushEnabled: v })} /></div>
               <div className="flex items-center justify-between gap-2 text-slate-400"><span>E-mail notifications</span><span>Not available yet</span></div>
             </div>

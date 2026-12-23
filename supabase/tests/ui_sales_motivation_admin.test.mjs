@@ -31,7 +31,7 @@ const PEOPLE = Array.from({ length: 12 }, (_, i) => ({
   points: 120 - i * 10, calls: i % 3 === 0 ? 40 - i : 0, demos: i % 3 === 0 ? 0 : 5 - (i % 5), conversions: i % 4 === 0 ? 1 : 0, targetPercent: i % 2 === 0 ? 100 - i * 5 : null
 }));
 const fresh = () => ({ calls: [], mode: 'ok', scope: 'COMPANY', people: PEOPLE,
-  settings: { enabled: false, quietStart: '21:00', quietEnd: '09:00', dailyCap: 4, cooldownMinutes: 60, pushEnabled: true, emailEnabled: false, successfulCallSeconds: 60, updatedAt: '2026-12-23T10:00:00Z' },
+  settings: { enabled: false, quietStart: '21:00', quietEnd: '09:00', dailyCap: 4, cooldownMinutes: 60, pushEnabled: true, emailEnabled: false, successfulCallSeconds: 60, reminderTime: '17:30', summariesEnabled: true, updatedAt: '2026-12-23T10:00:00Z' },
   targets: [{ id: 't1', salesRole: 'SALES_EXECUTIVE', metric: 'DEMOS_COMPLETED', dailyValue: 3, monthlyValue: null, effectiveFrom: '2026-12-01', effectiveTo: null }],
   rules: [
     { code: 'DEMO_COMPLETED', name: 'Complete a demo', kind: 'DEMO_COMPLETED', salesRoles: ['BUSINESS_ASSOCIATE', 'SALES_EXECUTIVE'], threshold: 1, points: 5, maxAwardsPerDay: 50, active: true, description: 'A demo that really took place.', updatedAt: '2026-12-01T00:00:00Z' },
@@ -75,8 +75,8 @@ async function api(req, res) {
   }
   if (p === '/sales-motivation/deliveries') {
     const all = [
-      { id: 'e1', profileId: 'p1', name: 'Emp 1', role: 'TELECALLER', kind: 'CALLS_80', category: 'TARGET', title: 'Almost there', day: '2026-12-23', points: 0, status: 'SENT', reason: null, occurredAt: '2026-12-23T10:00:00Z', readAt: null },
-      { id: 'e2', profileId: 'p2', name: 'Emp 2', role: 'BUSINESS_ASSOCIATE', kind: 'DEMO_GOAL', category: 'ACHIEVEMENT', title: 'Demo goal achieved', day: '2026-12-23', points: 25, status: 'SENT', reason: null, occurredAt: '2026-12-23T09:00:00Z', readAt: '2026-12-23T09:30:00Z' },
+      { id: 'e1', profileId: 'p1', name: 'Emp 1', role: 'TELECALLER', kind: 'CALLS_80', category: 'TARGET', title: 'Almost there', day: '2026-12-23', points: 0, status: 'SENT', reason: null, occurredAt: '2026-12-23T10:00:00Z', readAt: null, push: { devices: 2, delivered: 1, waiting: 0, failed: 1 } },
+      { id: 'e2', profileId: 'p2', name: 'Emp 2', role: 'BUSINESS_ASSOCIATE', kind: 'DEMO_GOAL', category: 'ACHIEVEMENT', title: 'Demo goal achieved', day: '2026-12-23', points: 25, status: 'SENT', reason: null, occurredAt: '2026-12-23T09:00:00Z', readAt: '2026-12-23T09:30:00Z', push: { devices: 0, delivered: 0, waiting: 0, failed: 0 } },
       { id: 'e3', profileId: 'p3', name: 'Emp 3', role: 'SALES_EXECUTIVE', kind: 'CALLS_50', category: 'TARGET', title: null, day: '2026-12-23', points: 0, status: 'SUPPRESSED', reason: 'QUIET_HOURS', occurredAt: '2026-12-23T22:00:00Z', readAt: null }
     ].filter(x => !q.status || q.status === 'ALL' || (q.status === 'SENT' ? x.status === 'SENT' : q.status === 'SUPPRESSED' ? x.status === 'SUPPRESSED' : x.status === 'SENT' && !x.readAt));
     return ok(res, { from: '2026-12-17', to: '2026-12-23', status: q.status ?? 'ALL', total: all.length, page: 1, pageSize: 10, items: all });
@@ -187,6 +187,7 @@ try {
     await page.getByRole('list', { name: 'Notices' }).waitFor();
     const del = await page.getByTestId('deliveries').innerText();
     check(/Sent · unread/.test(del) && /Sent · read/.test(del) && /Held back: Quiet hours/.test(del), `${label}: sent, read, unread and held back (with the reason)`, del);
+    check(/Push: 1 delivered, 1 failed/.test(del) && /Push: no device/.test(del) && (await page.getByTestId('push-status').count()) === 2, `${label}: the push outcome of each sent notice (and none for a held back one)`, del);
     await page.getByRole('tab', { name: 'Held back' }).click();
     await page.waitForFunction(() => document.querySelectorAll('[aria-label="Notices"] li').length === 1);
     check(state.calls.filter(c => c.path === '/sales-motivation/deliveries').at(-1).q.status === 'SUPPRESSED', `${label}: the delivery filter is sent to the server`);
@@ -227,10 +228,13 @@ try {
     // the limits
     await page.getByLabel('Notices a day, at most (1 to 20)').fill('6');
     await page.getByLabel('Minutes between two notices (0 to 1440)').fill('45');
+    await page.getByLabel('Daily reminder time (India time, outside the quiet hours)').fill('18:00');
+    await page.getByRole('switch', { name: 'Reminder and summaries' }).click();
     await page.getByRole('button', { name: /Save settings/ }).click();
     await page.getByText('Settings saved.').first().waitFor();
     const saved = state.calls.filter(c => c.method === 'PATCH' && c.path === '/sales-motivation/settings').at(-1).body;
     check(saved.dailyCap === 6 && saved.cooldownMinutes === 45 && saved.quietStart === '21:00' && saved.pushEnabled === true && !('emailEnabled' in saved) && !('enabled' in saved), `${label}: the limits are saved (and e-mail is never sent)`, saved);
+    check(saved.reminderTime === '18:00' && saved.summariesEnabled === false && state.settings.summariesEnabled === false, `${label}: the reminder time and the summaries switch are saved`, saved);
     await page.getByLabel('Notices a day, at most (1 to 20)').fill('50');
     await page.getByRole('button', { name: /Save settings/ }).click();
     await page.getByText(/daily limit is 1 to 20/).first().waitFor();

@@ -17,6 +17,9 @@ Management, attendance, notifications and mobile-first UI upgrade (Tasks 01-08).
 changed, and nothing existing was removed. It is therefore a **minor** release.
 
 ### Added
+* **Sales Motivation, stage 5: push, the daily reminder and the weekly and monthly summaries** (docs/SALES_MOTIVATION.md). Migration `20270614000100_sales_motivation_summaries.sql`: push for
+  every motivation notice (new delivery kind `SALES_MOTIVATION`, never in the quiet hours), a daily reminder, a Monday summary and a summary on the 1st, run by the existing 5-minute Worker run,
+  two new settings (reminder time, summaries switch) and the push outcome in the delivery status. E-mail stays off. Needs migration `20270613000100` first. Test 146, a browser test and API checks.
 * **Sales Motivation, stage 4: Managing Director settings and the leaderboard** (docs/SALES_MOTIVATION.md). Migration `20270613000100_sales_motivation_admin.sql` (read-only functions:
   leaderboard, overview, one person's points, notice delivery), `/api/v1/sales-motivation/{settings,targets,rules,leaderboard,overview,employees/:id/points,deliveries}`, a "Sales motivation"
   settings screen for the Managing Director (on/off, quiet hours and limits, targets, points rules) and a "Motivation leaderboard" for the Managing Director (everybody in Sales), a Sales

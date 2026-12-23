@@ -20658,6 +20658,42 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 422, 'sales motivation admin: a range over 93 days (422)', r);
 }
 
+// ---- Sales Motivation stage 5: the reminder time, the summaries switch and the scheduled run (20270614000100)
+{
+  let r = await api('sa', 'GET', '/sales-motivation/settings');
+  check(r.status === 200 && /^\d\d:\d\d$/.test(r.json.data.reminderTime) && typeof r.json.data.summariesEnabled === 'boolean', 'sales motivation summaries: the settings carry the reminder time and the summaries switch', r);
+  const before = r.json.data;
+  r = await api('sa', 'PATCH', '/sales-motivation/settings', { reminderTime: '18:15', summariesEnabled: false });
+  check(r.status === 200 && r.json.data.reminderTime === '18:15' && r.json.data.summariesEnabled === false, 'sales motivation summaries: both are changed', r);
+  r = await api('sa', 'PATCH', '/sales-motivation/settings', { reminderTime: before.reminderTime, summariesEnabled: before.summariesEnabled });
+  check(r.status === 200 && r.json.data.reminderTime === before.reminderTime && r.json.data.summariesEnabled === before.summariesEnabled, 'sales motivation summaries: and put back', r);
+  r = await api('sa', 'PATCH', '/sales-motivation/settings', { reminderTime: '25:00' });
+  check(r.status === 422, 'sales motivation summaries: a time that is not a time (422)', r);
+  r = await api('sa', 'PATCH', '/sales-motivation/settings', { reminderTime: before.quietStart });
+  check(r.status === 422 && /quiet hours/i.test(JSON.stringify(r.json)), 'sales motivation summaries: a reminder time inside the quiet hours is refused with the reason (422)', r);
+  r = await api('dh', 'PATCH', '/sales-motivation/settings', { reminderTime: '17:00' });
+  check(r.status === 403, 'sales motivation summaries: a Department Head cannot change the reminder time (403)', r);
+  r = await api('sa', 'GET', '/sales-motivation/deliveries');
+  check(r.status === 200 && r.json.data.items.every((i: any) => i.push === undefined || (typeof i.push.devices === 'number' && typeof i.push.delivered === 'number'
+    && typeof i.push.waiting === 'number' && typeof i.push.failed === 'number')), 'sales motivation summaries: each notice carries its push counts', r);
+
+  // the 5-minute run asks for the reminder and the summaries too, and reports them
+  const secretBefore = process.env.AUTOMATION_DISPATCH_SECRET;
+  process.env.AUTOMATION_DISPATCH_SECRET = 'dispatch-secret-0123456789';
+  try {
+    await db.query(`update public.sales_motivation_settings set enabled = true`);
+    r = await fetch(`${base}/internal/attendance/reminders`, { method: 'POST', headers: { authorization: 'Bearer dispatch-secret-0123456789' } })
+      .then(async x => ({ status: x.status, json: (await x.json()) as any }));
+    const sch = r.json.data.salesMotivation?.schedule;
+    check(r.status === 200 && sch && typeof sch.reminders === 'number' && typeof sch.weekly === 'number' && typeof sch.monthly === 'number',
+      'sales motivation summaries: the 5-minute run reports the reminders and the summaries it wrote', r.json);
+    check(typeof r.json.data.due === 'number', 'sales motivation summaries: the attendance reminders still ran in the same call', r.json);
+  } finally {
+    await db.query(`update public.sales_motivation_settings set enabled = false`);
+    if (secretBefore === undefined) delete process.env.AUTOMATION_DISPATCH_SECRET; else process.env.AUTOMATION_DISPATCH_SECRET = secretBefore;
+  }
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Award, ChevronDown, ChevronUp, Medal, Trophy } from 'lucide-react';
 import type {
   SalesMotivationBoard as Board,
+  SalesMotivationDelivery,
   SalesMotivationDeliveries,
   SalesMotivationOverview,
   SalesMotivationPeriod,
@@ -39,6 +40,13 @@ const Stat: React.FC<{ label: string; value: string; testId: string }> = ({ labe
  * The Sales Motivation leaderboard and overview. The Managing Director sees everybody in Sales, a Department Head their department, a Team Lead their team:
  * the database decides (the screen only shows what it is sent) and returns only a name, a role, a department and numbers.
  */
+/** What happened to the push of one notice, in words (a person with no phone gets the notice in the app only). */
+function pushText(p: NonNullable<SalesMotivationDelivery['push']>): string {
+  if (p.devices === 0) return 'Push: no device';
+  const parts = [p.delivered > 0 ? `${p.delivered} delivered` : '', p.waiting > 0 ? `${p.waiting} waiting` : '', p.failed > 0 ? `${p.failed} failed` : ''].filter(Boolean);
+  return `Push: ${parts.join(', ') || 'none sent'}`;
+}
+
 export const SalesMotivationBoard: React.FC = () => {
   const [period, setPeriod] = useState<SalesMotivationPeriod>('TODAY');
   const [from, setFrom] = useState('');
@@ -274,7 +282,7 @@ export const SalesMotivationBoard: React.FC = () => {
                       className={`h-9 px-3 rounded-xl text-xs font-bold border ${deliveryStatus === f.id ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-700 border-slate-200'}`}>{f.label}</button>
                   ))}
                 </div>
-                <p className="text-xs text-slate-500">The last 7 days. Push delivery is added with the scheduled summaries.</p>
+                <p className="text-xs text-slate-500">The last 7 days, with what happened to each push on the person&apos;s devices.</p>
                 {deliveriesError && <ErrorBanner message={deliveriesError} onRetry={loadDeliveries} />}
                 {!deliveriesError && !deliveries && <Loading label="Loading…" />}
                 {deliveries && deliveries.items.length === 0 && <p className="text-xs text-slate-500">No notices in this period.</p>}
@@ -287,6 +295,7 @@ export const SalesMotivationBoard: React.FC = () => {
                           <span className={`px-2 py-0.5 rounded-full font-semibold ${d.status === 'SENT' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
                             {d.status === 'SENT' ? (d.readAt ? 'Sent · read' : 'Sent · unread') : `Held back: ${d.reason ? REASON_LABEL[d.reason] : ''}`}
                           </span>
+                          {d.status === 'SENT' && d.push && <span data-testid="push-status" className="text-slate-500">{pushText(d.push)}</span>}
                           {when(d.occurredAt)}
                         </span>
                       </li>
