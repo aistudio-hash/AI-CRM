@@ -29,7 +29,7 @@ export class ProposalRepository {
   approveInsights(id: string) { return this.rpc<ProposalSummary>('proposal_approve_insights', { p_id: id }); }
   publish(id: string) { return this.rpc<ProposalSummary>('proposal_publish', { p_id: id }); }
   markShared(id: string) { return this.rpc<ProposalSummary>('proposal_mark_shared', { p_id: id }); }
-  // negotiations (20270606000100)
+  // negotiations (20270607000200)
   negotiations(mine: boolean, status: string | null, offset: number, limit: number) {
     return this.rpc<NegotiationList>('negotiation_list', { p_mine: mine, p_status: status, p_offset: offset, p_limit: limit });
   }

@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import type { NegotiationMessage, NegotiationStatus } from '../../../shared/contracts';
 
-/** Negotiations (20270606000100): the words both sides see, and the event a notification uses to open one. */
+/** Negotiations (20270607000200): the words both sides see, and the event a notification uses to open one. */
 export const NEGOTIATION_STATUS: Record<NegotiationStatus, [string, string]> = {
   NEW_REQUEST: ['New request', 'bg-amber-50 text-amber-800 ring-amber-200'],
   UNDER_REVIEW: ['Under review', 'bg-blue-50 text-blue-700 ring-blue-200'],

@@ -40,6 +40,9 @@ const meeting = (o) => ({
   createdByDesignation: null, rejectionReason: null, previousStartsAt: null, previousEndsAt: null, rescheduledAt: null, rescheduledBy: null, rescheduledByName: null,
   rescheduleReason: null, rescheduleCount: 0, attendees: [], ...o
 });
+const dayAfter = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() + 2 * 86_400_000));
+const demo = { clientName: 'Asha', company: 'Asha Foods', service: 'WhatsApp API', baName: 'Ravi Colleague', startsAt: at(tomorrow, '15:00'), endsAt: at(tomorrow, '15:45'), timezone: 'Asia/Kolkata',
+  status: 'SCHEDULED', meetLink: 'https://meet.google.com/abc-defg-hij', blockedReason: null, lastDay: dayAfter };
 const state = {
   meetings: [meeting({ id: 'aaaaaaaa-0000-4000-8000-000000000001' })],
   approvals: [meeting({ id: 'bbbbbbbb-0000-4000-8000-000000000002', title: 'Budget for Pune', kind: 'CEO_MEETING', kindLabel: 'Meeting with the CEO', status: 'REQUESTED',
@@ -107,6 +110,14 @@ function api(req, res, body) {
   if (p === '/public/booking/ravi-demo' && req.method === 'POST') {
     if (req.headers.authorization) { res.writeHead(400); return res.end('{}'); }
     return ok(res, { reference: 'MTG-000099', status: 'SCHEDULED', startsAt: body.startsAt, endsAt: new Date(Date.parse(body.startsAt) + 1_800_000).toISOString(), timezone: 'Asia/Kolkata', manageUrl: 'http://x/book/manage/tok.sig' }, 201);
+  }
+  // a client's own demo
+  if (p === '/public/demos/dem.sig' && req.method === 'GET') return ok(res, demo);
+  if (p === '/public/demos/dem.sig/slots') return ok(res, { day: u.searchParams.get('day') ?? tomorrow, slots: u.searchParams.get('day') === dayAfter ? [at(dayAfter, '16:00')] : [at(tomorrow, '10:00'), at(tomorrow, '10:15')] });
+  if (p === '/public/demos/dem.sig/reschedule') {
+    if (body.startsAt === at(tomorrow, '10:00')) { res.writeHead(409, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ success: false, error: { message: 'That time was just taken. Choose another time.' } })); }
+    Object.assign(demo, { startsAt: body.startsAt, status: 'RESCHEDULED' });
+    return ok(res, demo);
   }
   if (p === '/public/booking/manage/tok.sig' && req.method === 'GET') {
     return ok(res, { id: 'm1', reference: 'MTG-000099', title: 'Product demo — Asha', startsAt: slots[0], endsAt: slots[1], timezone: 'Asia/Kolkata', mode: 'GOOGLE_MEET', location: null,
@@ -362,6 +373,29 @@ try {
   await gp.getByRole('button', { name: /Accept the new time/ }).click();
   await gp.getByText(/The new time is confirmed/).waitFor();
   check(lastCall('POST', '/public/booking/manage/tok.sig/proposal').body.accept === true, 'accepting the proposed time is sent');
+
+  // 10. the client's own demo, from the link in the WhatsApp confirmation
+  await gp.goto(`${base}/book/demo/dem.sig`);
+  await gp.evaluate(() => window.mountPublic());
+  await gp.getByRole('heading', { name: 'Your demo: WhatsApp API' }).waitFor();
+  check(await gp.getByText('Asha Foods with Ravi Colleague').isVisible() && await gp.getByText(/0?3:00 PM/i).first().isVisible(), 'the client sees their demo, its Business Associate and its time');
+  check(await gp.getByRole('button', { name: 'Move my demo' }).isDisabled(), 'nothing moves before a time is chosen');
+  await gp.getByRole('button', { name: /^10:00/ }).click();
+  await gp.getByRole('button', { name: 'Move my demo' }).click();
+  await gp.getByText('That time was just taken. Choose another time.').waitFor();
+  check(await gp.getByRole('button', { name: 'Move my demo' }).isDisabled(), 'a time taken meanwhile is said, and the free times are loaded again');
+  await gp.getByLabel('Date').fill(dayAfter);
+  await gp.getByRole('button', { name: /^0?4:00/ }).click();
+  check(await gp.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'the demo page does not scroll sideways on a phone');
+  await gp.getByRole('button', { name: 'Move my demo' }).click();
+  await gp.getByText(/Your demo is moved/).waitFor();
+  const mv = lastCall('POST', '/public/demos/dem.sig/reschedule');
+  check(mv.body.startsAt === at(dayAfter, '16:00') && !mv.auth, 'the chosen time is sent, without any login', mv);
+  demo.blockedReason = 'This demo was cancelled. Please contact us to book another one.';
+  await gp.goto(`${base}/book/demo/dem.sig`);
+  await gp.evaluate(() => window.mountPublic());
+  await gp.getByText(demo.blockedReason).waitFor();
+  check(await gp.getByRole('button', { name: 'Move my demo' }).count() === 0, 'a cancelled demo offers no times');
   check(!errors.length, 'no script errors on the public pages', errors);
   await guest.close();
 } finally {

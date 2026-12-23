@@ -2,7 +2,7 @@
  * Talent pool e-mails (no database): what a new-role alert says, and that every other candidate message keeps its general wording.
  * The matching and the limits are tested in career_talent_pool_test.sql. Run: npm run test:unit
  */
-import { careerMailContent, careerMailHeldBack, runCareerMailDispatch } from '../../server/automations/careerDispatcher.js';
+import { careerMailContent, careerMailHeldBack, greeting, runCareerMailDispatch } from '../../server/automations/careerDispatcher.js';
 
 let passed = 0;
 function check(cond: unknown, label: string, extra?: unknown) {
@@ -35,22 +35,47 @@ for (const job of [{ id: 'm4', recipient: 'a@b.co' }, { id: 'm5', recipient: 'a@
 const PAGES: Record<string, string> = {
   CAREER_APPLICATION_SUBMITTED: '/applications', CAREER_TEST_INVITED: '/assessments', CAREER_STAGE_CHANGED: '/applications', CAREER_INTERVIEW_UPDATED: '/interviews',
   CAREER_DOCUMENT_UPDATED: '/documents', CAREER_OFFER_UPDATED: '/offers', CAREER_TRAINING_ENROLLED: '/training', CAREER_TRAINING_TEST_INVITED: '/assessments',
-  CAREER_PLACEMENT_APPROVED: '/offers',
+  CAREER_PLACEMENT_APPROVED: '/offers', CAREER_VOICE_TEST_REQUESTED: '/assessments', CAREER_VOICE_TEST_SUBMITTED: '/assessments',
+  CAREER_WELCOME: '/jobs', CAREER_TEST_SUBMITTED: '/assessments', 'CAREER_STAGE_CHANGED:SCREENING': '/applications', 'CAREER_STAGE_CHANGED:INTERVIEW': '/applications', 'CAREER_STAGE_CHANGED:ON_HOLD': '/applications',
+  'CAREER_INTERVIEW_UPDATED:PROPOSED': '/interviews', 'CAREER_INTERVIEW_UPDATED:SCHEDULED': '/interviews', 'CAREER_INTERVIEW_UPDATED:CANCELLED': '/interviews',
+  'CAREER_INTERVIEW_UPDATED:COMPLETED': '/applications',
 };
 const seen = new Set<string>();
-for (const [kind, page] of Object.entries(PAGES)) {
-  const c = careerMailContent({ id: 'k', recipient: 'a@b.co', kind }, 'https://careers-test.example.com/');
+for (const [key, page] of Object.entries(PAGES)) {
+  const [kind, step] = key.split(':');
+  const c = careerMailContent({ id: 'k', recipient: 'a@b.co', kind, step }, 'https://careers-test.example.com/');
   check(c.subject !== 'An update to your Amuwa application' && c.subject.endsWith('– Amuwa Corporation') && c.template !== 'candidate-update', `${kind} has its own subject and template`, c.subject);
   check(c.text.includes(`https://careers-test.example.com${page}`) && c.html.includes(`href="https://careers-test.example.com${page}"`), `${kind} links to ${page} (no double slash)`, c.text);
   check(c.text.includes('HR Recruitment Team') && c.html.includes('sent automatically'), `${kind} is signed by the recruitment team and says it is automatic`);
   check(!/passed|failed|rejected|selected|score|reason/i.test(c.text), `${kind} carries no result, score or reason`, c.text);
   seen.add(c.subject + '|' + c.template);
-  const plain = careerMailContent({ id: 'k', recipient: 'a@b.co', kind }, '');
+  const plain = careerMailContent({ id: 'k', recipient: 'a@b.co', kind, step }, '');
   check(!plain.text.includes('http') && plain.text.includes('Sign in to the Amuwa candidate portal'), `${kind} asks to sign in when no site address is set`);
 }
 check(seen.size === Object.keys(PAGES).length, 'every event has a different subject or template');
+// a step without words of its own, or an older database without the step, keeps the words of the event
+for (const step of ['WITHDRAWN', 'DECLINED', 'SOMETHING_NEW', null, undefined])
+  check(careerMailContent({ id: 'k', recipient: 'a@b.co', kind: 'CAREER_INTERVIEW_UPDATED', step }, '').template === 'candidate-interview', `an interview update with step ${step} keeps the general interview words`);
+const welcome = careerMailContent({ id: 'k', recipient: 'a@b.co', kind: 'CAREER_WELCOME' }, '');
+check(welcome.text.includes('about your candidate account') && !welcome.text.includes('about your application'), 'the welcome e-mail does not claim there is an application', welcome.text);
 const received = careerMailContent({ id: 'k', recipient: 'a@b.co', kind: 'CAREER_APPLICATION_SUBMITTED' }, 'https://careers.example.com');
-check(received.subject === 'We have received your application – Amuwa Corporation' && received.text.startsWith('Thank you for applying to Amuwa Corporation. We have received your application.'), 'the application e-mail confirms it was received', received.text);
+check(received.subject === 'We have received your application – Amuwa Corporation' && received.text.startsWith('Dear candidate,\n\nThank you for applying to Amuwa Corporation. We have received your application.'), 'the application e-mail confirms it was received', received.text);
+
+// the first name and the role, when the database gives them (migration 20270606000200)
+const named = careerMailContent({ id: 'k', recipient: 'a@b.co', kind: 'CAREER_APPLICATION_SUBMITTED', name: ' Yash Khatra ', role: 'Sales & Support  Executive' }, 'https://careers.example.com');
+check(named.text.startsWith('Dear Yash,\n\nThank you for applying to Amuwa Corporation. We have received your application for the role of Sales & Support Executive.'), 'the e-mail greets by first name and names the role', named.text);
+check(named.html.includes('Sales &amp; Support Executive') && !named.html.includes('Sales & Support'), 'the role is escaped in the HTML');
+check(careerMailContent({ id: 'k', recipient: 'a@b.co', kind: 'CAREER_APPLICATION_SUBMITTED', role: "Agent $& $1" }, '').text.includes('for the role of Agent $& $1.'), 'a role with $ signs is kept as it is');
+for (const key of Object.keys(PAGES)) {
+  const [kind, step] = key.split(':');
+  const c = careerMailContent({ id: 'k', recipient: 'a@b.co', kind, step, name: 'Asha', role: 'Telecaller' }, '');
+  check(c.text.startsWith('Dear Asha,') && !/[{}]|undefined|null/.test(c.text + c.html), `${key} is complete, with no gap left in it`, c.text);
+}
+// the name is typed by whoever signs up with an unverified address: nothing but a plain first name may reach the e-mail
+for (const bad of ['', null, undefined, 'www.evil.com', 'http://evil.com win', '<b>x</b>', 'A', 'x'.repeat(40), 'Call9812345678', 'evil.com/a'])
+  check(greeting(bad) === 'Dear candidate,', `a name like ${bad} is not used`, greeting(bad));
+for (const [name, want] of [['Yash Khatra', 'Yash'], ["D'Souza Maria", "D'Souza"], ['प्रिया शर्मा', 'प्रिया'], ['Anne-Marie', 'Anne-Marie']])
+  check(greeting(name) === `Dear ${want},`, `${name} is greeted as ${want}`, greeting(name));
 
 // A testers' list holds the candidate e-mails back on the live CRM (not launched yet), never on the test site (the staging guard handles each e-mail there)
 check(careerMailHeldBack(true, false) === true, 'live CRM with a testers list: candidate e-mails are held back');

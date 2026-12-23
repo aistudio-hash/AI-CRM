@@ -37,7 +37,7 @@ export async function answerProposal(token: string, body: unknown): Promise<Publ
   }
 }
 
-/** The client writes inside a negotiation they started (20270606000100). */
+/** The client writes inside a negotiation they started (20270607000200). */
 export async function messageProposal(token: string, body: unknown): Promise<PublicNegotiation> {
   const t = parse(proposalTokenSchema, token);
   const m = parse(proposalMessageSchema, body);

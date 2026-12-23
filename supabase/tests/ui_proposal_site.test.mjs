@@ -185,7 +185,7 @@ try {
     'after its deadline no offer is shown: nothing wrapped, no countdown');
   await op.close();
 
-  // 20270606000100: a negotiation. The request is confirmed only when the server saved it; the counteroffer replaces the price on the same link; messages; accept
+  // 20270607000200: a negotiation. The request is confirmed only when the server saved it; the counteroffer replaces the price on the same link; messages; accept
   const nego = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const nposts = []; let fail = true; let state = {};
   const msg = (seq, side, kind, amount, body) => ({ seq, side, kind, amount, body, version: 1, at: '2026-12-23T06:00:00Z', author: side === 'ASSOCIATE' ? 'Asha Patil' : null });

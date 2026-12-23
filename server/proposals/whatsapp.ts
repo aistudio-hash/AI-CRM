@@ -51,7 +51,7 @@ export interface ProposalWhatsAppJob {
   expiresAt: string | null;
   associateName: string | null;
   associatePhone: string | null;
-  /** the answer to a negotiation this message is about (20270606000100); absent for the proposal link itself */
+  /** the answer to a negotiation this message is about (20270607000200); absent for the proposal link itself */
   event?: 'ACCEPT' | 'COUNTER' | 'DECLINE' | null;
   amount?: number | string | null;
 }

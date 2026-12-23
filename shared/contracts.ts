@@ -6482,6 +6482,24 @@ export interface PublicBookingResult {
   manageUrl: string | null;
 }
 
+/** A client's own demo behind their private link (/book/demo/<token>). blockedReason: why it cannot be moved online now. */
+export interface PublicDemoView {
+  clientName: string;
+  company: string | null;
+  service: string | null;
+  baName: string | null;
+  startsAt: string;
+  endsAt: string;
+  timezone: string;
+  status: string;
+  meetLink: string | null;
+  blockedReason: string | null;
+  /** The last date offered, in `timezone`. */
+  lastDay: string;
+}
+/** Free start times on `day` (without a day asked: the first day that has any; null when none has). */
+export interface PublicDemoSlots { day: string | null; slots: string[] }
+
 export interface PublicBookingView {
   id: string;
   reference: string;
@@ -11153,7 +11171,7 @@ export interface PublicProposal {
   offers?: ProposalOffer[];
   /** the Business Associate's offer while it lasts (20270604000300; absent before it, null after its deadline): which quotation lines take it, in order */
   offer?: { pct: number; until: string; lines: boolean[] } | null;
-  /** the price agreed for this version (20270606000100): a counteroffer or an accepted request; it replaces the offer. `addons` are included in it */
+  /** the price agreed for this version (20270607000200): a counteroffer or an accepted request; it replaces the offer. `addons` are included in it */
   negotiated?: { total: number; was: number; saving: number; taxable: number; tax: number; kind: 'COUNTER' | 'ACCEPT'; addons: { service: string; plan: string | null; price: number; gst: number }[] } | null;
   negotiation?: PublicNegotiation | null;
   expired: false;
@@ -11209,7 +11227,7 @@ export interface PublicProposalExpired {
   associate: PublicProposal['associate'];
 }
 export interface PublicProposalAnswer { response: ProposalResponse; version: number; respondedAt: string; negotiation?: PublicNegotiation | null }
-// ---- Negotiations (migration 20270606000100) ----
+// ---- Negotiations (migration 20270607000200) ----
 export type NegotiationStatus = 'NEW_REQUEST' | 'UNDER_REVIEW' | 'COUNTER_SENT' | 'ACCEPTED' | 'DECLINED';
 export interface NegotiationMessage {
   seq: number; side: 'CLIENT' | 'ASSOCIATE'; kind: 'REQUEST' | 'MESSAGE' | 'COUNTER' | 'ACCEPT' | 'DECLINE' | 'REVISION' | 'CLIENT_ACCEPT';

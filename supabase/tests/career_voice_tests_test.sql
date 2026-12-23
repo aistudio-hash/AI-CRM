@@ -14,6 +14,9 @@ reset role;
 -- its own storage bucket (20270605000200), also twice
 \i supabase/migrations/20270605000200_career_voice_bucket.sql
 \i supabase/migrations/20270605000200_career_voice_bucket.sql
+-- the candidate is e-mailed too (20270606000200), also twice
+\i supabase/migrations/20270606000200_career_step_emails.sql
+\i supabase/migrations/20270606000200_career_step_emails.sql
 select test.check((select not public and file_size_limit = 3145728 and allowed_mime_types = array['audio/wav'] from storage.buckets where id = 'career-voice'),
   'voice recordings have a private bucket of their own: audio/wav, at most 3 MB');
 select test.check((select allowed_mime_types = array['application/pdf'] from storage.buckets where id = 'career-resumes'), 'the resume bucket still accepts only PDF');
@@ -59,7 +62,9 @@ reset role;
 select test.check((select count(*) = 1 from career_events where application_id = (select v from vt where k = 'app') and kind = 'CAREER_VOICE_TEST_REQUESTED'
                      and detail ->> 'voice_test_id' = (select v::text from vtt where k = 't1')),
   'the candidate gets an update that a voice test was requested');
-select test.check((select count(*) = 0 from career_mail_jobs m join career_events e on e.id = m.event_id where e.kind like 'CAREER_VOICE_TEST%'), 'and no e-mail is queued for it');
+select test.check((select count(*) = 1 from career_mail_jobs m join career_events e on e.id = m.event_id where e.kind = 'CAREER_VOICE_TEST_REQUESTED'
+                     and e.detail ->> 'voice_test_id' = (select v::text from vtt where k = 't1') and m.recipient = 'rr.c2@example.com' and m.status = 'PENDING'),
+  'and one e-mail is queued for it, to the candidate''s own address');
 
 -- ------------------------------------------------------------------ the candidate reserves an upload
 \echo '   the candidate reserves the upload; only the server can complete it'
@@ -106,6 +111,9 @@ select test.check((select status = 'SUBMITTED' and storage_path = 'cand/voice/se
 select test.check((select count(*) = 1 from notifications where type = 'RECRUITER_VOICE_TEST_SUBMITTED' and recipient_id = test.id('rr_rec1') and entity_id = (select v from vt where k = 'app')
                      and created_at >= (select submitted_at from career_voice_tests where id = (select v from vtt where k = 't1'))),
   'the Recruiter of the vacancy is told the recording arrived');
+select test.check((select count(*) = 1 from career_mail_jobs m join career_events e on e.id = m.event_id where e.kind = 'CAREER_VOICE_TEST_SUBMITTED'
+                     and e.detail ->> 'voice_test_id' = (select v::text from vtt where k = 't1') and m.recipient = 'rr.c2@example.com'),
+  'the candidate gets one e-mail that the recording was received (the repeated completion adds none)');
 select set_config('request.jwt.claims', jsonb_build_object('sub', (select v from vt where k = 'cand'), 'role', 'authenticated')::text, false);
 set role authenticated;
 select test.must_fail($$select career_voice_test((select v from vtt where k = 't1'), '{"action":"BEGIN","size_bytes":1000,"storage_provider":"R2"}')$$, 'a submitted test takes no second recording', 'already been submitted');
@@ -139,7 +147,49 @@ select test.check((select i ->> 'status' = 'REVIEWED' and not i ? 'note' and i::
                      from (select career_voice_test() -> 'items' -> 0 as i) y), 'the candidate sees only that it was reviewed: not the result, not the note');
 reset role;
 select test.check((select stage = 'SCREENING' from career_applications where id = (select v from vt where k = 'app')), 'the application''s stage did not move');
+select test.check((select count(*) = 2 from career_mail_jobs m join career_events e on e.id = m.event_id where e.detail ->> 'voice_test_id' = (select v::text from vtt where k = 't1')),
+  'recording the result sends the candidate no e-mail');
 select test.check((select count(*) >= 1 from audit_logs where action = 'CAREER_VOICE_TEST_PASSED' and entity_id = (select v from vt where k = 'app')), 'the result is in the audit log');
+
+-- ------------------------------------------------------------------ the welcome e-mail (20270606000200)
+\echo '   one welcome e-mail for a new candidate account'
+begin;
+insert into auth.users (email, email_confirmed_at, raw_user_meta_data) values ('vt.new@example.com', now(), '{"candidate_portal":true}'), ('vt.stranger@example.com', now(), '{}');
+create temp table vt_new on commit drop as select id, email from auth.users where email in ('vt.new@example.com', 'vt.stranger@example.com');
+grant select on vt_new to authenticated;
+select set_config('request.jwt.claims', jsonb_build_object('sub', (select id from vt_new where email = 'vt.new@example.com'), 'role', 'authenticated')::text, true);
+set local role authenticated;
+select test.check(jsonb_array_length(career_notifications()) = 0, 'a new candidate''s updates start empty: the welcome is not shown there');
+select test.check(jsonb_array_length(career_notifications()) = 0, 'and stay empty on the next request');
+select set_config('request.jwt.claims', jsonb_build_object('sub', (select id from vt_new where email = 'vt.stranger@example.com'), 'role', 'authenticated')::text, true);
+select test.must_fail('select career_notifications()', 'an account that is not a candidate account is still refused', 'not registered for the candidate portal');
+reset role;
+select test.check((select count(*) = 1 from career_mail_jobs m join career_events e on e.id = m.event_id where e.kind = 'CAREER_WELCOME' and m.recipient = 'vt.new@example.com'),
+  'exactly one welcome e-mail is queued, however many requests follow');
+select test.check((select count(*) = 0 from career_mail_jobs where recipient = 'vt.stranger@example.com'), 'and none for the refused account');
+select set_config('request.jwt.claims', jsonb_build_object('sub', (select v from vt where k = 'other'), 'role', 'authenticated')::text, true);
+set local role authenticated;
+select test.check(career_notifications() is not null, 'an existing candidate opens the portal');
+reset role;
+select test.check((select count(*) <= 1 from career_events where kind = 'CAREER_WELCOME' and applicant_id = (select v from vt where k = 'other')), 'and is not welcomed again');
+rollback;
+
+-- ------------------------------------------------------------------ one e-mail per step (20270606000200)
+\echo '   the e-mail queue says which step each message is about'
+begin;
+update career_mail_jobs set status = 'SENT' where status = 'PENDING';
+select private.career_event((select v from vt where k = 'cand'), (select v from vt where k = 'app'), x.kind, x.detail)
+  from (values ('CAREER_STAGE_CHANGED', '{"before":"SUBMITTED","after":"SCREENING"}'::jsonb), ('CAREER_INTERVIEW_UPDATED', '{"status":"CANCELLED"}'),
+               ('CAREER_TEST_SUBMITTED', '{"score":7,"status":"X"}'), ('CAREER_DECISION_RECORDED', '{"decision":"REJECTED"}')) x(kind, detail);
+create temp table vt_claim on commit drop as select x ->> 'kind' as kind, x ->> 'step' as step, x ->> 'role' as role, x ->> 'name' as name, x::text as whole from jsonb_array_elements(career_mail_claim(false)) x;
+select test.check((select count(*) = 3 from vt_claim), 'screening, an interview change and a submitted test are e-mailed; the decision is not (it has its own letter)');
+select test.check((select step = 'SCREENING' from vt_claim where kind = 'CAREER_STAGE_CHANGED') and (select step = 'CANCELLED' from vt_claim where kind = 'CAREER_INTERVIEW_UPDATED'),
+  'a stage change carries the new stage, an interview its status');
+select test.check((select step is null and whole not like '%score%' from vt_claim where kind = 'CAREER_TEST_SUBMITTED'), 'the submitted test carries neither a step nor the score');
+select test.check((select bool_and(role = (select snapshot #>> '{job,title}' from career_applications where id = (select v from vt where k = 'app'))
+                                   and name is not distinct from (select coalesce(nullif(btrim(name), ''), (select raw_user_meta_data ->> 'name' from auth.users u where u.id = p.id)) from career_applicants p where p.id = (select v from vt where k = 'cand'))) from vt_claim),
+  'each names the job applied for and the candidate');
+rollback;
 
 -- ------------------------------------------------------------------ cancel, limits, a closed application
 \echo '   cancelling, the attempt limit and a closed application'

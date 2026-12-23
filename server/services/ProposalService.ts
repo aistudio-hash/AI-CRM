@@ -92,7 +92,7 @@ export class ProposalService {
   async publish(id: unknown): Promise<ProposalDetail> { const p = await this.repo.publish(parse(uuidSchema, id)); return this.detail(p.id); }
   async markShared(id: unknown): Promise<ProposalSummary> { return this.repo.markShared(parse(uuidSchema, id)); }
 
-  /** Negotiations (20270606000100): the database checks the owner, the pricing limits, the expiry and that nothing newer was said. */
+  /** Negotiations (20270607000200): the database checks the owner, the pricing limits, the expiry and that nothing newer was said. */
   negotiations(query: unknown): Promise<NegotiationList> {
     const q = parse(negotiationListQuerySchema, query ?? {});
     return this.repo.negotiations(q.mine === 'true', q.status ?? null, (q.page - 1) * q.pageSize, q.pageSize);

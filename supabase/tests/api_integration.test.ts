@@ -19704,7 +19704,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 401, 'proposal API: the tracking list needs a session (401)', r);
 }
 
-// --- Negotiations (20270606000100): the client negotiates on the public link, the Business Associate answers in the CRM, the client accepts the new price on
+// --- Negotiations (20270607000200): the client negotiates on the public link, the Business Associate answers in the CRM, the client accepts the new price on
 // the same link; duplicates, stale answers, price limits and other people are refused ---
 {
   const one = async (sql: string, args: unknown[] = []) => (await db.query(sql, args)).rows[0];
@@ -20157,6 +20157,90 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check((await fetch(`${base}/internal/attendance/reminders`, { method: 'POST' })).status === 401, 'candidate e-mails every 5 minutes: the run still needs its secret');
   if (keep.mode === undefined) delete process.env.CAREER_EMAIL_MODE; else process.env.CAREER_EMAIL_MODE = keep.mode;
   if (keep.secret === undefined) delete process.env.AUTOMATION_DISPATCH_SECRET; else process.env.AUTOMATION_DISPATCH_SECRET = keep.secret;
+}
+
+// 20270607000100: the whole demo confirmation: a Telecaller books, the Meet link arrives, the webhook gets the six template variables, the
+// client opens their own link without a login and moves the demo, and gets one new message. The webhook is a local stand-in.
+{
+  const keys = ['AUTOMATION_MODE_DEMO_WHATSAPP', 'APPOINTO_WHATSAPP_WEBHOOK_URL', 'MEETING_LINK_SECRET', 'AUTOMATION_DISPATCH_SECRET', 'AUTOMATION_TEST_RECIPIENTS'];
+  const before = Object.fromEntries(keys.map(k => [k, process.env[k]]));
+  const hits: any[] = [];
+  let answer = 200;
+  const hook = http.createServer((req, res) => {
+    let raw = '';
+    req.on('data', d => (raw += d));
+    req.on('end', () => { hits.push(JSON.parse(raw)); res.writeHead(answer); res.end('{}'); });
+  });
+  await new Promise<void>(rs => hook.listen(0, '127.0.0.1', rs));
+  process.env.AUTOMATION_MODE_DEMO_WHATSAPP = 'live';
+  process.env.APPOINTO_WHATSAPP_WEBHOOK_URL = `http://127.0.0.1:${(hook.address() as net.AddressInfo).port}/appointo`;
+  process.env.MEETING_LINK_SECRET = 'd'.repeat(40);
+  process.env.AUTOMATION_DISPATCH_SECRET = 'dispatch-secret-0123456789';
+  delete process.env.AUTOMATION_TEST_RECIPIENTS;
+  const tick = () => fetch(`${base}/internal/attendance/reminders`, { method: 'POST', headers: { authorization: 'Bearer dispatch-secret-0123456789' } }).then(async x => ({ status: x.status, json: (await x.json()) as any }));
+  const tpl = { templateName: 'amuwa_demo_confirmed', templateLanguage: 'en', templateApproved: true };
+  let d = await api('sa', 'POST', '/sales/demo-whatsapp/settings', { enabled: true, booked: tpl, rescheduled: tpl, cancelled: { ...tpl, templateName: 'amuwa_demo_cancelled' } });
+  check(d.status === 200 && d.json.data.delivery?.ready === true && !JSON.stringify(d.json).includes('127.0.0.1'), 'demo confirmation: switched on; the settings never show the webhook address', d);
+
+  const tc = (await db.query(`select id from profiles where email = 'api.dp.tc1@example.com'`)).rows[0].id as string;
+  const ba = (await db.query(`select id, full_name from profiles where email = 'api.dp.bahi@example.com'`)).rows[0] as { id: string; full_name: string };
+  const svc = (await db.query(`select service_code from ba_product_skills where ba_id = $1 limit 1`, [ba.id])).rows[0].service_code as string;
+  const lead = (await db.query(`insert into customers (name, company, phone, department_id, team_id, owner_id, lifecycle_stage, lead_status)
+    values ('API Move Client', 'Move Traders', '+919811100077', $1, $2, $3, 'LEAD', 'NEW') returning id`, [wab.id, sales.id, tc])).rows[0].id as string;
+  d = await api('dpTc1', 'GET', `/demo-pipeline/leads/${lead}/slots?serviceCode=${svc}&clientTimezone=Asia/Kolkata`);
+  d = await api('dpTc1', 'POST', `/demo-pipeline/leads/${lead}/book`, { serviceCode: svc, clientTimezone: 'Asia/Kolkata', startsAt: d.json.data.slots[4].start, idempotencyKey: 'api-move-key-0001' });
+  check(d.status === 201, 'demo confirmation: the Telecaller books', d);
+  const demo = d.json.data.id as string;
+  await tick();
+  check(hits.length === 0, 'demo confirmation: nothing is sent before the Meet link exists', hits);
+  await db.query(`update meetings set meet_link = 'https://meet.google.com/api-move-one' where source_type = 'ba_demo' and source_id = $1`, [demo]); // what the Google sync writes
+  answer = 503;
+  d = await tick();
+  check(d.status === 200 && d.json.data.demoWhatsApp.retrying === 1 && hits.length === 1, 'demo confirmation: the 5-minute run sends it; a busy webhook is recorded to be tried again', d.json);
+  answer = 200;
+  await db.query(`update demo_whatsapp_dispatches set next_attempt_at = now() where demo_id = $1`, [demo]);
+  await Promise.all([tick(), tick()]);
+  check(hits.length === 2 && hits[0].event_key === hits[1].event_key, 'demo confirmation: tried again once, with the same key, by two runs at the same time', hits.map(h => h.event_key));
+  const h = hits[1];
+  const url = h.template_parameters[5] as string;
+  check(h.stage_code === 'DEMO_BOOKED' && h.whatsapp_number === '919811100077' && h.template_parameters.length === 6 && h.template_parameters[0] === 'API Move Client'
+    && /^\d{2} \w{3} \d{4}$/.test(h.template_parameters[1]) && /^\d{2}:\d{2} [AP]M$/.test(h.template_parameters[2]) && h.template_parameters[3] === ba.full_name
+    && h.template_parameters[4] === 'https://meet.google.com/api-move-one' && /\/book\/demo\//.test(url) && h.reschedule_link === url,
+    'demo confirmation: the webhook gets all six variables', h.template_parameters);
+
+  const token = url.split('/book/demo/')[1];
+  d = await api(null, 'GET', `/public/demos/${token}`);
+  check(d.status === 200 && d.json.data.clientName === 'API Move Client' && d.json.data.baName === ba.full_name && d.json.data.blockedReason === null && !('baId' in d.json.data)
+    && !JSON.stringify(d.json).includes('9811100077'), 'client reschedule: the link opens the demo without a login, with no internal id or phone number', d);
+  for (const [bad, why] of [[`${token.slice(0, -2)}xx`, 'an altered link'], [`${lead}.${token.split('.')[1]}`, 'another id with this signature'], [demo, 'the bare demo id']]) {
+    const g = await api(null, 'GET', `/public/demos/${bad}`), p = await api(null, 'POST', `/public/demos/${bad}/reschedule`, { startsAt: new Date(Date.now() + 86_400_000).toISOString() });
+    check(g.status === 404 && p.status === 404, `client reschedule: ${why} is refused`, { g, p });
+  }
+  d = await api(null, 'GET', `/public/demos/${token}/slots`);
+  check(d.status === 200 && d.json.data.day && d.json.data.slots.length > 0, 'client reschedule: the free times of the demo\'s Business Associate', d);
+  d = await api(null, 'GET', `/public/demos/${token}/slots?day=tomorrow`);
+  check(d.status === 422, 'client reschedule: a date is checked', d);
+  d = await api(null, 'GET', `/public/demos/${token}/slots`);
+  const to = d.json.data.slots[d.json.data.slots.length - 1] as string;
+  d = await api(null, 'POST', `/public/demos/${token}/reschedule`, { startsAt: new Date(Date.parse(to) + 60_000).toISOString() });
+  check(d.status === 422, 'client reschedule: a time that was not offered is refused', d);
+  const moves = await Promise.all([1, 2].map(() => api(null, 'POST', `/public/demos/${token}/reschedule`, { startsAt: to })));
+  check(moves.every(x => x.status === 200 && Date.parse(x.json.data.startsAt) === Date.parse(to)), 'client reschedule: the demo moves (a double click too)', moves);
+  const row = (await db.query(`select count(*)::int n, max(d.reschedule_count)::int moved, bool_and(d.starts_at = $2) at_new, (select m.starts_at = $2 from meetings m where m.source_type = 'ba_demo' and m.source_id = $3) mt
+    from ba_demos d join ba_contacts c on c.id = d.contact_id where c.lead_id = $1`, [lead, to, demo])).rows[0];
+  check(row.n === 1 && row.moved === 1 && row.at_new && row.mt, 'client reschedule: one appointment, moved once, and its calendar meeting with it', row);
+  d = await api('dpTc1', 'GET', '/demo-pipeline/mine?page=1&pageSize=50');
+  check(d.json.data.items.some((x: any) => x.id === demo && Date.parse(x.startsAt) === Date.parse(to)), 'client reschedule: the Telecaller sees the new time', d);
+  await tick();
+  const again = hits.slice(2);
+  check(again.length === 1 && again[0].stage_code === 'DEMO_RESCHEDULED' && again[0].template_parameters.length === 6 && again[0].template_parameters[5] === url && again[0].template_parameters[2] !== h.template_parameters[2],
+    'client reschedule: exactly one new confirmation, with the new time and the same link', again);
+  await db.query(`update ba_demos set status = 'CANCELLED' where id = $1`, [demo]);
+  d = await api(null, 'POST', `/public/demos/${token}/reschedule`, { startsAt: to });
+  check(d.status === 409, 'client reschedule: a cancelled demo cannot be moved', d);
+  await api('sa', 'POST', '/sales/demo-whatsapp/settings', { enabled: false, booked: { ...tpl, templateApproved: false }, rescheduled: { ...tpl, templateApproved: false }, cancelled: { ...tpl, templateApproved: false } });
+  hook.close();
+  for (const k of keys) { if (before[k] === undefined) delete process.env[k]; else process.env[k] = before[k]; }
 }
 
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);

@@ -477,7 +477,7 @@ library was added: WebGL, canvas 2D, CSS and the Web Animations API.
 * Tests: `supabase/tests/ui_proposal_site.test.mjs` (nothing over the page, the scene drawn, the confirmation, the wrapped offer and its
   figures, the live countdown, reduced motion, nothing fixed to the screen in the preview).
 
-## Negotiations (20270606000100)
+## Negotiations (20270607000200)
 
 One conversation per proposal (`quotation_negotiations`, `quotation_negotiation_messages`; nothing in it is changed or deleted).
 
@@ -500,3 +500,6 @@ One conversation per proposal (`quotation_negotiations`, `quotation_negotiation_
   counteroffer and a refusal, through the proposal WhatsApp queue (`stage_code` QUOTATION_PROPOSAL, `negotiation_event`, `revised_amount`, `message`). A plain
   message sends no WhatsApp. On staging only `AUTOMATION_TEST_RECIPIENTS` are sent to.
 * No research runs: a new version copies the previous snapshot.
+* Trap (verified, scratch database): PostgreSQL creates a PL/pgSQL function without checking that its columns exist. Where `20270528000100` was never run,
+  `proposal_public_answer` was created all the same and failed only for a negotiation with a price (`42703`, shown as "Something went wrong"). The
+  negotiation migration repeats those `add column if not exists`.

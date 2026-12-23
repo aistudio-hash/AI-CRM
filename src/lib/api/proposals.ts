@@ -31,7 +31,7 @@ export const proposalsApi = {
   whatsapp: (id: string, resend = false) => api.post<ProposalWhatsAppRequest>(`/proposals/${id}/whatsapp`, { resend })
 };
 
-/** Negotiations between the client and the Business Associate (20270606000100). */
+/** Negotiations between the client and the Business Associate (20270607000200). */
 export const negotiationsApi = {
   list: (q: { mine?: boolean; page?: number; pageSize?: number } = {}) =>
     api.get<NegotiationList>('/negotiations', { mine: q.mine === false ? 'false' : 'true', page: q.page, pageSize: q.pageSize }),

@@ -556,7 +556,7 @@ begin
     || jsonb_build_object('offer', case when v_offer is not null then v_offer || jsonb_build_object('lines', (select coalesce(jsonb_agg(
              coalesce(private.proposal_item_cap(i ->> 'packageId', i ->> 'serviceCode', (i ->> 'discountPct')::numeric) >= (v_offer ->> 'pct')::numeric, false) order by (i ->> 'position')::int), '[]'::jsonb)
              from public.ba_quotations q, jsonb_array_elements(q.items) i where q.id = v.quotation_id)) end)
-    -- the agreed price of this version (a counteroffer or an accepted request, 20270606000100) without its internal codes, and the conversation
+    -- the agreed price of this version (a counteroffer or an accepted request, 20270607000200) without its internal codes, and the conversation
     || jsonb_build_object('negotiated', case when v.snapshot ? 'negotiated' then (v.snapshot -> 'negotiated') || jsonb_build_object('addons',
          (select coalesce(jsonb_agg(a - 'packageId' - 'serviceCode'), '[]'::jsonb) from jsonb_array_elements(v.snapshot -> 'negotiated' -> 'addons') a)) end,
          'negotiation', private.negotiation_public(p.id))

@@ -1,5 +1,5 @@
 -- =============================================================================
--- Negotiations (migration 20270606000100). Runs after quotation_proposals_test.sql (its departments and people). A negotiation on a database without the
+-- Negotiations (migration 20270607000200). Runs after quotation_proposals_test.sql (its departments and people). A negotiation on a database without the
 -- 20270528000100 columns (the cause of "Something went wrong"), the whole cycle (request, review, counteroffer, message, refusal, acceptance, the client's
 -- acceptance), the pricing limits, duplicates, stale answers, and who may read or answer. Synthetic data; safe to run again.
 -- =============================================================================
@@ -8,7 +8,7 @@
 \echo '--- 151. Negotiations'
 reset role;
 -- the earlier test re-ran older migrations that define some of the same functions
-\i supabase/migrations/20270606000100_quotation_negotiations.sql
+\i supabase/migrations/20270607000200_quotation_negotiations.sql
 set session_replication_role = replica;
 delete from quotation_proposals where customer_id in (select id from customers where name = 'QN Lead');
 -- with triggers off nothing cascades: the rows of deleted proposals go too
@@ -53,8 +53,8 @@ alter table quotation_proposal_responses drop column expected_price, drop column
 select set_config('request.jwt.claims', '{"role":"service_role"}', true);
 select test.must_fail($$select proposal_public_answer(test.qntok(), 1, 'CHANGES_REQUESTED', 'Ravi', 'Lower please', null, 2000)$$, 'without them a negotiation with a price fails with an unnamed database error', 'does not exist');
 select test.check((select count(*) = 0 from quotation_negotiations where proposal_id = test.qn('p')), 'and nothing is half saved');
-\i supabase/migrations/20270606000100_quotation_negotiations.sql
-\i supabase/migrations/20270606000100_quotation_negotiations.sql
+\i supabase/migrations/20270607000200_quotation_negotiations.sql
+\i supabase/migrations/20270607000200_quotation_negotiations.sql
 select test.check((proposal_public_answer(test.qntok(), 1, 'CHANGES_REQUESTED', 'Ravi', 'Lower please', null, 2000) ->> 'response') = 'CHANGES_REQUESTED', 'after the migration (run twice) the same request is saved');
 rollback;
 

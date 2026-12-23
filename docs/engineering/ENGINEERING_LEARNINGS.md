@@ -440,8 +440,8 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
 * **Trap: over-bright colour turns green.** Adding light to gold clips red first, then green, so highlights go lemon. Scale the colour back into range and
   mix the excess towards white (end of `TAIL`).
 
-### L-44 A PL/pgSQL function creates without its columns, so a skipped migration fails only on one path (verified, scratch database)
-* The body of a PL/pgSQL function is not checked against the tables when it is created. On a database where `20270528000100` had not been run, the later
-  `proposal_public_answer` is created without a complaint; plain answers work (another function), and a negotiation with a price fails at run time with
-  `42703 column ... does not exist`, shown to the client as "Something went wrong". A migration whose functions depend on an earlier one's columns
-  repeats their `add column if not exists`.
+### L-44 A message that waits for something else needs a run after that something arrives (verified, `api_integration.test.ts`, 23 Dec 2026)
+* **Trap:** the demo WhatsApp is queued by the Google Meet link, and was sent only right after the booking request and by the **daily** dispatch.
+  A Meet link that came late, or a webhook that answered 503 ("try again in 10 minutes"), therefore waited until the next morning, often after
+  the demo. The document said a 5-minute run sent it; the 5-minute route ran reminders only.
+* **Rule:** a retry delay in minutes needs a run every few minutes. `/internal/attendance/reminders` now retries the Google sync and the demo messages.
