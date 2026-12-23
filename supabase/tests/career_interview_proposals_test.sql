@@ -1,7 +1,7 @@
 -- =============================================================================
 -- Interview times, back and forth (migration 20270501000300): the candidate proposes one time, HR accepts it or proposes another, the candidate
 -- accepts or proposes another, until a time is agreed; the agreed time is the ordinary interview. The gate (interview stage, passed assessment,
--- nothing scheduled), the time rules, who may do what, and that nothing leaks between candidates or Recruiters.
+-- one interview per round), the time rules, who may do what, and that nothing leaks between candidates or Recruiters.
 -- Runs after recruiter_workflow_test.sql (same database): reuses its users rr_rec1 (the Recruiter of the vacancy), rr_rec2 (another Recruiter),
 -- rr_asst (HR Assistant), tm_a (another department) and its candidates rr.c1 / rr.c2. Every date is computed from today, so the test never goes
 -- stale. Cleans up after itself.
@@ -12,6 +12,10 @@
 reset role;
 \i supabase/migrations/20270501000300_career_interview_proposals.sql
 \i supabase/migrations/20270501000300_career_interview_proposals.sql
+
+-- one interview per round (20270608000400), also twice: a new time replaces the booked one
+\i supabase/migrations/20270608000400_interview_one_per_round.sql
+\i supabase/migrations/20270608000400_interview_one_per_round.sql
 
 -- a working day, India time, p_days days from today (a Sunday moves to Monday)
 create function pg_temp.slot(p_days integer, p_hour integer, p_minute integer default 0) returns timestamptz language plpgsql as $$
@@ -142,8 +146,35 @@ select test.check((select i.scheduled_at = p.starts_at and i.status = 'SCHEDULED
 select test.check((select count(*) >= 1 from notifications where type = 'RECRUITER_INTERVIEW_BOOKED' and recipient_id = test.id('rr_rec1')), 'the Recruiter is told the interview is booked (the existing notice)');
 select set_config('request.jwt.claims', jsonb_build_object('sub', (select v from ip where k = 'cand'), 'role', 'authenticated')::text, false);
 set role authenticated;
-select test.check((select (x -> 'applications' -> 0 ->> 'canPropose')::boolean = false and x -> 'applications' -> 0 ->> 'awaiting' is null from (select career_interview_proposals() x) y), 'once scheduled, nothing waits and nothing more can be proposed');
-select test.must_fail($$select career_interview_propose((select v from ip where k = 'app'), pg_temp.slot(7, 11))$$, 'a second interview cannot be arranged while one is scheduled', 'already scheduled');
+select test.check((select (x -> 'applications' -> 0 ->> 'canPropose')::boolean and x -> 'applications' -> 0 ->> 'awaiting' is null from (select career_interview_proposals() x) y), 'once scheduled nothing waits, and the candidate may still ask for another time');
+
+\echo '   one interview per round: a new time replaces the booked one'
+select test.must_fail($$select career_interview_propose((select v from ip where k = 'app'), pg_temp.slot(6, 16))$$, 'the booked time itself is not another time', 'already booked for this time');
+insert into ipp select 'm1', (career_interview_propose((select v from ip where k = 'app'), pg_temp.slot(8, 11), 'I have an exam that day') ->> 'id')::uuid;
+reset role;
+select test.check((select count(*) = 1 and bool_and(scheduled_at = pg_temp.slot(6, 16)) from career_interviews where application_id = (select v from ip where k = 'app') and status = 'SCHEDULED'), 'while the request waits the booked interview stays');
+select test.check((select round = 'HR' and mode = 'VIDEO' and location = 'Zoom: link sent by mail' from career_interview_proposals where id = (select v from ipp where k = 'm1')), 'the request carries the booked round, place and mode');
+select test.check((select count(*) = 1 from notifications where type = 'RECRUITER_INTERVIEW_PROPOSED' and title like 'Asked to move the interview%' and entity_id = (select v from ip where k = 'app')), 'HR is told the candidate asks to move it');
+set role authenticated;
+select test.login('rr_rec1');
+select recruiter_interview_reply((select v from ipp where k = 'm1'), 'ACCEPT', '{"location":"Zoom: new link","mode":"VIDEO"}');
+select test.must_fail($$select recruiter_interview_save((select v from ip where k = 'app'), jsonb_build_object('action', 'SCHEDULE', 'round', 'HR', 'scheduledAt', pg_temp.slot(9, 11), 'location', 'Pune office'))$$,
+  'scheduling the same round twice is refused', 'Use Reschedule');
+select recruiter_interview_save((select v from ip where k = 'app'), jsonb_build_object('action', 'SCHEDULE', 'round', 'DEPARTMENT_HEAD', 'scheduledAt', pg_temp.slot(9, 12), 'location', 'Pune office'));
+reset role;
+select test.check((select count(*) = 1 and bool_and(scheduled_at = pg_temp.slot(8, 11) and rescheduled_from is not null) from career_interviews where application_id = (select v from ip where k = 'app') and round = 'HR' and status = 'SCHEDULED'),
+  'after HR accepts there is one HR interview, at the new time, pointing at the one it replaced');
+select test.check((select count(*) = 1 from career_interviews where application_id = (select v from ip where k = 'app') and round = 'DEPARTMENT_HEAD' and status = 'SCHEDULED'), 'another round is a separate interview');
+-- a past interview nobody recorded does not count beside the new time either
+update career_interviews set scheduled_at = now() - interval '1 hour' where application_id = (select v from ip where k = 'app') and round = 'HR' and status = 'SCHEDULED';
+set role authenticated;
+insert into ipp select 'm2', (recruiter_interview_propose((select v from ip where k = 'app'), jsonb_build_object('round', 'HR', 'startsAt', pg_temp.slot(7, 15), 'location', 'Pune office')) ->> 'id')::uuid;
+reset role;
+select set_config('request.jwt.claims', jsonb_build_object('sub', (select v from ip where k = 'cand'), 'role', 'authenticated')::text, false);
+set role authenticated;
+select career_interview_reply((select v from ipp where k = 'm2'), 'ACCEPT');
+reset role;
+select test.check((select count(*) = 1 from career_interviews where application_id = (select v from ip where k = 'app') and round = 'HR' and status = 'SCHEDULED'), 'a missed interview is replaced by the newly agreed time');
 
 \echo '   HR proposes a time, the candidate declines, HR proposes another, the candidate accepts'
 reset role;
