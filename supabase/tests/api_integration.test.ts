@@ -20102,6 +20102,13 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 
 // Business partner requests (migration 20270606000300): the website's form without a login -> the HR Assistant's list; limits; who is refused.
 {
+  const SECRET = 'portal-forward-secret-for-api-tests-0123456789';
+  const keepSecret = process.env.PORTAL_FORWARD_SECRET;
+  process.env.PORTAL_FORWARD_SECRET = SECRET;
+  const signedFor = (ip: string) => {
+    const ts = Math.floor(Date.now() / 1000);
+    return { 'x-portal-client-ip': ip, 'x-portal-client-ts': String(ts), 'x-portal-client-sig': crypto.createHmac('sha256', SECRET).update(`${ip}.${ts}`).digest('hex') };
+  };
   const send = (body: unknown, ip = '203.0.113.211') => fetch(`${base}/partner-requests`, { method: 'POST', headers: { 'content-type': 'application/json', ...signedFor(ip) }, body: JSON.stringify(body) }).then(async x => ({ status: x.status, json: await x.json() }));
   const good = { name: 'Partner Test', mobile: '9876501234', email: 'partner.test@example.com', city: 'Pune', who: 'AGENCY', way: 'REFER' };
   let q = await send(good);
@@ -20123,6 +20130,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   let last = 0;
   for (let i = 0; i < 6; i++) last = (await send({ name: 'Flood Test', mobile: `98765012${40 + i}` }, '203.0.113.212')).status;
   check(last === 429, 'partner requests: one address is limited to 5 an hour', last);
+  if (keepSecret === undefined) delete process.env.PORTAL_FORWARD_SECRET; else process.env.PORTAL_FORWARD_SECRET = keepSecret;
 }
 
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
