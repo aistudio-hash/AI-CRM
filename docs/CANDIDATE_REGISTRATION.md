@@ -11,7 +11,8 @@ This is specific to the **candidate portal**. Staff, client and HR logins, and t
 2. AI-CRM creates the account through Supabase's **admin API** with `email_confirm: true`, so it is created already confirmed (no e-mail is
    sent) and carries the `candidate_portal` marker (`server/services/CandidateRegistrationService.ts`).
 3. The portal signs the candidate in with the same e-mail and password (normal Supabase password sign-in), stores the session and redirects to the dashboard.
-4. On the first request the database creates the candidate's profile and links it to the account (`private.career_me_id()`).
+4. On the first request the database creates the candidate's profile and links it to the account (`private.career_me_id()`), and queues one
+   welcome e-mail (`CAREER_WELCOME`, migration `20270606000200`). It is a greeting, not a verification: nothing waits for it.
 
 The account carries **no `app_metadata`**, so it can never be provisioned as staff or as a client, and an e-mail that already has *any* account
 is refused (`409`, "sign in instead") without changing that account. The body is validated strictly: unknown fields (a role, a department) are rejected.
