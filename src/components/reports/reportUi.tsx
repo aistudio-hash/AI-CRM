@@ -30,11 +30,11 @@ const FULL = new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', 
 const WITH_TIME = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 // an instant is shown in India time whatever the browser's time zone; a calendar day (YYYY-MM-DD) has no time zone
 const FULL_IST = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' });
-const CLOCK_IST = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true });
 export const dateLabel = (iso: string | null | undefined) => (iso ? (iso.length > 10 ? FULL_IST.format(new Date(iso)) : FULL.format(parseIso(iso))) : '-');
 export const timeLabel = (iso: string | null | undefined) => (iso ? WITH_TIME.format(new Date(iso)) : '-');
-/** "5:34 PM", India time */
-export const clockLabel = (iso: string | null | undefined) => (iso ? CLOCK_IST.format(new Date(iso)).replace(/\s/g, ' ') : '-');
+const LONG = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+/** "23 December 2026" from a calendar day */
+export const longDateLabel = (day: string) => LONG.format(parseIso(day));
 export const periodLabel = (from: string, to: string) => (from === to ? dateLabel(from) : `${SHORT.format(parseIso(from))} - ${dateLabel(to)}`);
 
 // ---------------------------------------------------------------------------------------------------- status

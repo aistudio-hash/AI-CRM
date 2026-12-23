@@ -1,6 +1,6 @@
-// Browser test of the Business Associate demo reports (20270612000100): the Business Associate's Daily Demo Report (nothing to send, notes on the page as short points,
+// Browser test of the Business Associate demo reports (20270612000100, 20270613000100): the Business Associate's Daily Demo Report (nothing to send, only demos that took place, notes on the page as short points,
 // corrected in place, updated by itself) and HR's Business Associate Demo Reports (filters, one person, date by date and client by client, the five PDFs).
-// The browser is in New York: every date and time must still be India's. Desktop and phone width. The API is a fake.
+// The browser is in New York: every date must still be India's. Desktop and phone width. The API is a fake.
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -32,13 +32,14 @@ const NOTES = { source: 'GEMINI', syncStatus: 'SYNCED', durationSeconds: 1740, d
   summary: 'Discussed WhatsApp automation and customer retention for the shop. Reviewed promotional campaigns and AI replies. The owner needs a personalised business proposal.\nYou should review Gemini\'s notes to make sure they\'re accurate. Get tips and learn how Gemini takes notes',
   discussion: 'Loyalty offers: The owner keeps a paper list of about 900 customers. Birthday and anniversary messages are sent by hand today.\nAI replies: The night-time replies were shown on a phone. The owner asked for replies in Hindi and English.\nCampaigns: A festival campaign for January was planned.\nPricing: The yearly plan costs Rs. 25,000. No discount was promised.\nStaff: Two people will use the CRM.',
   requirements: '• The owner needs a personalised business proposal.\n• Replies in Hindi and English.', actionItems: '• [Bina] Prepare proposal: Prepare a personalised business proposal.\n• Call the owner on Friday.', followUp: '• Call the owner on Friday.' };
-const FIG = { demosScheduled: 4, demosConducted: 3, durationSeconds: 3240, demosMissed: 1, connectedCalls: 18, leads: 6, callSeconds: 2520, proposalsSent: 2, followUps: 5, amountProposed: 75000, amountReceived: 25000 };
+const FIG = { demosScheduled: 4, demosConducted: 2, durationSeconds: 2040, demosMissed: 1, connectedCalls: 18, leads: 6, callSeconds: 2520, proposalsSent: 2, followUps: 5, amountProposed: 75000, amountReceived: 25000 };
 let state, calls;
 const reset = () => {
   calls = [];
   state = { google: 'READY', fail: null, many: 0, demos: [demo(1, 'Mayuri Jewellers', { ...NOTES, heldAt: '2026-12-23T12:04:00+00:00' }), demo(2, 'Bella Crosta Cafe', { service: 'WhatsApp API', durationSeconds: 300, heldAt: '2026-12-23T12:51:00+00:00', demoStatus: 'SCHEDULED', noShow: 'BA' }),
     demo(3, 'Nobody Came', { demoStatus: 'CANCELLED', noShow: 'CLIENT', conducted: false, syncStatus: 'NOTES_UNAVAILABLE', heldAt: '2026-12-23T13:30:00+00:00' }),
-    // 00:30 on 23 Dec in India is still 22 Dec in New York
+    demo(5, 'Next Week', { demoStatus: 'RESCHEDULED', conducted: false, syncStatus: 'SCHEDULED' }), demo(6, 'Called Off', { demoStatus: 'CANCELLED', conducted: false, syncStatus: 'NOTES_UNAVAILABLE' }),
+    // late in the evening of 22 Dec in India
     demo(4, 'Night Owl', { businessAssociate: KARAN, summary: 'A short late call.', source: 'GEMINI', syncStatus: 'SYNCED', durationSeconds: 600, day: '2026-12-22', heldAt: '2026-12-22T18:20:00+00:00' })] };
 };
 reset();
@@ -60,9 +61,9 @@ const srv = createServer(async (req, res) => {
       if (q.departmentId) list = list.filter(d => (d.businessAssociate.id === BINA.id) === (q.departmentId === id(81)));
       if (q.client) list = list.filter(d => `${d.businessName} ${d.clientName}`.toLowerCase().includes(q.client.toLowerCase()));
       const few = f => q.client ? { demosScheduled: list.length, demosConducted: list.length, durationSeconds: 1740, demosMissed: 0 } : f;
-      const people = [person(BINA, 81, 'Team One', few(FIG)), person(KARAN, 82, 'Team Two', few({ ...FIG, demosConducted: 1, demosScheduled: 1, connectedCalls: null, callSeconds: null }))].filter(a => (!q.associateId || a.id === q.associateId) && (!q.departmentId || a.departmentId === q.departmentId));
+      const people = [person(BINA, 81, 'Team One', few(FIG)), person(KARAN, 82, 'Team Two', few({ ...FIG, demosConducted: 1, demosScheduled: 1, durationSeconds: 600, connectedCalls: null, callSeconds: null }))].filter(a => (!q.associateId || a.id === q.associateId) && (!q.departmentId || a.departmentId === q.departmentId));
       const off = Number(q.offset ?? 0), lim = Number(q.limit ?? 50);
-      return send(res, { from: q.from, to: q.to, generatedAt: '2026-12-23T14:30:00Z', caller: 'Hema', clientOnly: !!q.client, total: list.length, offset: off, limit: lim, totals: few(FIG), withoutCalls: q.client ? 0 : people.filter(a => a.summary.connectedCalls === null).length, associates: people, items: list.slice(off, off + lim).map(({ documentUrl, ...d }) => d) });
+      return send(res, { from: q.from, to: q.to, generatedAt: '2026-12-23T14:30:00Z', caller: 'Hema', clientOnly: !!q.client, total: list.length, offset: off, limit: lim, totals: few({ ...FIG, ...(q.associateId || q.from === q.to ? {} : { demosConducted: 3, durationSeconds: 2640 }) }), withoutCalls: q.client ? 0 : people.filter(a => a.summary.connectedCalls === null).length, associates: people, items: list.slice(off, off + lim).map(({ documentUrl, ...d }) => d) });
     }
     const m = /^\/demo-notes\/([\w-]+)$/.exec(p), d = m && state.demos.find(x => x.demoId === m[1]);
     if (d && req.method === 'PATCH') { Object.assign(d, body.content, { edited: true, source: d.source ?? 'MANUAL' }); return send(res, d); }
@@ -97,22 +98,21 @@ try {
     await open('mountBa');
     await row('Mayuri Jewellers').waitFor();
     const all = await page.getByTestId('ba-demo-report').innerText();
-    check(last('/demo-notes/my-report').q.from === '2026-12-23' && last('/demo-notes/my-report').q.to === '2026-12-23' && all.includes('23 Dec 2026'), `${label}: today is today in India`, last('/demo-notes/my-report').q);
+    check(last('/demo-notes/my-report').q.from === '2026-12-23' && last('/demo-notes/my-report').q.to === '2026-12-23' && all.includes('23 December 2026 · Bina Associate'), `${label}: today is today in India, with the name`, last('/demo-notes/my-report').q);
     check(!/submit|send to hr|send today|approv/i.test(all) && !(await page.getByRole('button', { name: /send|submit/i }).count()) && all.includes('Auto-synced') && all.includes('Automatically updated and available to HR'), `${label}: nothing to submit or send`, all);
-    check(['Demos conducted', 'Total duration', '54 min', 'Proposals sent', 'Demos scheduled', 'Connected calls', 'Leads', 'Call duration', 'Follow-ups', 'Amount proposed', 'Rs. 75,000', 'Amount received', 'Rs. 25,000'].every(w => all.includes(w)), `${label}: the ten figures`, all);
+    check((await page.getByTestId('demo-report-figures').innerText()).replace(/\s+/g, ' ') === 'Total demos conducted 2 Total meeting duration 34 min', `${label}: only the two totals`, await page.getByTestId('demo-report-figures').innerText());
     const one = await row('Mayuri Jewellers').innerText();
-    check(one.includes('AI CRM · 5:34 PM · 29 min') && one.includes('Completed'), `${label}: product, India time and length in one line`, one);
-    check(['Meeting summary', 'Discussion points', 'Client requirements', 'Action items', 'Discussed WhatsApp automation', 'Loyalty offers: The owner keeps'].every(w => one.includes(w)) && !/gemini|get tips/i.test(one) && !/view notes/i.test(all), `${label}: the notes are on the page in four parts, without Google's footer`, one);
-    check(one.split('personalised business proposal').length === 3 && one.split('Call the owner on Friday').length === 2, `${label}: nothing is said twice`, one);
+    check(one.includes('AI CRM · 29 minutes') && one.includes('Completed'), `${label}: product and length in one line`, one);
+    check(['Meeting notes', 'Discussed WhatsApp automation', 'Loyalty offers: The owner keeps', 'The owner needs a personalised business proposal.', '[Bina] Prepare proposal'].every(w => one.includes(w)) && await row('Mayuri Jewellers').locator('li').count() === 5 && !/gemini|get tips/i.test(one) && !/view notes/i.test(all), `${label}: the notes are on the page as five points, without Google's footer`, one);
     const two = await row('Bella Crosta Cafe').innerText();
-    check(two.includes('WhatsApp API · 6:21 PM · 5 min') && two.includes('Awaiting notes') && two.includes('Meeting notes will appear automatically when available.'), `${label}: a meeting without notes yet`, two);
-    check((await row('Nobody Came').innerText()).includes('Client did not join'), `${label}: a missed demo says so`);
+    check(two.includes('WhatsApp API · 5 minutes') && two.includes('Awaiting notes') && two.includes('Meeting notes will appear automatically when available.'), `${label}: a conducted demo without notes yet stays`, two);
+    check(await page.getByTestId('demo-report-row').count() === 2 && !/Nobody Came|Next Week|Called Off|No meeting took place|did not join/i.test(all), `${label}: no missed, cancelled, rescheduled or coming demo`, all);
     check(await noScroll(), `${label}: no sideways scroll`);
     await shot('ba');
     check(!one.includes('Two people will use the CRM.') && !one.includes('Birthday'), `${label}: long notes are short at first`);
     await row('Mayuri Jewellers').getByRole('button', { name: 'Show all notes' }).click();
     const full = await row('Mayuri Jewellers').innerText();
-    check(full.includes('Two people will use the CRM.') && full.includes('Birthday and anniversary messages are sent by hand today.') && full.includes('Show less'), `${label}: and complete on request`);
+    check(full.includes('Two people will use the CRM.') && full.includes('Birthday and anniversary messages are sent by hand today.') && full.includes('Show less') && ['Meeting summary', 'Discussion points', 'Client requirements', 'Action items'].every(w => full.includes(w)) && full.split('Call the owner on Friday').length === 2, `${label}: and complete on request, part by part, nothing twice`, full);
     check(await row('Mayuri Jewellers').getByRole('link', { name: 'Original in Google Docs' }).getAttribute('href') === NOTES.documentUrl, `${label}: the original document stays one click away`);
 
     await row('Mayuri Jewellers').getByRole('button', { name: 'Correct the notes of Mayuri Jewellers' }).click();
@@ -130,11 +130,18 @@ try {
     await row('Bella Crosta Cafe').getByText('They want an online menu.').waitFor();
     check(true, `${label}: new notes appear without doing anything`);
     const n = calls.length;
-    await page.clock.runFor(300_000);
-    check(calls.length === n, `${label}: and nothing is asked any more once every demo has its notes`);
+    await page.clock.runFor(290_000);
+    check(calls.length === n, `${label}: with every note there, today is read again only every five minutes`);
+    await page.getByLabel('Report day').fill('2026-12-22');
+    await page.getByText('No demos were conducted on this day.').waitFor();
+    const past = calls.length;
+    await page.clock.runFor(900_000);
+    check(calls.length === past, `${label}: and a finished day not at all`);
+    await page.getByLabel('Report day').fill('2026-12-23');
+    await row('Mayuri Jewellers').waitFor();
 
     for (const m of ['Weekly', 'Monthly']) { await page.getByRole('button', { name: m, exact: true }).click(); await row('Mayuri Jewellers').waitFor(); }
-    check(last('/demo-notes/my-report').q.from === '2026-12-01' && last('/demo-notes/my-report').q.to === '2026-12-31' && (await page.getByTestId('demo-days').innerText()).includes('23 Dec 2026 · 3 clients'), `${label}: a period is listed date by date`, last('/demo-notes/my-report').q);
+    check(last('/demo-notes/my-report').q.from === '2026-12-01' && last('/demo-notes/my-report').q.to === '2026-12-31' && (await page.getByTestId('demo-days').innerText()).includes('23 December 2026 · 2 clients'), `${label}: a period is listed date by date`, last('/demo-notes/my-report').q);
     await page.getByRole('button', { name: 'Custom', exact: true }).click();
     await page.getByLabel('From').fill('2026-01-01');
     check(await page.getByText('at most 93 days later').isVisible(), `${label}: too long a period is refused on the screen`);
@@ -143,14 +150,14 @@ try {
     check(own.suggestedFilename() === 'own.pdf', `${label}: their own PDF`);
     reset(); state.google = 'NEEDS_PERMISSION'; state.demos = [];
     await open('mountBa');
-    await page.getByText('No demos on this day.').waitFor();
+    await page.getByText('No demos were conducted on this day.').waitFor();
     check(await page.getByText('Google Meet notes are not allowed yet.').isVisible(), `${label}: an empty day, and a missing Google permission`);
     state.fail = 'This feature needs a database update.';
     await open('mountBa');
     await page.getByText('This feature needs a database update.').waitFor();
     state.fail = null;
     await page.getByRole('button', { name: /retry|try again/i }).click();
-    await page.getByText('No demos on this day.').waitFor();
+    await page.getByText('No demos were conducted on this day.').waitFor();
     check(true, `${label}: a failure can be tried again`);
 
     // ---- HR -----------------------------------------------------------------------------------------------------------------------------------------
@@ -160,14 +167,14 @@ try {
     const combo = name => page.getByRole('combobox', { name, exact: true });
     check(!Object.keys(last('/demo-notes/reports').q).some(k => ['departmentId', 'associateId', 'client'].includes(k)) && last('/demo-notes/reports').q.from === '2026-12-23', `${label}: HR opens on everybody's demos of today`, last('/demo-notes/reports').q);
     const hr = await page.getByTestId('hr-ba-demo-reports').innerText();
-    check((await row('Mayuri Jewellers').innerText()).includes('AI CRM · 5:34 PM · 29 min · Bina Associate') && hr.includes('Calls could not be read for 1 of 2') && !(await page.getByRole('button', { name: /Correct|Add the notes/ }).count()) && !(await page.getByRole('link', { name: /Google Docs/ }).count()), `${label}: with the name of the Business Associate; HR reads, and does not change the notes`, hr);
-    check(await page.getByTestId('hr-ba-row').count() === 2 && (await page.getByTestId('hr-ba-row').first().innerText()).includes('3 of 4'), `${label}: every Business Associate at a glance`);
+    check((await row('Mayuri Jewellers').innerText()).includes('AI CRM · 29 minutes · Bina Associate') && !/Nobody Came|Next Week|Called Off|No meeting took place/.test(hr) && hr.includes('Total demos conducted') && !/Leads|Amount|Proposals/.test(hr) && !(await page.getByRole('button', { name: /Correct|Add the notes/ }).count()) && !(await page.getByRole('link', { name: /Google Docs/ }).count()), `${label}: the same conducted demos, with the name of the Business Associate; HR does not change the notes`, hr);
+    check(await page.getByTestId('hr-ba-row').count() === 2 && (await page.getByTestId('hr-ba-row').first().innerText()).replace(/\s+/g, ' ') === 'Bina Associate Team One · Wabastore 2 34 min', `${label}: every Business Associate at a glance`);
     check(await noScroll(), `${label}: HR: no sideways scroll`);
     await shot('hr');
     check((await combo('Department').locator('option').allTextContents()).join() === 'All departments,M Pillar,Wabastore', `${label}: only departments that have Business Associates`);
     await page.getByRole('button', { name: 'Weekly', exact: true }).click();
     await row('Night Owl').waitFor();
-    check((await page.getByRole('region', { name: 'Demos of 22 Dec 2026' }).innerText()).includes('11:50 PM'), `${label}: a late demo stands on its Indian day`);
+    check((await page.getByRole('region', { name: 'Demos of 22 Dec 2026' }).innerText()).includes('Night Owl'), `${label}: a late demo stands on its Indian day`);
     await page.getByTestId('hr-ba-row').filter({ hasText: 'Bina' }).getByRole('button').click();
     await page.waitForFunction(() => !document.body.innerText.includes('Night Owl'));
     await row('Mayuri Jewellers').waitFor();
@@ -183,8 +190,8 @@ try {
     await page.getByRole('searchbox', { name: 'Client or company' }).fill('mayuri');
     await page.clock.runFor(400);
     await page.getByText('Demos with this client only.').waitFor();
-    check(last('/demo-notes/reports').q.client === 'mayuri' && await page.getByTestId('demo-report-row').count() === 1 && !(await page.getByTestId('demo-report-figures').innerText()).includes('Leads'), `${label}: one client: only figures that are the client's`);
-    await page.getByRole('searchbox', { name: 'Client or company' }).fill('zzz');
+    check(last('/demo-notes/reports').q.client === 'mayuri' && await page.getByTestId('demo-report-row').count() === 1, `${label}: one client`);
+    await page.getByRole('searchbox', { name: 'Client or company' }).fill('nobody came');
     await page.clock.runFor(400);
     await page.getByTestId('hr-ba-empty').waitFor();
     check(await page.getByRole('button', { name: 'Download PDF' }).isDisabled(), `${label}: nothing found, nothing to download`);

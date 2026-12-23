@@ -1,19 +1,19 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, ExternalLink, FileDown, Pencil } from 'lucide-react';
 import type { BaDemoFigures, BaDemoReport, CrocReportFile, ReportDemo } from '../../../shared/contracts';
-import { demoState, hasNotes, lengthText, reportFigures } from '../../../shared/baDemoReport';
-import { COMPACT_POINTS, demosByDay, heldAt, hiddenIn, noteSections, sameWords, type NoteSection } from '../../../shared/demoNotesView';
+import { conductedOnly, demoState, figuresOf, hasNotes, minutesText, reportFigures } from '../../../shared/baDemoReport';
+import { allPoints, demosByDay, mainPoints, noteSections, sameWords, type NotePoint } from '../../../shared/demoNotesView';
 import { errorMessage } from '../../lib/api/client';
 import { demoNotesApi } from '../../lib/api/demoNotes';
 import { savePdf } from '../../lib/api/designStudioWeekly';
 import { rangeOf, stepAnchor, todayIst, type PeriodMode } from '../crocodial/reports/period';
 import { toast } from '../feedback/AppFeedback';
 import { btn, ErrorBanner, inputCls } from '../team-member/pipeline/shared';
-import { clockLabel, dateLabel } from './reportUi';
+import { dateLabel, longDateLabel } from './reportUi';
 
 /**
- * The parts every demo report shares (Business Associate, HR, beside a submitted daily report): the period, the figures, and the demos date by date and client
- * by client with their notes as short points. Nothing here is typed in or sent by anybody.
+ * The parts every demo report shares (Business Associate, HR, beside a submitted daily report): the period, the two totals, and the demos that took place, date by
+ * date and client by client, with their notes as short points. A missed, cancelled or coming demo is not listed (Appointo has it). Nothing here is typed in or sent by anybody.
  */
 const MODES: [PeriodMode, string][] = [['day', 'Daily'], ['week', 'Weekly'], ['month', 'Monthly'], ['custom', 'Custom']];
 const dateCls = 'h-9 rounded-lg border border-slate-200 bg-white px-2 text-sm text-slate-800';
@@ -53,53 +53,40 @@ export function useDemoPeriod(first: PeriodMode = 'day'): DemoPeriod {
   return { from, to, valid, picker };
 }
 
-const REFRESH_MS = 120_000;
-/** Reads the report again when the person comes back to it and, only while a demo in it still waits for its outcome or notes, every two minutes. */
-export function useDemoRefresh(load: () => void, items: ReportDemo[] | undefined) {
+const WAITING_MS = 120_000, TODAY_MS = 300_000;
+/** Reads the report again when the person comes back to it; every two minutes while a demo in it waits for its notes, every five while today can still bring one. */
+export function useDemoRefresh(load: () => void, items: ReportDemo[] | undefined, to: string) {
   const latest = useRef(load);
   latest.current = load;
-  const waiting = !!items?.some(d => ['wait', 'plain'].includes(demoState(d).tone));
+  const every = !items ? 0 : conductedOnly(items).some(d => demoState(d).label === 'Awaiting notes') ? WAITING_MS : to >= todayIst() ? TODAY_MS : 0;
   useEffect(() => {
     const again = () => { if (document.visibilityState === 'visible') latest.current(); };
     window.addEventListener('focus', again);
     document.addEventListener('visibilitychange', again);
-    const timer = waiting ? setInterval(again, REFRESH_MS) : undefined;
+    const timer = every ? setInterval(again, every) : undefined;
     return () => { window.removeEventListener('focus', again); document.removeEventListener('visibilitychange', again); if (timer) clearInterval(timer); };
-  }, [waiting]);
+  }, [every]);
 }
 
-/** Three headline numbers, and the other figures small beneath them. */
-export const DemoFigures: React.FC<{ figures: Partial<BaDemoFigures>; note?: string }> = ({ figures, note }) => {
-  const all = reportFigures(figures), head = all.filter(f => ['demosConducted', 'durationSeconds', 'proposalsSent'].includes(f.key)), rest = all.filter(f => !head.includes(f));
-  return (
-    <div className="overflow-hidden rounded-xl border border-slate-200 bg-white" data-testid="demo-report-figures">
-      <dl className={`grid divide-x divide-slate-100 ${head.length > 2 ? 'grid-cols-3' : 'grid-cols-2'}`}>
-        {head.map(f => <div key={f.key} className="px-3 py-2.5 sm:px-4"><dt className="text-xs text-slate-500">{f.label}</dt><dd className="text-lg font-bold leading-tight tabular-nums text-slate-900 sm:text-2xl">{f.value}</dd></div>)}
-      </dl>
-      {rest.length ? (
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 border-t border-slate-100 bg-slate-50/60 px-3 py-2.5 sm:grid-cols-4 sm:px-4 xl:grid-cols-7">
-          {rest.map(f => <div key={f.key} className="min-w-0"><dt className="truncate text-[11px] text-slate-500">{f.label}</dt><dd className="text-sm font-semibold tabular-nums text-slate-800">{f.value}</dd></div>)}
-        </dl>
-      ) : null}
-      {note ? <p className="border-t border-slate-100 px-3 py-1.5 text-[11px] text-slate-500 sm:px-4">{note}</p> : null}
-    </div>
-  );
+/** The two totals. */
+export const DemoFigures: React.FC<{ figures: Partial<BaDemoFigures>; note?: string }> = ({ figures, note }) => (
+  <div className="overflow-hidden rounded-xl border border-slate-200 bg-white" data-testid="demo-report-figures">
+    <dl className="grid grid-cols-2 divide-x divide-slate-100">
+      {reportFigures(figures).map(f => <div key={f.key} className="px-3 py-2.5 sm:px-4"><dt className="text-xs text-slate-500">{f.label}</dt><dd className="text-xl font-bold leading-tight tabular-nums text-slate-900 sm:text-2xl">{f.value}</dd></div>)}
+    </dl>
+    {note ? <p className="border-t border-slate-100 px-3 py-1.5 text-[11px] text-slate-500 sm:px-4">{note}</p> : null}
+  </div>
+);
+
+const Chip: React.FC<{ demo: ReportDemo }> = ({ demo }) => {
+  const { label } = demoState(demo);
+  return <span className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${label === 'Completed' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'}`}>{label}</span>;
 };
 
-const CHIP: Record<string, string> = { good: 'bg-emerald-50 text-emerald-700', wait: 'bg-amber-50 text-amber-800', plain: 'bg-slate-100 text-slate-600', bad: 'bg-rose-50 text-rose-700' };
-const Chip: React.FC<{ demo: ReportDemo; own: boolean }> = ({ demo, own }) => { const s = demoState(demo, own); return <span className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${CHIP[s.tone]}`}>{s.label}</span>; };
-
-const Notes: React.FC<{ sections: NoteSection[]; all: boolean }> = ({ sections, all }) => (
-  <div className="grid gap-x-8 gap-y-3 md:grid-cols-2">
-    {sections.map(s => (
-      <section key={s.key} className={`min-w-0 ${sections.length === 1 ? 'md:col-span-2' : ''}`}>
-        <h5 className="text-xs font-semibold text-slate-500">{s.label}</h5>
-        <ul className="mt-0.5 list-disc space-y-0.5 pl-4 text-sm leading-snug text-slate-800 marker:text-slate-300">
-          {(all ? s.points : s.points.slice(0, COMPACT_POINTS[s.key])).map((p, i) => <li key={i} className="break-words">{p.topic ? <span className="font-semibold">{p.topic}: </span> : null}{p.text}{all && p.more ? ` ${p.more}` : ''}</li>)}
-        </ul>
-      </section>
-    ))}
-  </div>
+const Points: React.FC<{ points: NotePoint[]; all: boolean }> = ({ points, all }) => (
+  <ul className="mt-0.5 list-disc space-y-0.5 pl-4 text-sm leading-snug text-slate-800 marker:text-slate-300">
+    {points.map((p, i) => <li key={i} className="break-words">{p.topic ? <span className="font-semibold">{p.topic}: </span> : null}{p.text}{all && p.more ? ` ${p.more}` : ''}</li>)}
+  </ul>
 );
 
 const EDIT = [['summary', 'Meeting summary'], ['discussion', 'Discussion points'], ['requirements', 'Client requirements'], ['actionItems', 'Action items']] as const;
@@ -140,29 +127,32 @@ const NotesEditor: React.FC<{ demo: ReportDemo; onSaved: () => void; onClose: ()
 };
 
 const linkCls = 'inline-flex items-center gap-1 py-1 text-xs font-semibold text-blue-700 hover:underline';
-/** One demo of a client: when, how long, and its notes. `onCorrected`: the reader is its Business Associate. */
+/** One demo of a client: the product, how long it took, and its notes. `onCorrected`: the reader is its Business Associate. */
 const DemoEntry: React.FC<{ demo: ReportDemo; name: string; chip: boolean; showAssociate: boolean; onCorrected?: () => void }> = ({ demo: d, name, chip, showAssociate, onCorrected }) => {
   const [all, setAll] = useState(false);
   const [editing, setEditing] = useState(false);
-  const sections = noteSections(d), state = demoState(d, !!onCorrected), cut = hiddenIn(sections);
-  const canCorrect = !!onCorrected && d.demoStatus !== 'CANCELLED' && new Date(d.scheduledStart) <= new Date();
+  const sections = noteSections(d), every = allPoints(sections), main = mainPoints(sections), { message } = demoState(d, !!onCorrected);
+  const cut = every.length > main.length || every.some(p => p.more);
   return (
-    <div className="space-y-2" data-testid="demo-entry">
+    <div className="space-y-1.5" data-testid="demo-entry">
       <div className="flex items-start justify-between gap-2">
-        <p className="text-xs text-slate-500">
-          {[d.service, clockLabel(heldAt(d)), d.conducted || hasNotes(d) ? lengthText(d.durationSeconds) : null, showAssociate ? d.businessAssociate?.name : null].filter(Boolean).join(' · ')}
-        </p>
-        {chip ? <Chip demo={d} own={!!onCorrected} /> : null}
+        <p className="text-xs text-slate-500">{[d.service, minutesText(d.durationSeconds), showAssociate ? d.businessAssociate?.name : null].filter(Boolean).join(' · ')}</p>
+        {chip ? <Chip demo={d} /> : null}
       </div>
       {editing ? <NotesEditor demo={d} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); toast.success('The notes were saved.'); onCorrected?.(); }} /> : (
         <>
-          {sections.length ? <Notes sections={sections} all={all} /> : null}
-          {state.message ? <p className="text-sm text-slate-500" data-testid="demo-no-notes">{state.message}</p> : null}
+          {sections.length ? (
+            <div>
+              <h5 className="text-xs font-semibold text-slate-500">Meeting notes</h5>
+              {all ? sections.map(s => <div key={s.key} className="mt-1"><h6 className="text-xs text-slate-500">{s.label}</h6><Points points={s.points} all /></div>) : <Points points={main} all={false} />}
+            </div>
+          ) : null}
+          {message ? <p className="text-sm text-slate-500" data-testid="demo-no-notes">{message}</p> : null}
           {d.notesAddedLater ? <p className="text-xs text-slate-500">These notes became available after the daily report was submitted.</p> : null}
-          {cut || canCorrect || d.documentUrl || d.edited ? (
+          {cut || onCorrected || d.documentUrl || d.edited ? (
             <div className="flex flex-wrap items-center gap-x-4">
               {cut ? <button type="button" className={linkCls} aria-expanded={all} onClick={() => setAll(a => !a)}>{all ? 'Show less' : 'Show all notes'}</button> : null}
-              {canCorrect ? <button type="button" className={linkCls} onClick={() => setEditing(true)} aria-label={`${hasNotes(d) ? 'Correct' : 'Add'} the notes of ${name}`}><Pencil className="h-3 w-3" aria-hidden="true" /> {hasNotes(d) ? 'Correct notes' : 'Add notes'}</button> : null}
+              {onCorrected ? <button type="button" className={linkCls} onClick={() => setEditing(true)} aria-label={`${hasNotes(d) ? 'Correct' : 'Add'} the notes of ${name}`}><Pencil className="h-3 w-3" aria-hidden="true" /> {hasNotes(d) ? 'Correct notes' : 'Add notes'}</button> : null}
               {d.documentUrl ? <a className={linkCls} href={d.documentUrl} target="_blank" rel="noopener noreferrer">Original in Google Docs <ExternalLink className="h-3 w-3" aria-hidden="true" /></a> : null}
               {d.edited ? <span className="text-xs text-slate-500">{d.source === 'MANUAL' ? 'Written by the Business Associate' : 'Corrected by the Business Associate'}</span> : null}
             </div>
@@ -173,18 +163,18 @@ const DemoEntry: React.FC<{ demo: ReportDemo; name: string; chip: boolean; showA
   );
 };
 
-/** Date by date, and within a date client by client. */
+/** The demos that took place, date by date, and within a date client by client. */
 export const DemoDays: React.FC<{ items: ReportDemo[]; showDates?: boolean; showAssociate?: boolean; onCorrected?: () => void }> = ({ items, showDates = true, showAssociate = false, onCorrected }) => (
   <div className="space-y-4" data-testid="demo-days">
-    {demosByDay(items).map(({ day, clients }) => (
+    {demosByDay(conductedOnly(items)).map(({ day, clients }) => (
       <section key={day} className="space-y-2" aria-label={`Demos of ${dateLabel(day)}`}>
-        {showDates ? <h3 className="text-sm font-bold text-slate-800">{dateLabel(day)} <span className="font-normal text-slate-500">· {clients.length} client{clients.length === 1 ? '' : 's'}</span></h3> : null}
+        {showDates ? <h3 className="text-sm font-bold text-slate-800">{longDateLabel(day)} <span className="font-normal text-slate-500">· {clients.length} client{clients.length === 1 ? '' : 's'}</span></h3> : null}
         <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">
           {clients.map(c => (
             <li key={c.key} className="space-y-2 p-3 sm:px-4" data-testid="demo-report-row">
               <div className="flex items-start justify-between gap-2">
                 <h4 className="min-w-0 break-words text-sm font-bold text-slate-900">{c.name}{c.person && c.person !== c.name ? <span className="font-normal text-slate-500"> · {c.person}</span> : null}</h4>
-                {c.demos.length === 1 ? <Chip demo={c.demos[0]} own={!!onCorrected} /> : null}
+                {c.demos.length === 1 ? <Chip demo={c.demos[0]} /> : null}
               </div>
               {c.demos.map(d => <DemoEntry key={d.demoId} demo={d} name={c.name} chip={c.demos.length > 1} showAssociate={showAssociate} onCorrected={onCorrected} />)}
             </li>
@@ -217,14 +207,14 @@ export const DemoReportSection: React.FC<{ reportId: string; refreshKey?: number
   useEffect(load, [load, refreshKey]);
   if (failed) return <p role="alert" className="text-sm text-amber-800">The demos of this report could not be read. <button type="button" className="font-semibold underline" onClick={load}>Try again</button></p>;
   if (!report) return null;
+  const demos = conductedOnly(report.demos);
   return (
     <section className="space-y-2" aria-label="Demos and meeting notes" data-testid="submitted-demo-report">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h4 className="text-sm font-bold text-slate-800">Demos and meeting notes</h4>
-        {report.reportId && report.summary ? <DemoPdfButton load={() => demoNotesApi.reportPdf(report.reportId!)} /> : null}
+        {report.reportId && report.summary && demos.length ? <DemoPdfButton load={() => demoNotesApi.reportPdf(report.reportId!)} /> : null}
       </div>
-      {report.summary ? <DemoFigures figures={report.summary} /> : null}
-      {report.demos.length ? <DemoDays items={report.demos} showDates={false} /> : <p className="text-sm text-slate-500">No demos on this day.</p>}
+      {demos.length ? <><DemoFigures figures={figuresOf(demos)} /><DemoDays items={demos} showDates={false} /></> : <p className="text-sm text-slate-500">No demos were conducted on this day.</p>}
     </section>
   );
 };

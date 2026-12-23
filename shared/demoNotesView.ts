@@ -91,9 +91,13 @@ export function noteSections(d: Pick<ReportDemo, 'summary' | 'discussion' | 'req
   return [summary, discussion, requirements, actions].filter(s => s.points.length);
 }
 
-/** How many points of a part the compact view shows before "Show all notes". */
-export const COMPACT_POINTS: Record<NoteSection['key'], number> = { summary: 3, discussion: 4, requirements: 4, actions: 4 };
-export const hiddenIn = (sections: NoteSection[]): boolean => sections.some(s => s.points.length > COMPACT_POINTS[s.key] || s.points.some(p => p.more));
+/** The short list a report opens with: what was discussed, then a requirement and the next step. "Show all notes" has the rest, part by part. */
+export function mainPoints(sections: NoteSection[]): NotePoint[] {
+  const of = (key: NoteSection['key'], n: number) => sections.find(s => s.key === key)?.points.slice(0, n) ?? [];
+  const talked = of('summary', 3);
+  return [...talked, ...of('discussion', 3 - talked.length), ...of('requirements', 1), ...of('actions', 1)];
+}
+export const allPoints = (sections: NoteSection[]): NotePoint[] => sections.flatMap(s => s.points);
 
 export interface DemoClient { key: string; name: string; person: string | null; demos: ReportDemo[] }
 export interface DemoDay { day: string; clients: DemoClient[] }

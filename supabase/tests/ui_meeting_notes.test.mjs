@@ -172,7 +172,7 @@ try {
     await open('mountReport');
     await page.getByTestId('submitted-demo-report').waitFor();
     const mgr = await page.getByTestId('submitted-demo-report').innerText();
-    check(['Demos conducted', 'They want an online menu', 'Pricing', 'Notes that came later.', 'after the daily report was submitted', 'Download PDF'].every(w => mgr.includes(w)), `${label}: a manager sees the figures and every note, without a click`, mgr);
+    check(['Total demos conducted', 'They want an online menu', 'Pricing', 'Notes that came later.', 'after the daily report was submitted', 'Download PDF'].every(w => mgr.includes(w)), `${label}: a manager sees the figures and every note, without a click`, mgr);
     state.report = null;
     await open('mountReport');
     await page.getByTestId('submitted-demo-report').waitFor();

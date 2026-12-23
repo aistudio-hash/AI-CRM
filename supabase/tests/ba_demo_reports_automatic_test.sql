@@ -1,5 +1,5 @@
--- Business Associate demo reports without submission (20270612000100): always live, corrections and late notes included, a meeting Google saw counts without a
--- recorded outcome, duplicates once, India days, the ten figures, the filters and paging, and who may read them. Uses the people of employee_performance_test.sql.
+-- Business Associate demo reports without submission (20270612000100), only of demos that took place (20270613000100): always live, corrections and late notes included, a meeting Google saw counts without a
+-- recorded outcome, duplicates once, India days, the two totals, the filters and paging, and who may read them. Uses the people of employee_performance_test.sql.
 \set ON_ERROR_STOP 1
 \set QUIET 1
 \echo '--- Business Associate demo reports (automatic)'
@@ -9,6 +9,8 @@ reset role;
 \i supabase/migrations/20270611000100_ba_daily_demo_reports.sql
 \i supabase/migrations/20270612000100_ba_demo_reports_automatic.sql
 \i supabase/migrations/20270612000100_ba_demo_reports_automatic.sql
+\i supabase/migrations/20270613000100_ba_demo_reports_conducted_only.sql
+\i supabase/migrations/20270613000100_ba_demo_reports_conducted_only.sql
 
 create or replace function pg_temp.clean() returns void language plpgsql as $$ begin
   set session_replication_role = replica;
@@ -60,11 +62,15 @@ set role authenticated;
 select test.login('pf_ba');
 create temp table own as select public.ba_demo_report(d, d) as v from k;
 grant select on own to authenticated;
-select test.check((select jsonb_array_length(v -> 'demos') = 4 and (select string_agg(x ->> 'businessName', ',' order by n) from jsonb_array_elements(v -> 'demos') with ordinality z(x, n)) = 'BAR Midnight,BAR Midnight,BAR Jewellers,BAR Cafe' from own),
-  'the day''s demos in the order they took place: the double booking once, the replaced booking not at all, the 00:30 demo on its own Indian day');
-select test.check((select s ->> 'demosScheduled' = '4' and s ->> 'demosConducted' = '3' and s ->> 'demosMissed' = '1' and s ->> 'durationSeconds' = '2640' from (select v -> 'summary' as s from own) q),
+select test.check((select jsonb_array_length(v -> 'demos') = 3 and (select string_agg(x ->> 'businessName', ',' order by n) from jsonb_array_elements(v -> 'demos') with ordinality z(x, n)) = 'BAR Midnight,BAR Jewellers,BAR Cafe' from own),
+  'only the demos that took place, in their order: not the client who did not come, the cancelled booking or the second booking; the 00:30 demo is on its own Indian day');
+select test.check((select s ->> 'demosConducted' = '3' and s ->> 'demosMissed' = '0' and s ->> 'durationSeconds' = '2640' from (select v -> 'summary' as s from own) q),
   'a meeting Google saw is conducted without a recorded outcome; the duration is Google''s, else Start to End');
-select test.check((select s ?& array['connectedCalls', 'leads', 'callSeconds', 'proposalsSent', 'followUps', 'amountProposed', 'amountReceived'] and s ->> 'proposalsSent' = '1' and (s ->> 'amountProposed')::numeric = 25000 and s ->> 'leads' = '3' from (select v -> 'summary' as s from own) q), 'all ten figures');
+select test.check((select not (v -> 'summary') ?| array['connectedCalls', 'leads', 'amountProposed'] and (private_perf ->> 'amountProposed')::numeric = 25000 from own, lateral (select e -> 'metrics' as private_perf from k, jsonb_array_elements(public.perf_report(d, d, null, 'BUSINESS_ASSOCIATE', test.id('pf_ba')) -> 'sections') s, jsonb_array_elements(s -> 'employees') e) q), 'only the two totals; Employee Performance still has the others');
+reset role;
+select test.check((select count(*) = 7 and count(*) filter (where status = 'CANCELLED') = 2 and count(*) filter (where no_show is not null) = 2 from public.ba_demos where title like 'BAR %'), 'every missed and cancelled demo is still in Appointo, unchanged');
+set role authenticated;
+select test.login('pf_ba');
 select test.check((select x ->> 'documentUrl' like 'https://docs.google.com/%' and x ->> 'day' = (select d::text from k) and (x ->> 'heldAt')::timestamptz = (select (d + interval '17 hours 34 minutes') at time zone 'Asia/Kolkata' from k) from own, jsonb_array_elements(v -> 'demos') x where x ->> 'businessName' = 'BAR Jewellers'), 'the real start time, the Indian day and the link to the original document');
 select test.check((select x ->> 'demoStatus' = 'SCHEDULED' and (x ->> 'conducted')::boolean and x ->> 'syncStatus' = 'AWAITING_NOTES' from own, jsonb_array_elements(v -> 'demos') x where x ->> 'businessName' = 'BAR Cafe'), 'the demo''s own status is untouched (completing it pays incentives)');
 select test.check((select not (v ->> 'canSend')::boolean and v ->> 'submittedAt' is null and v ->> 'google' is not null from own), 'nothing to send');
@@ -77,7 +83,7 @@ select test.check(not exists (select 1 from public.work_reports r, k where r.aut
 set role authenticated;
 select test.login('hr_head');
 create temp table hr as select public.ba_demo_reports(d, d, null, test.id('pf_ba')) as v from k;
-select test.check((select v ->> 'total' = '4' and v -> 'totals' ->> 'demosConducted' = '3' and v -> 'associates' -> 0 ->> 'name' = 'PF Associate' and v -> 'associates' -> 0 ->> 'teamId' is not null and v -> 'associates' -> 0 -> 'summary' ->> 'amountProposed' = v -> 'totals' ->> 'amountProposed' from hr), 'the same demos and figures for HR');
+select test.check((select v ->> 'total' = '3' and v -> 'totals' ->> 'demosConducted' = '3' and v -> 'associates' -> 0 ->> 'name' = 'PF Associate' and v -> 'associates' -> 0 ->> 'teamId' is not null and v -> 'associates' -> 0 -> 'summary' ->> 'durationSeconds' = v -> 'totals' ->> 'durationSeconds' from hr), 'the same demos and totals for HR');
 select test.check((select x ->> 'summary' = 'They want loyalty offers.' and not x ? 'documentUrl' from hr, jsonb_array_elements(v -> 'items') x where x ->> 'businessName' = 'BAR Jewellers'), 'with the notes; the Google link stays with the Business Associate');
 select test.login('pf_ba');
 select public.demo_notes_save((x ->> 'demoId')::uuid, '{"summary":"Corrected by me."}') is not null as saved from own, jsonb_array_elements(v -> 'demos') x where x ->> 'businessName' = 'BAR Jewellers' \gset
@@ -90,17 +96,19 @@ select test.check((select bool_or(x ->> 'summary' = 'Corrected by me.') and bool
 \echo '   filters and paging'
 select test.check((select v ->> 'total' = '1' and (v ->> 'clientOnly')::boolean and v -> 'items' -> 0 ->> 'businessName' = 'BAR Cafe' and not v -> 'totals' ? 'leads' and v -> 'totals' ->> 'demosConducted' = '1' and jsonb_array_length(v -> 'associates') = 1 from (select public.ba_demo_reports(d, d, null, null, 'bar caf') as v from k) q), 'by client or company: that client''s demos, and no figures that are not the client''s');
 select test.check((select public.ba_demo_reports(d, d, null, null, '100%') ->> 'total' = '0' from k), 'a % in the search is only a character');
-select test.check((select public.ba_demo_reports(d, d, test.dept('mpillar'), null) ->> 'total' = '4' and public.ba_demo_reports(d, d, test.dept('wabastore'), test.id('pf_ba')) ->> 'total' = '0' from k), 'by department');
-select test.check((select a -> 'items' -> 0 ->> 'demoId' <> b -> 'items' -> 0 ->> 'demoId' and jsonb_array_length(b -> 'items') = 1 and b ->> 'total' = '5' and a -> 'items' -> 0 ->> 'day' = (d + 1)::text
+select test.check((select public.ba_demo_reports(d, d, test.dept('mpillar'), null) ->> 'total' = '3' and public.ba_demo_reports(d, d, test.dept('wabastore'), test.id('pf_ba')) ->> 'total' = '0' from k), 'by department');
+select test.check((select a -> 'items' -> 0 ->> 'demoId' <> b -> 'items' -> 0 ->> 'demoId' and jsonb_array_length(b -> 'items') = 1 and b ->> 'total' = '4' and a -> 'items' -> 0 ->> 'day' = (d + 1)::text
   from (select d, public.ba_demo_reports(d, d + 1, null, test.id('pf_ba'), null, 1, 0) as a, public.ba_demo_reports(d, d + 1, null, test.id('pf_ba'), null, 1, 1) as b from k) q), 'pages hold different demos, the latest day first');
 select test.must_fail($$select public.ba_demo_reports(current_date, current_date - 1)$$, 'HR: an end before the start is refused', 'end date');
 select test.must_fail($$select public.ba_demo_reports(current_date - 200, current_date)$$, 'HR: a period over 93 days is refused', '93 days');
 
+select test.check((select v ->> 'total' = '0' and jsonb_array_length(v -> 'associates') = 0 from (select public.ba_demo_reports(d, d, null, null, 'BAR Nobody') as v from k) q), 'a client nobody met is not found');
+
 \echo '   who may read'
 select test.login('pf_tl');
-select test.check((select public.ba_demo_reports(d, d, null, test.id('pf_ba')) ->> 'total' = '4' from k), 'the Team Lead of this Business Associate');
+select test.check((select public.ba_demo_reports(d, d, null, test.id('pf_ba')) ->> 'total' = '3' from k), 'the Team Lead of this Business Associate');
 select test.login('pf_ba');
-select test.check((select v ->> 'total' = '4' and jsonb_array_length(v -> 'associates') = 1 from (select public.ba_demo_reports(d, d) as v from k) q), 'a Business Associate only themselves');
+select test.check((select v ->> 'total' = '3' and jsonb_array_length(v -> 'associates') = 1 from (select public.ba_demo_reports(d, d) as v from k) q), 'a Business Associate only themselves');
 select test.login('dh_wab');
 select test.check((select v ->> 'total' = '0' and jsonb_array_length(v -> 'associates') = 0 from (select public.ba_demo_reports(d, d, null, test.id('pf_ba')) as v from k) q), 'another department''s head: nothing');
 select test.login('pf_tc');

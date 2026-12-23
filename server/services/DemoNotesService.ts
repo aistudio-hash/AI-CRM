@@ -1,5 +1,6 @@
 import type { BaDailyFacts, BaDemoReport, BaDemoReports, CrocReportFile, DemoMeeting, DemoMeetingDetail, DemoMeetingList } from '../../shared/contracts.js';
 import { baDemoReportQuerySchema, demoNotesDraftQuerySchema, demoNotesQuerySchema, demoNotesSaveSchema, demoReportsPdfQuerySchema, demoReportsQuerySchema, uuidSchema } from '../../shared/validation.js';
+import { conductedOnly } from '../../shared/baDemoReport.js';
 import { AppError } from '../http/errors.js';
 import { parse } from '../http/validate.js';
 import { runDemoNotes } from '../meetings/smartNotes.js';
@@ -47,7 +48,7 @@ export class DemoNotesService {
     const { group, ...q } = parse(demoReportsPdfQuerySchema, query);
     const m = await pdf();
     const r = await this.repo.reports({ ...q, limit: m.PDF_DEMOS, offset: 0 });
-    if (!r.total) throw new AppError('NOT_FOUND', 'There are no demos to download for this selection.');
+    if (!conductedOnly(r.items).length) throw new AppError('NOT_FOUND', 'There are no conducted demos to download for this selection.');
     return file(m.groupedReport(r, group, q.client));
   }
 
