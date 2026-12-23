@@ -5,7 +5,8 @@ import { finishGoogleConnect } from './meetings/connect.js';
 import { answerBookingProposal, bookingPage, bookSlot, cancelBooking, viewBooking } from './meetings/publicBooking.js';
 import { meetingsQuietly, runMeetingsDispatch } from './meetings/worker.js';
 import { changesDemos } from './meetings/demoKick.js';
-import { applyDemoDeliveryReport, demoWhatsAppQuietly, runDemoWhatsApp } from './demos/whatsapp.js';
+import { demoSlots, rescheduleDemo, viewDemo } from './demos/reschedule.js';
+import { applyDemoDeliveryReport, demoWhatsAppMode, demoWhatsAppQuietly, runDemoWhatsApp } from './demos/whatsapp.js';
 import { runMdSummaryMessages } from './meetings/mdSummaryMessages.js';
 import { createUserClient, getAnonClient } from './db/supabase.js';
 import { extractBearerToken } from './auth/authenticate.js';
@@ -370,7 +371,11 @@ app.post('/internal/attendance/reminders', async c => {
   // meeting summaries to the Managing Director by WhatsApp (20270418000100): what the send after the save did not finish, and
   // the retries. One database call when nothing is due; never stops the reminders.
   const mdSummaries = await runMdSummaryMessages({ limit: 5, budgetMs: 6_000 }).catch(() => ({ error: 'FAILED' }));
-  return c.json(ok({ ...run, chatWaiting, meetings, demos, mdSummaries }));
+  // a demo whose Google Meet link was not ready right after the booking, or whose WhatsApp has to be tried again (+10, +30 minutes): within
+  // minutes, not at the next morning's dispatch, when the demo may be over. The link first: it is what queues the message.
+  if (demoWhatsAppMode() !== 'off') await runMeetingsDispatch({ budgetMs: 8_000, limit: 5 }).catch(() => undefined);
+  const demoWhatsApp = await runDemoWhatsApp({ limit: 5, budgetMs: 8_000 });
+  return c.json(ok({ ...run, chatWaiting, meetings, demos, mdSummaries, demoWhatsApp }));
 });
 
 // Safety net + retries: call with "Authorization: Bearer <AUTOMATION_DISPATCH_SECRET>"
@@ -577,6 +582,25 @@ app.post('/public/booking/manage/:token/cancel', async c => {
 app.post('/public/booking/manage/:token/proposal', async c => {
   await enforce([{ key: `booking-manage-w:ip:${clientIp(c)}`, limit: limitOf('BOOKING_MANAGE_PER_IP_15MIN'), window: 900 }], 'shared');
   return c.json(ok(await answerBookingProposal(c.req.param('token'), await readJson(c))));
+});
+
+// The client's own demo from the WhatsApp confirmation (/book/demo/<token>, docs/DEMO_WHATSAPP.md): the same limits as the guest's booking link.
+app.get('/public/demos/:token', async c => {
+  await enforce([{ key: `booking-manage:${clientIp(c)}`, limit: limitOf('BOOKING_VIEW_PER_IP_5MIN'), window: 300 }], 'memory');
+  c.header('cache-control', 'no-store');
+  return c.json(ok(await viewDemo(c.req.param('token'))));
+});
+app.get('/public/demos/:token/slots', async c => {
+  await enforce([{ key: `booking-manage:${clientIp(c)}`, limit: limitOf('BOOKING_VIEW_PER_IP_5MIN'), window: 300 }], 'memory');
+  c.header('cache-control', 'no-store');
+  return c.json(ok(await demoSlots(c.req.param('token'), { day: c.req.query('day') })));
+});
+app.post('/public/demos/:token/reschedule', async c => {
+  await enforce([{ key: `booking-manage-w:ip:${clientIp(c)}`, limit: limitOf('BOOKING_MANAGE_PER_IP_15MIN'), window: 900 }], 'shared');
+  const demo = await rescheduleDemo(c.req.param('token'), await readJson(c));
+  // the Business Associate's Google event first, then the client's new WhatsApp confirmation
+  await afterResponse(c, meetingsQuietly().then(demoWhatsAppQuietly));
+  return c.json(ok(demo));
 });
 
 // Web proposals ("/proposal/<token>"): the client's quotation page, no login (docs/QUOTATION_CART_AND_PROPOSALS.md). Views are limited in memory,

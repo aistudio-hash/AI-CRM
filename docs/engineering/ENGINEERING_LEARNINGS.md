@@ -533,3 +533,9 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
   (`KHR_parallel_shader_compile`) first and show the CSS gradient until it is ready.
 * **Trap: over-bright colour turns green.** Adding light to gold clips red first, then green, so highlights go lemon. Scale the colour back into range and
   mix the excess towards white (end of `TAIL`).
+
+### L-44 A message that waits for something else needs a run after that something arrives (verified, `api_integration.test.ts`, 23 Dec 2026)
+* **Trap:** the demo WhatsApp is queued by the Google Meet link, and was sent only right after the booking request and by the **daily** dispatch.
+  A Meet link that came late, or a webhook that answered 503 ("try again in 10 minutes"), therefore waited until the next morning, often after
+  the demo. The document said a 5-minute run sent it; the 5-minute route ran reminders only.
+* **Rule:** a retry delay in minutes needs a run every few minutes. `/internal/attendance/reminders` now retries the Google sync and the demo messages.
