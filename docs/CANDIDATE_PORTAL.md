@@ -124,5 +124,6 @@ Migration `20270606000200_career_step_emails.sql` completes the list, so a candi
 `career_mail_claim` returns the stage or interview status as `step`, the candidate's `name` and the `role` applied for; `careerMailContent` uses the
 words of `KIND:STEP`, then of `KIND`, greets by first name and names the role. The name is typed at sign-up with an unverified address, so only a
 plain first name is ever used (`greeting`); anything else becomes "Dear candidate". Results,
-scores, reasons and notes are still never put in an e-mail. Since 23 Dec 2026 they are sent
+scores, reasons and notes are still never put in an e-mail. A planned call and an interview name their day and time, in the subject too:
+Gmail shows two e-mails with the same subject as one conversation. Since 23 Dec 2026 they are sent
 right after the change (`careerMailQuietly` in `server/app.ts`); the 5-minute run is the safety net.

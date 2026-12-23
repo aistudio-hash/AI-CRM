@@ -9761,7 +9761,15 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await api('rrcand', 'GET', '/candidate/interviews');
   check(r.status === 200 && r.json.data.some((x: any) => x.id === r.json.data.find((y: any) => y.application_id === appA)?.id && x.status === 'SCHEDULED'), 'interview times: the candidate sees the interview in their interviews', r);
   r = await api('rrcand', 'POST', propUrl, { startsAt: slot(6) });
-  check(r.status === 409, 'interview times: nothing more can be proposed while an interview is scheduled (409)', r);
+  check(r.status < 300 && r.json.data.status === 'PENDING' && r.json.data.round === 'HR', 'interview times: while an interview is booked the candidate may ask for another time', r);
+  const booked = async () => (await db.query(`select id, scheduled_at from public.career_interviews where application_id = $1 and status = 'SCHEDULED'`, [appA])).rows;
+  let still = await booked();
+  check(still.length === 1 && new Date(still[0].scheduled_at).getTime() === new Date(iv.scheduled_at).getTime(), 'interview times: the booked interview stays until HR agrees', still);
+  r = await api('rrec1', 'POST', `/recruiter/interview-proposals/${r.json.data.id}/reply`, { action: 'ACCEPT', round: 'HR', location: 'Pune office' });
+  still = await booked();
+  check(r.status < 300 && still.length === 1 && new Date(still[0].scheduled_at).getTime() === new Date(slot(6)).getTime(), 'interview times: the agreed time replaces the booked one, there is still one interview', { r, still });
+  r = await api('rrec1', 'POST', `/recruiter/applications/${appA}/interviews`, { action: 'SCHEDULE', round: 'HR', scheduledAt: slot(8), location: 'Pune office' });
+  check(r.status === 409 && /Use Reschedule/.test(r.json.error.message), 'interview times: booking the same round a second time is refused', r);
   await db.query(`delete from public.career_interview_proposals where application_id = $1`, [appA]);
   await db.query(`delete from public.career_interviews where application_id = $1`, [appA]);
   await db.query(`update public.career_applications set stage = $2 where id = $1`, [appA, origA.stage]);
