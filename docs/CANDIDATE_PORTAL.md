@@ -127,3 +127,12 @@ plain first name is ever used (`greeting`); anything else becomes "Dear candidat
 scores, reasons and notes are still never put in an e-mail. A planned call and an interview name their day and time, in the subject too:
 Gmail shows two e-mails with the same subject as one conversation. Since 23 Dec 2026 they are sent
 right after the change (`careerMailQuietly` in `server/app.ts`); the 5-minute run is the safety net.
+
+## Candidate and partner e-mails are no-reply (23 Dec 2026)
+Owner decision: these e-mails go out from the no-reply address (the live Worker's `EMAIL_FROM`, or `EMAIL_FROM_CAREERS`), and a person who needs
+to reach the company uses the phone number and the e-mail address on the careers website. So every candidate and partner e-mail ends with
+"Please do not reply to this e-mail ..." and a link to `<CAREERS_SITE_URL>/company` (`noReplyNote`, `server/automations/careerDispatcher.ts`), and
+its Reply-To is its own sender (`careersReplyTo`), not the general `EMAIL_REPLY_TO` (the client team's inbox). `EMAIL_REPLY_TO_CAREERS` can still
+name an inbox on purpose. Not changed: the selection and rejection letters, whose fixed wording ends with "Questions? Write to ..." (`HR_REPLY_TO`).
+Code only, no migration.
+

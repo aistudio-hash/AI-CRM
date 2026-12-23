@@ -13,7 +13,17 @@ the Privacy Policy say that a welcome message is sent on WhatsApp. Migration `20
    sign-in account, ever: a second request does nothing. The row is deleted with the account. A failure here never fails the sign-up.
 3. Right after the response the server sends it (`careerWelcomeQuietly`); the scheduled dispatch (every 5 minutes) sends the rest and the retries.
 4. The server POSTs JSON to **`CAREERS_WHATSAPP_WEBHOOK_URL`**. The automation behind it routes on `stage_code = CANDIDATE_WELCOME` and sends the
-   Meta template named in the payload.
+   Meta template named in the payload. **Without that webhook** it goes straight through the WhatsApp API (next section).
+
+## Straight through the WhatsApp API (23 Dec 2026)
+
+No webhook to build: when `CAREERS_WHATSAPP_WEBHOOK_URL` is not set, the welcome uses the connection the demo messages use (`WHATSAPP_API_URL`,
+`WHATSAPP_PHONE_NUMBER_ID`, the secret `WhatsApp_Access_Token`; `docs/DEMO_WHATSAPP.md`), so it comes **from the same WhatsApp number as the demo
+messages** and the template must be approved for that number's account. One sender for both: `WhatsAppApiSender` in `server/demos/whatsapp.ts`.
+
+It starts only when **`CAREERS_WELCOME_TEMPLATE`** is set. Set it after Meta has approved the template: an unapproved one is refused, and a refused
+welcome is FAILED and never sent again. Until then the welcomes wait in the queue, so look at the queue before setting it on a site with older
+sign-ups. A request that got no answer in time is FAILED too ("may have been sent") and is never repeated.
 
 ## The payload
 
@@ -42,10 +52,10 @@ reply body is never stored. A live attempt whose result was lost (the server sto
 | --- | --- |
 | `AUTOMATION_MODE_CAREERS_WELCOME_WHATSAPP` | `off` (nothing queued or sent), `dry_run` (**default**: decided and logged, nothing sent; the row is final as DRY_RUN and is not sent later when the mode changes), `live`. When not set, `AUTOMATION_MODE` decides. |
 | `CAREERS_WHATSAPP_WEBHOOK_URL` | the careers webhook (a Worker **secret**, https). Never falls back to `WHATSAPP_WEBHOOK_URL` or `business`. |
-| `CAREERS_WELCOME_TEMPLATE` | the Meta template name for this site (default `careers_welcome_v1`). |
+| `CAREERS_WELCOME_TEMPLATE` | the Meta template name for this site (webhook: default `careers_welcome_v1`). Setting it is what switches on the WhatsApp API route. |
 | `AUTOMATION_TEST_RECIPIENTS` | on the test site only these numbers are ever sent to (`guardPhone`); elsewhere it still limits who receives a message when it is set. |
 
-To go live: Meta approves the template, the owner runs the migration, sets the webhook secret and the template name, then
+To go live: Meta approves the template, the owner runs the migration, sets the template name (and the webhook secret when a webhook is used), then
 `AUTOMATION_MODE_CAREERS_WELCOME_WHATSAPP=live`. A first live check with the owner's own number comes before anyone else.
 
 ## Before the migration is run / before the careers site is updated
