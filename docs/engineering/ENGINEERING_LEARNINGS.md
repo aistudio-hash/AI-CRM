@@ -430,3 +430,9 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
   a `performance.now()` taken just before the loop was started. `dt = now - last` is then negative on the first frame; one canvas scene computed a
   radius from the running time, `arc()` threw on the negative radius and the loop never scheduled its next frame, so that industry's scene stayed
   blank. Clamp the step (`Math.max(0, …)`), in `src/components/quotations/proposalFx.ts`.
+
+### L-43 A message that waits for something else needs a run after that something arrives (verified, `api_integration.test.ts`, 23 Dec 2026)
+* **Trap:** the demo WhatsApp is queued by the Google Meet link, and was sent only right after the booking request and by the **daily** dispatch.
+  A Meet link that came late, or a webhook that answered 503 ("try again in 10 minutes"), therefore waited until the next morning, often after
+  the demo. The document said a 5-minute run sent it; the 5-minute route ran reminders only.
+* **Rule:** a retry delay in minutes needs a run every few minutes. `/internal/attendance/reminders` now retries the Google sync and the demo messages.

@@ -3319,6 +3319,9 @@ export const publicBookingSchema = z.object({
   website: z.string().max(200).optional()
 }).strict();
 export const publicBookingCancelSchema = z.object({ reason: optionalText(1000) }).strict();
+// the client's own demo (/book/demo/<token>, docs/DEMO_WHATSAPP.md)
+export const publicDemoSlotsQuerySchema = z.object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose a date.').refine(v => !Number.isNaN(Date.parse(v)), 'Choose a date.').optional() }).strict();
+export const publicDemoRescheduleSchema = z.object({ startsAt: isoInstant }).strict();
 export const bookingSlugSchema = z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9-]{2,62}[a-z0-9]$/, 'Unknown booking link.');
 // --- Candidate Portal abuse protection (docs/ABUSE_PROTECTION.md) ------------------------------------------------------------------------
 // POST /api/v1/candidate-auth/guard: the portal asks before a sign-in, a reset link or an application. The Turnstile token travels in the

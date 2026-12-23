@@ -3,6 +3,7 @@ import { getServiceClient, hasServiceClient } from '../db/supabase.js';
 import { WabastoreClient, wabastoreConfig, type MessageOutcome, type WabastoreFetch } from '../automations/subscriptionMessages.js';
 import { automationSettings } from '../automations/config.js';
 import { isStaging } from '../security/stagingGuard.js';
+import { demoRescheduleUrl } from './reschedule.js';
 
 /**
  * Demo WhatsApp: the client of a Business Associate demo gets the date, time, Business Associate and Google Meet link (docs/DEMO_WHATSAPP.md).
@@ -102,25 +103,16 @@ export function demoTime(iso: string, timeZone: string): string {
 /**
  * The template's parameters in order, never empty (WhatsApp refuses an empty parameter):
  *   BOOKED / RESCHEDULED  {{1}} client name, {{2}} date, {{3}} time, {{4}} Business Associate, {{5}} Meet link
- *   BOOKED also           {{6}} reschedule link, when DEMO_RESCHEDULE_URL is set
  *   CANCELLED             {{1}} client name, {{2}} the date and time they were told, {{3}} Business Associate
  */
-export function demoWhatsAppParameters(job: DemoWhatsAppJob, env: NodeJS.ProcessEnv = process.env): string[] {
+export function demoWhatsAppParameters(job: DemoWhatsAppJob): string[] {
   const name = (job.leadName ?? '').trim() || 'there';
   const ba = (job.baName ?? '').trim() || 'our team';
   const tz = job.timezone || 'Asia/Kolkata';
   const date = demoDate(job.startsAt, tz);
   const time = demoTime(job.startsAt, tz);
   if (job.kind === 'CANCELLED') return [name, `${date}, ${time}`, ba];
-  const params = [name, date, time, ba, (job.meetLink ?? '').trim() || 'your Business Associate will share the link'];
-  // {{6}} only on the confirmation (amuwa_demo_rescheduled has five) and only once the link is set, so a 5-parameter template keeps working
-  const reschedule = job.kind === 'BOOKED' ? demoRescheduleUrl(env) : null;
-  return reschedule ? [...params, reschedule] : params;
-}
-
-/** The "Reschedule Demo" link ({{6}}): one fixed page for every client, the Worker variable DEMO_RESCHEDULE_URL (https only). */
-export function demoRescheduleUrl(env: NodeJS.ProcessEnv = process.env): string | null {
-  return safeHookUrl(env.DEMO_RESCHEDULE_URL);
+  return [name, date, time, ba, (job.meetLink ?? '').trim() || 'your Business Associate will share the link'];
 }
 
 /** The request to Wabastore (same shape as the other WhatsApp messages; PROVISIONAL until Wabastore's send API is settled). */
@@ -181,7 +173,8 @@ const STAGE: Record<DemoWhatsAppKind, { code: string; status: string; event: str
  * already use. The top-level keys are theirs (name, phone, whatsapp_number, status, source, automation, event_key, stage_code), so the router
  * matches `stage_code` (DEMO_BOOKED / DEMO_RESCHEDULED / DEMO_CANCELLED) the same way; the demo's own values follow as flat fields for the
  * template, then the same in groups. `event_key` / `idempotencyKey` are the same on every attempt of this message: a retry after a timeout may
- * arrive twice, and the automation drops a key it has seen. `template_parameters` are the template's {{1}}.. in order.
+ * arrive twice, and the automation drops a key it has seen. `template_parameters` are the template's {{1}}.. in order;
+ * a booked or moved demo adds {{6}}, the client's own reschedule link (also `reschedule_link`).
  */
 export function demoWebhookPayload(job: DemoWhatsAppJob, now = new Date()): Record<string, unknown> {
   const tz = job.timezone || 'Asia/Kolkata';
@@ -191,6 +184,7 @@ export function demoWebhookPayload(job: DemoWhatsAppJob, now = new Date()): Reco
   const date = demoDate(job.startsAt, tz);
   const time = demoTime(job.startsAt, tz);
   const link = cancelled ? null : (job.meetLink ?? '').trim() || null;
+  const reschedule = cancelled ? null : demoRescheduleUrl(job.demoId);
   const key = `demo-whatsapp:${job.id}`;
   return {
     // the Automation Builder's keys (as server/automations/dispatcher.ts and server/invoices/whatsapp.ts send them)
@@ -224,11 +218,11 @@ export function demoWebhookPayload(job: DemoWhatsAppJob, now = new Date()): Reco
     product: job.serviceName ?? job.service ?? '',
     business_associate_name: (job.baName ?? '').trim(),
     google_meet_link: link ?? '',
-    reschedule_link: job.kind === 'BOOKED' ? demoRescheduleUrl() ?? '' : '',
+    reschedule_link: reschedule ?? '',
     sent_on_behalf_of: (job.baName ?? '').trim(),
     template_name: job.template.name,
     template_language: job.template.language,
-    template_parameters: demoWhatsAppParameters(job),
+    template_parameters: [...demoWhatsAppParameters(job), ...(reschedule ? [reschedule] : [])],
     // the same, grouped, with ids and exact times
     event: st.event,
     eventId: job.id,
@@ -258,6 +252,10 @@ export class WebhookDemoSender implements DemoWhatsAppSender {
     // allow-list (guardPhone) is not applied here. Every other sender keeps it. Outside staging AUTOMATION_TEST_RECIPIENTS still limits it.
     const tests = automationSettings().testRecipients;
     if (!isStaging() && tests && !tests.phones.has(job.to.slice(-10))) return { outcome: 'SKIPPED', detail: 'Not sent: this number is not in AUTOMATION_TEST_RECIPIENTS.' };
+    // the template has six variables: without the client's link it would be refused, or arrive with a gap
+    if (job.kind !== 'CANCELLED' && !demoRescheduleUrl(job.demoId)) {
+      return { outcome: 'FAILED', detail: 'The reschedule link could not be made: the server needs MEETING_LINK_SECRET (32 characters or more). Nothing was sent.' };
+    }
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), this.timeoutMs);
     try {
@@ -330,6 +328,15 @@ export async function runDemoWhatsApp(
   const db = opts.db ?? getServiceClient();
   const deadline = Date.now() + (opts.budgetMs ?? 25_000);
   try {
+    // the message carries the client's reschedule link: until that page's migration is run the messages wait, so no client gets a dead link
+    if (mode === 'live' && sender instanceof WebhookDemoSender) {
+      const page = await db.rpc('demo_public_get', { p_demo: '00000000-0000-0000-0000-000000000000' });
+      if (page.error && missingRpc(page.error)) {
+        const note = 'The demo reschedule migration (20270607000100) is not run on this database yet. The messages wait.';
+        trace('demo whatsapp not sent', { mode, reason: note });
+        return { ...out, note };
+      }
+    }
     const limit = opts.limit ?? 20;
     while (out.claimed < limit && Date.now() < deadline) {
       const claim = await db.rpc('demo_whatsapp_claim', { p_limit: Math.min(5, limit - out.claimed), p_mode: mode });
