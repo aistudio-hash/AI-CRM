@@ -63,6 +63,7 @@ import { clientForgotPassword } from './services/CustomerImportService.js';
 import { runSheetSync, sheetSyncKeyFrom, sheetSyncKeyHash } from './services/SheetSyncService.js';
 import { staffForgotPassword } from './services/StaffPasswordService.js';
 import { registerCandidate } from './services/CandidateRegistrationService.js';
+import { partnerRequestMailQuietly, submitPartnerRequest } from './careers/partnerRequests.js';
 import { requestInfo } from './http/context.js';
 import { deviceLabel, recordSecurityEvent, sessionClaims } from './security/events.js';
 import { reportServerError } from './monitoring.js';
@@ -634,6 +635,24 @@ app.post('/candidate-auth/register', async c => {
   // the welcome WhatsApp goes out right after the response (best effort; the scheduled run sends the rest)
   await afterResponse(c, careerWelcomeQuietly());
   return c.json(ok(registered), 201);
+});
+
+// A business partner request from the careers website (no account, so public). Limited per address, per e-mail and for the whole site, because it
+// notifies HR and can send one confirmation. The answer never says whether the number was already known.
+app.post('/partner-requests', async c => {
+  const body = await readJson(c);
+  const email = emailKey((body as { email?: unknown } | undefined)?.email);
+  await enforce(
+    [
+      { key: `partner:ip:${clientIp(c)}`, limit: limitOf('PARTNER_PER_IP_HOUR'), window: 3600 },
+      ...(email ? [{ key: `partner:email:${email}`, limit: limitOf('PARTNER_PER_EMAIL_DAY'), window: 86400 }] : []),
+      { key: 'partner:site', limit: limitOf('PARTNER_SITE_HOUR'), window: 3600 }
+    ],
+    'shared'
+  );
+  const saved = await submitPartnerRequest(body);
+  await afterResponse(c, saved.created ? partnerRequestMailQuietly(saved, 'RECEIVED') : Promise.resolve());
+  return c.json(ok({ received: true }), 201);
 });
 
 // The Candidate Portal asks here before it signs a candidate in, sends a reset link (both go to Supabase directly) or submits an

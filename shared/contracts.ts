@@ -11015,6 +11015,18 @@ export interface RecruiterTalentPool {
   kindCounts?: Record<TalentKind | 'NONE', number>;
 }
 
+// Business partner requests from the careers website (migration 20270608000200)
+// ---------------------------------------------------------------------------
+export type PartnerRequestStatus = 'NEW' | 'CALLED' | 'AGREED' | 'CLOSED';
+export interface PartnerRequest {
+  id: string; name: string; /** ten digits */ mobile: string; email: string | null; city: string;
+  who: 'AGENCY' | 'BUSINESS_OWNER' | 'NETWORK' | 'OTHER' | null; way: 'REFER' | 'SELL_SETUP' | 'NOT_SURE' | null;
+  status: PartnerRequestStatus; note: string; createdAt: string; handledAt: string | null; handledBy: string | null;
+  /** only in the answer to an update: the status is a new one */ changed?: boolean;
+}
+/** GET /recruiter/partner-requests */
+export interface PartnerRequestPage { items: PartnerRequest[]; total: number; page: number; counts: Record<PartnerRequestStatus, number> }
+
 // Developers > Bugs board, and the bug report sent to HR (20270504000100)
 // ---------------------------------------------------------------------------
 export interface BugBoardItem {

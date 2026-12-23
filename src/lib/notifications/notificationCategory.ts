@@ -20,7 +20,7 @@ const RULES: [RegExp, NotificationCategory][] = [
   // (20270609000200) SM_: the Sales Motivation achievements, target progress and reminders
   [/^SM_/, 'Sales'],
   [/^(CUSTOMER_|REASSIGN)/, 'Customers'],
-  [/^(RECRUIT|EMPLOYEE_|USER_|ROLE_CHANGED|TRAINING_|DEPARTMENT_|TEAM_|RECOGNITION_|PERFORMANCE_REVIEW_)/, 'HR'],
+  [/^(RECRUIT|PARTNER_REQUEST_|EMPLOYEE_|USER_|ROLE_CHANGED|TRAINING_|DEPARTMENT_|TEAM_|RECOGNITION_|PERFORMANCE_REVIEW_)/, 'HR'],
   // (20270328000100) DSW_: the Amuwa Design Studio weekly reports forwarded to HR / the Superadmin
   [/^(REPORT_|DAILY_REPORT_|TOP_PERFORMERS_|AI_STUDIO_REPORT_|AI_STUDIO_WEEKLY_REPORT|ADS_REPORT_|DSW_WEEKLY_REPORT_|CROC_ACTIVITY_REPORT_)/, 'Reports'],
   [/^(DEV_BUG_|ADS_ISSUE|ADS_CLIENT_|ADS_NOTICE)/, 'Issues'],
