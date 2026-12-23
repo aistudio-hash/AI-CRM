@@ -432,3 +432,37 @@ server. A version published with offers keeps exactly what was published.
   (`quotation_proposals.offer_decided`). The Business Associate can still change or remove it in the Client offer box.
 * Every product takes an offer up to 10 % without a separate limit; an approved limit below the offer still applies, and a line with its own
   discount takes none (no stacking). The server computes the amounts and enforces the deadline as before.
+
+## Motion: the opening, the industry scenes, the wrapped offer
+
+The client page is the same page with the same data and rules; this is how it moves. Nothing here asks the server for anything new (no research run, no
+new endpoint, no migration). Files: `src/components/quotations/proposalFx.ts` (canvas scenes, confetti, the flight to the cart; its own chunk, fetched
+after the page), `ProposalMotion.tsx` (the React pieces and the stylesheet), `ProposalOfferSheet.tsx` (the pop-up), `PublicProposalPage.tsx` (the page).
+No animation library was added: canvas 2D, CSS and the Web Animations API.
+
+* **The opening** (once per browser tab, `sessionStorage` key `pp-intro`): while the proposal loads, Amuwa's mark on a dark screen; then the business
+  name letter by letter over its industry scene; then the screen lifts and the hero makes its entrance. About 2.5 s; any tap, key or scroll lifts it at
+  once. It is decoration over the page (hidden from screen readers; the page is already underneath). Never in the Business Associate's preview.
+* **One scene per industry** behind the hero, in the opening, on the final-offer band and in the offer pop-up (`SCENES` in `proposalFx.ts`):
+  jewellery (turning stones, gold dust, a reflection), restaurant (warm lamps, leaves, citrus), bakery (sprinkles, hearts, doughnuts), salon (flowing
+  silk, falling petals), real estate (a skyline drawn in line, windows lighting), technology (a network that answers the pointer or a finger),
+  healthcare (a heartbeat, crosses), education (geometry, an atom, a paper plane), retail (tags, glints), fashion (cloth, glints), fitness (speed, a
+  racing pulse), manufacturing (meshed gears on a drawing grid), and a neutral one. A scene stops when it is off screen or the tab is hidden.
+* **The skin per industry** (`LOOKS` in `PublicProposalPage.tsx`, styled by `data-skin` in `ProposalMotion.tsx`): the shape of the hero's lower edge
+  (wave, curve, scallop, slant, circuit trace, notch), the corners of cards and buttons, a hairline inner frame (luxe), dashed borders (sweet), lit
+  edges and a monospace kicker (tech), hard shadows (plate), the motif printed faintly on the tinted sections, and how quickly things settle.
+* **On the way down**: section titles rise word by word; research cards tip up and their points arrive one by one; a line of light runs along each
+  problem-to-solution arrow; solution cards lean towards the mouse (or the finger while pressed); buttons answer a press with a ripple.
+* **+ Add to Cart**: the service moves into the quotation at once (unchanged), a pill flies from the button to the total in the cart dock, a line
+  confirms it ("… added to your quotation") and the totals count to their new value. The cart dock (total and View Your Offer) is a bar on a phone
+  and a floating card on a wide screen.
+* **View Your Offer**: with a live offer the pop-up opens **wrapped** ("Your personalised offer awaits", the real deadline, no figure). "Reveal Your
+  Offer" opens it: the industry's confetti, the quotation crossed out, the discount, the payable amount counting down to its new value, the saving
+  counting up, and a countdown that ticks every second from the offer's real deadline (`offer.until`). The price breakdown is folded under the buttons.
+  Opened once, it stays open for that tab. Without a live offer (none, or past its deadline) the pop-up is the plain summary as before: no wrapping, no
+  countdown, no invented figure. The amounts are still the page's estimate; the database computes them again when the client answers.
+* **Accepting**: confetti from both lower corners and a tick that draws itself.
+* **Reduced motion** (`prefers-reduced-motion: reduce`): no opening, no confetti, no flight; each scene is one still picture; every element is in its
+  final place; the offer opens straight to its figures. Everything works without any of the motion.
+* Tests: `supabase/tests/ui_proposal_site.test.mjs` (the opening and its single play, the scene drawn, the confirmation, the wrapped offer and its
+  figures, the live countdown, reduced motion, nothing fixed to the screen in the preview).
