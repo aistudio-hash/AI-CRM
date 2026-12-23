@@ -15,7 +15,7 @@ interface CareerMail {
   /** the candidate's name and the title of the job applied for (migration 20270606000200) */
   name?: string | null;
   role?: string | null;
-  /** when HR will call (CAREER_CALL_SCHEDULED, migration 20270608000300) */
+  /** when HR will call (CAREER_CALL_SCHEDULED, migration 20270608000300), or the time of the interview (migration 20270608000400) */
   at?: string | null;
   postingId?: string | null;
 }
@@ -44,7 +44,7 @@ const CANDIDATE_MAILS: Record<string, { template: string; subject: string; lines
       'We will e-mail you at every step, so there is nothing more you need to do right now.'],
   },
   CAREER_CALL_SCHEDULED: {
-    template: 'candidate-call-scheduled', subject: 'We will call you about your application – Amuwa Corporation', page: '/applications', action: 'See my application',
+    template: 'candidate-call-scheduled', subject: 'We will call you about your application{day} – Amuwa Corporation', page: '/applications', action: 'See my application',
     lines: ['Our recruitment team would like to speak with you about your application{role}. We will call you {when}, on the mobile number in your profile.',
       'Please keep your phone reachable, and find a quiet place if you can. If we gave you another time before, this one replaces it.'],
   },
@@ -89,19 +89,19 @@ const CANDIDATE_MAILS: Record<string, { template: string; subject: string; lines
     lines: ['There is an update on your application{role}.', 'Sign in to see where it stands now and what comes next.'],
   },
   'CAREER_INTERVIEW_UPDATED:PROPOSED': {
-    template: 'candidate-interview-time', subject: 'Please confirm a time for your interview – Amuwa Corporation', page: '/interviews', action: 'Answer the interview time',
-    lines: ['We would like to meet you! Our recruitment team has suggested a time for your interview{role}.',
+    template: 'candidate-interview-time', subject: 'Please confirm a time for your interview{day} – Amuwa Corporation', page: '/interviews', action: 'Answer the interview time',
+    lines: ['We would like to meet you! Our recruitment team has suggested a time for your interview{role}{on}.',
       'Please sign in to see the date, the time and the place. You can accept the time, or suggest another one if it does not suit you.'],
   },
   'CAREER_INTERVIEW_UPDATED:SCHEDULED': {
-    template: 'candidate-interview-booked', subject: 'Your interview is booked – Amuwa Corporation', page: '/interviews', action: 'See my interview',
-    lines: ['Your interview{role} is booked. We look forward to meeting you.',
+    template: 'candidate-interview-booked', subject: 'Your interview is booked{day} – Amuwa Corporation', page: '/interviews', action: 'See my interview',
+    lines: ['Your interview{role} is booked{on}. We look forward to meeting you.',
       'Please sign in to see the date, the time and the place, and keep a few minutes spare so you are not in a rush.',
       'All the best!'],
   },
   'CAREER_INTERVIEW_UPDATED:CANCELLED': {
-    template: 'candidate-interview-cancelled', subject: 'Your interview has been cancelled – Amuwa Corporation', page: '/interviews', action: 'Open my interviews',
-    lines: ['We are sorry: an interview for your application{role} has been cancelled. Please do not travel for it.', 'If a new time is set, we will e-mail you.'],
+    template: 'candidate-interview-cancelled', subject: 'Your interview has been cancelled{day} – Amuwa Corporation', page: '/interviews', action: 'Open my interviews',
+    lines: ['We are sorry: your interview{role}{on} has been cancelled. Please do not travel for it.', 'If a new time is set, we will e-mail you.'],
   },
   'CAREER_INTERVIEW_UPDATED:COMPLETED': {
     template: 'candidate-interview-done', subject: 'Thank you for attending your interview – Amuwa Corporation', page: '/applications', action: 'See my application',
@@ -150,6 +150,10 @@ const callTime = (at?: string | null) => {
   const f = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', ...o }).format(d);
   return `on ${f({ weekday: 'long', day: 'numeric', month: 'long' })} at ${f({ hour: 'numeric', minute: '2-digit', hour12: true })} (India time)`;
 };
+const validTime = (at?: string | null) => !!at && !Number.isNaN(new Date(at).getTime());
+/** ": Thu, 24 Dec, 4:30 pm" in a subject: tells two bookings apart, and Gmail then shows them as two e-mails (it groups equal subjects) */
+const shortTime = (at?: string | null) =>
+  validTime(at) ? `: ${new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(at!))}` : '';
 const forRole = (role?: string | null) => {
   const r = (role ?? '').replace(/\s+/g, ' ').trim();
   return r ? ` for the role of ${r}` : '';
@@ -176,9 +180,9 @@ export function careerMailContent(job: CareerMail, careersUrl = process.env.CARE
   if (m) {
     const link = base ? `${base}${m.page}` : '';
     const where = link ? `${m.action}: ${link}` : 'Sign in to the Amuwa candidate portal to see it.';
-    const body = [greeting(job.name), ...m.lines.map((l) => l.replace('{role}', () => forRole(job.role)).replace('{when}', () => callTime(job.at)))];
+    const body = [greeting(job.name), ...m.lines.map((l) => l.replace('{role}', () => forRole(job.role)).replace('{when}', () => callTime(job.at)).replace('{on}', () => (validTime(job.at) ? ` ${callTime(job.at)}` : '')))];
     return {
-      subject: m.subject,
+      subject: m.subject.replace('{day}', () => shortTime(job.at)),
       text: [...body, where, SIGN_OFF.join('\n'), automatic(m.about)].join('\n\n'),
       html: `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;color:#1f2a44;max-width:560px">${body.map((l) => `<p>${escapeHtml(l)}</p>`).join('')}`
         + `<p>${link ? `<a href="${escapeHtml(link)}" style="display:inline-block;background:#0f1d3a;color:#ffffff;text-decoration:none;font-weight:600;padding:11px 20px;border-radius:8px">${escapeHtml(m.action)}</a>` : escapeHtml(where)}</p>`

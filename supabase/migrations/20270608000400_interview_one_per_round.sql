@@ -8,7 +8,10 @@
 -- 3. private.interview_gate_problem no longer refuses a proposal while an interview is booked: the candidate may ask for another time, and the
 --    booked one stays until a new time is agreed. public.career_interview_propose carries the booked round, place and mode into the request.
 --
--- Latest bodies of all three functions: 20270501000300. Existing interviews are not changed. Safe to run twice; works with the old code.
+-- 4. public.career_mail_claim (latest body: 20270608000300) also returns the time of an interview, so the e-mail can name the day and the time. Two
+--    e-mails with the same subject were shown by Gmail as one conversation.
+--
+-- Latest bodies of the first three functions: 20270501000300. Existing interviews are not changed. Safe to run twice; works with the old code.
 -- =============================================================================
 create or replace function private.interview_gate_problem(a public.career_applications)
 returns text language plpgsql stable security definer set search_path = '' as $$
@@ -93,5 +96,26 @@ end $$;
 revoke all on function private.tg_interview_one_per_round() from public, anon, authenticated;
 drop trigger if exists career_interviews_one_per_round on public.career_interviews;
 create trigger career_interviews_one_per_round before insert on public.career_interviews for each row execute function private.tg_interview_one_per_round();
+
+create or replace function public.career_mail_claim(p_live boolean default false)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare result jsonb;
+begin
+ -- A worker that died after sending has an ambiguous delivery outcome. Do not resend automatically.
+ update public.career_mail_jobs set status='FAILED',finished_at=now() where status='SENDING' and claimed_at<now()-interval '10 minutes';
+ with next as (select id from public.career_mail_jobs where status='PENDING' order by id limit 10 for update skip locked),
+ claimed as (update public.career_mail_jobs j set status=case when p_live then 'SENDING' else 'DRY_RUN' end,claimed_at=now() from next where j.id=next.id returning j.*)
+ select coalesce(jsonb_agg(jsonb_build_object('id',c.id,'recipient',c.recipient,'kind',e.kind,
+          'step',case e.kind when 'CAREER_STAGE_CHANGED' then e.detail->>'after' when 'CAREER_INTERVIEW_UPDATED' then e.detail->>'status' end,
+          'title',case when e.kind='CAREER_NEW_ROLE' then e.detail->>'title' end,
+          'postingId',case when e.kind='CAREER_NEW_ROLE' then e.detail->>'posting_id' end,
+          'name',coalesce(nullif(btrim(ap.name),''),u.raw_user_meta_data->>'name'),'role',a.snapshot#>>'{job,title}','at',case when e.kind='CAREER_CALL_SCHEDULED' then e.detail->>'at'
+                 when e.kind='CAREER_INTERVIEW_UPDATED' then coalesce(e.detail->>'starts_at',(select to_jsonb(i.scheduled_at)#>>'{}' from public.career_interviews i where i.id=(e.detail->>'interview_id')::uuid)) end)),'[]')
+   into result from claimed c left join public.career_events e on e.id=c.event_id left join public.career_applications a on a.id=e.application_id
+        left join public.career_applicants ap on ap.id=c.applicant_id left join auth.users u on u.id=c.applicant_id;
+ return result;
+end $$;
+revoke all on function public.career_mail_claim(boolean) from public,anon,authenticated;
+grant execute on function public.career_mail_claim(boolean) to service_role;
 
 notify pgrst, 'reload schema';

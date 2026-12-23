@@ -175,6 +175,10 @@ set role authenticated;
 select career_interview_reply((select v from ipp where k = 'm2'), 'ACCEPT');
 reset role;
 select test.check((select count(*) = 1 from career_interviews where application_id = (select v from ip where k = 'app') and round = 'HR' and status = 'SCHEDULED'), 'a missed interview is replaced by the newly agreed time');
+begin;
+update career_mail_jobs set status = 'SENT' where status = 'PENDING' and event_id not in (select id from career_events where application_id = (select v from ip where k = 'app') order by created_at desc limit 1);
+select test.check((select bool_and((x ->> 'at')::timestamptz = pg_temp.slot(7, 15)) and count(*) = 1 from jsonb_array_elements(career_mail_claim(false)) x), 'the e-mail about the interview carries its time');
+rollback;
 
 \echo '   HR proposes a time, the candidate declines, HR proposes another, the candidate accepts'
 reset role;

@@ -66,6 +66,12 @@ const call = careerMailContent({ id: 'k', recipient: 'a@b.co', kind: 'CAREER_CAL
 check(/on Thursday,? 24 December at 11:00\s?am \(India time\)/i.test(call.text), 'the call e-mail says the day and the time in India', call.text);
 check(careerMailContent({ id: 'k', recipient: 'a@b.co', kind: 'CAREER_CALL_SCHEDULED', at: 'x' }, '').text.includes('We will call you soon,'), 'a missing time is not shown as an error');
 
+const slotA = careerMailContent({ id: 'k', recipient: 'a@b.co', kind: 'CAREER_INTERVIEW_UPDATED', step: 'SCHEDULED', at: '2026-12-24T11:00:00+00:00', role: 'Telecaller' }, '');
+const slotB = careerMailContent({ id: 'k', recipient: 'a@b.co', kind: 'CAREER_INTERVIEW_UPDATED', step: 'SCHEDULED', at: '2026-12-26T05:30:00+00:00', role: 'Telecaller' }, '');
+check(slotA.subject !== slotB.subject && /^Your interview is booked: Thu,? 24 Dec,? 4:30\s?pm – Amuwa Corporation$/i.test(slotA.subject), 'two bookings have two subjects, with the day and the time', slotA.subject);
+check(/Telecaller is booked on Thursday,? 24 December at 4:30\s?pm \(India time\)\./i.test(slotA.text), 'and the text names the time in India', slotA.text);
+check(careerMailContent({ id: 'k', recipient: 'a@b.co', kind: 'CAREER_INTERVIEW_UPDATED', step: 'SCHEDULED' }, '').subject === 'Your interview is booked – Amuwa Corporation', 'an older database without the time keeps a clean subject');
+
 // the first name and the role, when the database gives them (migration 20270606000200)
 const named = careerMailContent({ id: 'k', recipient: 'a@b.co', kind: 'CAREER_APPLICATION_SUBMITTED', name: ' Yash Khatra ', role: 'Sales & Support  Executive' }, 'https://careers.example.com');
 check(named.text.startsWith('Dear Yash,\n\nThank you for applying to Amuwa Corporation. We have received your application for the role of Sales & Support Executive.'), 'the e-mail greets by first name and names the role', named.text);
