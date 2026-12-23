@@ -92,4 +92,4 @@ and the message pointed at the wrong cause. The migration corrects only that lis
 `runCareerMailDispatch` (`server/automations/careerDispatcher.ts`) sends the waiting candidate e-mails, at most 10 a run. The twice-daily
 dispatch still calls it, and now the 5-minute run (`/internal/attendance/reminders`) does too, last, so it never delays the attendance
 reminders. While `CAREER_EMAIL_MODE` is off it makes no database call. Two runs at once cannot take the same e-mail (`career_mail_claim` locks
-the rows it takes). A failed send is not retried automatically, as before.
+the rows it takes; it takes them by id, which is random, so not oldest first). A failed send is not retried automatically, as before.
