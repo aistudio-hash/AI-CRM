@@ -1,11 +1,13 @@
 /**
- * The moving pictures of the client's proposal (PublicProposalPage): one animated scene per industry behind the hero, the celebration burst
- * (offer reveal, acceptance) and the pill that flies to the cart. Decoration only: loaded after the page (dynamic import), drawn on a canvas
- * nothing else depends on, paused when off screen or in a hidden tab, and replaced by one still frame when the visitor asked for less motion.
- * No library: canvas 2D and the Web Animations API.
+ * The moving pictures of the client's proposal (PublicProposalPage): one animated scene per industry behind the hero, the few particles that
+ * drift behind the page, the celebration burst (offer reveal, acceptance) and the pill that flies to the cart. Decoration only: loaded after
+ * the page (dynamic import), drawn on canvases nothing else depends on, paused when off screen or in a hidden tab, and replaced by one still
+ * frame when the visitor asked for less motion. No library: WebGL for the material (proposalShaders.ts), canvas 2D for what floats over it.
+ * A phone paints fewer pixels, fewer particles and half the frames; a device that cannot keep up is given less until it can.
  */
+import { paint as paintMaterial } from './proposalShaders';
 
-export interface FxOptions { preset: string; accent: string; primary: string }
+export interface FxOptions { preset: string; accent: string; primary: string; deep: [string, string, string]; glow: string }
 type Ctx = CanvasRenderingContext2D;
 interface Pointer { x: number; y: number; px: number; py: number; on: boolean; scroll: number }
 type Layer = (c: Ctx, t: number, dt: number, p: Pointer) => void;
@@ -38,6 +40,32 @@ const SHAPES: Record<string, (c: Ctx, s: number, col: string) => void> = {
     c.moveTo(-0.28 * s, -0.42 * s); c.lineTo(-0.16 * s, -0.15 * s); c.lineTo(0, -0.42 * s); c.lineTo(0.16 * s, -0.15 * s); c.lineTo(0.28 * s, -0.42 * s);
     c.moveTo(-0.16 * s, -0.15 * s); c.lineTo(0, 0.55 * s); c.lineTo(0.16 * s, -0.15 * s);
     c.globalAlpha *= 0.6; c.stroke();
+  },
+  // a brilliant seen from above: table, stars, kites and girdle, each facet catching the light at its own angle as the stone turns
+  gem: (c, s, col) => {
+    const m = c.getTransform(); const turn = Math.atan2(m.b, m.a);
+    const at = (r: number, a: number): [number, number] => [Math.cos(a) * s * r, Math.sin(a) * s * r];
+    const lit = (k: number, i: number) => 0.34 + 0.66 * Math.pow(Math.abs(Math.sin(k * 2.4 + turn * 5 + i)), 2);
+    const face = (pts: [number, number][], l: number, tint: string) => {
+      c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath();
+      c.fillStyle = 'rgba(120,138,180,.6)'; c.fill(); const a = c.globalAlpha; c.globalAlpha = a * l; c.fillStyle = tint; c.fill(); c.globalAlpha = a;
+    };
+    for (let i = 0; i < 8; i++) {
+      const a = (i * TAU) / 8, b = a + TAU / 8, h = a + TAU / 16;
+      face([at(0.5, a), at(0.5, h), at(0.35, h)], lit(a, 0.4), '#fff'); face([at(0.5, h), at(0.5, b), at(0.35, h)], lit(h, 1.7), col);
+      face([at(0.27, a), at(0.35, h), at(0.5, a), at(0.35, h - TAU / 8)], lit(a, 2.6), i % 2 ? '#fff' : col); face([at(0.27, a), at(0.27, b), at(0.35, h)], lit(b, 3.9), '#DDEBFF');
+      face([[0, 0], at(0.27, a), at(0.27, b)], lit(h, 5.1) * 0.8, i % 2 ? '#fff' : '#E6F0FF');
+    }
+    c.beginPath(); for (let i = 0; i < 16; i++) c.lineTo(...at(0.5, (i * TAU) / 16)); c.closePath(); c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = Math.max(0.6, s * 0.012); c.stroke();
+    // now and then a facet throws the light straight back
+    const flash = Math.pow(Math.abs(Math.sin(turn * 7)), 10);
+    if (s > 16 && flash > 0.05) { c.save(); c.rotate(-turn); c.translate(-s * 0.16, -s * 0.2); c.globalAlpha *= flash; SHAPES.flare(c, s * 0.62, col); c.restore(); }
+  },
+  // a light flare: a hot core and four long rays
+  flare: (c, s, col) => {
+    const g = c.createRadialGradient(0, 0, 0, 0, 0, s * 0.32); g.addColorStop(0, '#fff'); g.addColorStop(0.25, col); g.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = g; c.beginPath(); c.arc(0, 0, s * 0.32, 0, TAU); c.fill();
+    c.fillStyle = '#fff'; for (const [rx, ry] of [[1, 0.018], [0.018, 1]]) { c.beginPath(); c.ellipse(0, 0, s * rx, Math.max(0.5, s * ry), 0, 0, TAU); c.fill(); }
   },
   // a four-point glint
   spark: (c, s, col) => {
@@ -99,6 +127,7 @@ interface Floater {
   /** twinkles */ tw?: number;
   /** drifts sideways */ sway?: number;
   /** adds light instead of covering */ add?: boolean;
+  /** solid enough to hide a word: kept to the right, away from the text column */ aside?: boolean;
   /** depth, 0 far to 1 near: how much it moves with the pointer and the scroll */ z?: [number, number];
 }
 interface Sprite { f: Floater; x: number; y: number; vx: number; vy: number; s: number; a: number; va: number; ph: number; al: number; col: string; z: number }
@@ -125,7 +154,8 @@ function floaters(fs: Floater[], w: number, h: number): Layer {
       const m = p.s * 1.6;
       if (p.y < -m) p.y = h + m; else if (p.y > h + m) p.y = -m;
       if (p.x < -m) p.x = w + m; else if (p.x > w + m) p.x = -m;
-      const al = f.tw ? p.al * (0.5 + 0.5 * Math.sin(t * f.tw + p.ph * 7)) : p.al;
+      const from = w < 700 ? 0.68 : 0.5;
+      const al = (f.tw ? p.al * (0.5 + 0.5 * Math.sin(t * f.tw + p.ph * 7)) : p.al) * (f.aside ? Math.min(1, Math.max(0, (p.x / w - from) / 0.14)) : 1);
       if (al < 0.02) continue;
       c.save();
       c.translate(p.x - (ptr.x - 0.5) * p.z * 36, p.y - (ptr.y - 0.5) * p.z * 20 - ptr.scroll * p.z * 0.12);
@@ -391,7 +421,19 @@ const gears = (col: string): LayerFactory => (w, h) => {
   return (c, t) => {
     c.strokeStyle = col; c.lineJoin = 'round';
     for (const g of gs) {
-      c.save(); c.translate(g.x, g.y); c.rotate(g.dir * t * 0.1 * (18 / g.n) + g.off);
+      c.save(); c.translate(g.x, g.y);
+      // cast and machined: the teeth turn, the light on the metal stays where the lamp is
+      if (typeof c.createConicGradient === 'function') {
+        const turn = g.dir * t * 0.1 * (18 / g.n) + g.off; const k = c.createConicGradient(-0.9, 0, 0);
+        for (const [at, l] of [[0, 178], [0.12, 74], [0.27, 128], [0.42, 58], [0.55, 150], [0.7, 66], [0.86, 118], [1, 178]]) k.addColorStop(at, `rgb(${l * 0.86 | 0},${l * 0.95 | 0},${l * 1.05 | 0})`);
+        c.save(); c.rotate(turn); path(c, g.r, g.n); c.restore();
+        c.shadowColor = 'rgba(0,0,0,.6)'; c.shadowBlur = 16; c.shadowOffsetY = 6; c.globalAlpha = 0.92; c.fillStyle = k; c.fill('evenodd');
+        c.shadowColor = 'transparent'; c.globalAlpha = 0.5; c.lineWidth = 1; c.strokeStyle = 'rgba(255,255,255,.55)'; c.stroke();
+        c.save(); c.rotate(turn); c.globalAlpha = 0.55; c.fillStyle = 'rgba(8,12,17,.9)';
+        for (let i = 0; i < 6; i++) { const a = (i * TAU) / 6; c.beginPath(); c.arc(Math.cos(a) * g.r * 0.56, Math.sin(a) * g.r * 0.56, g.r * 0.12, 0, TAU); c.fill(); }
+        c.restore(); c.restore(); continue;
+      }
+      c.rotate(g.dir * t * 0.1 * (18 / g.n) + g.off);
       c.globalAlpha = 0.34; c.lineWidth = 1.5; path(c, g.r, g.n); c.stroke();
       c.globalAlpha = 0.2; c.lineWidth = 1; c.beginPath();
       for (let i = 0; i < 6; i++) { const a = (i * TAU) / 6; c.moveTo(Math.cos(a) * g.r * 0.3, Math.sin(a) * g.r * 0.3); c.lineTo(Math.cos(a) * g.r * 0.8, Math.sin(a) * g.r * 0.8); }
@@ -403,6 +445,28 @@ const gears = (col: string): LayerFactory => (w, h) => {
 
 /* ---------------------------------------------------------------- one scene per industry */
 interface SceneSpec { back?: LayerFactory[]; f: Floater[]; front?: LayerFactory[] }
+/** What floats over the painted material (the material itself carries the light, so there is less of it than in the drawn scenes below). */
+const OVER: Record<string, (o: FxOptions) => SceneSpec> = {
+  jewellery: o => ({ f: [dust(['#FFF1C2', o.glow, '#FFD777'], 64), { shape: 'gem', n: 5, s: [22, 58], aside: true, al: [0.9, 1], col: ['#FFE9AE', '#CFE4FF'], vy: [-9, -3], vx: [-3, 3], spin: 0.22, sway: 4, z: [0.5, 1] },
+    { shape: 'flare', n: 9, s: [12, 30], al: [0.7, 1], col: [o.glow], vy: [-5, -1], tw: 1.9, add: true, z: [0.3, 0.9] }] }),
+  restaurant: o => ({ f: [{ shape: 'orb', n: 30, s: [2.5, 7], al: [0.5, 1], col: [o.glow, '#FF9A3C', '#FFC15E'], vy: [-34, -10], vx: [-6, 6], tw: 1.7, sway: 16, add: true, z: [0.2, 1] },
+    { shape: 'leaf', n: 4, s: [12, 22], al: [0.55, 0.85], col: ['#B9C77A', '#8FA052'], vy: [-10, -4], vx: [-5, 5], spin: 0.4, flip: 0.6, sway: 9, z: [0.6, 1] }] }),
+  bakery: o => ({ f: [{ shape: 'sprinkle', n: 20, s: [8, 15], al: [0.75, 1], col: ['#FFFFFF', '#FFE08A', '#BDF0DC', '#FFC2D6', '#D9CBFF'], vy: [8, 24], vx: [-6, 6], spin: 1.1, sway: 10, z: [0.3, 1] },
+    { shape: 'heart', n: 5, s: [14, 26], al: [0.65, 0.95], col: ['#FFFFFF', '#FFC2D6'], vy: [-13, -5], spin: 0.2, sway: 11, z: [0.5, 1] }, { shape: 'donut', n: 6, s: [28, 48], aside: true, al: [0.85, 1], col: ['#FFB3C8', '#C98A5E', '#FFD9A0'], vy: [-9, -3], spin: 0.4, sway: 9, z: [0.6, 1] },
+    { shape: 'flare', n: 5, s: [8, 16], al: [0.5, 0.9], col: [o.glow], vy: [-4, -1], tw: 1.6, add: true }] }),
+  salon: o => ({ f: [{ shape: 'petal', n: 11, s: [12, 26], al: [0.75, 1], col: ['#F2A9AE', '#F7C8BF', '#E58E98', '#FFE0D6'], vy: [9, 24], vx: [5, 17], spin: 0.8, flip: 0.9, sway: 14, z: [0.4, 1] },
+    { shape: 'petal', n: 3, s: [52, 86], al: [0.14, 0.26], col: ['#FFC9C2'], vy: [14, 26], vx: [10, 20], spin: 0.4, flip: 0.5, sway: 16, z: [1, 1] }, dust([o.glow, '#FFD0B8'], 40), { shape: 'flare', n: 5, s: [10, 20], al: [0.5, 0.9], col: [o.glow], tw: 1.5, add: true }] }),
+  realestate: o => ({ f: [dust([o.glow, o.accent], 34), { shape: 'flare', n: 5, s: [10, 26], al: [0.6, 1], col: [o.glow], vy: [-2, 0], vx: [-1, 1], tw: 1.2, add: true }] }),
+  technology: o => ({ back: [network('#9FB0FF', o.glow)], f: [{ shape: 'orb', n: 12, s: [3, 9], al: [0.5, 1], col: [o.glow, '#B79BFF'], vy: [-16, -5], tw: 1.6, sway: 8, add: true, z: [0.2, 1] }, { shape: 'hex', n: 4, s: [30, 64], al: [0.3, 0.55], col: [o.glow, '#C2ADFF'], vy: [-7, -2], spin: 0.16, flip: 0.35, z: [0.5, 1] }] }),
+  healthcare: o => ({ f: [{ shape: 'orb', n: 9, s: [14, 46], al: [0.1, 0.24], col: ['#CFFFF4', '#FFFFFF'], vy: [-9, -3], sway: 8, add: true, z: [0.2, 0.7] }, { shape: 'plus', n: 6, s: [9, 18], al: [0.45, 0.85], col: ['#FFFFFF', o.glow], vy: [-12, -4], vx: [-3, 3], spin: 0.12, sway: 6, z: [0.5, 1] },
+    dust(['#FFFFFF', o.glow], 24)] }),
+  education: o => ({ f: [{ shape: 'star', n: 9, s: [7, 15], al: [0.7, 1], col: [o.glow, '#fff'], vy: [-7, -2], tw: 1.8, spin: 0.4, z: [0.2, 0.9] }, dust(['#fff', o.glow], 22)], front: [plane()] }),
+  retail: o => ({ f: [{ shape: 'flare', n: 9, s: [10, 26], al: [0.6, 1], col: [o.glow, '#fff'], vy: [-6, -2], tw: 1.9, add: true, z: [0.2, 1] }, { shape: 'rect', n: 14, s: [6, 13], al: [0.55, 0.95], col: [o.glow, '#FF9AA8', '#fff'], vy: [8, 22], vx: [-7, 7], spin: 1, flip: 1.1, sway: 12, z: [0.4, 1] }, dust([o.glow], 20)] }),
+  fashion: o => ({ f: [dust(['#fff', o.glow], 52), { shape: 'flare', n: 6, s: [10, 24], al: [0.5, 1], col: [o.glow], vy: [-3, -1], tw: 1.4, add: true, z: [0.2, 0.9] }] }),
+  manufacturing: o => ({ back: [gears('rgba(255,255,255,.85)')], f: [{ shape: 'orb', n: 26, s: [1.8, 4.5], al: [0.6, 1], col: [o.glow, '#FF9A3C', '#FFE7B8'], vy: [-46, -14], vx: [-10, 10], tw: 2.6, sway: 12, add: true, z: [0.3, 1] }] }),
+  fitness: o => ({ back: [streaks(o.glow)], f: [{ shape: 'orb', n: 24, s: [2, 6], al: [0.5, 1], col: [o.glow, '#FF7A1A'], vy: [-44, -14], vx: [2, 18], tw: 2.2, sway: 10, add: true, z: [0.2, 1] }], front: [ecg('#FFFFFF', 0.86, 0.34, 1)] }),
+  general: o => ({ f: [dust(['#fff', o.glow], 40), { shape: 'flare', n: 6, s: [10, 22], al: [0.5, 0.95], col: [o.glow], vy: [-4, -1], tw: 1.5, add: true, z: [0.2, 0.9] }] })
+};
 const dust = (col: string[], n: number): Floater => ({ shape: 'dot', n, s: [0.7, 1.9], al: [0.35, 0.95], col, vy: [-15, -4], vx: [-4, 4], tw: 1.6, sway: 6, add: true, z: [0.1, 0.6] });
 const SCENES: Record<string, (o: FxOptions) => SceneSpec> = {
   // the showcase: stones turning in the light, gold dust, a reflection passing over
@@ -498,53 +562,94 @@ const SCENES: Record<string, (o: FxOptions) => SceneSpec> = {
   })
 };
 
+/** The particles that drift behind the page's own (light) background: few, faint, in the industry's colours. */
+const DRIFT: Record<string, [string, number, [number, number], number?][]> = {
+  jewellery: [['diamond', 4, [16, 30], 0.35], ['spark', 9, [8, 16]]], fashion: [['spark', 8, [8, 16]], ['ring', 4, [20, 50]]], restaurant: [['leaf', 5, [14, 26], 0.4], ['orb', 7, [8, 22]]],
+  bakery: [['sprinkle', 12, [8, 14]], ['heart', 5, [12, 22]], ['donut', 3, [22, 38]]], salon: [['petal', 10, [12, 24], 0.8]], realestate: [['square', 6, [18, 46]], ['spark', 6, [7, 13]]],
+  healthcare: [['plus', 7, [9, 18]], ['ring', 5, [16, 40]]], education: [['tri', 5, [16, 34]], ['square', 4, [14, 28]], ['star', 6, [8, 14]]], retail: [['tag', 4, [20, 34]], ['spark', 8, [8, 16]]],
+  technology: [['hex', 6, [18, 46], 0.3], ['plus', 8, [6, 10]]], manufacturing: [['hex', 7, [16, 40]], ['dot', 9, [1.5, 3]]], fitness: [['dot', 12, [2, 4]], ['ring', 4, [20, 54]]], general: [['spark', 8, [8, 15]], ['ring', 5, [16, 40]]]
+};
+export function startDrift(canvas: HTMLCanvasElement, o: FxOptions): () => void {
+  const f: Floater[] = (DRIFT[o.preset] ?? DRIFT.general).map(([shape, n, s, flip]) => ({ shape, n: n * 0.6, s, al: [0.12, 0.3], col: [o.accent, o.primary, o.deep[2]], vy: [-12, -4], vx: [-5, 5], spin: 0.25, flip, sway: 8, z: [0.3, 1] }));
+  return run(canvas, o, { f }, null);
+}
+
 /** Starts the industry's scene on the canvas (sized by CSS). Returns the function that stops it. */
 export function startScene(canvas: HTMLCanvasElement, o: FxOptions): () => void {
+  return run(canvas, o, (SCENES[o.preset] ?? SCENES.general)(o), (OVER[o.preset] ?? OVER.general)(o));
+}
+
+function run(canvas: HTMLCanvasElement, o: FxOptions, drawn: SceneSpec, over: SceneSpec | null): () => void {
   const ctx = canvas.getContext('2d');
   if (!ctx) return () => undefined;
-  const spec = (SCENES[o.preset] ?? SCENES.general)(o);
   const frozen = still();
   const ptr: Pointer = { x: 0.5, y: 0.5, px: 0, py: 0, on: false, scroll: 0 };
-  let w = 0, h = 0, dpr = 1, raf = 0, last = 0, t = 0, seen = true, running = false;
+  const aim = { x: 0.5, y: 0.5 };
+  let w = 0, h = 0, dpr = 1, raf = 0, last = 0, t = 0, seen = true, running = false, small = false;
+  // the material: still compiling, painting, or not available here (then the drawn set pieces are the scene)
+  let material: 'wait' | 'on' | 'off' = over ? 'wait' : 'off';
+  let quality = 1, slow = 0, frames = 0, waited = 0, stopped = false;
   let layers: Layer[] = [];
+  const build = () => { const s = material === 'on' && over ? over : material === 'off' ? drawn : null; layers = s ? [...(s.back ?? []).map(f => f(w, h)), floaters(s.f, w, h), ...(s.front ?? []).map(f => f(w, h))] : []; };
   const size = () => {
     const r = canvas.getBoundingClientRect();
     if (r.width < 2 || r.height < 2) return;
     // a phone's address bar changes the height a little: keep the picture, only refit the canvas
     const rebuild = !layers.length || Math.abs(r.width - w) > 2 || Math.abs(r.height - h) > 120;
-    dpr = Math.min(window.devicePixelRatio || 1, r.width < 700 ? 1.5 : 2);
+    small = window.innerWidth < 700;
+    dpr = Math.min(window.devicePixelRatio || 1, small ? 1.5 : 2);
     w = r.width; h = r.height; canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
-    if (rebuild) layers = [...(spec.back ?? []).map(f => f(w, h)), floaters(spec.f, w, h), ...(spec.front ?? []).map(f => f(w, h))];
-    if (frozen) paint(0);
+    if (rebuild) build();
+    if (frozen || !running) paint(0);
+  };
+  const base = () => {
+    if (material === 'off' || !over) return;
+    // soft pictures: painted small and stretched (a phone's hero is about 80,000 pixels, a wide screen's about 400,000)
+    const k = Math.min(1, Math.sqrt((small ? 80000 : 400000) * quality / (w * h)));
+    const gw = Math.max(16, Math.round(w * k)), gh = Math.max(16, Math.round(h * k));
+    const pic = paintMaterial({ preset: o.preset, deep: o.deep, glow: o.glow }, gw, gh, (frozen ? 6 : t) + 8, ptr.x, ptr.y);
+    if (pic === 'wait') return;
+    if (pic === 'no') { material = 'off'; build(); return; }
+    if (material === 'wait') { material = 'on'; build(); }
+    ctx.imageSmoothingQuality = 'high'; ctx.drawImage(pic, 0, pic.height - gh, gw, gh, 0, 0, w, h);
   };
   const paint = (dt: number) => {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+    base();
     for (const l of layers) { ctx.save(); l(ctx, frozen ? 6 : t, dt, ptr); ctx.restore(); }
+    // less motion: one picture, painted when the material is ready
+    if (frozen && material === 'wait' && waited++ < 100 && !stopped) window.setTimeout(() => { if (!stopped) paint(0); }, 60);
   };
   const frame = (now: number) => {
-    const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; t += dt;
-    ptr.scroll = Math.max(0, -canvas.getBoundingClientRect().top);
-    paint(dt);
     raf = running ? requestAnimationFrame(frame) : 0;
+    const gap = now - last;
+    // a phone, and the particles behind the page, move at half the frames: they drift, and the battery matters more
+    if (gap < (small || !over ? 30 : 12)) return;
+    last = now; const dt = Math.max(0, Math.min(0.05, gap / 1000)); t += dt;
+    // a device that cannot keep up: fewer pixels, then fewer still
+    if (++frames > 20 && gap < 400) { slow = slow * 0.95 + gap * 0.05; if (slow > 48 && quality > 0.2) { quality *= 0.6; slow = 30; frames = 0; } }
+    ptr.scroll = over ? Math.max(0, -canvas.getBoundingClientRect().top) : window.scrollY * 0.5;
+    ptr.x += (aim.x - ptr.x) * Math.min(1, dt * 5); ptr.y += (aim.y - ptr.y) * Math.min(1, dt * 5);
+    paint(dt);
   };
   const play = () => {
     const want = seen && !document.hidden && !frozen;
-    if (want && !running) { running = true; last = performance.now(); raf = requestAnimationFrame(frame); } else if (!want && running) { running = false; cancelAnimationFrame(raf); }
+    if (want && !running) { running = true; last = performance.now(); frames = 0; slow = 0; raf = requestAnimationFrame(frame); } else if (!want && running) { running = false; cancelAnimationFrame(raf); }
   };
   const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(size) : null;
   ro?.observe(canvas);
   const io = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver(es => { seen = es[es.length - 1].isIntersecting; play(); }) : null;
   io?.observe(canvas);
   const host = canvas.parentElement;
-  const move = (e: PointerEvent) => { const r = canvas.getBoundingClientRect(); ptr.px = e.clientX - r.left; ptr.py = e.clientY - r.top; ptr.x = ptr.px / r.width; ptr.y = ptr.py / r.height; ptr.on = true; };
-  const leave = () => { ptr.on = false; ptr.x = 0.5; ptr.y = 0.5; };
+  const move = (e: PointerEvent) => { const r = canvas.getBoundingClientRect(); ptr.px = e.clientX - r.left; ptr.py = e.clientY - r.top; aim.x = ptr.px / r.width; aim.y = ptr.py / r.height; ptr.on = true; };
+  const leave = () => { ptr.on = false; aim.x = 0.5; aim.y = 0.5; };
   host?.addEventListener('pointermove', move, { passive: true });
   host?.addEventListener('pointerleave', leave);
   host?.addEventListener('pointercancel', leave);
   document.addEventListener('visibilitychange', play);
   size(); play();
   return () => {
-    running = false; cancelAnimationFrame(raf); ro?.disconnect(); io?.disconnect(); document.removeEventListener('visibilitychange', play);
+    stopped = true; running = false; cancelAnimationFrame(raf); ro?.disconnect(); io?.disconnect(); document.removeEventListener('visibilitychange', play);
     host?.removeEventListener('pointermove', move); host?.removeEventListener('pointerleave', leave); host?.removeEventListener('pointercancel', leave);
   };
 }
@@ -617,12 +722,12 @@ export function burst(canvas: HTMLCanvasElement, o: BurstOptions): void {
 
 /* ---------------------------------------------------------------- the pill that flies to the cart */
 /** A small pill travels on an arc from one place on the screen to another (the added service going to the cart), then is removed. */
-export function flyTo(from: DOMRect, to: DOMRect, o: { label: string; bg: string; fg: string; host?: Element | null }): void {
+export function flyTo(from: DOMRect, to: DOMRect, o: { label: string; bg: string; fg: string; host?: Element | null; glow?: string; /** when it reaches the other end */ onLand?: () => void }): void {
   if (still() || typeof document === 'undefined') return;
   const el = document.createElement('div');
   el.textContent = o.label; el.setAttribute('aria-hidden', 'true');
   Object.assign(el.style, { position: 'fixed', left: '0', top: '0', zIndex: '70', pointerEvents: 'none', padding: '9px 14px', borderRadius: '999px', background: o.bg, color: o.fg,
-    fontWeight: '700', fontSize: '13px', lineHeight: '1', whiteSpace: 'nowrap', maxWidth: '70vw', overflow: 'hidden', textOverflow: 'ellipsis', boxShadow: '0 12px 30px -8px rgba(0,0,0,.5)', willChange: 'transform, opacity' });
+    fontWeight: '700', fontSize: '13px', lineHeight: '1', whiteSpace: 'nowrap', maxWidth: '70vw', overflow: 'hidden', textOverflow: 'ellipsis', boxShadow: `0 12px 30px -8px rgba(0,0,0,.5)${o.glow ? `, 0 0 26px 3px ${o.glow}` : ''}`, willChange: 'transform, opacity' });
   (o.host ?? document.body).appendChild(el);
   if (typeof el.animate !== 'function') { el.remove(); return; }
   const w = el.offsetWidth, hh = el.offsetHeight;
@@ -636,5 +741,5 @@ export function flyTo(from: DOMRect, to: DOMRect, o: { label: string; bg: string
     frames.push({ transform: `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) scale(${(k < 0.15 ? 0.7 + k * 2.4 : 1.06 - (k - 0.15) * 0.5).toFixed(3)})`, opacity: k < 0.1 ? k * 10 : k > 0.85 ? 1 - (k - 0.85) * 4 : 1 });
   }
   const anim = el.animate(frames, { duration: 760, easing: 'cubic-bezier(.45,.05,.3,1)' });
-  anim.onfinish = () => el.remove(); anim.oncancel = () => el.remove();
+  anim.onfinish = () => { el.remove(); o.onLand?.(); }; anim.oncancel = () => el.remove();
 }
