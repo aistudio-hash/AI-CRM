@@ -20530,6 +20530,133 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   await db.query(`delete from public.notifications where title = 'SMC Api notice'`);
 }
 
+// ---- Sales Motivation stage 4: the Super Admin's settings and the leaderboard (20270612000100)
+{
+  let r = await api(null, 'GET', '/sales-motivation/leaderboard');
+  check(r.status === 401, 'sales motivation admin: 401 signed out', r);
+  // settings, targets and rules are the Managing Director's
+  for (const who of ['dh', 'th', 'a', 'sm', 'tc']) {
+    r = await api(who, 'GET', '/sales-motivation/settings');
+    check(r.status === 403, `sales motivation admin: ${who} cannot read the settings (403)`, r);
+  }
+  r = await api('dh', 'PATCH', '/sales-motivation/settings', { enabled: false });
+  check(r.status === 403, 'sales motivation admin: a Department Head cannot change the settings (403)', r);
+  r = await api('th', 'POST', '/sales-motivation/targets', { salesRole: 'SALES_EXECUTIVE', metric: 'DEMOS_COMPLETED', dailyValue: 3 });
+  check(r.status === 403, 'sales motivation admin: a Team Lead cannot set a target (403)', r);
+  r = await api('a', 'PATCH', '/sales-motivation/rules/DEMO_COMPLETED', { points: 99 });
+  check(r.status === 403, 'sales motivation admin: a member cannot change a rule (403)', r);
+  r = await api('sa', 'GET', '/sales-motivation/settings');
+  check(r.status === 200 && typeof r.json.data.enabled === 'boolean' && r.json.data.emailEnabled === false && r.json.data.dailyCap >= 1, 'sales motivation admin: the Managing Director reads the settings', r);
+  const before = r.json.data;
+  r = await api('sa', 'PATCH', '/sales-motivation/settings', { dailyCap: 7, cooldownMinutes: 30 });
+  check(r.status === 200 && r.json.data.dailyCap === 7 && r.json.data.cooldownMinutes === 30, 'sales motivation admin: the settings are changed', r);
+  r = await api('sa', 'PATCH', '/sales-motivation/settings', { dailyCap: before.dailyCap, cooldownMinutes: before.cooldownMinutes });
+  check(r.status === 200 && r.json.data.dailyCap === before.dailyCap, 'sales motivation admin: and put back', r);
+  r = await api('sa', 'PATCH', '/sales-motivation/settings', {});
+  check(r.status === 422, 'sales motivation admin: nothing to change (422)', r);
+  r = await api('sa', 'PATCH', '/sales-motivation/settings', { emailEnabled: true });
+  check(r.status === 422, 'sales motivation admin: e-mail cannot be switched on yet (422)', r);
+  r = await api('sa', 'PATCH', '/sales-motivation/settings', { dailyCap: 50 });
+  check(r.status === 422, 'sales motivation admin: a daily limit of 50 (422)', r);
+  r = await api('sa', 'PATCH', '/sales-motivation/settings', { quietStart: '25:00' });
+  check(r.status === 422, 'sales motivation admin: a time of 25:00 (422)', r);
+  r = await api('sa', 'PATCH', '/sales-motivation/settings', { enabled: true, unknown: 1 });
+  check(r.status === 422, 'sales motivation admin: an unknown setting (422)', r);
+
+  r = await api('sa', 'POST', '/sales-motivation/targets', { salesRole: 'SALES_EXECUTIVE', metric: 'DEMOS_COMPLETED', dailyValue: 3 });
+  check(r.status === 200 && r.json.data.dailyValue === 3 && r.json.data.effectiveTo === null, 'sales motivation admin: a target is set', r);
+  r = await api('sa', 'GET', '/sales-motivation/targets');
+  check(r.status === 200 && r.json.data.some((t: any) => t.salesRole === 'SALES_EXECUTIVE' && t.metric === 'DEMOS_COMPLETED' && t.dailyValue === 3), 'sales motivation admin: it is listed', r);
+  r = await api('sa', 'POST', '/sales-motivation/targets', { salesRole: 'TELECALLER', metric: 'CALLS', dailyValue: 10 });
+  check(r.status === 422, 'sales motivation admin: the Telecaller call target is not set here (422)', r);
+  r = await api('sa', 'POST', '/sales-motivation/targets', { salesRole: 'SALES_EXECUTIVE', metric: 'DEMOS_COMPLETED' });
+  check(r.status === 422, 'sales motivation admin: a target with no value (422)', r);
+  r = await api('sa', 'POST', '/sales-motivation/targets', { salesRole: 'INFLUENCER', metric: 'DEMOS_COMPLETED', dailyValue: 1 });
+  check(r.status === 422, 'sales motivation admin: a role that is not part of it (422)', r);
+  r = await api('sa', 'POST', '/sales-motivation/targets', { salesRole: 'SALES_EXECUTIVE', metric: 'DEMOS_COMPLETED', dailyValue: -2 });
+  check(r.status === 422, 'sales motivation admin: a negative target (422)', r);
+  r = await api('sa', 'POST', '/sales-motivation/targets/end', { salesRole: 'SALES_EXECUTIVE', metric: 'DEMOS_COMPLETED' });
+  check(r.status === 200 && r.json.data.ended === true, 'sales motivation admin: the target is ended', r);
+  r = await api('sa', 'POST', '/sales-motivation/targets/end', { salesRole: 'SALES_EXECUTIVE', metric: 'DEMOS_COMPLETED' });
+  check(r.status === 404, 'sales motivation admin: ending it again (404)', r);
+
+  r = await api('sa', 'GET', '/sales-motivation/rules');
+  check(r.status === 200 && r.json.data.length >= 7 && r.json.data.some((x: any) => x.code === 'DEMO_COMPLETED'), 'sales motivation admin: the rules are listed', r);
+  const demoPoints = r.json.data.find((x: any) => x.code === 'DEMO_COMPLETED').points as number;
+  r = await api('sa', 'PATCH', '/sales-motivation/rules/DEMO_COMPLETED', { points: demoPoints + 1 });
+  check(r.status === 200 && r.json.data.points === demoPoints + 1, 'sales motivation admin: a rule\'s points are changed', r);
+  r = await api('sa', 'PATCH', '/sales-motivation/rules/DEMO_COMPLETED', { points: demoPoints });
+  check(r.status === 200 && r.json.data.points === demoPoints, 'sales motivation admin: and put back', r);
+  r = await api('sa', 'PATCH', '/sales-motivation/rules/DEMO_COMPLETED', { kind: 'CONVERSION' });
+  check(r.status === 422, 'sales motivation admin: the kind of a rule cannot be changed (422)', r);
+  r = await api('sa', 'PATCH', '/sales-motivation/rules/DEMO_COMPLETED', { points: 5000 });
+  check(r.status === 422, 'sales motivation admin: 5000 points (422)', r);
+  r = await api('sa', 'PATCH', '/sales-motivation/rules/DEMO_COMPLETED', { salesRoles: [] });
+  check(r.status === 422, 'sales motivation admin: a rule with no role (422)', r);
+  r = await api('sa', 'PATCH', '/sales-motivation/rules/NO_SUCH_RULE', { points: 5 });
+  check(r.status === 404, 'sales motivation admin: an unknown rule (404)', r);
+  r = await api('sa', 'PATCH', '/sales-motivation/rules/bad-code', { points: 5 });
+  check(r.status === 422, 'sales motivation admin: a malformed rule code (422)', r);
+
+  // the leaderboard answers by the caller's scope
+  r = await api('sa', 'GET', '/sales-motivation/leaderboard?period=month');
+  check(r.status === 200 && r.json.data.scope === 'COMPANY' && r.json.data.period === 'MONTH' && Array.isArray(r.json.data.items), 'sales motivation admin: the Managing Director sees the company leaderboard', r);
+  r = await api('dh', 'GET', '/sales-motivation/leaderboard?period=WEEK');
+  check(r.status === 200 && r.json.data.scope === 'DEPARTMENT', 'sales motivation admin: a Department Head sees the department scope', r);
+  r = await api('th', 'GET', '/sales-motivation/leaderboard');
+  check(r.status === 200 && r.json.data.scope === 'TEAM', 'sales motivation admin: a Team Lead sees the team scope', r);
+  for (const who of ['a', 'sm', 'tc']) {
+    r = await api(who, 'GET', '/sales-motivation/leaderboard');
+    check(r.status === 403, `sales motivation admin: ${who} cannot open the leaderboard (403)`, r);
+    r = await api(who, 'GET', '/sales-motivation/overview');
+    check(r.status === 403, `sales motivation admin: ${who} cannot open the overview (403)`, r);
+    r = await api(who, 'GET', '/sales-motivation/deliveries');
+    check(r.status === 403, `sales motivation admin: ${who} cannot open the delivery status (403)`, r);
+  }
+  r = await api('sa', 'GET', '/sales-motivation/leaderboard?period=CUSTOM&from=2027-01-01&to=2027-01-10&role=telecaller&page=1&pageSize=5');
+  check(r.status === 200 && r.json.data.period === 'CUSTOM' && r.json.data.items.every((i: any) => i.role === 'TELECALLER') && r.json.data.items.length <= 5, 'sales motivation admin: a custom range, a role (any case) and a page size', r);
+  check(r.json.data.items.every((i: any) => !('email' in i) && !('phone' in i) && !('salary' in i)), 'sales motivation admin: a leaderboard row carries no private detail', r);
+  r = await api('sa', 'GET', '/sales-motivation/leaderboard?period=YEAR');
+  check(r.status === 422, 'sales motivation admin: an unknown period (422)', r);
+  r = await api('sa', 'GET', '/sales-motivation/leaderboard?period=CUSTOM');
+  check(r.status === 422, 'sales motivation admin: a custom range without days (422)', r);
+  r = await api('sa', 'GET', '/sales-motivation/leaderboard?period=CUSTOM&from=2027-02-10&to=2027-01-01');
+  check(r.status === 422, 'sales motivation admin: the last day before the first (422)', r);
+  r = await api('sa', 'GET', '/sales-motivation/leaderboard?period=CUSTOM&from=yesterday&to=today');
+  check(r.status === 422, 'sales motivation admin: days that are not dates (422)', r);
+  r = await api('sa', 'GET', '/sales-motivation/leaderboard?role=INFLUENCER');
+  check(r.status === 422, 'sales motivation admin: a role that is not part of it (422)', r);
+  r = await api('sa', 'GET', '/sales-motivation/leaderboard?departmentId=not-a-uuid');
+  check(r.status === 422, 'sales motivation admin: a bad department id (422)', r);
+  r = await api('sa', 'GET', '/sales-motivation/leaderboard?pageSize=500');
+  check(r.status === 422, 'sales motivation admin: a page of 500 (422)', r);
+  r = await api('sa', 'GET', '/sales-motivation/leaderboard?employee=x');
+  check(r.status === 422, 'sales motivation admin: nothing else can be asked (422)', r);
+
+  r = await api('sa', 'GET', '/sales-motivation/overview');
+  check(r.status === 200 && r.json.data.period === 'MONTH' && typeof r.json.data.totals.employees === 'number' && Array.isArray(r.json.data.departments) && Array.isArray(r.json.data.topPerformers), 'sales motivation admin: the overview', r);
+  r = await api('dh', 'GET', '/sales-motivation/overview?period=TODAY');
+  check(r.status === 200 && r.json.data.scope === 'DEPARTMENT', 'sales motivation admin: a Department Head\'s overview', r);
+  r = await api('sa', 'GET', '/sales-motivation/overview?page=2');
+  check(r.status === 422, 'sales motivation admin: the overview has no page (422)', r);
+
+  r = await api('sa', 'GET', '/sales-motivation/employees/00000000-0000-4000-8000-000000000000/points');
+  check(r.status === 404, 'sales motivation admin: an unknown employee (404)', r);
+  r = await api('sa', 'GET', '/sales-motivation/employees/not-a-uuid/points');
+  check(r.status === 422, 'sales motivation admin: a bad employee id (422)', r);
+  r = await api('a', 'GET', '/sales-motivation/employees/00000000-0000-4000-8000-000000000000/points');
+  check(r.status === 403, 'sales motivation admin: a member cannot ask for anybody\'s points (403)', r);
+
+  r = await api('sa', 'GET', '/sales-motivation/deliveries');
+  check(r.status === 200 && Array.isArray(r.json.data.items) && typeof r.json.data.total === 'number', 'sales motivation admin: the delivery status', r);
+  r = await api('sa', 'GET', '/sales-motivation/deliveries?status=sent&pageSize=5');
+  check(r.status === 200 && r.json.data.status === 'SENT', 'sales motivation admin: sent only (any case)', r);
+  r = await api('sa', 'GET', '/sales-motivation/deliveries?status=EVERYTHING');
+  check(r.status === 422, 'sales motivation admin: an unknown status (422)', r);
+  r = await api('sa', 'GET', '/sales-motivation/deliveries?from=2020-01-01&to=2027-01-01');
+  check(r.status === 422, 'sales motivation admin: a range over 93 days (422)', r);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

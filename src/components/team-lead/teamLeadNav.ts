@@ -4,7 +4,7 @@ import type { NavWorkspace, RoleMenu } from '../layout/roleNav';
 export type TeamLeadPage =
   | 'overview' | 'my-leads' | 'my-potential' | 'my-onboarding' | 'my-part-payments' | 'customers' | 'assigned-tasks' | 'performance' | 'field-visits'
   | 'team-members' | 'chat' | 'raise-issue' | 'work-reports' | 'notifications' | 'crocodial' | 'crocodial-me' | 'crocodial-leads' | 'my-income'
-  | 'incentive-setup' | 'telecaller-performance' | 'quotations' | 'demo-performance';
+  | 'incentive-setup' | 'telecaller-performance' | 'quotations' | 'demo-performance' | 'motivation-board';
 
 type W = NavWorkspace<TeamLeadPage>;
 const tab = (page: TeamLeadPage, label: string) => ({ page, label, segment: '' });
@@ -32,7 +32,7 @@ export function salesTeamLeadMenu(o: { crocodialSelf: boolean; crocodialTeam: bo
       ] },
       { label: 'Selling', workspaces: [one('quotations', 'quotations'), { id: 'demos', tabs: [tab('demo-performance', 'Performance')] }, one('customers', 'customers', 'Team customers')] },
       { label: 'Team', workspaces: [{ id: 'team', tabs: [tab('team-members', 'Members and access'), tab('performance', 'Team performance'),
-        tab('telecaller-performance', 'Telecaller performance'), tab('incentive-setup', 'Incentive setup')] }] },
+        tab('telecaller-performance', 'Telecaller performance'), tab('motivation-board', 'Motivation leaderboard'), tab('incentive-setup', 'Incentive setup')] }] },
       { label: 'Me', workspaces: [{ ...one('daily-reports', 'work-reports'), badge: o.reportsBadge || undefined }] },
       { label: 'Help', workspaces: [{ ...one('chat', 'chat'), badge: o.chatUnread || undefined }, one('notifications', 'notifications'), one('raise-issue', 'raise-issue')] }
     ],

@@ -531,3 +531,11 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
 * **Trap: a browser test reads a button's visible text, not its `aria-label`.** The unread dot is only in the label; read the label with `getAttribute('aria-label')`. And an `en-IN` number reads `1,25,000`.
 * **Trap: `numeric` columns come back from PostgreSQL JSON as `6.00`.** `(j->>'target')::int` fails on it; cast to `numeric` in tests, and expect numbers (not strings) in the API shape.
 * **Trap: a hook dependency on a new array each render loops forever.** A test stub of `useNotifications` must return a module-level constant for `notifications`, or `useEffect(load, [notifications])` re-runs on every render.
+* **Pattern: one database function decides the scope of a leaderboard** (`sm_scope_people`), and every read function joins to it. The screens for the Managing Director, a Department Head and a Team Lead are the
+  same component; what differs is only what the database returns (`scope` says which). Out-of-scope ids answer `NOT_FOUND`, not `FORBIDDEN`, so nobody can learn who exists elsewhere.
+* **Trap: PostgreSQL 16 has no `min(uuid)`.** Use `(select id from t order by id limit 1)` in tests.
+* **Trap: the `authenticated` role cannot call `private.*` helpers**, so a test check run as that role must use `current_date`, not `private.sm_day()`.
+* **Trap: the engine's triggers add points and events of their own.** A test that inserts a demo gets the demo points automatically; computing the expected totals from what the test inserted
+  double counts. Count the test's own people by name (the template database has other Sales employees) and read the day's events from the table instead of assuming them.
+* **Trap: a browser-test label is not unique.** `getByLabel('Department')` also matches a region whose `aria-label` starts with it, and a button named `... Emp 1` matches `... Emp 10`. Give filters their own
+  `aria-label` ("Department filter") and use `getByRole(..., { name, exact: true })`.

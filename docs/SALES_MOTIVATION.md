@@ -156,3 +156,55 @@ read (own only, one and all, ordinary notifications untouched), progress against
 * "Customers won" and revenue use `customers.stage_changed_at` in the month (the same rule as the stage 2 revenue notice): a customer who moves from onboarding to customer later in the
   month moves with it. A Business Partner has no progress yet.
 * The Super Admin settings screen and the leaderboard are stage 4; summaries and push are stage 5.
+
+## Stage 4: the Super Admin settings and the leaderboard (migration `20270612000100_sales_motivation_admin.sql`, API, two screens)
+
+Needs stages 1 to 3. **Read-only functions only**: the migration writes nothing, creates no table and changes no earlier function. The settings screen reuses the stage 1 functions.
+
+### What people see
+
+* **Managing Director, Settings → "Sales motivation"** (Automations workspace): the on/off switch (a confirmation each way), quiet hours, notices a day, minutes between notices, the length of a
+  successful call, push on/off, e-mail shown as "Not available yet" (no switch; the API refuses `emailEnabled: true`), the **targets** of each role (only what the engine measures; a role with no
+  target shows no percentage; setting one starts today and keeps the old one in the history; "Business Partner: not evaluated yet"; the Telecaller's daily call target stays in the Telecaller
+  targets) and the **points of each activity** (points, threshold, at most a day, active, roles). Anybody else who reaches it is told it is the Managing Director's.
+* **Leaderboard** for three people, each with their own scope **decided in the database** (`sm_scope_people`): the Managing Director (Rankings tab group "Motivation leaderboard"): everybody in Sales;
+  a Sales Department Head (Team workspace): their department; a Sales Team Lead (Team menu): their team. Nobody else (members, Support, clients) can call it (403).
+  Filters: Today, This week (from Monday), This month, Custom range (at most 93 days, the future is clamped to today), department (Managing Director only) and role.
+  Columns: rank, employee, role, department, points, calls, demos, customers won, target %. Plus totals, top performers, department-wise performance, achievements (today, week, month and the last
+  days), notices sent / held back / unread, and a collapsible **Notice delivery** list (All, Sent, Held back with the reason Quiet hours / Daily limit / Cooldown, Unread).
+  An employee's **points history** opens under their row (outside the caller's scope it is `NOT_FOUND`).
+* Only a name, a role, a department and numbers are returned: no e-mail, phone or salary (checked in the SQL, API and browser tests).
+
+### The database functions (public, `authenticated`)
+
+| Function | Answers |
+| --- | --- |
+| `sales_motivation_leaderboard(period, from, to, department, role, page, pageSize<=50)` | the ranked page, `total`, and `scope` COMPANY / DEPARTMENT / TEAM |
+| `sales_motivation_overview(period, from, to, department, role)` | totals, notices, achievements, by day, departments, by role, top 5 |
+| `sales_motivation_person_points(profile, page, pageSize)` | one person's ledger, only inside the caller's scope |
+| `sales_motivation_deliveries(from, to, status, page, pageSize)` | the notice events (SENT / SUPPRESSED + reason, read or unread), last 7 days by default, at most 93 |
+
+Private helpers: `sm_scope_people` (the one place the scope is decided: Managing Director all or one department; Department Head their own department and only if it covers Sales; Team Lead their
+direct reports), `sm_period`, `sm_check_filters`, `sm_board_rows` (set-based: no per-row function calls over a growing table), `sm_range_percent` (target % only for the rows of the page).
+
+How the numbers are counted: points from the ledger by India day; calls from `crocodial_ext_calls` joined to the approved employee mapping in force at the time of the call (outgoing, connected,
+the latest mapping only, so a call is never counted twice); demos from `ba_demos` (COMPLETED); customers won from `customers.stage_changed_at`. Target %: Telecaller = calls divided by the sum of
+the daily call targets over the period; Business Associate and Sales Executive = demos divided by the sum of the daily demo targets; Business Partner or no target = none.
+
+### The API
+
+`GET/PATCH /api/v1/sales-motivation/settings`, `GET/POST /targets`, `POST /targets/end`, `GET /rules`, `PATCH /rules/:code` (Managing Director only, 403 for the rest) and
+`GET /leaderboard`, `GET /overview`, `GET /employees/:id/points`, `GET /deliveries` (Managing Director, Department Head, Team Lead). Strict schemas; before the migration is run the API
+answers "not set up in the database yet" (422), so the code deploys first.
+
+### Tests
+
+`supabase/tests/sales_motivation_admin_test.sql` (145, 101 checks): who may call, the three scopes (including a Support-function head and another department), numbers, periods, filters and
+paging, overview, person points, deliveries, nothing written. The API block in `api_integration.test.ts` and `supabase/tests/ui_sales_motivation_admin.test.mjs` (98 checks, desktop and phone).
+
+### Known limits (stage 4)
+
+* The milestone percentages (50, 80, 100) are not configurable yet; the settings show the points, limits and targets.
+* Target % counts calendar days (no holiday or leave adjustment). A Business Partner is not evaluated.
+* "Notice delivery" is the in-app notice only; push delivery status arrives with the scheduled summaries (stage 5).
+* The leaderboard ranks by points in the period; ties share the order of the names.
