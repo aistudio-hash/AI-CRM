@@ -10,7 +10,7 @@ import type {
 } from '../../shared/contracts.js';
 import { fromDatabaseError } from '../http/errors.js';
 
-/** Before migration 20270612000100 (or the earlier stages) is run the database has no such function: the screen then reports it instead of failing. */
+/** Before migration 20270613000100 (or the earlier stages) is run the database has no such function: the screen then reports it instead of failing. */
 const missingFunction = (e: PostgrestError | null): boolean => !!e && (e.code === 'PGRST202' || e.code === '42883' || /Could not find the function|function [\w.]+\(.*\) does not exist/i.test(e.message));
 const notReady = () => fromDatabaseError({ code: 'P0001', message: 'VALIDATION_ERROR: Sales Motivation is not set up in the database yet. Ask the administrator to run the pending migrations.', details: '', hint: '' } as PostgrestError);
 

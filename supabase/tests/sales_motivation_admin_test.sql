@@ -1,5 +1,5 @@
 -- =============================================================================
--- Sales Motivation stage 4 (migration 20270612000100): the leaderboard and the overview for the Managing Director, Department Heads and Team Leads.
+-- Sales Motivation stage 4 (migration 20270613000100): the leaderboard and the overview for the Managing Director, Department Heads and Team Leads.
 -- Synthetic departments only:
 --   sd-a: Sales teams "Sales One" (Team Lead sd_tl; Telecaller sd_tc, Business Associate sd_ba, Sales Executive sd_ex) and "Sales Two" (Team Lead sd_tl2;
 --         Telecaller sd_tc2), a Support team (sd_sup); Department Heads sd_dha (Sales function) and sd_dhs (Support function)
@@ -15,8 +15,8 @@ select set_config('request.jwt.claims', '', false);
 \i supabase/migrations/20270608000100_sales_motivation_foundation.sql
 \i supabase/migrations/20270609000100_sales_motivation_engine.sql
 \i supabase/migrations/20270609000200_sales_motivation_center.sql
-\i supabase/migrations/20270612000100_sales_motivation_admin.sql
-\i supabase/migrations/20270612000100_sales_motivation_admin.sql
+\i supabase/migrations/20270613000100_sales_motivation_admin.sql
+\i supabase/migrations/20270613000100_sales_motivation_admin.sql
 
 delete from sales_motivation_points where profile_id in (select id from profiles where email like 'smd.%@example.com');
 delete from sales_motivation_events where profile_id in (select id from profiles where email like 'smd.%@example.com');

@@ -11601,7 +11601,7 @@ export interface SalesMotivationPointRow {
 }
 
 // ---------------------------------------------------------------------------
-// Sales Motivation stage 4 (20270612000100): the Super Admin's settings and the leaderboard for the Managing Director, Department Heads and Team Leads.
+// Sales Motivation stage 4 (20270613000100): the Super Admin's settings and the leaderboard for the Managing Director, Department Heads and Team Leads.
 // ---------------------------------------------------------------------------
 export type SalesMotivationPeriod = 'TODAY' | 'WEEK' | 'MONTH' | 'CUSTOM';
 export type SalesMotivationScope = 'COMPANY' | 'DEPARTMENT' | 'TEAM';

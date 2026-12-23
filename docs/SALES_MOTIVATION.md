@@ -157,7 +157,7 @@ read (own only, one and all, ordinary notifications untouched), progress against
   month moves with it. A Business Partner has no progress yet.
 * The Super Admin settings screen and the leaderboard are stage 4; summaries and push are stage 5.
 
-## Stage 4: the Super Admin settings and the leaderboard (migration `20270612000100_sales_motivation_admin.sql`, API, two screens)
+## Stage 4: the Super Admin settings and the leaderboard (migration `20270613000100_sales_motivation_admin.sql`, API, two screens)
 
 Needs stages 1 to 3. **Read-only functions only**: the migration writes nothing, creates no table and changes no earlier function. The settings screen reuses the stage 1 functions.
 

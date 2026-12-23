@@ -1,4 +1,4 @@
-// Browser test of the Sales Motivation leaderboard and of the Super Admin's settings (20270612000100): the totals, the leaderboard with its periods, department
+// Browser test of the Sales Motivation leaderboard and of the Super Admin's settings (20270613000100): the totals, the leaderboard with its periods, department
 // and role filters and paging, the points history of one employee, top performers, department performance, achievements, the delivery status, the three scopes
 // (company, department, team), an empty list and an error; and the settings (switch on and off with a confirmation, the limits, the targets, the points rules,
 // a refusal for anybody but the Managing Director). Desktop and phone width. The API is a fake. Synthetic names only.

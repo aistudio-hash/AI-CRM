@@ -20530,7 +20530,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   await db.query(`delete from public.notifications where title = 'SMC Api notice'`);
 }
 
-// ---- Sales Motivation stage 4: the Super Admin's settings and the leaderboard (20270612000100)
+// ---- Sales Motivation stage 4: the Super Admin's settings and the leaderboard (20270613000100)
 {
   let r = await api(null, 'GET', '/sales-motivation/leaderboard');
   check(r.status === 401, 'sales motivation admin: 401 signed out', r);

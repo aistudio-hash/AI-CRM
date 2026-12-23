@@ -17,7 +17,7 @@ Management, attendance, notifications and mobile-first UI upgrade (Tasks 01-08).
 changed, and nothing existing was removed. It is therefore a **minor** release.
 
 ### Added
-* **Sales Motivation, stage 4: Managing Director settings and the leaderboard** (docs/SALES_MOTIVATION.md). Migration `20270612000100_sales_motivation_admin.sql` (read-only functions:
+* **Sales Motivation, stage 4: Managing Director settings and the leaderboard** (docs/SALES_MOTIVATION.md). Migration `20270613000100_sales_motivation_admin.sql` (read-only functions:
   leaderboard, overview, one person's points, notice delivery), `/api/v1/sales-motivation/{settings,targets,rules,leaderboard,overview,employees/:id/points,deliveries}`, a "Sales motivation"
   settings screen for the Managing Director (on/off, quiet hours and limits, targets, points rules) and a "Motivation leaderboard" for the Managing Director (everybody in Sales), a Sales
   Department Head (their department) and a Sales Team Lead (their team). The scope is decided in the database; no private employee data is returned. Needs migration `20270609000200` first.
