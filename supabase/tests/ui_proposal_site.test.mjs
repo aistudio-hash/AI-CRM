@@ -348,11 +348,11 @@ try {
       const small = [...document.querySelectorAll('main button, main a, [data-testid="cart-dock"] button')].filter(b => b.offsetParent && box(b).height < 43.5).map(b => b.textContent);
       return { h1: px(document.querySelector('h1')), h2: [...document.querySelectorAll('h2')].map(px), hero: box(document.querySelector('header')).height,
         names: [...document.querySelectorAll('main h1, header h1, header p')].filter(x => x.textContent.includes('Diamond House')).length,
-        side: document.documentElement.scrollWidth > innerWidth + 1 || [...document.querySelectorAll('#amuwa li, #solutions li, #pricing li:not(#brands *), #answer a, [data-testid="cart-dock"] *')].some(x => box(x).right > innerWidth + 1), over, small, last: box(document.querySelector('footer')).bottom <= box(document.querySelector('[data-testid="cart-dock"]')).top + 1 };
+        page: document.documentElement.scrollWidth > innerWidth + 1, side: [...document.querySelectorAll('#amuwa li, #solutions li, #pricing li:not(#brands *), #answer a, [data-testid="cart-dock"] *')].filter(x => box(x).right > innerWidth + 1).map(x => x.textContent.slice(0, 40)), over, small, last: box(document.querySelector('footer')).bottom <= box(document.querySelector('[data-testid="cart-dock"]')).top + 1 };
     });
     check(m.h1 >= 22 && m.h1 <= (w < 640 ? 26 : 34) && m.h2.every(x => x <= (w < 640 ? 22 : 24)), `the headings keep the compact type scale at ${w} px`, m);
     check(m.hero <= heroMax, `the hero stays compact at ${w} px`, m.hero);
-    check(!m.side && m.over.length === 0, `nothing overlaps or scrolls sideways at ${w} px`, m.over);
+    check(!m.page && m.side.length === 0 && m.over.length === 0, `nothing overlaps or scrolls sideways at ${w} px`, m);
     check(m.small.length === 0, `every button is tall enough to touch at ${w} px`, m.small);
     check(m.last, `the bar at the bottom covers nothing at the end of the page at ${w} px`);
     if (w === 390) {

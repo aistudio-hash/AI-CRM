@@ -419,7 +419,7 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
         <section id="amuwa" aria-label="Meet Amuwa Corporation" className="py-3 sm:py-4">
           <Wrap className="pp-reveal flex flex-col gap-2.5 md:flex-row md:items-center md:justify-between md:gap-8">
             <h2 className="text-[17px] leading-snug sm:text-[18px] md:max-w-[22rem]" style={{ color: t.primary, ...display }}>You're in the right place. Let's make your business smarter.</h2>
-            <ul className="flex justify-between gap-2 md:gap-7">
+            <ul className="flex flex-wrap justify-between gap-x-2 gap-y-1 md:flex-nowrap md:gap-7">
               {[{ icon: Bot, title: 'Automation', body: 'Replies and reminders that run themselves' },
                 { icon: MessageCircle, title: 'Engagement', body: 'Reach customers where they already are' },
                 { icon: TrendingUp, title: 'Digital growth', body: 'Be found online and sell more' }].map((x, i) => (
@@ -644,7 +644,7 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
       </div>
 
       {/* the cart dock: the total and "View Your Offer" stay in reach (a bar on a phone, a floating card on a wide screen); the spacer keeps it off the content */}
-      {!preview && !answered && <div className="h-[calc(4.25rem+env(safe-area-inset-bottom))] lg:h-24" aria-hidden="true" />}
+      {!preview && !answered && <div className="h-[calc(5.5rem+env(safe-area-inset-bottom))] min-[375px]:h-[calc(4.25rem+env(safe-area-inset-bottom))] lg:h-24" aria-hidden="true" />}
       {!preview && !answered && (
         <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 lg:bottom-4 lg:px-4">
           <div className="relative pointer-events-auto mx-auto flex items-center gap-2 border-t px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:max-w-md lg:rounded-2xl lg:border lg:pb-2 lg:shadow-xl" style={{ background: t.surface, borderColor: `${t.muted}33` }} data-testid="cart-dock">
