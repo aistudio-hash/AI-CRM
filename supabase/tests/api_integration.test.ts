@@ -20183,6 +20183,40 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   if (keep.secret === undefined) delete process.env.AUTOMATION_DISPATCH_SECRET; else process.env.AUTOMATION_DISPATCH_SECRET = keep.secret;
 }
 
+// Business partner requests (migration 20270608000200): the website's form without a login -> the HR Assistant's list; limits; who is refused.
+{
+  const SECRET = 'portal-forward-secret-for-api-tests-0123456789';
+  const keepSecret = process.env.PORTAL_FORWARD_SECRET;
+  process.env.PORTAL_FORWARD_SECRET = SECRET;
+  const signedFor = (ip: string) => {
+    const ts = Math.floor(Date.now() / 1000);
+    return { 'x-portal-client-ip': ip, 'x-portal-client-ts': String(ts), 'x-portal-client-sig': crypto.createHmac('sha256', SECRET).update(`${ip}.${ts}`).digest('hex') };
+  };
+  const send = (body: unknown, ip = '203.0.113.211') => fetch(`${base}/partner-requests`, { method: 'POST', headers: { 'content-type': 'application/json', ...signedFor(ip) }, body: JSON.stringify(body) }).then(async x => ({ status: x.status, json: await x.json() }));
+  const good = { name: 'Partner Test', mobile: '9876501234', email: 'partner.test@example.com', city: 'Pune', who: 'AGENCY', way: 'REFER' };
+  let q = await send(good);
+  check(q.status === 201 && JSON.stringify(q.json.data) === '{"received":true}', 'partner requests: a visitor without an account sends one, and learns nothing but that it was received', q);
+  q = await send(good);
+  check(q.status === 201 && Number((await db.query(`select count(*)::int as n from partner_requests where mobile='9876501234'`)).rows[0].n) === 1, 'partner requests: a double click is one request', q);
+  // without the e-mail: one address may be used 3 times a day, and that limit answers first
+  check((await send({ ...good, email: null, mobile: '12345' })).status === 422, 'partner requests: a mobile number that is not real is refused');
+  check((await send({ ...good, email: null, status: 'AGREED' })).status === 422, 'partner requests: no field beyond the form is accepted');
+  q = await api('rasst', 'GET', '/recruiter/partner-requests?status=NEW&q=partner%20test');
+  const row = q.json.data?.items?.[0];
+  check(q.status === 200 && q.json.data.total === 1 && row.mobile === '9876501234' && row.city === 'Pune' && q.json.data.counts.NEW === 1, 'partner requests: the HR Assistant sees it', q);
+  check(Number((await db.query(`select count(*)::int as n from notifications where type='PARTNER_REQUEST_NEW' and entity_id=$1`, [row.id])).rows[0].n) >= 1, 'partner requests: HR was notified');
+  for (const who of ['rrec1', 'a']) check((await api(who, 'GET', '/recruiter/partner-requests')).status === 403, `partner requests: ${who} is refused`);
+  check((await api('career1', 'GET', '/recruiter/partner-requests')).status === 401 && (await api(null, 'GET', '/recruiter/partner-requests')).status === 401, 'partner requests: candidates and signed-out visitors cannot read them');
+  check((await api('rrec1', 'PATCH', `/recruiter/partner-requests/${row.id}`, { status: 'CLOSED' })).status === 403, 'partner requests: an HR Recruiter cannot change one');
+  check((await api('rasst', 'PATCH', `/recruiter/partner-requests/${row.id}`, { status: 'PAID' })).status === 422, 'partner requests: an unknown status is refused');
+  q = await api('rasst', 'PATCH', `/recruiter/partner-requests/${row.id}`, { status: 'CALLED', note: 'Call again on Monday' });
+  check(q.status === 200 && q.json.data.status === 'CALLED' && q.json.data.note === 'Call again on Monday' && !!q.json.data.handledBy, 'partner requests: the HR Assistant records the call', q);
+  let last = 0;
+  for (let i = 0; i < 6; i++) last = (await send({ name: 'Flood Test', mobile: `98765012${40 + i}` }, '203.0.113.212')).status;
+  check(last === 429, 'partner requests: one address is limited to 5 an hour', last);
+  if (keepSecret === undefined) delete process.env.PORTAL_FORWARD_SECRET; else process.env.PORTAL_FORWARD_SECRET = keepSecret;
+}
+
 // 20270607000100: the whole demo confirmation: a Telecaller books, the Meet link arrives, the webhook gets the six template variables, the
 // client opens their own link without a login and moves the demo, and gets one new message. The webhook is a local stand-in.
 {

@@ -1,5 +1,5 @@
 import type {
-  RecruiterTalentPool,
+  RecruiterTalentPool, PartnerRequest, PartnerRequestPage,
   InterviewProposal, RecruiterInterviewProposals, RecruiterInterviewRequests,
   RecruiterApplicationDetail, RecruiterApplicationPage, RecruiterCall, RecruiterCallLists, RecruiterContext, RecruiterDecisionListItem, RecruiterDecisionResult,
   RecruiterFilterOptions, RecruiterInterview, RecruiterInterviewListItem, RecruiterOverview, RecruiterPerson, RecruiterPipeline, RecruiterReports,
@@ -8,7 +8,7 @@ import type {
 import {
   recruiterCallSchema, recruiterDecisionCorrectionSchema, recruiterDecisionSchema, recruiterDecisionsQuerySchema, recruiterFiltersSchema,
   recruiterInterviewProposeSchema, recruiterInterviewReplySchema, recruiterInterviewSchema, recruiterInviteSchema, recruiterNoteSchema, recruiterPipelineQuerySchema, recruiterQuestionSetArchiveSchema, recruiterQuestionSetSchema, recruiterStageSchema, recruiterVacanciesQuerySchema,
-  recruiterVacancyAssignSchema, recruiterVacancySaveSchema, recruiterVacancyStatusSchema, recruitmentEmailAdminQuerySchema, recruiterTalentPoolQuerySchema, uuidSchema
+  recruiterVacancyAssignSchema, recruiterVacancySaveSchema, recruiterVacancyStatusSchema, recruitmentEmailAdminQuerySchema, recruiterTalentPoolQuerySchema, partnerRequestsQuerySchema, partnerRequestUpdateSchema, uuidSchema
 } from '../../shared/validation.js';
 import { AppError } from '../http/errors.js';
 import { parse } from '../http/validate.js';
@@ -68,6 +68,14 @@ export class RecruiterService {
   talentPool(query: unknown): Promise<RecruiterTalentPool> {
     const q = parse(recruiterTalentPoolQuerySchema, query ?? {});
     return this.repo.talentPool(q.q || null, q.page, q.kind);
+  }
+  partnerRequests(query: unknown): Promise<PartnerRequestPage> {
+    const q = parse(partnerRequestsQuerySchema, query ?? {});
+    return this.repo.partnerRequests(q.status ?? null, q.q || null, q.page);
+  }
+  updatePartnerRequest(id: string, body: unknown): Promise<PartnerRequest> {
+    const b = parse(partnerRequestUpdateSchema, body);
+    return this.repo.updatePartnerRequest(parse(uuidSchema, id), b.status, b.note);
   }
   interviewProposals(id: string): Promise<RecruiterInterviewProposals> { return this.repo.interviewProposals(parse(uuidSchema, id)); }
   proposeInterview(id: string, body: unknown): Promise<InterviewProposal> { return this.repo.proposeInterview(parse(uuidSchema, id), parse(recruiterInterviewProposeSchema, body)); }

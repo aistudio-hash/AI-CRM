@@ -18,7 +18,7 @@ import { ui } from '../ui';
  * Filters, in this order: Employee Name (everyone HR may see, whatever their designation), Job Role (always the three roles) and Department.
  * Choosing an employee fills in their recorded job role and department; HR may pick another job role to report them as, for this report only
  * (their designation is not changed). Without an employee, a department (and optionally a job role) gives the combined report. "View Report"
- * shows the figures; the three downloads are the individual, the designation-wise and the complete department PDF. What HR may see is decided by
+ * shows the figures; the downloads are the individual, the designation-wise, the team-wise and the complete department PDF. What HR may see is decided by
  * the database; a figure that could not be read says N/A, never 0.
  */
 const MODES: { id: PeriodMode; label: string }[] = [{ id: 'day', label: 'Daily' }, { id: 'week', label: 'Weekly' }, { id: 'month', label: 'Monthly' }, { id: 'custom', label: 'Custom' }];
