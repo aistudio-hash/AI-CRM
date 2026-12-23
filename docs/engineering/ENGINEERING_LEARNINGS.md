@@ -506,3 +506,12 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
 * **Trap: a debounce that resets the page fires on opening, too.** `SalesRoleSection` ran `setTerm(search); setPage(1)` 300 ms after it mounted, with the same
   empty search, so a "Next page" clicked in the first 300 ms went back to page 1 (and `ui_sales_role_dashboards` failed about half its runs, on `main` too).
   Reset the page only when the applied search text differs from the last one applied.
+* **Trap: `private.notify` and `notify_once` skip a notice whose recipient is the signed-in user.** Fine for "a manager did something to you", wrong for a notice about the person's
+  own action (their demo, their call): nothing is sent and nothing fails. Write the `notifications` row directly (as `private.sm_emit` does) and test it with the recipient logged in.
+* **Trap in SQL tests: a sub-select in the same statement cannot see the row a function inserts in that statement.** `select f() is null and (select ... from t where key = 'x') = 'y'`
+  is null, so the check fails for the wrong reason. Make the call and the check two statements.
+* **Trap: `array_agg` of no rows is null, so `coalesce(that, old_value)` silently ignores an empty list.** Validate "empty list" before the update (a rule with no roles was accepted and did nothing).
+* **Trap: `case x when null` never matches.** Use `when x is null`. (It would have made every Sales Executive "not eligible".)
+* **Pattern: an append-only ledger with `before update` raising, a unique `dedupe_key` and `insert ... on conflict do nothing`,** so retries, triggers and cron replays award and send nothing twice;
+  a mistake is a reversal row (`reverses_id` unique: reversed once). Deletes stay possible so a deleted profile still cascades.
+* **Pattern: a clock you can pass in.** `sm_emit(..., p_at)` takes the time of the event, so the quiet hours, the cooldown and the India day are tested at exact instants and in a UTC session.

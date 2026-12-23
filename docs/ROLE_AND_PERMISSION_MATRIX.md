@@ -233,3 +233,12 @@ Read only, through `sales_pipeline_report`; the lead reports use the same row so
 | CEO-wise pipeline | yes | no (`restricted`) | no | no | no |
 | Google Sheets import history | every import | own department's imports | no (`restricted`) | no (`restricted`) | no |
 
+### Sales Motivation settings (migration 20270608000100, docs/SALES_MOTIVATION.md)
+
+Stage 1 has no screen: only database functions. Points and notices are written by the server only.
+
+| Capability | Managing Director | Department Head | Team Lead | Sales Team Member | Anyone else |
+| --- | --- | --- | --- | --- | --- |
+| Switch the system on, set targets, points rules, quiet hours, limits | yes (audited) | no | no | no | no |
+| Earn points and receive motivation notices | no | no | no | yes: Telecaller, Business Associate, Business Partner, Sales Executive (not Influencer, Visit Sales) | never (Support, Technical, Accounts, HR...) |
+| Read or write the points tables directly | no | no | no | no | no (no grant: functions only) |
