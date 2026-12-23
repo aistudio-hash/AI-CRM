@@ -16,12 +16,63 @@ interface CareerMail {
 const escapeHtml = (v: string) => v.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 /**
+ * What each candidate e-mail says, by the career event behind it (asked in the hiring meeting: the candidate should be told what happened, not
+ * only that "there is an update"). Each one says what happened, what the candidate can do, and where: `page` is the page of the careers
+ * website for it, linked when CAREERS_SITE_URL is set. No personal details, no result, no reason and no date are put in any message: those
+ * are read in the portal after signing in. An event that is not listed here keeps the general note.
+ */
+const CANDIDATE_MAILS: Record<string, { template: string; subject: string; lines: string[]; page: string; action: string }> = {
+  CAREER_APPLICATION_SUBMITTED: {
+    template: 'candidate-application-received', subject: 'We have received your application – Amuwa Corporation', page: '/applications', action: 'See my application',
+    lines: ['Thank you for applying to Amuwa Corporation. We have received your application.',
+      'What happens next: our recruitment team reviews it. If it moves ahead, you may get a call, an online test or a voice test, and then interviews.',
+      'You can follow every step in your candidate portal.'],
+  },
+  CAREER_TEST_INVITED: {
+    template: 'candidate-test-invited', subject: 'You have an online test to take – Amuwa Corporation', page: '/assessments', action: 'Open my tests',
+    lines: ['The recruitment team has sent you an online test for your application.',
+      'Sign in to see the last date, read the instructions and start when you are ready. The timer starts only when you press Start.'],
+  },
+  CAREER_STAGE_CHANGED: {
+    template: 'candidate-status-changed', subject: 'An update on your application – Amuwa Corporation', page: '/applications', action: 'See my application',
+    lines: ['The status of your application with Amuwa Corporation has changed.', 'Sign in to see where it stands and what comes next.'],
+  },
+  CAREER_INTERVIEW_UPDATED: {
+    template: 'candidate-interview', subject: 'An update about your interview – Amuwa Corporation', page: '/interviews', action: 'Open my interviews',
+    lines: ['An interview for your application was booked or changed, or a time is waiting for your answer.',
+      'Sign in to see the date, the time and the place, and to accept the time or suggest another.'],
+  },
+  CAREER_DOCUMENT_UPDATED: {
+    template: 'candidate-document', subject: 'A document needs your attention – Amuwa Corporation', page: '/documents', action: 'Open my documents',
+    lines: ['The recruitment team has asked you for a document, or has reviewed one you sent.', 'Sign in to see which document and what to do.'],
+  },
+  CAREER_OFFER_UPDATED: {
+    template: 'candidate-offer', subject: 'An update about your offer – Amuwa Corporation', page: '/offers', action: 'Open my offer',
+    lines: ['There is an update about your offer from Amuwa Corporation.', 'Sign in to read it and reply.'],
+  },
+  CAREER_TRAINING_ENROLLED: {
+    template: 'candidate-training', subject: 'Your training has been set up – Amuwa Corporation', page: '/training', action: 'See my training',
+    lines: ['You have been enrolled in training with Amuwa Corporation.', 'Sign in to see the days and what each one covers.'],
+  },
+  CAREER_TRAINING_TEST_INVITED: {
+    template: 'candidate-training-test', subject: 'You have a training test to take – Amuwa Corporation', page: '/assessments', action: 'Open my tests',
+    lines: ['A test for one of your training days is ready.', 'Sign in to see when it opens and start when you are ready.'],
+  },
+  CAREER_PLACEMENT_APPROVED: {
+    template: 'candidate-placement', subject: 'Your placement is approved – Amuwa Corporation', page: '/offers', action: 'See the details',
+    lines: ['Your placement with Amuwa Corporation has been approved.', 'The HR team will share the next steps with you.'],
+  },
+};
+const SIGN_OFF = ['Regards,', 'HR Recruitment Team', 'Amuwa Corporation'];
+const AUTOMATIC = 'This e-mail was sent automatically about your application with Amuwa Corporation.';
+
+/**
  * The words of one candidate e-mail. A talent pool alert (CAREER_NEW_ROLE) names the role and links to it when CAREERS_SITE_URL is set;
- * every other message stays the general "there is an update" note. No personal details are put in any message.
+ * the events in CANDIDATE_MAILS have their own words; anything else stays the general "there is an update" note.
  */
 export function careerMailContent(job: CareerMail, careersUrl = process.env.CAREERS_SITE_URL ?? '') {
+  const base = careersUrl.trim().replace(/\/+$/, '');
   if (job.kind === 'CAREER_NEW_ROLE' && job.title) {
-    const base = careersUrl.trim().replace(/\/+$/, '');
     const link = base && job.postingId && /^[0-9a-f-]{36}$/i.test(job.postingId) ? `${base}/jobs/${job.postingId}` : '';
     const where = link ? `See the role and apply: ${link}` : 'Sign in to the Amuwa candidate portal to see the role and apply.';
     const stop = 'You get this because you joined the Amuwa talent pool. To stop these e-mails, sign in and turn off "E-mail me about new roles" in My profile.';
@@ -30,6 +81,18 @@ export function careerMailContent(job: CareerMail, careersUrl = process.env.CARE
       text: `A new role has opened that matches your profile: ${job.title}.\n\n${where}\n\n${stop}`,
       html: `<p>A new role has opened that matches your profile: <strong>${escapeHtml(job.title)}</strong>.</p><p>${link ? `<a href="${escapeHtml(link)}">See the role and apply</a>` : escapeHtml(where)}</p><p style="color:#667085;font-size:13px">${escapeHtml(stop)}</p>`,
       template: 'candidate-new-role',
+    };
+  }
+  const m = job.kind ? CANDIDATE_MAILS[job.kind] : undefined;
+  if (m) {
+    const link = base ? `${base}${m.page}` : '';
+    const where = link ? `${m.action}: ${link}` : 'Sign in to the Amuwa candidate portal to see it.';
+    return {
+      subject: m.subject,
+      text: [...m.lines, where, SIGN_OFF.join('\n'), AUTOMATIC].join('\n\n'),
+      html: `${m.lines.map((l) => `<p>${escapeHtml(l)}</p>`).join('')}<p>${link ? `<a href="${escapeHtml(link)}">${escapeHtml(m.action)}</a>` : escapeHtml(where)}</p>`
+        + `<p>${SIGN_OFF.map(escapeHtml).join('<br>')}</p><p style="color:#667085;font-size:13px">${escapeHtml(AUTOMATIC)}</p>`,
+      template: m.template,
     };
   }
   return {

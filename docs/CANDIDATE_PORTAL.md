@@ -86,3 +86,13 @@ not exist in its list branch since it was first written, so PostgreSQL answered 
 "This feature needs a database update that has not been applied yet" (503), so the whole dashboard failed for every candidate, with or without a verified e-mail,
 and the message pointed at the wrong cause. The migration corrects only that list branch (the upload branch and the grants are unchanged) and is safe to run twice.
 `supabase/tests/careers_test.sql` now lists documents for a candidate with none, with one, and for another candidate.
+
+## Candidate e-mails say what happened (23 Dec 2026)
+
+Asked in the hiring meeting: a candidate should be told what happened, not only that "there is an update". `careerMailContent`
+(`server/automations/careerDispatcher.ts`) now has its own words for each career event that is e-mailed: application received, online test sent,
+status changed, interview booked or changed, document asked for or reviewed, offer updated, training set up, training test ready, placement
+approved. Each says what happened and what to do, links to the right page of the careers website when `CAREERS_SITE_URL` is set (otherwise it
+asks to sign in), is signed "HR Recruitment Team, Amuwa Corporation" and says it was sent automatically. No name, result, score, reason or date
+is put in any message: those are read in the portal after signing in. An event without its own words keeps the general note; the talent pool
+alert is unchanged. Code only: no migration, the mail job already carries the event kind. Tests: `supabase/tests/talent_pool_mail.test.ts`.
