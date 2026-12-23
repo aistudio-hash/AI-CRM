@@ -6482,6 +6482,24 @@ export interface PublicBookingResult {
   manageUrl: string | null;
 }
 
+/** A client's own demo behind their private link (/book/demo/<token>). blockedReason: why it cannot be moved online now. */
+export interface PublicDemoView {
+  clientName: string;
+  company: string | null;
+  service: string | null;
+  baName: string | null;
+  startsAt: string;
+  endsAt: string;
+  timezone: string;
+  status: string;
+  meetLink: string | null;
+  blockedReason: string | null;
+  /** The last date offered, in `timezone`. */
+  lastDay: string;
+}
+/** Free start times on `day` (without a day asked: the first day that has any; null when none has). */
+export interface PublicDemoSlots { day: string | null; slots: string[] }
+
 export interface PublicBookingView {
   id: string;
   reference: string;
