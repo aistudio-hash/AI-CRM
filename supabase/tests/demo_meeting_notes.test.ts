@@ -11,6 +11,9 @@ import { renderMeetingEmail } from '../../server/meetings/mail.js';
 import { extractNotes, notesDocument } from '../../server/meetings/notesDocument.js';
 import { enableAutoNotes, failure, fetchNotes, runDemoNotes } from '../../server/meetings/smartNotes.js';
 import { performanceFileName, renderPerformancePdf } from '../../server/performance/reportPdf.js';
+import { demoOutcome, demoReportText, notesPlaceholder } from '../../shared/baDemoReport.js';
+import { demoReportFileName, renderDemoReportPdf } from '../../server/reports/demoReportPdf.js';
+import { reportSubmitProblems } from '../../shared/validation.js';
 import { teamReport } from '../../server/performance/teamReport.js';
 
 let passed = 0;
@@ -185,6 +188,19 @@ const facts = (o: Partial<BaDailyFacts> = {}): BaDailyFacts => ({ date: '2026-12
   const team = await textOf(await renderPerformancePdf(t, 'TEAM'));
   check(team.includes('Business 1') && !team.includes('Business 2') && !team.includes('Person b2'), 'the team PDF holds nobody else\'s figures or meetings');
   check(!(await textOf(await renderPerformancePdf({ ...report, demoMeetings: undefined }, 'DEPARTMENT'))).includes('Demo Meeting Summary'), 'before the migration the PDF is as it was');
+  // ---- the Daily Demo Report (20270611000100)
+  const figures = { demosScheduled: 4, demosConducted: 3, durationSeconds: 3240, demosMissed: 1, proposalsSent: 1, amountProposed: 25000, amountReceived: 5000, followUps: 2 };
+  const long = Array.from({ length: 1500 }, (_, i) => `word${i}`).join(' ');
+  const daily = { reportId: 'r', from: '2026-12-23', to: '2026-12-23', status: 'SUBMITTED', submittedAt: '2026-12-23T13:00:00Z', reviewComment: null, associate: { id: 'b1', name: 'QA Business Associate' }, asSent: true, summary: figures,
+    demos: [demo(1, { discussion: 'Prices were discussed.', followUp: 'Call on Friday.' }), demo(2, { summary: null, requirements: null, actionItems: null, source: null, syncStatus: 'AWAITING_NOTES' }), { ...demo(3, { demoStatus: 'CANCELLED', summary: null, requirements: null, actionItems: null }), noShow: 'CLIENT' as const }, demo(4, { summary: long })] };
+  const bytes = await renderDemoReportPdf(daily);
+  if (process.env.SHOT_DIR) (await import('node:fs')).writeFileSync(`${process.env.SHOT_DIR}/demo-report.pdf`, bytes);
+  const page = await textOf(bytes);
+  for (const w of ['QA Business Associate', '54 min', 'Rs. 25,000', 'Rs. 5,000', 'Business 1', 'They want an online menu.', 'Prices were discussed.', 'Online orders', 'Call on Friday.', 'Awaiting Notes.', 'Missed: client did not', 'No meeting took place.', 'word0 ', 'word1499']) check(page.includes(w), `the daily report PDF has "${w}"`);
+  check(demoReportFileName(daily) === 'Demo-Report-QA-Business-Associate-2026-12-23.pdf', 'its file name');
+  check(demoOutcome(demo(1, { demoStatus: 'SCHEDULED' }), Date.parse(job.endsAt) + 1) === 'Outcome to record' && demoOutcome(demo(1, { demoStatus: 'SCHEDULED', actualEnd: null }), Date.parse(job.startsAt)) === 'Scheduled', 'a held demo without an outcome is never called completed');
+  check(notesPlaceholder(demo(1, { syncStatus: 'NOTES_UNAVAILABLE', syncNote: 'In person.' })) === 'Notes unavailable. In person.', 'notes that will never come do not say awaited');
+  for (const f of [null, facts(), facts({ demos: [demo(1)] })]) check(Object.keys(reportSubmitProblems(demoReportText(figures, f))).length === 0, 'the text written for the person is always long enough to submit');
   const D = '11111111-1111-4111-8111-111111111111';
   check(!perfPdfQuerySchema.safeParse({ from: '2026-12-17', to: '2026-12-23', scope: 'TEAM', departmentId: D }).success && perfPdfQuerySchema.safeParse({ from: '2026-12-17', to: '2026-12-23', scope: 'TEAM', departmentId: D, teamId: D }).success, 'a team PDF needs the team');
 }

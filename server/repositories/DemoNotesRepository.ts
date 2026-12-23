@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { BaDailyFacts, DemoMeeting, DemoMeetingDetail, DemoMeetingList } from '../../shared/contracts.js';
+import type { BaDailyFacts, BaDemoReport, DemoMeeting, DemoMeetingDetail, DemoMeetingList, PerfDemoReports } from '../../shared/contracts.js';
 import type { DemoNotesContent } from '../../shared/validation.js';
 import { unwrap } from './base.js';
 
@@ -14,5 +14,11 @@ export class DemoNotesRepository {
   save(demo: string, content: DemoNotesContent | null) { return this.rpc<DemoMeetingDetail>('demo_notes_save', { p_demo: demo, p_content: content }); }
   requestSync(demo: string) { return this.rpc<boolean>('demo_notes_request_sync', { p_demo: demo }); }
   dailyDraft(date: string | null) { return this.rpc<BaDailyFacts | null>('demo_notes_daily_draft', { p_date: date }); }
+  // the Daily Demo Report (20270611000100)
+  myReport(from: string, to: string) { return this.rpc<BaDemoReport>('ba_demo_report', { p_from: from, p_to: to }); }
+  report(report: string) { return this.rpc<BaDemoReport | null>('ba_demo_report_get', { p_report: report }); }
+  submitted(q: { from: string; to: string; departmentId?: string; profileId?: string }) {
+    return this.rpc<PerfDemoReports>('perf_demo_reports', { p_from: q.from, p_to: q.to, p_department: q.departmentId ?? null, p_profile: q.profileId ?? null });
+  }
   forReport(report: string) { return this.rpc<DemoMeeting[]>('demo_notes_for_report', { p_report: report }); }
 }
