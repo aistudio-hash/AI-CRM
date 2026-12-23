@@ -5,7 +5,7 @@
  * every new candidate is queued once at sign-up. A stub database and a fake fetch stand in: nothing real is sent.
  */
 import {
-  CAREER_WELCOME_HR_NAME, CAREER_WELCOME_TAIL, CareerWelcomeSender, careerWelcomeMode, careerWelcomePayload, careerWelcomeWebhookUrl,
+  CAREER_WELCOME_HR_NAME, CAREER_WELCOME_TAIL, CareerWelcomeApiSender, CareerWelcomeSender, careerWelcomeMode, careerWelcomePayload, careerWelcomeSender, careerWelcomeWebhookUrl,
   enqueueCareerWelcome, runCareerWelcomeWhatsApp, type CareerWelcomeJob
 } from '../../server/careers/welcomeWhatsapp.js';
 import { candidateRegisterSchema } from '../../shared/validation.js';
@@ -123,6 +123,33 @@ const never = { send: async () => { throw new Error('must not send'); } };
   check(blocked.outcome === 'SKIPPED' && calls.length === 1, 'AUTOMATION_TEST_RECIPIENTS: other numbers are never sent to');
   Object.assign(process.env, saved);
   if (!saved.AUTOMATION_TEST_RECIPIENTS) delete process.env.AUTOMATION_TEST_RECIPIENTS;
+}
+
+// ---------------------------------------------------------------- straight through the WhatsApp API (the connection the demo messages use)
+{
+  const env = { WHATSAPP_API_URL: 'https://api.example.test/api/meta/v19.0', WHATSAPP_PHONE_NUMBER_ID: '123', WhatsApp_Access_Token: 'test-token' };
+  const named = { ...env, CAREERS_WELCOME_TEMPLATE: 'careers_welcome_test' };
+  check(careerWelcomeSender(env as any) === null, 'the API is not used until CAREERS_WELCOME_TEMPLATE names the approved template');
+  check(careerWelcomeSender(named as any) instanceof CareerWelcomeApiSender, 'with the template named, the welcome goes straight through the WhatsApp API');
+  check(careerWelcomeSender({ ...named, CAREERS_WHATSAPP_WEBHOOK_URL: 'https://hooks.example.test/careers' } as any) instanceof CareerWelcomeSender, 'its own webhook still goes first');
+  check(careerWelcomeSender({ ...named, WhatsApp_Access_Token: '', WHATSAPP_WEBHOOK_URL: 'https://hooks.example.test/onboarding', business: 'https://hooks.example.test/demo' } as any) === null,
+    'without the API: nothing, never the onboarding, invoice or demo webhook');
+
+  const calls: any[] = [];
+  const saved = process.env.AUTOMATION_TEST_RECIPIENTS;
+  delete process.env.AUTOMATION_TEST_RECIPIENTS;
+  const sender = new CareerWelcomeApiSender({ url: 'https://api.example.test/api/meta/v19.0/123/messages', token: 'test-token' }, 'careers_welcome_test',
+    async (url, init) => (calls.push({ url, init }), new Response(JSON.stringify({ messages: [{ id: 'wamid.1' }] }), { status: 200 })));
+  const out = await sender.send(job());
+  const body = JSON.parse(calls[0].init.body);
+  check(out.outcome === 'ACCEPTED' && out.ref === 'wamid.1' && calls[0].init.headers.authorization === 'Bearer test-token', 'a message id: accepted', out);
+  check(body.to === '919820000123' && body.template.name === 'careers_welcome_test' && body.template.language.code === 'en'
+    && JSON.stringify(body.template.components.map((c: any) => [c.type, c.parameters.map((x: any) => x.text)])) === JSON.stringify([['body', ['Priya', CAREER_WELCOME_HR_NAME, CAREER_WELCOME_TAIL]]]),
+    "the named template with its three variables in order; the buttons' fixed addresses need none", body);
+  check((await sender.send(job({ to: '+911234567890' }))).outcome === 'FAILED' && calls.length === 1, 'the API too: a number that is not an Indian mobile is never sent');
+  process.env.AUTOMATION_TEST_RECIPIENTS = '9000000000';
+  check((await sender.send(job())).outcome === 'SKIPPED' && calls.length === 1, 'the API too: AUTOMATION_TEST_RECIPIENTS limits who receives it');
+  if (saved === undefined) delete process.env.AUTOMATION_TEST_RECIPIENTS; else process.env.AUTOMATION_TEST_RECIPIENTS = saved;
 }
 
 // ---------------------------------------------------------------- the sign-up
