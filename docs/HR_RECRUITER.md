@@ -210,6 +210,11 @@ Each opens its own address. The desktop menu is unchanged, as the approved propo
   template are skipped. Problems are listed with their row numbers and nothing is saved until the file is clean.
 * **Storage:** a set is a row of `career_tests` (the existing immutable test) with new nullable columns `department_id`, `description`, `instructions`,
   `archived_at`, `source`. Invitations, the candidate's test page, scoring and results are unchanged. To change a set, import a new one and archive the old one.
+* **Instructions for the candidate (migration `20270605000300_career_test_instructions.sql`):** what HR writes in "Instructions for the candidate"
+  (up to 2000 characters: what to study, what to keep ready) is shown to the candidate on the careers website before the test starts: on the
+  Assessments page and on the test's start screen. Before that migration the text was saved but shown to nobody. "About this set" stays HR's own note.
+  `public.career_assessment` returns one new field, `instructions`, and answers the same otherwise (`career_test_instructions_test.sql` compares it
+  with the body it had before).
 * **Department rule (decision, enforced in `recruiter_assessment_invite`):** a set tagged with a department can only be sent for a vacancy of that department;
   a set with no department is for everyone. An archived set cannot be sent; past results are untouched.
 * **Who:** `private.recruiter_require()` (HR Recruiters and HR leadership). HR Assistants and other departments are refused in the database.

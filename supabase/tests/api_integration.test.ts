@@ -20042,12 +20042,69 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   await new Promise<void>(resolve=>fake.server.close(()=>resolve()));
 }
 
+// Test instructions for the candidate (migration 20270605000300): what HR writes in the question bank reaches the candidate, and nothing else does.
+{
+  const text='Read the product guide first.\nKeep a pen ready.';
+  let q=await api('hr','POST','/recruiter/question-bank',{title:'Instructions API set',durationMinutes:10,passPercent:50,description:'HR only note',instructions:text,
+    questions:[{prompt:'Pick the second option',options:['First','Second'],correct:1}]});
+  check(q.status===200,'test instructions: HR saves a question set with instructions for the candidate',q);
+  const setId=(await db.query(`select id from career_tests where title='Instructions API set' order by created_at desc limit 1`)).rows[0].id;
+  check((await api('career1','POST','/recruiter/question-bank',{title:'x',durationMinutes:10,passPercent:50,questions:[{prompt:'a',options:['b','c'],correct:0}]})).status===401,'test instructions: a candidate cannot write question sets');
+  // candidate one applies to the job of the voice test block (candidate two is the other candidate here)
+  const job=(await db.query(`select id from career_postings where title='Voice Test Telecaller'`)).rows[0].id;
+  q=await api('career1','GET','/candidate/resumes');
+  const resume=q.json.data[0].id;
+  q=await api('career1','POST','/candidate/applications',{posting_id:job,resume_id:resume});
+  check(q.status===200,'test instructions: the candidate applied',q);
+  const app=q.json.data.id;
+  q=await api('hr','POST','/hr/recruitment/careers/invitations',{application_id:app,test_id:setId,available_until:new Date(Date.now()+3*86400000).toISOString()});
+  check(q.status===200,'test instructions: HR sends the test with three days to take it',q);
+  const attempt=q.json.data.id;
+  q=await api('career1','GET','/candidate/assessments');
+  const mine=q.status===200?q.json.data.find((a:{id:string})=>a.id===attempt):null;
+  check(!!mine && mine.instructions===text,'test instructions: the list carries what HR wrote, line break included',q);
+  check(q.json.data.some((a:{instructions?:unknown})=>a.instructions===null),'test instructions: a test without instructions says null',q);
+  check(!JSON.stringify(q.json.data).includes('HR only note') && !JSON.stringify(q.json.data).includes('"correct"'),'test instructions: the list never carries HR\'s own note or an answer key');
+  q=await api('career1','GET',`/candidate/assessments/${attempt}`);
+  check(q.status===200 && q.json.data.instructions===text && q.json.data.questions.length===0 && q.json.data.started_at===null,'test instructions: before starting the candidate reads the instructions and sees no question',q);
+  check((await api('career2','GET',`/candidate/assessments/${attempt}`)).status===404,'test instructions: another candidate cannot open the test');
+  check((await api(null,'GET','/candidate/assessments')).status===401,'test instructions: signed out is refused');
+  q=await api('career1','POST',`/candidate/assessments/${attempt}`,{action:'START'});
+  check(q.status===200 && q.json.data.questions.length===1 && q.json.data.instructions===text && !JSON.stringify(q.json.data).includes('"correct"') && !JSON.stringify(q.json.data).includes('HR only note'),
+    'test instructions: the started test still carries them, without the answer key',q);
+  q=await api('career1','POST',`/candidate/assessments/${attempt}`,{action:'SUBMIT',version:q.json.data.version,answers:{'0':1}});
+  check(q.status===200 && q.json.data.passed===true && q.json.data.instructions===text,'test instructions: the test is graded as before',q);
+}
+
+// Candidate e-mails on the 5-minute run (23 Dec 2026): the waiting ones are taken by /internal/attendance/reminders too, at most 10 a run; nothing while off.
+{
+  const keep = { secret: process.env.AUTOMATION_DISPATCH_SECRET, mode: process.env.CAREER_EMAIL_MODE };
+  process.env.AUTOMATION_DISPATCH_SECRET = 'dispatch-secret-0123456789';
+  const tick = () => fetch(`${base}/internal/attendance/reminders`, { method: 'POST', headers: { authorization: 'Bearer dispatch-secret-0123456789' } }).then(async x => ({ status: x.status, json: await x.json() }));
+  const count = async (status: string) => Number((await db.query('select count(*)::int as n from career_mail_jobs where status = $1', [status])).rows[0].n);
+  const waiting = await count('PENDING');
+  check(waiting >= 1, 'candidate e-mails every 5 minutes: fixture, at least one candidate e-mail is waiting', waiting);
+  delete process.env.CAREER_EMAIL_MODE;
+  let r = await tick();
+  check(r.status === 200 && r.json.data.careerMail.mode === 'off' && (await count('PENDING')) === waiting, 'candidate e-mails every 5 minutes: while off the run takes nothing', r.json.data.careerMail);
+  process.env.CAREER_EMAIL_MODE = 'dry_run';
+  const dry = await count('DRY_RUN');
+  r = await tick();
+  const took = Math.min(waiting, 10);
+  check(r.status === 200 && r.json.data.careerMail.mode === 'dry_run' && r.json.data.careerMail.prepared === took, 'candidate e-mails every 5 minutes: the run takes the waiting ones, at most 10', r.json.data.careerMail);
+  check((await count('PENDING')) === waiting - took && (await count('DRY_RUN')) === dry + took, 'candidate e-mails every 5 minutes: each is taken once (dry run: prepared, not sent)');
+  r = await tick();
+  check(r.status === 200 && r.json.data.careerMail.prepared === Math.min(waiting - took, 10), 'candidate e-mails every 5 minutes: the next run takes only what is still waiting', r.json.data.careerMail);
+  check((await fetch(`${base}/internal/attendance/reminders`, { method: 'POST' })).status === 401, 'candidate e-mails every 5 minutes: the run still needs its secret');
+  if (keep.mode === undefined) delete process.env.CAREER_EMAIL_MODE; else process.env.CAREER_EMAIL_MODE = keep.mode;
+  if (keep.secret === undefined) delete process.env.AUTOMATION_DISPATCH_SECRET; else process.env.AUTOMATION_DISPATCH_SECRET = keep.secret;
+
 // ---- Demo meeting notes (20270607000100): the 5-minute run asks (a fake) Google, the notes are stored once, the Business Associate edits them and
 // their daily report starts from them; HR sees the summary; the Telecaller who booked the demo and other people do not.
 {
   console.log('--- demo meeting notes');
   const { encryptToken, googleConfig } = await import('../../server/meetings/google.js');
-  const env = { GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'secret', GOOGLE_TOKEN_KEY: 'k'.repeat(40) };
+  const env = { GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'secret', GOOGLE_TOKEN_KEY: 'k'.repeat(40), AUTOMATION_DISPATCH_SECRET: 'dispatch-secret-0123456789' };
   const before = Object.fromEntries(Object.keys(env).map(k => [k, process.env[k]]));
   Object.assign(process.env, env);
   const realFetch = globalThis.fetch;
