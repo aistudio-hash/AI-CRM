@@ -9,6 +9,7 @@ It used to open the visitor's own e-mail app; now it saves the request in the CR
    still waiting for a call is not saved twice and nobody is notified again; the visitor gets the same answer either way.
 3. If an e-mail address was given, a confirmation goes out at once (`server/careers/partnerRequests.ts`), under the candidate e-mails' switch
    (`CAREER_EMAIL_MODE=live`) and the testers' guard. It is sent once and not retried.
+   When HR saves a new status the partner is e-mailed too (Called, Agreed, Not going ahead; each at most once). HR's note is never sent.
 4. HR works through **Recruitment portal → Partner Requests**: New, Called, Agreed, Not going ahead, with one note. Every change is in the audit log.
 
 ## Who

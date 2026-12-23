@@ -687,7 +687,7 @@ app.post('/partner-requests', async c => {
     'shared'
   );
   const saved = await submitPartnerRequest(body);
-  await afterResponse(c, partnerRequestMailQuietly(saved));
+  await afterResponse(c, saved.created ? partnerRequestMailQuietly(saved, 'RECEIVED') : Promise.resolve());
   return c.json(ok({ received: true }), 201);
 });
 

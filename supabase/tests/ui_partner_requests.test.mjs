@@ -87,6 +87,7 @@ const wait = (page, fn, arg) => page.waitForFunction(fn, arg, { timeout: 5000 })
   const card = page.locator('li', { hasText: 'Asha Patil' });
   check(await card.getByRole('button', { name: 'Save' }).isDisabled(), 'Save waits until something changed');
   await card.getByLabel('Status').selectOption('CALLED');
+  check(/Saving e-mails the partner/.test(await card.innerText()), 'before saving a new status HR is told the partner gets an e-mail');
   await card.getByLabel('Note').fill('Wants the terms by e-mail');
   await card.getByRole('button', { name: 'Save' }).click();
   await wait(page, () => /Called \(2\)/.test(document.body.innerText));

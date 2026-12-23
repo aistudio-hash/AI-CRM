@@ -11017,6 +11017,7 @@ export interface PartnerRequest {
   id: string; name: string; /** ten digits */ mobile: string; email: string | null; city: string;
   who: 'AGENCY' | 'BUSINESS_OWNER' | 'NETWORK' | 'OTHER' | null; way: 'REFER' | 'SELL_SETUP' | 'NOT_SURE' | null;
   status: PartnerRequestStatus; note: string; createdAt: string; handledAt: string | null; handledBy: string | null;
+  /** only in the answer to an update: the status is a new one */ changed?: boolean;
 }
 /** GET /recruiter/partner-requests */
 export interface PartnerRequestPage { items: PartnerRequest[]; total: number; page: number; counts: Record<PartnerRequestStatus, number> }

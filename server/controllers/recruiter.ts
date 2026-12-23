@@ -3,6 +3,7 @@ import type { ApiRequest, HandlerResult } from '../http/types.js';
 import { RecruiterRepository } from '../recruitment/RecruiterRepository.js';
 import { RecruiterService } from '../recruitment/RecruiterService.js';
 import { recruitmentEmailQuietly } from '../recruitment/emailDispatcher.js';
+import { partnerRequestMailQuietly } from '../careers/partnerRequests.js';
 
 interface RecruiterContextArgs { db: SupabaseClient; req: ApiRequest; params: Record<string, string> }
 type Action = (s: RecruiterService, c: RecruiterContextArgs) => Promise<unknown>;
@@ -47,7 +48,12 @@ export const recruiterController = {
   interviewRequests: handle(s => s.interviewRequests()),
   talentPool: handle((s, c) => s.talentPool(c.req.query)),
   partnerRequests: handle((s, c) => s.partnerRequests(c.req.query)),
-  updatePartnerRequest: handle((s, c) => s.updatePartnerRequest(c.params.id, c.req.body)),
+  // a new status is told to the partner by e-mail (never the note)
+  updatePartnerRequest: handle(async (s, c) => {
+    const r = await s.updatePartnerRequest(c.params.id, c.req.body);
+    if (r.changed && r.status !== 'NEW') await partnerRequestMailQuietly(r, r.status);
+    return r;
+  }),
   interviewProposals: handle((s, c) => s.interviewProposals(c.params.id)),
   proposeInterview: handle((s, c) => s.proposeInterview(c.params.id, c.req.body)),
   replyInterview: handle((s, c) => s.replyInterview(c.params.id, c.req.body)),

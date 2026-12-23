@@ -51,6 +51,7 @@ const RequestCard: React.FC<{ r: PartnerRequest; onSaved: () => void }> = ({ r, 
           <textarea className={`${inputCls} mt-1`} rows={2} maxLength={2000} value={note} disabled={busy} onChange={e => setNote(e.target.value)} placeholder="What was said on the call" />
         </label>
       </div>
+      {status !== r.status && status !== 'NEW' && r.email && <p className="text-xs text-slate-600">Saving e-mails the partner about this status. Your note is not sent.</p>}
       {error && <ErrorBanner message={error} />}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-[11px] text-slate-500">{r.handledAt ? `Last changed ${fmtDate(r.handledAt)}${r.handledBy ? ` by ${r.handledBy}` : ''}` : 'Nobody has called yet'}</span>

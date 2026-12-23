@@ -38,8 +38,9 @@ select test.must_fail('select count(*) from partner_requests', 'the table cannot
 select test.check((select (x ->> 'total')::int = 2 and (x #>> '{counts,NEW}')::int = 2 and x #>> '{items,0,mobile}' is not null from (select partner_requests_list() x) y), 'the HR Assistant sees both, with the counts');
 select test.check((select (x ->> 'total')::int = 1 and x #>> '{items,0,name}' = 'Asha Patil' from (select partner_requests_list(null, 'pune') x) y), 'the search finds a city');
 select test.check((select (x ->> 'total')::int = 1 from (select partner_requests_list(null, '100%') x) y), 'a % in the search is an ordinary character');
-select test.check((select x ->> 'status' = 'CALLED' and x ->> 'note' = 'Wants the terms by e-mail' and x ->> 'handledBy' is not null
+select test.check((select x ->> 'status' = 'CALLED' and (x ->> 'changed')::boolean and x ->> 'note' = 'Wants the terms by e-mail' and x ->> 'handledBy' is not null
                      from (select partner_request_update((select (v ->> 'id')::uuid from pr where k = 'a'), 'CALLED', ' Wants the terms by e-mail ') x) y), 'the HR Assistant records the call and a note');
+select test.check((select not (partner_request_update((select (v ->> 'id')::uuid from pr where k = 'a'), 'CALLED', 'Wants the terms by e-mail') ->> 'changed')::boolean), 'saving the same status again is not a change (no second e-mail)');
 select test.check((select partner_request_update((select (v ->> 'id')::uuid from pr where k = 'a'), 'AGREED') ->> 'note' = 'Wants the terms by e-mail'), 'changing only the status keeps the note');
 select test.check((select (x ->> 'total')::int = 1 and (x #>> '{counts,AGREED}')::int = 1 and (x #>> '{counts,NEW}')::int = 1 from (select partner_requests_list('AGREED') x) y), 'the status filter narrows the list, not the counts');
 select test.must_fail($$select partner_request_update((select (v ->> 'id')::uuid from pr where k = 'a'), 'PAID')$$, 'an unknown status is refused', 'valid status');
@@ -50,7 +51,7 @@ select test.must_fail($$select partner_request_update((select (v ->> 'id')::uuid
 select test.login('tm_a');
 select test.must_fail('select partner_requests_list()', 'another department is refused', 'FORBIDDEN');
 reset role;
-select test.check((select count(*) = 2 from audit_logs where action = 'PARTNER_REQUEST_UPDATED' and entity_id = (select (v ->> 'id')::uuid from pr where k = 'a')), 'each change is in the audit log');
+select test.check((select count(*) = 3 from audit_logs where action = 'PARTNER_REQUEST_UPDATED' and entity_id = (select (v ->> 'id')::uuid from pr where k = 'a')), 'each change is in the audit log');
 select set_config('request.jwt.claims', '{"role":"service_role"}', true);
 set local role service_role;
 select test.check((partner_request_submit('{"name":"Asha Patil","mobile":"9876543210"}') ->> 'created')::boolean, 'after the call the same person may ask again');

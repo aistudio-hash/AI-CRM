@@ -80,8 +80,12 @@ for (const [name, want] of [['Yash Khatra', 'Yash'], ["D'Souza Maria", "D'Souza"
 
 // the confirmation of a business partner request: a call back, no promise of income, and nothing a stranger typed but a plain first name
 const partner = partnerRequestMail('Asha Patil');
-check(partner.subject === 'We have received your partner request – Amuwa Corporation' && partner.text.startsWith('Dear Asha,') && /will call you/.test(partner.text), 'the partner confirmation greets and says a call follows', partner.text);
+check(partner.subject === 'Thank you for your enquiry – Amuwa Corporation' && partner.text.startsWith('Dear Asha,') && /will call you/.test(partner.text), 'the partner confirmation greets and says a call follows', partner.text);
 check(!/candidate|application|earn up to|guarantee|₹|Rs/i.test(partner.text), 'it does not call them a candidate or promise money', partner.text);
+for (const step of ['CALLED', 'AGREED', 'CLOSED'] as const) {
+  const c = partnerRequestMail('Asha Patil', step);
+  check(c.text.startsWith('Dear Asha,') && c.subject.endsWith('– Amuwa Corporation') && c.subject !== partner.subject && !/candidate|application|₹|commission|guarantee|undefined/i.test(c.text), `the partner's ${step} e-mail has its own words and promises no money`, c.text);
+}
 check(partnerRequestMail('<b>www.evil.com</b>').text.startsWith('Hello,') && !partnerRequestMail('<b>www.evil.com</b>').html.includes('evil'), 'an odd name never reaches the e-mail');
 
 // A testers' list holds the candidate e-mails back on the live CRM (not launched yet), never on the test site (the staging guard handles each e-mail there)

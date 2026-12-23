@@ -116,7 +116,8 @@ begin
   update public.partner_requests set status = p_status, note = coalesce(btrim(p_note), note), handled_by = auth.uid(), handled_at = now() where id = b.id returning * into r;
   perform private.write_audit('PARTNER_REQUEST_UPDATED', 'partner_request', r.id, null, null,
     jsonb_build_object('before', b.status, 'after', r.status, 'note_changed', b.note is distinct from r.note));
-  return private.partner_request_json(r);
+  -- `changed` tells the server whether to e-mail the partner about the new status
+  return private.partner_request_json(r) || jsonb_build_object('changed', b.status <> r.status);
 end $$;
 revoke all on function public.partner_request_update(uuid, text, text) from public, anon;
 grant execute on function public.partner_request_update(uuid, text, text) to authenticated;
