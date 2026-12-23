@@ -2,6 +2,7 @@
  * Talent pool e-mails (no database): what a new-role alert says, and that every other candidate message keeps its general wording.
  * The matching and the limits are tested in career_talent_pool_test.sql. Run: npm run test:unit
  */
+import { partnerRequestMail } from '../../server/careers/partnerRequests.js';
 import { careerMailContent, careerMailHeldBack, greeting, runCareerMailDispatch } from '../../server/automations/careerDispatcher.js';
 
 let passed = 0;
@@ -76,6 +77,12 @@ for (const bad of ['', null, undefined, 'www.evil.com', 'http://evil.com win', '
   check(greeting(bad) === 'Dear candidate,', `a name like ${bad} is not used`, greeting(bad));
 for (const [name, want] of [['Yash Khatra', 'Yash'], ["D'Souza Maria", "D'Souza"], ['प्रिया शर्मा', 'प्रिया'], ['Anne-Marie', 'Anne-Marie']])
   check(greeting(name) === `Dear ${want},`, `${name} is greeted as ${want}`, greeting(name));
+
+// the confirmation of a business partner request: a call back, no promise of income, and nothing a stranger typed but a plain first name
+const partner = partnerRequestMail('Asha Patil');
+check(partner.subject === 'We have received your partner request – Amuwa Corporation' && partner.text.startsWith('Dear Asha,') && /will call you/.test(partner.text), 'the partner confirmation greets and says a call follows', partner.text);
+check(!/candidate|application|earn up to|guarantee|₹|Rs/i.test(partner.text), 'it does not call them a candidate or promise money', partner.text);
+check(partnerRequestMail('<b>www.evil.com</b>').text.startsWith('Hello,') && !partnerRequestMail('<b>www.evil.com</b>').html.includes('evil'), 'an odd name never reaches the e-mail');
 
 // A testers' list holds the candidate e-mails back on the live CRM (not launched yet), never on the test site (the staging guard handles each e-mail there)
 check(careerMailHeldBack(true, false) === true, 'live CRM with a testers list: candidate e-mails are held back');

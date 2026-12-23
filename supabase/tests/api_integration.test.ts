@@ -20100,6 +20100,31 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   if (keep.secret === undefined) delete process.env.AUTOMATION_DISPATCH_SECRET; else process.env.AUTOMATION_DISPATCH_SECRET = keep.secret;
 }
 
+// Business partner requests (migration 20270606000300): the website's form without a login -> the HR Assistant's list; limits; who is refused.
+{
+  const send = (body: unknown, ip = '203.0.113.211') => fetch(`${base}/partner-requests`, { method: 'POST', headers: { 'content-type': 'application/json', ...signedFor(ip) }, body: JSON.stringify(body) }).then(async x => ({ status: x.status, json: await x.json() }));
+  const good = { name: 'Partner Test', mobile: '9876501234', email: 'partner.test@example.com', city: 'Pune', who: 'AGENCY', way: 'REFER' };
+  let q = await send(good);
+  check(q.status === 201 && JSON.stringify(q.json.data) === '{"received":true}', 'partner requests: a visitor without an account sends one, and learns nothing but that it was received', q);
+  q = await send(good);
+  check(q.status === 201 && Number((await db.query(`select count(*)::int as n from partner_requests where mobile='9876501234'`)).rows[0].n) === 1, 'partner requests: a double click is one request', q);
+  check((await send({ ...good, mobile: '12345' })).status === 422, 'partner requests: a mobile number that is not real is refused');
+  check((await send({ ...good, status: 'AGREED' })).status === 422, 'partner requests: no field beyond the form is accepted');
+  q = await api('rasst', 'GET', '/recruiter/partner-requests?status=NEW&q=partner%20test');
+  const row = q.json.data?.items?.[0];
+  check(q.status === 200 && q.json.data.total === 1 && row.mobile === '9876501234' && row.city === 'Pune' && q.json.data.counts.NEW === 1, 'partner requests: the HR Assistant sees it', q);
+  check(Number((await db.query(`select count(*)::int as n from notifications where type='PARTNER_REQUEST_NEW' and entity_id=$1`, [row.id])).rows[0].n) >= 1, 'partner requests: HR was notified');
+  for (const who of ['rrec1', 'a']) check((await api(who, 'GET', '/recruiter/partner-requests')).status === 403, `partner requests: ${who} is refused`);
+  check((await api('career1', 'GET', '/recruiter/partner-requests')).status === 401 && (await api(null, 'GET', '/recruiter/partner-requests')).status === 401, 'partner requests: candidates and signed-out visitors cannot read them');
+  check((await api('rrec1', 'PATCH', `/recruiter/partner-requests/${row.id}`, { status: 'CLOSED' })).status === 403, 'partner requests: an HR Recruiter cannot change one');
+  check((await api('rasst', 'PATCH', `/recruiter/partner-requests/${row.id}`, { status: 'PAID' })).status === 422, 'partner requests: an unknown status is refused');
+  q = await api('rasst', 'PATCH', `/recruiter/partner-requests/${row.id}`, { status: 'CALLED', note: 'Call again on Monday' });
+  check(q.status === 200 && q.json.data.status === 'CALLED' && q.json.data.note === 'Call again on Monday' && !!q.json.data.handledBy, 'partner requests: the HR Assistant records the call', q);
+  let last = 0;
+  for (let i = 0; i < 6; i++) last = (await send({ name: 'Flood Test', mobile: `98765012${40 + i}` }, '203.0.113.212')).status;
+  check(last === 429, 'partner requests: one address is limited to 5 an hour', last);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

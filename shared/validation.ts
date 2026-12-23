@@ -3001,6 +3001,28 @@ export const candidateRegisterSchema = z
   .strict();
 export type CandidateRegisterInput = z.infer<typeof candidateRegisterSchema>;
 
+// --- Business partner requests from the careers website (migration 20270606000300) ---------------------------------------------------------
+export const PARTNER_WHO = ['AGENCY', 'BUSINESS_OWNER', 'NETWORK', 'OTHER'] as const;
+export const PARTNER_WAYS = ['REFER', 'SELL_SETUP', 'NOT_SURE'] as const;
+export const PARTNER_STATUSES = ['NEW', 'CALLED', 'AGREED', 'CLOSED'] as const;
+const blankToNull = (v: unknown) => (typeof v === 'string' && v.trim() === '' ? null : v);
+export const partnerRequestSchema = z
+  .object({
+    name: z.string().trim().min(2, 'Enter your name.').max(120, 'Use at most 120 characters.'),
+    mobile: mobileSchema,
+    email: z.preprocess(blankToNull, emailSchema.nullable().optional()),
+    city: z.string().trim().max(80, 'Use at most 80 characters.').optional(),
+    who: z.enum(PARTNER_WHO).nullable().optional(),
+    way: z.enum(PARTNER_WAYS).nullable().optional()
+  })
+  .strict();
+export const partnerRequestsQuerySchema = z.object({
+  q: z.string().trim().max(100).optional(),
+  status: z.enum(PARTNER_STATUSES).optional(),
+  page: z.coerce.number().int().min(1).max(10000).default(1)
+});
+export const partnerRequestUpdateSchema = z.object({ status: z.enum(PARTNER_STATUSES), note: z.string().trim().max(2000, 'Keep the note under 2000 characters.').optional() }).strict();
+
 // --- HR documents: NDA and Experience Letter (migration 20261229000200) -------------------------------------------------------------------
 // The letters are drawn on the official templates by the server (server/hrDocuments). The browser sends only the values HR may edit; the
 // employee, the joining date and the employee code always come from the HR record in the database.

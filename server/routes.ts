@@ -1139,6 +1139,8 @@ export const routes: RouteDef[] = [
   // interview times, back and forth (the Recruiter of the vacancy and HR staff)
   { method: 'GET', path: '/recruiter/interview-requests', handler: recruiter.interviewRequests },
   { method: 'GET', path: '/recruiter/talent-pool', handler: recruiter.talentPool },
+  { method: 'GET', path: '/recruiter/partner-requests', handler: recruiter.partnerRequests },
+  { method: 'PATCH', path: '/recruiter/partner-requests/:id', handler: recruiter.updatePartnerRequest },
   { method: 'GET', path: '/recruiter/talent-pool/resumes/:id/url', handler: career.talentResumeUrl },
   { method: 'GET', path: '/recruiter/applications/:id/interview-proposals', handler: recruiter.interviewProposals },
   { method: 'POST', path: '/recruiter/applications/:id/interview-proposals', handler: recruiter.proposeInterview, options: S },
