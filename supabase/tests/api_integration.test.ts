@@ -20771,6 +20771,13 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   q=await api('rasst','GET',`/recruiter/applications/${app}/voice-tests`);
   check(q.status===200 && q.json.data.canRequest===true && q.json.data.items.length===1,'voice test: HR sees the history and may ask again',q);
   check((await db.query(`select stage from career_applications where id=$1`,[app])).rows[0].stage==='SUBMITTED','voice test: the application stage did not move');
+  // a planned call is e-mailed to the candidate, right after HR's request (dry run here: prepared, not sent)
+  const keepMode=process.env.CAREER_EMAIL_MODE; process.env.CAREER_EMAIL_MODE='dry_run';
+  q=await api('rasst','POST',`/recruiter/applications/${app}/calls`,{action:'SCHEDULE',scheduledAt:new Date(Date.now()+86_400_000).toISOString()});
+  if(keepMode===undefined) delete process.env.CAREER_EMAIL_MODE; else process.env.CAREER_EMAIL_MODE=keepMode;
+  const callMail=(await db.query(`select j.status from career_mail_jobs j join career_events e on e.id=j.event_id where e.kind='CAREER_CALL_SCHEDULED' and e.application_id=$1`,[app])).rows;
+  check(q.status===200 && callMail.length===1 && ['PENDING','DRY_RUN'].includes(callMail[0].status),'call e-mail: planning a call queues one e-mail for the candidate',{q,callMail});
+  check(Number((await db.query(`select count(*)::int as n from career_mail_jobs where status='DRY_RUN'`)).rows[0].n)>=1,'call e-mail: the waiting e-mails are taken right after the change, without the 5-minute run');
   await new Promise<void>(resolve=>fake.server.close(()=>resolve()));
 }
 

@@ -113,6 +113,7 @@ Migration `20270606000200_career_step_emails.sql` completes the list, so a candi
 | Signed up | Welcome to Amuwa Careers (once per account, on the first signed-in request) | `CAREER_WELCOME` (not shown in the portal's updates) |
 | Applied | We have received your application | `CAREER_APPLICATION_SUBMITTED` |
 | Screening started, or resumed | Your application is being reviewed | `CAREER_STAGE_CHANGED` / `SCREENING` |
+| HR call planned | We will call you, with the day and time (migration `20270608000300`) | `CAREER_CALL_SCHEDULED` |
 | Put on hold | Your application is on hold | `CAREER_STAGE_CHANGED` / `ON_HOLD` |
 | Online test | You have an online test to take; We have received your online test | `CAREER_TEST_INVITED`, `CAREER_TEST_SUBMITTED` |
 | Voice test | You have a voice test to record; We have received your voice recording | `CAREER_VOICE_TEST_REQUESTED`, `CAREER_VOICE_TEST_SUBMITTED` |
@@ -123,4 +124,5 @@ Migration `20270606000200_career_step_emails.sql` completes the list, so a candi
 `career_mail_claim` returns the stage or interview status as `step`, the candidate's `name` and the `role` applied for; `careerMailContent` uses the
 words of `KIND:STEP`, then of `KIND`, greets by first name and names the role. The name is typed at sign-up with an unverified address, so only a
 plain first name is ever used (`greeting`); anything else becomes "Dear candidate". Results,
-scores, reasons and notes are still never put in an e-mail. Not e-mailed: a scheduled HR call (it is not a career event).
+scores, reasons and notes are still never put in an e-mail. Since 23 Dec 2026 they are sent
+right after the change (`careerMailQuietly` in `server/app.ts`); the 5-minute run is the safety net.

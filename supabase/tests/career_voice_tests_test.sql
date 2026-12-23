@@ -191,6 +191,24 @@ select test.check((select bool_and(role = (select snapshot #>> '{job,title}' fro
   'each names the job applied for and the candidate');
 rollback;
 
+-- ------------------------------------------------------------------ a scheduled call (20270608000300)
+\echo '   the candidate is e-mailed when HR schedules a call'
+\i supabase/migrations/20270608000300_career_call_email.sql
+\i supabase/migrations/20270608000300_career_call_email.sql
+begin;
+update career_mail_jobs set status = 'SENT' where status = 'PENDING';
+set local role authenticated;
+select test.login('rr_rec1');
+select recruiter_call_save((select v from vt where k = 'app'), jsonb_build_object('action', 'SCHEDULE', 'scheduledAt', now() + interval '1 day', 'note', 'private HR note'));
+select recruiter_call_save((select v from vt where k = 'app'), jsonb_build_object('action', 'RECORD', 'outcome', 'ANSWERED'));
+select recruiter_call_save((select v from vt where k = 'app'), jsonb_build_object('action', 'SCHEDULE', 'scheduledAt', now() - interval '1 hour'));
+reset role;
+create temp table vt_call on commit drop as select x from jsonb_array_elements(career_mail_claim(false)) x;
+select test.check((select count(*) = 1 and bool_and(x ->> 'kind' = 'CAREER_CALL_SCHEDULED' and x ->> 'recipient' = 'rr.c2@example.com' and (x ->> 'at')::timestamptz > now()) from vt_call),
+  'one e-mail for the planned call, with its time; none for a call that was only recorded or lies in the past');
+select test.check((select bool_and(x::text not like '%private HR note%') from vt_call), 'HR''s note is not in it');
+rollback;
+
 -- ------------------------------------------------------------------ cancel, limits, a closed application
 \echo '   cancelling, the attempt limit and a closed application'
 set role authenticated;
