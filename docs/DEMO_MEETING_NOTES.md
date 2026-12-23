@@ -30,12 +30,13 @@ notes tab says that a database update is needed.
 **The demo's own status is never changed by this.** Completing a demo is the Business Associate's decision and pays incentives. A meeting Google shows as
 held whose outcome is not recorded is listed in the daily report's Work Pending ("Demo outcome to record").
 
-## Business Associate demo reports (migration `20270612000100`)
+## Business Associate demo reports (migrations `20270612000100`, `20270613000100`)
 
 Nobody writes, sends or approves them. They are read from Appointo's demos and the notes each time they are opened, so notes that arrive later and the Business
-Associate's corrections are in them at once.
+Associate's corrections are in them at once. They list and count **only demos that took place**: a missed, cancelled, rescheduled or coming demo is in Appointo, never here.
 
-- **Business Associate**: Work Reports > Daily Demo Report. The day (or week, month, custom period), ten figures, and client by client the notes as short points. The only
+- **Business Associate**: Work Reports > Daily Demo Report. The day (or week, month, custom period), two totals (demos conducted, meeting duration), and client by client
+  the product, the length and the notes as at most five points (**Show all notes** has the rest). The only
   action is **Correct notes**. The ordinary Daily Report tab is unchanged.
 - **HR**: Reports > Business Associate Demo Reports (also in a Department HR's dashboard). Every Business Associate, with department, name, client and period filters; date by
   date and client by client. PDF arranged by Business Associate (individual when one is chosen), date, client, team or department, always with the notes; at most the latest 300 demos.
@@ -46,12 +47,12 @@ Rules:
 
 - **Conducted** = recorded as Completed, or Google's own record shows that the meeting took place. The second part matters because Appointo marks "Business Associate did not
   start" by itself when Start is not tapped. Employee Performance's "Demos given" still counts recorded outcomes only, so it can be lower. **The demo's status is never changed.**
-- **Duration** = Google's; without it, Start to End as tapped in Appointo. **Day** = the day in India of the booked time; the time shown is when it really began.
-- **Once**: one row per demo; the same client booked twice for the same moment counts once; a booking cancelled because the client was booked again that day is left out.
-- Calls, leads, proposals, follow-ups and money are `private.perf_employee`'s. N/A means Crocodial could not be read. With a client filter only the demo figures are given.
+- **Duration** = Google's; without it, Start to End as tapped in Appointo. **Day** = the day in India of the booked time.
+- **Once**: one row per demo; the same client booked twice for the same moment counts once.
+- Calls, leads, proposals, follow-ups and money are in Employee Performance only.
 - The notes on screen (`shared/demoNotesView.ts`) are Gemini's own words: split into points, repeated sentences and Google's footer left out. No AI, nothing stored is changed. The
   full original and the document's link stay in Appointo > Meeting notes; the link is shown to the Business Associate only (the document is in their Google account).
-- The screen reads again on focus, and every two minutes only while a demo still waits for its notes.
+- The screen reads again on focus, every two minutes while a demo waits for its notes, and every five while the period includes today.
 
 A submitted **daily report** still keeps the day's demos as they were when it was submitted (`ba_demo_reports` the table, migration `20270611000100`), for whoever reviews it.
 

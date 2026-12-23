@@ -20363,14 +20363,19 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     check(n.status === 200 && Buffer.from(n.json.data.contentBase64, 'base64').subarray(0, 4).toString() === '%PDF', 'meeting notes API: the team-wise PDF', n.json?.error);
     // ---- the demo reports (20270612000100): live, nothing to send; HR reads them without a submitted daily report
     n = await api('dnBa', 'GET', `/demo-notes/my-report?from=${day}&to=${day}`);
-    check(n.status === 200 && !n.json.data.canSend && n.json.data.summary.demosConducted === 1 && 'connectedCalls' in n.json.data.summary && n.json.data.demos[0].summary === 'They need a booking page by May.' && n.json.data.demos[0].documentUrl.endsWith('/documentAPITEST01/edit'), 'daily demo report API: the day with its notes', n);
+    check(n.status === 200 && !n.json.data.canSend && n.json.data.summary.demosConducted === 1 && !('connectedCalls' in n.json.data.summary) && n.json.data.demos[0].summary === 'They need a booking page by May.' && n.json.data.demos[0].documentUrl.endsWith('/documentAPITEST01/edit'), 'daily demo report API: the day with its notes', n);
     check((await api('dnBa', 'GET', `/demo-notes/my-report?from=${day}&to=2020-01-01`)).status === 422 && (await api('dnTc', 'GET', `/demo-notes/my-report?from=${day}&to=${day}`)).status === 403 && (await api(null, 'GET', `/demo-notes/my-report?from=${day}&to=${day}`)).status === 401, 'daily demo report API: a wrong period, a Telecaller and nobody signed in are refused');
     const reportsUrl = `/demo-notes/reports?from=${day}&to=${day}`;
     n = await api('sa', 'GET', `${reportsUrl}&associateId=${ba}`);
     check(n.status === 200 && n.json.data.total === 1 && n.json.data.associates[0].id === ba && n.json.data.items[0].summary === 'They need a booking page by May.' && n.json.data.items[0].day === day && n.json.data.items[0].conducted && !('documentUrl' in n.json.data.items[0])
       && (await db.query(`select count(*)::int n from public.work_reports where author_id = $1`, [ba])).rows[0].n === 0, 'demo reports API: read with the notes although no daily report exists', n);
+    // a second demo of that day that was missed: in Appointo, not in the reports
+    const missed = (await db.query(`insert into public.ba_demos (contact_id, title, starts_at, ends_at, mode, assigned_to, status, no_show, created_by) values ($1, 'API DN missed', $2, $3, 'IN_PERSON', $4, 'CANCELLED', 'CLIENT', $5) returning id`,
+      [contact, new Date(start.getTime() - 60_000), new Date(start.getTime() - 30_000), ba, tc])).rows[0].id;
+    n = await api('sa', 'GET', `${reportsUrl}&associateId=${ba}`);
+    check(n.json.data.total === 1 && !n.json.data.items.some((x: any) => x.demoId === missed) && (await db.query(`select count(*)::int n from public.ba_demos where id = $1`, [missed])).rows[0].n === 1, 'demo reports API: a missed demo is not listed, and not deleted', n);
     n = await api('sa', 'GET', `${reportsUrl}&departmentId=${wab.id}&client=${encodeURIComponent('dn sho')}`);
-    check(n.status === 200 && n.json.data.clientOnly && n.json.data.items.length === 1 && !('leads' in n.json.data.totals), 'demo reports API: by department and client', n);
+    check(n.status === 200 && n.json.data.clientOnly && n.json.data.items.length === 1, 'demo reports API: by department and client', n);
     for (const group of ['ASSOCIATE', 'DATE', 'CLIENT', 'TEAM', 'DEPARTMENT']) {
       n = await api('sa', 'GET', `/demo-notes/reports/pdf?from=${day}&to=${day}&associateId=${ba}&group=${group}`);
       check(n.status === 200 && Buffer.from(n.json.data.contentBase64, 'base64').subarray(0, 4).toString() === '%PDF', `demo reports API: the ${group} PDF`, n.json?.error);
@@ -20390,7 +20395,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     check(twice.map(x => x.status).sort().join() === '200,409', 'daily demo report API: two clicks send one report', twice.map(x => x.json));
     await api('dnBa', 'PATCH', `/demo-notes/${demo}`, { content: { summary: 'Changed later.' } });
     n = await api('sa', 'GET', `/demo-notes/submitted/${reportId}`);
-    check(n.status === 200 && n.json.data.asSent && n.json.data.demos[0].summary === 'They need a booking page by May.', 'daily demo report API: a manager reads it as it was sent', n);
+    check(n.status === 200 && n.json.data.asSent && n.json.data.demos.find((x: any) => x.demoId === demo).summary === 'They need a booking page by May.', 'daily demo report API: a manager reads it as it was sent', n);
     n = await api('sa', 'GET', `${reportsUrl}&associateId=${ba}`);
     check(n.status === 200 && n.json.data.items[0].summary === 'Changed later.', 'demo reports API: a correction is in HR\'s report at once', n);
     for (const url of [`/demo-notes/submitted/${reportId}/pdf`, `/demo-notes/my-report/pdf?from=${day}&to=${day}`]) {

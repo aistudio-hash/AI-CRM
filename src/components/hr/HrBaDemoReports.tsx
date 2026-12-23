@@ -1,8 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { FileDown, Search, X } from 'lucide-react';
 import type { BaDemoReports, PerfOptions } from '../../../shared/contracts';
-import { lengthText } from '../../../shared/baDemoReport';
-import { formatPerf } from '../../../shared/performanceMetrics';
+import { conductedOnly, lengthText } from '../../../shared/baDemoReport';
 import type { DemoReportGroup } from '../../../shared/validation';
 import { errorMessage } from '../../lib/api/client';
 import { demoNotesApi, type DemoReportsFilter } from '../../lib/api/demoNotes';
@@ -14,7 +13,7 @@ import { toast } from '../feedback/AppFeedback';
 import { DemoDays, DemoFigures, useDemoPeriod, useDemoRefresh } from '../reports/DemoMeetingSummaries';
 
 /**
- * HR > Reports > Business Associate Demo Reports (20270612000100): every Business Associate's demos with their meeting notes, live. Nobody has to submit
+ * HR > Reports > Business Associate Demo Reports (20270612000100): the demos every Business Associate conducted, with their meeting notes, live. Nobody has to submit
  * anything: new notes and corrections are here as soon as they are in the CRM. Whose demos are listed is decided by the database (as Employee Performance).
  */
 const PAGE = 50, PEOPLE = 8;
@@ -48,7 +47,7 @@ export const HrBaDemoReports: React.FC = () => {
     demoNotesApi.reports({ ...filter, limit: Math.min(100, Math.max(PAGE, keep)) }).then(r => { if (current()) { setData(r); setError(''); } }, e => { if (current()) setError(errorMessage(e)); });
   }, [filter, valid, latest]);
   useEffect(() => { setData(null); setError(''); setEveryone(false); load(); }, [load]);
-  useDemoRefresh(() => load(data?.items.length), data?.items);
+  useDemoRefresh(() => load(data?.items.length), data?.items, to);
 
   const next = async () => {
     if (!data) return;
@@ -60,15 +59,16 @@ export const HrBaDemoReports: React.FC = () => {
   };
   const download = async () => { setBusy(true); try { savePdf(await demoNotesApi.reportsPdf(filter, group)); } catch (e) { toast.error(errorMessage(e)); } finally { setBusy(false); } };
 
-  const ranked = useMemo(() => [...(data?.associates ?? [])].sort((a, b) => b.summary.demosConducted - a.summary.demosConducted || b.summary.demosScheduled - a.summary.demosScheduled || a.name.localeCompare(b.name)), [data]);
+  const ranked = useMemo(() => [...(data?.associates ?? [])].sort((a, b) => b.summary.demosConducted - a.summary.demosConducted || a.name.localeCompare(b.name)), [data]);
   const shown = everyone ? ranked : ranked.slice(0, PEOPLE);
+  const shownDemos = useMemo(() => conductedOnly(data?.items ?? []), [data]);
   const chosen = associate ? data?.associates[0] : undefined;
   return (
     <div className="space-y-3" data-testid="hr-ba-demo-reports">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-lg font-bold text-slate-900">Business Associate Demo Reports</h1>
-          <p className="text-xs text-slate-500">Every demo with its meeting notes, updated automatically. All times are India time.</p>
+          <p className="text-xs text-slate-500">Every conducted demo with its meeting notes, updated automatically.</p>
         </div>
         <div className="flex w-full items-end gap-2 sm:w-auto">
           <label className={`${fieldCls} block min-w-0 flex-1`}>PDF arranged by
@@ -76,7 +76,7 @@ export const HrBaDemoReports: React.FC = () => {
               <option value="ASSOCIATE">{associate ? 'Individual report' : 'Business Associate'}</option><option value="DATE">Date</option><option value="CLIENT">Client</option><option value="TEAM">Team</option><option value="DEPARTMENT">Department</option>
             </select>
           </label>
-          <button type="button" className={ui.btn.secondary} disabled={busy || !data?.total} onClick={() => void download()}><FileDown className="h-4 w-4" aria-hidden="true" /> {busy ? 'Preparing...' : 'Download PDF'}</button>
+          <button type="button" className={ui.btn.secondary} disabled={busy || !shownDemos.length} onClick={() => void download()}><FileDown className="h-4 w-4" aria-hidden="true" /> {busy ? 'Preparing...' : 'Download PDF'}</button>
         </div>
       </div>
       {picker}
@@ -105,19 +105,17 @@ export const HrBaDemoReports: React.FC = () => {
             <p className="flex flex-wrap items-center gap-2 text-sm text-slate-600"><span className="text-base font-bold text-slate-900">{chosen.name}</span> {[chosen.teamName, chosen.departmentName].filter(Boolean).join(' · ')}
               <button type="button" className={ui.btn.ghostSm} onClick={() => setAssociate('')}><X className="h-3.5 w-3.5" aria-hidden="true" /> All Business Associates</button></p>
           ) : null}
-          <DemoFigures figures={data.totals} note={data.clientOnly ? 'Demos with this client only.' : data.withoutCalls ? `Calls could not be read for ${data.withoutCalls} of ${data.associates.length} (no Crocodial connection).` : undefined} />
+          <DemoFigures figures={data.totals} note={data.clientOnly ? 'Demos with this client only.' : undefined} />
           {!associate && ranked.length > 1 ? (
             <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
               <table className="w-full text-left text-sm" aria-label="Business Associates">
-                <thead className="bg-slate-50 text-xs text-slate-500"><tr><th scope="col" className="px-3 py-2 font-semibold sm:px-4">Business Associate</th><th scope="col" className="px-2 py-2 text-right font-semibold">Demos</th><th scope="col" className="px-3 py-2 text-right font-semibold">Duration</th>
-                  {data.clientOnly ? null : <><th scope="col" className="hidden px-3 py-2 text-right font-semibold sm:table-cell">Proposals</th><th scope="col" className="hidden px-3 py-2 text-right font-semibold sm:table-cell sm:pr-4">Received</th></>}</tr></thead>
+                <thead className="bg-slate-50 text-xs text-slate-500"><tr><th scope="col" className="px-3 py-2 font-semibold sm:px-4">Business Associate</th><th scope="col" className="px-2 py-2 text-right font-semibold">Demos</th><th scope="col" className="px-3 py-2 text-right font-semibold">Duration</th></tr></thead>
                 <tbody className="divide-y divide-slate-100">
                   {shown.map(a => (
                     <tr key={a.id} data-testid="hr-ba-row">
                       <td className="px-3 py-1.5 sm:px-4"><button type="button" className={`${ui.btn.link} text-left`} onClick={() => setAssociate(a.id)}>{a.name}</button><span className="block text-xs text-slate-500">{[a.teamName, department ? null : a.departmentName].filter(Boolean).join(' · ')}</span></td>
-                      <td className="px-2 py-1.5 text-right tabular-nums">{a.summary.demosConducted} <span className="text-slate-400">of {a.summary.demosScheduled}</span></td>
+                      <td className="px-2 py-1.5 text-right tabular-nums">{a.summary.demosConducted}</td>
                       <td className="whitespace-nowrap px-3 py-1.5 text-right tabular-nums">{lengthText(a.summary.durationSeconds)}</td>
-                      {data.clientOnly ? null : <><td className="hidden px-3 py-1.5 text-right tabular-nums sm:table-cell">{a.summary.proposalsSent}</td><td className="hidden whitespace-nowrap px-3 py-1.5 text-right tabular-nums sm:table-cell sm:pr-4">{formatPerf('amount', a.summary.amountReceived)}</td></>}
                     </tr>
                   ))}
                 </tbody>
@@ -125,8 +123,8 @@ export const HrBaDemoReports: React.FC = () => {
               {ranked.length > PEOPLE ? <button type="button" className="w-full border-t border-slate-100 py-2 text-xs font-semibold text-blue-700 hover:bg-slate-50" aria-expanded={everyone} onClick={() => setEveryone(v => !v)}>{everyone ? 'Show fewer' : `Show all ${ranked.length}`}</button> : null}
             </div>
           ) : null}
-          {data.items.length ? <DemoDays items={data.items} showAssociate={!associate} />
-            : <p className="rounded-xl border border-dashed border-slate-200 bg-white px-4 py-8 text-center text-sm text-slate-500" data-testid="hr-ba-empty">No demos match these filters.</p>}
+          {shownDemos.length ? <DemoDays items={shownDemos} showAssociate={!associate} />
+            : <p className="rounded-xl border border-dashed border-slate-200 bg-white px-4 py-8 text-center text-sm text-slate-500" data-testid="hr-ba-empty">No conducted demos match these filters.</p>}
           {data.total > data.items.length ? <button type="button" className={`${ui.btn.secondary} w-full`} disabled={more} onClick={() => void next()}>{more ? 'Loading...' : `Show more (${data.total - data.items.length} left)`}</button> : null}
         </>
       ) : null}
