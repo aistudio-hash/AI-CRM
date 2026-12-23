@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { DepartmentAccessInfo, DepartmentHeadAccess, HeadDivision, MyDepartmentScopes, VerifierDepartments, OffboardingImpact, OffboardingResult, ReassignmentItem, OperationsHeadReviewItem, OperationsOverviewRow, Paginated, Profile, Role, StaffPlacementResult } from '../../shared/contracts.js';
+import type { CrocReportJobRole, DepartmentAccessInfo, DepartmentHeadAccess, HeadDivision, MyDepartmentScopes, VerifierDepartments, OffboardingImpact, OffboardingResult, ReassignmentItem, OperationsHeadReviewItem, OperationsOverviewRow, Paginated, Profile, Role, StaffJobRoleResult, StaffPlacementResult } from '../../shared/contracts.js';
 import type { StaffPlacementInput } from '../../shared/validation.js';
 import type { CrmDeleteAccess, CrmDeletePreview, CrmDeleteResult, DeletedCrmProfileList, DeletedCrmProfilesQuery } from '../../shared/crmProfileDeletion.js';
 import type { UserListQuery } from '../../shared/validation.js';
@@ -9,6 +9,13 @@ const COLUMNS = `id, email, full_name, avatar_url, phone, position, role, is_tec
   department_id, team_id, manager_id, approved_at, created_at,
   department:departments!profiles_department_id_fkey(id, slug, name),
   team:teams!profiles_team_in_department(id, name, division)`;
+
+/** Only the staff lists read the job role (profiles.job_role, 20270602000100): from a database without that column they come without it, and signing in
+ *  (findById) never depends on it. */
+async function withJobRole<R extends { error: { code?: string } | null }>(read: (columns: string) => PromiseLike<R>): Promise<R> {
+  const result = await read(`${COLUMNS}, job_role`);
+  return result.error?.code === '42703' ? read(COLUMNS) : result;
+}
 
 export function mapProfile(row: any): Profile {
   return {
@@ -23,6 +30,7 @@ export function mapProfile(row: any): Profile {
     isMetaVerifier: !!row.is_meta_verifier,
     isOperationsHead: !!row.is_operations_head,
     salesSubRole: row.sales_sub_role ?? null,
+    ...('job_role' in row ? { jobRole: row.role === 'TEAM_MEMBER' ? null : row.job_role } : {}),
     hrSubRole: row.hr_sub_role ?? null,
     headDivision: row.head_division ?? null,
     defaultDashboard: row.default_dashboard ?? null,
@@ -47,28 +55,32 @@ export class ProfileRepository {
   }
 
   async list(q: UserListQuery, hideSuperAdmin = false): Promise<Paginated<Profile>> {
-    let query = this.db.from('profiles').select(COLUMNS, { count: 'exact' });
-    if (hideSuperAdmin) query = query.neq('role', 'SUPER_ADMIN');
-    if (q.status) query = query.eq('status', q.status);
-    if (q.role) query = query.eq('role', q.role);
-    if (q.departmentId) {
-      // "Whole department": the people placed here AND the Department Heads who work here without being placed here (shared heads, and a
-      // head given another department or function). Heads belong to no team, so a team / function filter keeps its meaning and skips them.
-      const withHeads = !q.teamId && !q.division && (!q.role || q.role === 'DEPARTMENT_HEAD');
-      const sharedIds = withHeads ? await this.departmentHeadIds(q.departmentId) : [];
-      query = sharedIds.length ? query.or(`department_id.eq.${q.departmentId},id.in.(${sharedIds.join(',')})`) : query.eq('department_id', q.departmentId);
-    }
-    if (q.teamId) query = query.eq('team_id', q.teamId);
+    // "Whole department": the people placed here AND the Department Heads who work here without being placed here (shared heads, and a
+    // head given another department or function). Heads belong to no team, so a team / function filter keeps its meaning and skips them.
+    const withHeads = !!q.departmentId && !q.teamId && !q.division && (!q.role || q.role === 'DEPARTMENT_HEAD');
+    const sharedIds = q.departmentId && withHeads ? await this.departmentHeadIds(q.departmentId) : [];
+    let teamIds: string[] | null = null;
     if (q.division && q.departmentId) {
       const teams = unwrap(await this.db.from('teams').select('id').eq('department_id', q.departmentId).eq('division', q.division)) as { id: string }[];
       if (!teams.length) return { items: [], page: q.page, pageSize: q.pageSize, total: 0 };
-      query = query.in('team_id', teams.map(t => t.id));
+      teamIds = teams.map(t => t.id);
     }
-    if (q.search) {
-      const p = likePattern(q.search);
-      query = query.or(`full_name.ilike.${JSON.stringify(p)},email.ilike.${JSON.stringify(p)}`);
-    }
-    const { data, error, count } = await query.order('created_at', { ascending: false }).range(...pageRange(q));
+    const { data, error, count } = await withJobRole(columns => {
+      let query = this.db.from('profiles').select(columns, { count: 'exact' });
+      if (hideSuperAdmin) query = query.neq('role', 'SUPER_ADMIN');
+      if (q.status) query = query.eq('status', q.status);
+      if (q.role) query = query.eq('role', q.role);
+      if (q.departmentId) {
+        query = sharedIds.length ? query.or(`department_id.eq.${q.departmentId},id.in.(${sharedIds.join(',')})`) : query.eq('department_id', q.departmentId);
+      }
+      if (q.teamId) query = query.eq('team_id', q.teamId);
+      if (teamIds) query = query.in('team_id', teamIds);
+      if (q.search) {
+        const p = likePattern(q.search);
+        query = query.or(`full_name.ilike.${JSON.stringify(p)},email.ilike.${JSON.stringify(p)}`);
+      }
+      return query.order('created_at', { ascending: false }).range(...pageRange(q));
+    });
     const rows = unwrap({ data, error });
     return { items: rows.map(mapProfile), page: q.page, pageSize: q.pageSize, total: count ?? rows.length };
   }
@@ -176,7 +188,7 @@ export class ProfileRepository {
   async departmentHeads(departmentId: string): Promise<DepartmentHeadAccess[]> {
     const rows = unwrap(await this.db.rpc('department_heads_overview', { p_department: departmentId })) as { profileId: string; access: DepartmentHeadAccess['access'] }[];
     if (!rows.length) return [];
-    const profiles = unwrap(await this.db.from('profiles').select(COLUMNS).in('id', rows.map(r => r.profileId))) as any[];
+    const profiles = unwrap(await withJobRole(columns => this.db.from('profiles').select(columns).in('id', rows.map(r => r.profileId)))) as any[];
     const byId = new Map(profiles.map(p => [p.id, mapProfile(p)]));
     return rows.filter(r => byId.has(r.profileId)).map(r => ({ profile: byId.get(r.profileId)!, access: r.access ?? [] }));
   }
@@ -241,6 +253,11 @@ export class ProfileRepository {
       p_profile: id, p_role: i.role, p_department: i.departmentId ?? null, p_team: i.teamId ?? null, p_lead: i.teamLeadId ?? null,
       p_successor: i.successorLeadId ?? null, p_sales_sub_role: i.salesSubRole ?? null, p_note: i.note ?? null
     })) as StaffPlacementResult;
+  }
+
+  /** Managing Director / CEO: the Sales job role of a Team Lead or Department Head (null = Not assigned). A Team Member's is their Sales role. */
+  async setJobRole(id: string, role: CrocReportJobRole | null): Promise<StaffJobRoleResult> {
+    return unwrap(await this.db.rpc('staff_set_job_role', { p_profile: id, p_job_role: role })) as StaffJobRoleResult;
   }
 
   async delete(id: string): Promise<void> {

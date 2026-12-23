@@ -1,0 +1,111 @@
+// The Sales job role of a Team Lead or Department Head (profiles.job_role, 20270602000100 and 20270608000100): the staff lists read it, also from a
+// database that does not have the column yet, and only the Managing Director or a CEO may set it. The database's rules are in job_role_choice_test.sql.
+import type { Actor } from '../../server/auth/authenticate';
+import { ProfileRepository } from '../../server/repositories/ProfileRepository';
+import { UserService } from '../../server/services/UserService';
+import { staffJobRoleSchema } from '../../shared/validation';
+
+let passed = 0;
+function check(ok: unknown, label: string, extra?: unknown) {
+  if (!ok) { console.error(`not ok - ${label}`, extra === undefined ? '' : JSON.stringify(extra)); process.exit(1); }
+  passed++; console.log(`ok - ${label}`);
+}
+
+interface Answer { data: unknown; error: { code: string; message: string } | null; count?: number }
+/** A database client that writes down every read and function call, and answers from the given lists. */
+function fakeClient(reads: Answer[], functions: Record<string, Answer> = {}) {
+  const asked: { columns: string; rest: string[] }[] = [];
+  const called: { name: string; args: unknown }[] = [];
+  const query = (): unknown => {
+    const read = { columns: '', rest: [] as string[] };
+    asked.push(read);
+    const chain: unknown = new Proxy({}, {
+      get: (_, key) => {
+        if (key === 'then') return (resolve: (a: Answer) => void) => resolve(reads.shift() ?? { data: null, error: { code: 'TEST', message: 'one read too many' } });
+        if (key === 'select') return (columns: string) => { read.columns = columns; return chain; };
+        return (...args: unknown[]) => { read.rest.push(`${String(key)} ${JSON.stringify(args)}`); return chain; };
+      }
+    });
+    return chain;
+  };
+  const client = { from: query, rpc: async (name: string, args: unknown) => { called.push({ name, args }); return functions[name] ?? { data: null, error: null }; } };
+  return { repository: new ProfileRepository(client as never), asked, called };
+}
+const person = (id: string, role: string, more: Record<string, unknown> = {}) => ({ id, role, email: `${id}@example.com`, full_name: id, status: 'ACTIVE', ...more });
+const wantsJobRole = (columns: string) => /\bjob_role\b/.test(columns);
+const noColumn: Answer = { data: null, error: { code: '42703', message: 'column profiles.job_role does not exist' } };
+const query = { page: 2, pageSize: 25, status: 'ACTIVE', search: 'jo' } as never;
+const thrown = async (run: () => Promise<unknown>) => { try { await run(); return null; } catch (e) { return e as { code?: string; message: string }; } };
+
+// --- the staff list
+{
+  const { repository, asked } = fakeClient([{ data: [person('lead', 'TEAM_HEAD', { job_role: 'BUSINESS_ASSOCIATE' }), person('head', 'DEPARTMENT_HEAD', { job_role: null }),
+    person('member', 'TEAM_MEMBER', { job_role: 'TELECALLER', sales_sub_role: 'BUSINESS_ASSOCIATE' })], error: null, count: 3 }]);
+  const list = await repository.list(query);
+  check(asked.length === 1 && wantsJobRole(asked[0].columns), 'the staff list asks for the job role', asked);
+  check(list.items[0].jobRole === 'BUSINESS_ASSOCIATE' && list.items[1].jobRole === null, 'a Team Lead has theirs, a Department Head without one has none', list.items);
+  check(list.items[2].jobRole === null && list.items[2].salesSubRole === 'BUSINESS_ASSOCIATE', 'a Team Member\'s job role is their Sales role: an old one left in the column is not shown', list.items[2]);
+}
+{
+  const { repository, asked } = fakeClient([noColumn, { data: [person('lead', 'TEAM_HEAD')], error: null, count: 40 }]);
+  const list = await repository.list(query, true);
+  check(asked.length === 2 && !wantsJobRole(asked[1].columns) && asked[0].rest.length > 3 && JSON.stringify(asked[0].rest) === JSON.stringify(asked[1].rest),
+    'a database without the column: the same list, page and filters are read without it', asked);
+  check(list.total === 40 && list.items.length === 1 && !('jobRole' in list.items[0]), 'and the people come without a job role, so the screen knows it cannot be set', list);
+}
+{
+  const { repository, asked } = fakeClient([{ data: null, error: { code: '42501', message: 'permission denied' } }, { data: [], error: null, count: 0 }]);
+  const error = await thrown(() => repository.list(query));
+  check(asked.length === 1 && error?.code === 'FORBIDDEN', 'any other error is reported, not read again', { asked, error });
+}
+
+// --- the Department Heads of a department
+const heads = { department_heads_overview: { data: [{ profileId: 'head', access: [] }], error: null } };
+{
+  const { repository, asked } = fakeClient([{ data: [person('head', 'DEPARTMENT_HEAD', { job_role: 'SALES_EXECUTIVE' })], error: null }], heads);
+  const [head] = await repository.departmentHeads('d');
+  check(asked.length === 1 && wantsJobRole(asked[0].columns) && head.profile.jobRole === 'SALES_EXECUTIVE', 'the Department Heads of a department come with their job role', { asked, head });
+}
+{
+  const { repository, asked } = fakeClient([noColumn, { data: [person('head', 'DEPARTMENT_HEAD')], error: null }], heads);
+  const [head] = await repository.departmentHeads('d');
+  check(asked.length === 2 && !!head && !('jobRole' in head.profile), 'and without it from a database that does not have it', { asked, head });
+}
+
+// --- signing in reads one profile: it must not depend on the column
+{
+  const { repository, asked } = fakeClient([{ data: person('lead', 'TEAM_HEAD'), error: null }]);
+  const one = await repository.findById('lead');
+  check(asked.length === 1 && !wantsJobRole(asked[0].columns) && !('jobRole' in one), 'one profile (sign-in) is read without the job role', asked);
+}
+
+// --- setting it
+{
+  const answer = { id: 'lead', jobRole: 'TELECALLER', changed: true };
+  const { repository, called } = fakeClient([], { staff_set_job_role: { data: answer, error: null } });
+  const saved = await repository.setJobRole('lead', 'TELECALLER');
+  check(JSON.stringify(saved) === JSON.stringify(answer) && JSON.stringify(called) === JSON.stringify([{ name: 'staff_set_job_role', args: { p_profile: 'lead', p_job_role: 'TELECALLER' } }]),
+    'the job role is set with the database function', called);
+}
+{
+  const { repository } = fakeClient([], { staff_set_job_role: { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } } });
+  const error = await thrown(() => repository.setJobRole('lead', null));
+  check(error?.code === 'SERVICE_UNAVAILABLE' && /database update/.test(error.message), 'before the migration is run the answer says a database update is missing', error);
+}
+for (const role of ['BUSINESS_ASSOCIATE', 'TELECALLER', 'SALES_EXECUTIVE', null]) check(staffJobRoleSchema.safeParse({ role }).success, `${role ?? 'no job role'} can be chosen`);
+check(!staffJobRoleSchema.safeParse({ role: 'INFLUENCER' }).success, 'Influencer cannot: it is a Sales role of Team Members only');
+check(!staffJobRoleSchema.safeParse({}).success, 'the job role must be named: an empty request clears nothing');
+check(!staffJobRoleSchema.safeParse({ role: null, department: 'x' }).success, 'unknown fields are refused');
+{
+  const id = '11111111-1111-4111-8111-111111111111';
+  for (const role of ['TEAM_HEAD', 'TEAM_MEMBER'] as const) {
+    const { repository, asked, called } = fakeClient([]);
+    const error = await thrown(() => new UserService(repository, {} as never).setJobRole({ id: 'me', role } as Actor, id, { role: 'TELECALLER' }));
+    check(error?.code === 'FORBIDDEN' && asked.length === 0 && called.length === 0, `a ${role === 'TEAM_HEAD' ? 'Team Lead' : 'Team Member'} is refused before the database is asked`, { error, called });
+  }
+  const { repository, called } = fakeClient([{ data: person(id, 'SUPER_ADMIN'), error: null }]);
+  const error = await thrown(() => new UserService(repository, {} as never).setJobRole({ id: 'me', role: 'DEPARTMENT_HEAD' } as Actor, id, { role: 'TELECALLER' }));
+  check(error?.code === 'FORBIDDEN' && called.length === 0, 'the Managing Director\'s own account is never changed', { error, called });
+}
+
+console.log(`=== JOB ROLE CHOICE CHECKS PASSED (${passed}) ===`);
