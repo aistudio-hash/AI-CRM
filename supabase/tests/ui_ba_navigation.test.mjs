@@ -66,7 +66,7 @@ try {
     await bar(page).getByRole('button', { name: 'Appointo' }).click();
     await page.getByRole('tablist', { name: 'Appointo sections' }).waitFor();
     check(pathOf(page) === `${BASE}/demos`, 'BA: Appointo keeps the Demos address', pathOf(page));
-    check(JSON.stringify(await tabsOf(page, 'Appointo sections')) === JSON.stringify(['To schedule', 'Upcoming', 'History', 'Dashboard', 'My availability']), 'BA: the Appointo tabs (the handed-over leads are Sales pipeline › My clients)');
+    check(JSON.stringify(await tabsOf(page, 'Appointo sections')) === JSON.stringify(['To schedule', 'Upcoming', 'History', 'Meeting notes', 'Dashboard', 'My availability']), 'BA: the Appointo tabs (the handed-over leads are Sales pipeline › My clients)');
     check(await selectedTab(page, 'Appointo sections') === 'To schedule', 'BA: Appointo opens on To schedule');
     await page.getByRole('tablist', { name: 'Appointo sections' }).getByRole('tab', { name: 'Upcoming', exact: true }).click();
     check(pathOf(page) === `${BASE}/demos/scheduled`, 'BA: a tab has its own address', pathOf(page));

@@ -20243,6 +20243,85 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   for (const k of keys) { if (before[k] === undefined) delete process.env[k]; else process.env[k] = before[k]; }
 }
 
+// ---- Demo meeting notes (20270608000100): the 5-minute run asks (a fake) Google, the notes are stored once, the Business Associate edits them and
+// their daily report starts from them; HR sees the summary; the Telecaller who booked the demo and other people do not.
+{
+  console.log('--- demo meeting notes');
+  const { encryptToken, googleConfig } = await import('../../server/meetings/google.js');
+  const env = { GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'secret', GOOGLE_TOKEN_KEY: 'k'.repeat(40), AUTOMATION_DISPATCH_SECRET: 'dispatch-secret-0123456789' };
+  const before = Object.fromEntries(Object.keys(env).map(k => [k, process.env[k]]));
+  Object.assign(process.env, env);
+  const realFetch = globalThis.fetch;
+  const asked: string[] = [];
+  let notesReady = false;
+  const start = new Date(Date.now() - 40 * 60_000), end = new Date(Date.now() - 10 * 60_000);
+  globalThis.fetch = (async (input: any, init?: any) => {
+    const u = new URL(typeof input === 'string' || input instanceof URL ? String(input) : input.url);
+    if (!u.hostname.endsWith('googleapis.com')) return realFetch(input, init);
+    asked.push(`${init?.method ?? 'GET'} ${u.hostname}${u.pathname}`);
+    const reply = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'content-type': 'application/json' } });
+    if (u.pathname === '/token') return reply({ access_token: 'at' });
+    if (u.pathname === '/v2/conferenceRecords') return reply({ conferenceRecords: [{ name: 'conferenceRecords/r1', startTime: start.toISOString(), endTime: end.toISOString() }] });
+    if (u.pathname.endsWith('/smartNotes')) return reply({ smartNotes: notesReady ? [{ name: 'conferenceRecords/r1/smartNotes/n1', state: 'FILE_GENERATED', docsDestination: { document: 'documentAPITEST01' } }] : [] });
+    const para = (t: string, s = 'NORMAL_TEXT') => ({ paragraph: { elements: [{ textRun: { content: t } }], paragraphStyle: { namedStyleType: s } } });
+    return reply({ body: { content: [para('Summary', 'HEADING_3'), para('The client needs a booking page.'), para('Suggested next steps', 'HEADING_3'), para('Send the quotation.')] } });
+  }) as typeof fetch;
+  const mk = async (key: string, sub: string | null) => {
+    const { rows: [u] } = await db.query(`insert into auth.users (email, raw_user_meta_data, raw_app_meta_data) values ($1, $2::jsonb, $3::jsonb) returning id`,
+      [`api.${key}@example.com`, JSON.stringify({ full_name: `API ${key}` }), JSON.stringify({ provider: 'email', providers: ['email'], provisioned_by: sa.id, provisioned_role: 'TEAM_MEMBER', provisioned_team_id: sales.id })]);
+    await db.query(`update public.profiles set status = 'ACTIVE', sales_sub_role = $2 where id = $1`, [u.id, sub]);
+    tokens.set(key, tokenFor(u.id));
+    return u.id as string;
+  };
+  const cron = (secret = 'dispatch-secret-0123456789') => realFetch(`${base}/internal/demos/meeting-notes`, { method: 'POST', headers: { authorization: `Bearer ${secret}` } }).then(async x => ({ status: x.status, json: (await x.json()) as any }));
+  try {
+    const ba = await mk('dnBa', 'BUSINESS_ASSOCIATE'), tc = await mk('dnTc', 'TELECALLER');
+    await mk('dnBa2', 'BUSINESS_ASSOCIATE');
+    const lead = (await db.query(`insert into public.customers (name, company, phone, department_id, team_id, owner_id, lifecycle_stage, lead_status) values ('API DN', 'API DN Shop', '+919822200077', $1, $2, $3, 'LEAD', 'NEW') returning id`, [wab.id, sales.id, tc])).rows[0].id;
+    const contact = (await db.query(`insert into public.ba_contacts (lead_id, department_id, team_id, telecaller_id, assigned_to) values ($1, $2, $3, $4, $5) returning id`, [lead, wab.id, sales.id, tc, ba])).rows[0].id;
+    const demo = (await db.query(`insert into public.ba_demos (contact_id, title, starts_at, ends_at, mode, assigned_to, status, created_by) values ($1, 'API DN demo', $2, $3, 'ONLINE', $4, 'COMPLETED', $5) returning id`,
+      [contact, start, new Date(start.getTime() + 25 * 60_000), ba, tc])).rows[0].id;
+    await db.query(`update public.meetings set meet_link = 'https://meet.google.com/qqq-qqqq-qqq', google_owner_id = host_id where source_id = $1`, [demo]);
+    await db.query(`insert into public.google_calendar_connections (profile_id, refresh_token_enc, scopes) values ($1, $2, $3)`, [ba, encryptToken('rt', googleConfig()!),
+      ['meetings.space.readonly', 'meetings.space.settings', 'documents.readonly', 'calendar.events'].map(s => `https://www.googleapis.com/auth/${s}`).join(' ')]);
+    const count = async () => (await db.query(`select count(*)::int n from public.demo_meeting_notes where demo_id = $1`, [demo])).rows[0].n as number;
+
+    check((await cron('wrong-secret-0123456789')).status === 401, 'meeting notes API: the run needs the server\'s secret');
+    let q = await cron();
+    let n = await api('dnBa', 'GET', `/demo-notes/${demo}`);
+    check(q.status === 200 && n.json.data.syncStatus === 'AWAITING_NOTES' && n.json.data.durationSeconds === 1800, 'meeting notes API: over at Google, notes not ready: Awaiting notes, with the real duration', { q, n });
+    notesReady = true;
+    n = await api('dnBa', 'POST', `/demo-notes/${demo}/sync`);
+    check(n.status === 200 && n.json.data.syncStatus === 'SYNCED' && n.json.data.summary === 'The client needs a booking page.' && n.json.data.documentId === undefined && n.json.data.documentUrl.endsWith('/documentAPITEST01/edit'), 'meeting notes API: Sync again fetches them', n);
+    check((await api('dnBa', 'POST', `/demo-notes/${demo}/sync`)).status === 409, 'meeting notes API: not twice within half a minute');
+    q = await cron();
+    check(q.json.data.synced === 0 && await count() === 1, 'meeting notes API: the next run finds nothing more to do; one row', q);
+    check(asked.every(a => !a.includes('generativelanguage') && !a.includes('aiplatform')) && asked.some(a => a === 'GET docs.googleapis.com/v1/documents/documentAPITEST01'), 'meeting notes API: only Meet and Docs are asked, no AI', asked);
+
+    n = await api('dnBa', 'PATCH', `/demo-notes/${demo}`, { content: { summary: 'They need a booking page by May.' } });
+    check(n.status === 200 && n.json.data.edited && n.json.data.originalText.includes('The client needs a booking page.'), 'meeting notes API: an edit keeps the original', n);
+    check((await api('dnBa', 'PATCH', `/demo-notes/${demo}`, { content: { original_text: 'x' } })).status === 422, 'meeting notes API: the original cannot be sent');
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(start);
+    n = await api('dnBa', 'GET', `/demo-notes/daily-draft?date=${day}`);
+    check(n.status === 200 && n.json.data.demos.length === 1 && n.json.data.demos[0].summary === 'They need a booking page by May.' && n.json.data.quotationsToPrepare.includes('API DN Shop'), 'meeting notes API: the daily report starts from it, once', n);
+    for (const [who, why] of [['dnTc', 'the Telecaller who booked it'], ['dnBa2', 'another Business Associate']] as const) {
+      check((await api(who, 'GET', `/demo-notes/${demo}`)).status === 404 && (await api(who, 'PATCH', `/demo-notes/${demo}`, { content: { summary: 'x' } })).status === 404 && (await api(who, 'POST', `/demo-notes/${demo}/sync`)).status === 404, `meeting notes API: ${why} is refused`);
+    }
+    check((await api(null, 'GET', `/demo-notes/${demo}`)).status === 401, 'meeting notes API: signed out is refused');
+    n = await api('sa', 'GET', `/employee-performance/report?from=${day}&to=${day}&profileId=${ba}`);
+    check(n.status === 200 && n.json.data.demoMeetings.items.length === 1 && n.json.data.demoMeetings.items[0].summary === 'They need a booking page by May.' && !('documentUrl' in n.json.data.demoMeetings.items[0]), 'meeting notes API: Employee Performance carries the demo meeting', n);
+    n = await api('sa', 'GET', `/employee-performance/pdf?from=${day}&to=${day}&scope=TEAM&departmentId=${wab.id}&teamId=${sales.id}`);
+    check(n.status === 200 && Buffer.from(n.json.data.contentBase64, 'base64').subarray(0, 4).toString() === '%PDF', 'meeting notes API: the team-wise PDF', n.json?.error);
+    n = await api('dnBa', 'POST', '/meetings/google/connect', { notes: true });
+    check(n.status === 200 && n.json.data.url.includes('documents.readonly'), 'meeting notes API: allowing notes asks Google for them', n);
+    n = await api('dnBa', 'POST', '/meetings/google/connect');
+    check(n.status === 200 && !n.json.data.url.includes('documents.readonly'), 'meeting notes API: connecting the calendar alone does not', n);
+  } finally {
+    globalThis.fetch = realFetch;
+    for (const [k, v] of Object.entries(before)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  }
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

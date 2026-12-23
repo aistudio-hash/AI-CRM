@@ -3,6 +3,7 @@ import { CareerRepository } from './repositories/CareerRepository.js';
 import { candidateRoutes } from './candidateRoutes.js';
 import { finishGoogleConnect } from './meetings/connect.js';
 import { answerBookingProposal, bookingPage, bookSlot, cancelBooking, viewBooking } from './meetings/publicBooking.js';
+import { runDemoNotes } from './meetings/smartNotes.js';
 import { meetingsQuietly, runMeetingsDispatch } from './meetings/worker.js';
 import { changesDemos } from './meetings/demoKick.js';
 import { demoSlots, rescheduleDemo, viewDemo } from './demos/reschedule.js';
@@ -328,6 +329,13 @@ app.post('/internal/crocodial/lead-events', async c => {
   requireDispatchSecret(c.req.header('authorization'));
   if (isPausedVercelCron(c.req.header('user-agent'))) return c.json(ok({ skipped: true, reason: 'VERCEL_CRON_PAUSED is true: the scheduled automations run on Cloudflare.' }));
   return c.json(ok(await runLeadEventReads({ budgetMs: 20_000 })));
+});
+
+// Gemini's meeting notes of the Business Associates' demos (20270608000100), every 5 minutes. One database call when nothing is due. Never throws.
+app.post('/internal/demos/meeting-notes', async c => {
+  requireDispatchSecret(c.req.header('authorization'));
+  if (isPausedVercelCron(c.req.header('user-agent'))) return c.json(ok({ skipped: true, reason: 'VERCEL_CRON_PAUSED is true: the scheduled automations run on Cloudflare.' }));
+  return c.json(ok(await runDemoNotes()));
 });
 
 /** The demo pipeline's 5-minute check; when it moved or delayed a demo, the meeting e-mails and calendar changes are sent at once. */
@@ -1012,7 +1020,7 @@ const ROUTE_LABELS: { rx: RegExp; method: string; label: string }[] = [
   ...routes.map(r => ({ rx: new RegExp(`^${r.path.replace(/:[^/]+/g, '[^/]+')}$`), method: r.method, label: r.path })),
   ...clientRoutes.map(r => ({ rx: new RegExp(`^/client${r.path.replace(/:[^/]+/g, '[^/]+')}$`), method: r.method, label: `/client${r.path}` }))
 ];
-const STATIC_LABELS = new Set(['/health', '/health/database', '/internal/automations/dispatch', '/internal/attendance/reminders', '/internal/crocodial/sync', '/internal/crocodial/lead-events', '/integrations/crocodial/lead-events', '/attendance/push-resubscribe', '/internal/bolify/call-status', '/internal/razorpay/payouts', '/internal/email/resend-webhook', '/internal/auth/email-hook', '/integrations/biometric/punch', '/integrations/n8n/research', '/integrations/customer-sheet/sync', '/client-auth/forgot-password', '/auth/forgot-password', '/candidate-auth/register', '/auth/login-failed', '/integrations/google/callback']);
+const STATIC_LABELS = new Set(['/health', '/health/database', '/internal/automations/dispatch', '/internal/attendance/reminders', '/internal/crocodial/sync', '/internal/crocodial/lead-events', '/internal/demos/meeting-notes', '/integrations/crocodial/lead-events', '/attendance/push-resubscribe', '/internal/bolify/call-status', '/internal/razorpay/payouts', '/internal/email/resend-webhook', '/internal/auth/email-hook', '/integrations/biometric/punch', '/integrations/n8n/research', '/integrations/customer-sheet/sync', '/client-auth/forgot-password', '/auth/forgot-password', '/candidate-auth/register', '/auth/login-failed', '/integrations/google/callback']);
 
 /** The route PATTERN (never the raw path: no ids, no query string), or 'unmatched'. */
 function routeLabel(method: string, path: string): string {

@@ -6378,12 +6378,13 @@ export const perfReportQuerySchema = z.object(perfFields).strict()
   .refine(crocReportPeriodShort, { message: `Choose at most ${CROC_REPORT_MAX_DAYS} days.`, path: ['to'] });
 export type PerfReportQuery = z.infer<typeof perfReportQuerySchema>;
 /** A PDF: one employee, one designation of a department, or the complete department */
-export const perfPdfQuerySchema = z.object({ ...perfFields, scope: z.enum(['INDIVIDUAL', 'DESIGNATION', 'DEPARTMENT'], { message: 'Choose individual, designation-wise or department.' }) }).strict()
+export const perfPdfQuerySchema = z.object({ ...perfFields, teamId: uuidSchema.optional(), scope: z.enum(['INDIVIDUAL', 'DESIGNATION', 'TEAM', 'DEPARTMENT'], { message: 'Choose individual, designation-wise, team-wise or department.' }) }).strict()
   .refine(crocReportPeriodOk, { message: 'The start date is after the end date.', path: ['from'] })
   .refine(crocReportPeriodShort, { message: `Choose at most ${CROC_REPORT_MAX_DAYS} days.`, path: ['to'] })
   .refine(v => v.scope !== 'INDIVIDUAL' || !!v.profileId, { message: 'Choose the employee.', path: ['profileId'] })
   .refine(v => v.scope === 'INDIVIDUAL' || !!v.departmentId, { message: 'Choose the department.', path: ['departmentId'] })
-  .refine(v => v.scope !== 'DESIGNATION' || !!v.designation, { message: 'Choose the designation.', path: ['designation'] });
+  .refine(v => v.scope !== 'DESIGNATION' || !!v.designation, { message: 'Choose the designation.', path: ['designation'] })
+  .refine(v => v.scope !== 'TEAM' || !!v.teamId, { message: 'Choose the team.', path: ['teamId'] });
 export type PerfPdfQuery = z.infer<typeof perfPdfQuerySchema>;
 
 // ---- HR > Daily Reports (migration 20270509000100) ----
@@ -6492,3 +6493,17 @@ export const CAREER_VOICE_MAX_BYTES = 3145728;
 export const careerVoiceUploadSchema = z.object({ size_bytes: z.number().int().min(1).max(CAREER_VOICE_MAX_BYTES) }).strict();
 export const recruiterVoiceRequestSchema = z.object({ prompt: trimmed(1000).min(10, 'Write what the candidate should say (at least 10 characters).') }).strict();
 export const recruiterVoiceReviewSchema = z.object({ action: z.enum(['PASSED', 'FAILED', 'CANCEL']), note: trimmed(1000).optional() }).strict();
+
+// ---- Demo meeting notes: Google Meet's Gemini notes of a Business Associate demo (migration 20270608000100; docs/DEMO_MEETING_NOTES.md) ----
+export const googleConnectSchema = z.object({ notes: z.boolean().default(false) }).strict();
+export const DEMO_NOTES_STATUSES = ['SCHEDULED', 'IN_PROGRESS', 'AWAITING_NOTES', 'SYNCED', 'NOTES_UNAVAILABLE', 'PERMISSION_REQUIRED', 'SYNC_FAILED'] as const;
+export const demoNotesQuerySchema = z.object({
+  status: z.enum(DEMO_NOTES_STATUSES).optional(), search: trimmed(100).optional(),
+  page: z.coerce.number().int().min(1).max(10_000).default(1), pageSize: z.coerce.number().int().min(1).max(50).default(20)
+}).strict();
+const demoNotePart = z.string().trim().max(8000, 'Write at most 8,000 characters.').optional();
+export const demoNotesContentSchema = z.object({ summary: demoNotePart, requirements: demoNotePart, discussion: demoNotePart, actionItems: demoNotePart, followUp: demoNotePart }).strict();
+export type DemoNotesContent = z.infer<typeof demoNotesContentSchema>;
+/** content null: back to the original notes */
+export const demoNotesSaveSchema = z.object({ content: demoNotesContentSchema.nullable() }).strict();
+export const demoNotesDraftQuerySchema = z.object({ date: isoDate.optional() }).strict();
