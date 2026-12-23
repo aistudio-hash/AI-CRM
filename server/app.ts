@@ -1,4 +1,4 @@
-import {runCareerAutomation, runCareerMailDispatch} from './automations/careerDispatcher.js';
+import {runCareerAutomation, runCareerMailDispatch, careerMailQuietly } from './automations/careerDispatcher.js';
 import { CareerRepository } from './repositories/CareerRepository.js';
 import { candidateRoutes } from './candidateRoutes.js';
 import { finishGoogleConnect } from './meetings/connect.js';
@@ -193,6 +193,15 @@ app.use('/users', async (c, next) => {
   await next();
   if (c.req.method === 'POST' && c.res.status < 300) await afterResponse(c, welcomeEmailQuietly());
 });
+
+// Candidates: a change by HR (screening, test, interview, call, offer ...) or by the candidate (applying, sending a test) queues the candidate's
+// e-mail in the database; it is sent right after the answer, not at the next 5-minute run. No database call while CAREER_EMAIL_MODE is off.
+for (const path of ['/recruiter/*', '/hr/recruitment/careers/*', '/candidate/*']) {
+  app.use(path, async (c, next) => {
+    await next();
+    if (c.req.method !== 'GET' && c.res.status < 300) await afterResponse(c, careerMailQuietly());
+  });
+}
 
 // An expense in Accounts' finance pages: its e-mails go out right away (on the Worker: right after the answer). A retry of a Department
 // Head e-mail (below) still waits for the send, because the person who pressed Retry is looking for its result.

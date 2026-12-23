@@ -37,7 +37,7 @@ const PAGES: Record<string, string> = {
   CAREER_APPLICATION_SUBMITTED: '/applications', CAREER_TEST_INVITED: '/assessments', CAREER_STAGE_CHANGED: '/applications', CAREER_INTERVIEW_UPDATED: '/interviews',
   CAREER_DOCUMENT_UPDATED: '/documents', CAREER_OFFER_UPDATED: '/offers', CAREER_TRAINING_ENROLLED: '/training', CAREER_TRAINING_TEST_INVITED: '/assessments',
   CAREER_PLACEMENT_APPROVED: '/offers', CAREER_VOICE_TEST_REQUESTED: '/assessments', CAREER_VOICE_TEST_SUBMITTED: '/assessments',
-  CAREER_WELCOME: '/jobs', CAREER_TEST_SUBMITTED: '/assessments', 'CAREER_STAGE_CHANGED:SCREENING': '/applications', 'CAREER_STAGE_CHANGED:INTERVIEW': '/applications', 'CAREER_STAGE_CHANGED:ON_HOLD': '/applications',
+  CAREER_CALL_SCHEDULED: '/applications', CAREER_WELCOME: '/jobs', CAREER_TEST_SUBMITTED: '/assessments', 'CAREER_STAGE_CHANGED:SCREENING': '/applications', 'CAREER_STAGE_CHANGED:INTERVIEW': '/applications', 'CAREER_STAGE_CHANGED:ON_HOLD': '/applications',
   'CAREER_INTERVIEW_UPDATED:PROPOSED': '/interviews', 'CAREER_INTERVIEW_UPDATED:SCHEDULED': '/interviews', 'CAREER_INTERVIEW_UPDATED:CANCELLED': '/interviews',
   'CAREER_INTERVIEW_UPDATED:COMPLETED': '/applications',
 };
@@ -61,6 +61,10 @@ const welcome = careerMailContent({ id: 'k', recipient: 'a@b.co', kind: 'CAREER_
 check(welcome.text.includes('about your candidate account') && !welcome.text.includes('about your application'), 'the welcome e-mail does not claim there is an application', welcome.text);
 const received = careerMailContent({ id: 'k', recipient: 'a@b.co', kind: 'CAREER_APPLICATION_SUBMITTED' }, 'https://careers.example.com');
 check(received.subject === 'We have received your application – Amuwa Corporation' && received.text.startsWith('Dear candidate,\n\nThank you for applying to Amuwa Corporation. We have received your application.'), 'the application e-mail confirms it was received', received.text);
+
+const call = careerMailContent({ id: 'k', recipient: 'a@b.co', kind: 'CAREER_CALL_SCHEDULED', at: '2026-12-24T05:30:00+00:00', role: 'Telecaller' }, '');
+check(/on Thursday,? 24 December at 11:00\s?am \(India time\)/i.test(call.text), 'the call e-mail says the day and the time in India', call.text);
+check(careerMailContent({ id: 'k', recipient: 'a@b.co', kind: 'CAREER_CALL_SCHEDULED', at: 'x' }, '').text.includes('We will call you soon,'), 'a missing time is not shown as an error');
 
 // the first name and the role, when the database gives them (migration 20270606000200)
 const named = careerMailContent({ id: 'k', recipient: 'a@b.co', kind: 'CAREER_APPLICATION_SUBMITTED', name: ' Yash Khatra ', role: 'Sales & Support  Executive' }, 'https://careers.example.com');
