@@ -1,6 +1,12 @@
 -- HR > Employee Performance: the employee list (perf_options_all, 20270526000100) also names each person's team, so the team-wise PDF of the demo
 -- meeting notes release (20270608000100, which added it to the older perf_options) is offered. Two added keys; who is listed does not change.
 -- Run after 20270526000100_employee_performance_any_role.sql. Safe to run twice. The code works before it is run (no team-wise button).
+do $$ begin
+  if to_regprocedure('private.perf_people(uuid, uuid)') is null then
+    raise exception 'Run 20270526000100_employee_performance_any_role.sql first, then this file again.';
+  end if;
+end $$;
+
 create or replace function public.perf_options_all()
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 begin
