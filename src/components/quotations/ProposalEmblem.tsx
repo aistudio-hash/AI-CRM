@@ -15,6 +15,12 @@ const G: React.FC<{ m: string; at?: string; delay?: number; children: React.Reac
 const Glint: React.FC<{ x: number; y: number; s?: number; delay?: number }> = ({ x, y, s = 9, delay = 0 }) => (
   <G m="glint" at={`${x}px ${y}px`} delay={delay}><path d={`M${x} ${y - s}Q${x} ${y} ${x + s} ${y}Q${x} ${y} ${x} ${y + s}Q${x} ${y} ${x - s} ${y}Q${x} ${y} ${x} ${y - s}Z`} fill="var(--pp-light)" /></G>
 );
+/** A gear's outline: `n` teeth between the two radii. */
+const gear = (x: number, y: number, outer: number, inner: number, n: number) => 'M' + Array.from({ length: n }, (_, i) =>
+  ([[-0.3, inner], [-0.17, outer], [0.17, outer], [0.3, inner]] as const).map(([o, r]) => {
+    const a = ((i + o) / n) * Math.PI * 2;
+    return `${(x + r * Math.cos(a)).toFixed(1)} ${(y + r * Math.sin(a)).toFixed(1)}`;
+  }).join('L')).join('L') + 'Z';
 const circle = (x: number, y: number, r: number) => `M${x - r} ${y}a${r} ${r} 0 1 1 ${2 * r} 0a${r} ${r} 0 1 1 ${-2 * r} 0`;
 
 const ART: Record<string, React.ReactNode> = {
@@ -37,7 +43,7 @@ const ART: Record<string, React.ReactNode> = {
   // a chip with signals leaving it
   technology: <><L d="M54 54H106V106H54Z" /><L d="M66 66H94V94H66Z" at={1} a /><L d="M66 54V36M80 54V28M94 54V36M66 106V124M80 106V132M94 106V124M54 66H36M54 80H28M54 94H36M106 66H124M106 80H132M106 94H124" at={2} /><G m="turn" at="80px 80px"><path d={circle(80, 80, 60)} stroke="currentColor" strokeOpacity=".3" strokeWidth="1" strokeDasharray="3 7" /><circle cx="140" cy="80" r="3.4" fill="var(--pp-light)" /></G><G m="lamp"><circle cx="80" cy="80" r="5" fill="var(--pp-light)" /></G></>,
   // two gears in mesh
-  manufacturing: <><G m="turn" at="64px 90px"><path d={circle(64, 90, 34)} stroke="currentColor" strokeWidth="9" strokeDasharray="8.9 8.9" /><L d={circle(64, 90, 29)} /><L d={circle(64, 90, 10)} at={1} /></G><G m="turnback" at="113px 50px"><path d={circle(113, 50, 23)} stroke="var(--pp-light)" strokeWidth="8" strokeDasharray="9 9.07" /><L d={circle(113, 50, 18)} at={2} a /><L d={circle(113, 50, 6)} at={3} a /></G></>,
+  manufacturing: <><G m="turn" at="64px 90px"><L d={gear(64, 90, 37, 29, 12)} /><L d={circle(64, 90, 12)} at={1} /></G><G m="turnback" at="113px 46px"><L d={gear(113, 46, 25, 18, 8)} at={2} a /><L d={circle(113, 46, 7)} at={3} a /></G></>,
   // a shopping bag and its tag
   retail: <><L d="M40 60H120L126 136H34Z" /><L d="M60 74V50A20 20 0 0 1 100 50V74" at={1} /><G m="sway" at="100px 74px"><L d="M100 74L112 88L106 112H86L92 88Z" at={2} a /><L d={circle(100, 86, 2.5)} at={3} a /></G><L d="M42 122H88" at={3} w={1.1} /><Glint x={46} y={40} /><Glint x={130} y={52} s={6} delay={1100} /></>,
   // a kettlebell and a pulse of effort
