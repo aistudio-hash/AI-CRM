@@ -7,7 +7,7 @@ import { demoOfToken, demoRescheduleUrl, withoutOwnTime } from '../../server/dem
 import { manageToken } from '../../server/meetings/mail.js';
 import {
   applyDemoDeliveryReport, demoWebhookPayload, demoWhatsAppDelivery, demoWhatsAppMode, demoWhatsAppParameters, demoWhatsAppPayload, demoWhatsAppSender,
-  runDemoWhatsApp, WebhookDemoSender, whatsAppWebhookUrl, type DemoWhatsAppJob, type DemoWhatsAppSender
+  runDemoWhatsApp, WebhookDemoSender, WhatsAppApiDemoSender, whatsAppApi, whatsAppWebhookUrl, type DemoWhatsAppJob, type DemoWhatsAppSender
 } from '../../server/demos/whatsapp.js';
 
 process.env.MEETING_LINK_SECRET = 's'.repeat(40);
@@ -183,6 +183,36 @@ check((await runDemoWhatsApp({ mode: 'off' })).claimed === 0, 'off processes not
   check((await new WebhookDemoSender(HOOK, reply(200)).send(job({ to: '12345' }))).outcome === 'FAILED' && calls.length === 1, 'staging: an invalid number is still never posted');
   if (prevEnv === undefined) delete process.env.CRM_ENVIRONMENT; else process.env.CRM_ENVIRONMENT = prevEnv;
   if (prev === undefined) delete process.env.AUTOMATION_TEST_RECIPIENTS; else process.env.AUTOMATION_TEST_RECIPIENTS = prev;
+}
+
+// ---------------------------------------------------------------- the WhatsApp API (WhatsApp_Access_Token)
+{
+  const env = { WHATSAPP_API_URL: 'https://api.example.test/api/meta/v19.0/', WHATSAPP_PHONE_NUMBER_ID: '123', WhatsApp_Access_Token: 'test-token' };
+  const api = whatsAppApi(env as any)!;
+  check(api.url === 'https://api.example.test/api/meta/v19.0/123/messages', 'the address of the WhatsApp API', api.url);
+  check(demoWhatsAppSender({ ...env, APPOINTO_WHATSAPP_WEBHOOK_URL: 'https://hooks.example.test/x' } as any) instanceof WhatsAppApiDemoSender, 'the API is the one sender, before the webhook');
+  check(demoWhatsAppSender({ ...env, WhatsApp_Access_Token: '', APPOINTO_WHATSAPP_WEBHOOK_URL: 'https://hooks.example.test/x' } as any) instanceof WebhookDemoSender, 'without the token the webhook stays');
+  check(!JSON.stringify(demoWhatsAppDelivery({ ...env, AUTOMATION_MODE: 'live' } as any)).includes('test-token'), 'the settings never show the token');
+  const calls: { url: string; init: RequestInit }[] = [];
+  const reply = (status: number, body: unknown) => async (url: string, init: RequestInit) => { calls.push({ url, init }); return new Response(JSON.stringify(body), { status }); };
+  const send = (status: number, body: unknown, over = {}) => new WhatsAppApiDemoSender(api, reply(status, body)).send(job(over));
+  const sent = { messages: [{ id: 'wamid.1' }] };
+  const ok = await send(200, sent, { leadName: 'Ravi\n  Kumar' });
+  const b = JSON.parse(String(calls[0].init.body));
+  const params = b.template.components[0].parameters;
+  check(ok.outcome === 'ACCEPTED' && ok.ref === 'wamid.1' && (calls[0].init.headers as Record<string, string>).authorization === 'Bearer test-token', 'a message id: accepted', ok);
+  check(b.to === '919820000123' && b.type === 'template' && b.template.name === 'demo_confirmation_ba' && b.template.language.code === 'en' && params.length === 6
+    && params[0].text === 'Ravi Kumar' && params[5].text === demoRescheduleUrl(DEMO), 'the template with its six variables, on one line each', b);
+  await send(200, sent, { kind: 'CANCELLED' });
+  check(JSON.parse(String(calls[1].init.body)).template.components[0].parameters.length === 3, 'a cancellation has three');
+  const bad = await send(200, { error: { code: 132000, message: '(#132000) Number of parameters does not match for 919820000123' } });
+  check(bad.outcome === 'FAILED' && /132000/.test(bad.detail ?? '') && !bad.detail!.includes('919820000123'), 'HTTP 200 with an error is a failure, with the reason and no phone number', bad);
+  check((await send(200, { success: false, error: 'invalid meta api version' })).outcome === 'FAILED' && (await send(200, {})).outcome === 'FAILED', 'nor is any answer without a message id accepted');
+  check((await send(200, { error: { code: 130429, message: 'Rate limit hit' } })).outcome === 'RETRY' && (await send(503, {})).outcome === 'RETRY', 'busy: tried again');
+  const slow = await new WhatsAppApiDemoSender(api, (_u, i) => new Promise((_r, no) => i.signal!.addEventListener('abort', () => no(Object.assign(new Error(), { name: 'AbortError' })))), 5).send(job());
+  check(slow.outcome === 'FAILED' && /may have been sent/.test(slow.detail ?? ''), 'no answer in time: never sent twice', slow);
+  calls.length = 0;
+  check((await send(200, sent, { to: '12345' })).outcome === 'FAILED' && calls.length === 0, 'an invalid number is never sent');
 }
 
 // ---------------------------------------------------------------- a trace of every decision (Cloudflare logs), without personal data
