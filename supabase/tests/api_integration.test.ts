@@ -20042,6 +20042,40 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   await new Promise<void>(resolve=>fake.server.close(()=>resolve()));
 }
 
+// Test instructions for the candidate (migration 20270605000300): what HR writes in the question bank reaches the candidate, and nothing else does.
+{
+  const text='Read the product guide first.\nKeep a pen ready.';
+  let q=await api('hr','POST','/recruiter/question-bank',{title:'Instructions API set',durationMinutes:10,passPercent:50,description:'HR only note',instructions:text,
+    questions:[{prompt:'Pick the second option',options:['First','Second'],correct:1}]});
+  check(q.status===200,'test instructions: HR saves a question set with instructions for the candidate',q);
+  const setId=(await db.query(`select id from career_tests where title='Instructions API set' order by created_at desc limit 1`)).rows[0].id;
+  check((await api('career1','POST','/recruiter/question-bank',{title:'x',durationMinutes:10,passPercent:50,questions:[{prompt:'a',options:['b','c'],correct:0}]})).status===401,'test instructions: a candidate cannot write question sets');
+  // candidate one applies to the job of the voice test block (candidate two is the other candidate here)
+  const job=(await db.query(`select id from career_postings where title='Voice Test Telecaller'`)).rows[0].id;
+  q=await api('career1','GET','/candidate/resumes');
+  const resume=q.json.data[0].id;
+  q=await api('career1','POST','/candidate/applications',{posting_id:job,resume_id:resume});
+  check(q.status===200,'test instructions: the candidate applied',q);
+  const app=q.json.data.id;
+  q=await api('hr','POST','/hr/recruitment/careers/invitations',{application_id:app,test_id:setId,available_until:new Date(Date.now()+3*86400000).toISOString()});
+  check(q.status===200,'test instructions: HR sends the test with three days to take it',q);
+  const attempt=q.json.data.id;
+  q=await api('career1','GET','/candidate/assessments');
+  const mine=q.status===200?q.json.data.find((a:{id:string})=>a.id===attempt):null;
+  check(!!mine && mine.instructions===text,'test instructions: the list carries what HR wrote, line break included',q);
+  check(q.json.data.some((a:{instructions?:unknown})=>a.instructions===null),'test instructions: a test without instructions says null',q);
+  check(!JSON.stringify(q.json.data).includes('HR only note') && !JSON.stringify(q.json.data).includes('"correct"'),'test instructions: the list never carries HR\'s own note or an answer key');
+  q=await api('career1','GET',`/candidate/assessments/${attempt}`);
+  check(q.status===200 && q.json.data.instructions===text && q.json.data.questions.length===0 && q.json.data.started_at===null,'test instructions: before starting the candidate reads the instructions and sees no question',q);
+  check((await api('career2','GET',`/candidate/assessments/${attempt}`)).status===404,'test instructions: another candidate cannot open the test');
+  check((await api(null,'GET','/candidate/assessments')).status===401,'test instructions: signed out is refused');
+  q=await api('career1','POST',`/candidate/assessments/${attempt}`,{action:'START'});
+  check(q.status===200 && q.json.data.questions.length===1 && q.json.data.instructions===text && !JSON.stringify(q.json.data).includes('"correct"') && !JSON.stringify(q.json.data).includes('HR only note'),
+    'test instructions: the started test still carries them, without the answer key',q);
+  q=await api('career1','POST',`/candidate/assessments/${attempt}`,{action:'SUBMIT',version:q.json.data.version,answers:{'0':1}});
+  check(q.status===200 && q.json.data.passed===true && q.json.data.instructions===text,'test instructions: the test is graded as before',q);
+}
+
 // Candidate e-mails on the 5-minute run (23 Dec 2026): the waiting ones are taken by /internal/attendance/reminders too, at most 10 a run; nothing while off.
 {
   const keep = { secret: process.env.AUTOMATION_DISPATCH_SECRET, mode: process.env.CAREER_EMAIL_MODE };
