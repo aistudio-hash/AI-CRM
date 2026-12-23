@@ -11411,3 +11411,143 @@ export interface SalesPipelineLead {
   stageChangedAt: string;
   services: string[];
 }
+
+// ---------------------------------------------------------------------------
+// Sales pipeline Phase 4b (20270606000100): the reports
+// ---------------------------------------------------------------------------
+/** Every report says `restricted: true` (and has no rows) when the caller's role may not see it. Rates are percentages with one decimal, null when nothing is counted. */
+export interface SalesReportBase {
+  restricted: boolean;
+}
+export interface SalesReportConversionRow {
+  /** The employee, department or CEO id; null for leads with no owner, no department or no CEO. */
+  key: string | null;
+  name: string;
+  /** CEO-wise only: the departments the CEO supervises (among the leads counted). */
+  departments?: string[] | null;
+  total: number;
+  open: number;
+  won: number;
+  lost: number;
+  wonAmount: number;
+  /** Won of all the leads. */
+  conversionPct: number | null;
+  /** Won of the decided ones (won + lost). */
+  winRatePct: number | null;
+}
+export interface SalesReportConversionTotals {
+  total: number;
+  open: number;
+  won: number;
+  lost: number;
+  wonAmount: number;
+  conversionPct: number | null;
+  winRatePct: number | null;
+}
+export interface SalesReportConversion extends SalesReportBase {
+  report: 'CONVERSION_EMPLOYEE' | 'CONVERSION_DEPARTMENT' | 'CONVERSION_CEO';
+  rows: SalesReportConversionRow[];
+  /** From the leads themselves: with several CEOs over one department the CEO rows can add up to more. */
+  totals: SalesReportConversionTotals;
+}
+export interface SalesReportServiceRow {
+  serviceCode: string;
+  name: string;
+  leads: number;
+  interested: number;
+  quoted: number;
+  won: number;
+  lost: number;
+  conversionPct: number | null;
+}
+export interface SalesReportServices extends SalesReportBase {
+  report: 'SERVICES';
+  leadsWithInterest: number;
+  rows: SalesReportServiceRow[];
+}
+export interface SalesReportPackageRow {
+  serviceCode: string;
+  serviceName: string;
+  packageId: string | null;
+  packageName: string;
+  leads: number;
+  quoted: number;
+  wonLeads: number;
+  /** Rupees: price x quantity of the quoted interests, and of those of won leads. */
+  quotedValue: number;
+  wonValue: number;
+}
+export interface SalesReportPackages extends SalesReportBase {
+  report: 'PACKAGES';
+  rows: SalesReportPackageRow[];
+}
+export interface SalesReportFollowUpRow {
+  key: string | null;
+  name: string;
+  planned: number;
+  completed: number;
+  missed: number;
+  upcoming: number;
+  closed: number;
+  /** Completed of the due ones (completed + missed). */
+  completionPct: number | null;
+}
+export interface SalesReportFollowUps extends SalesReportBase {
+  report: 'FOLLOW_UPS';
+  rows: SalesReportFollowUpRow[];
+  totals: Omit<SalesReportFollowUpRow, 'key' | 'name'>;
+}
+export interface SalesReportLostRow {
+  /** Null: the lead was lost with no reason recorded. */
+  code: string | null;
+  label: string;
+  count: number;
+  pct: number | null;
+}
+export interface SalesReportLost extends SalesReportBase {
+  report: 'LOST';
+  total: number;
+  rows: SalesReportLostRow[];
+}
+export interface SalesReportSourceRow {
+  source: string;
+  total: number;
+  open: number;
+  won: number;
+  lost: number;
+  wonAmount: number;
+  conversionPct: number | null;
+  winRatePct: number | null;
+}
+export interface SalesReportSources extends SalesReportBase {
+  report: 'SOURCES';
+  rows: SalesReportSourceRow[];
+}
+export interface SalesReportImportRow {
+  id: string;
+  createdAt: string;
+  completedAt: string | null;
+  fileName: string;
+  status: string;
+  integration: string | null;
+  department: string | null;
+  totalRows: number;
+  created: number;
+  duplicates: number;
+  invalid: number;
+  failed: number;
+}
+export interface SalesReportImports extends SalesReportBase {
+  report: 'IMPORTS';
+  /** The newest 50 imports; the totals cover all that match. */
+  rows: SalesReportImportRow[];
+  totals: { imports: number; rows: number; created: number; duplicates: number; invalid: number; failed: number };
+}
+export type SalesPipelineReport =
+  | SalesReportConversion
+  | SalesReportServices
+  | SalesReportPackages
+  | SalesReportFollowUps
+  | SalesReportLost
+  | SalesReportSources
+  | SalesReportImports;

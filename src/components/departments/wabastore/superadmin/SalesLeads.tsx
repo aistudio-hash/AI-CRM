@@ -5,6 +5,7 @@ import { OnboardingListView } from '../../../team-member/pipeline/OnboardingView
 import { PartPaymentsView } from '../../../payments/PartPaymentsView';
 import { CustomerQuickView } from '../../../team-member/pipeline/CustomerQuickView';
 import { StageBoard } from '../../../team-member/pipeline/StageBoard';
+import { SalesReports } from '../../../team-member/pipeline/SalesReports';
 import { useSalesOverview } from './useSalesOverview';
 
 /**
@@ -16,17 +17,18 @@ import { useSalesOverview } from './useSalesOverview';
 export const SalesLeads: React.FC<{ departmentId: string | undefined; initialOwnerId?: string }> = ({ departmentId, initialOwnerId }) => {
   const { data } = useSalesOverview(departmentId);
   const [openId, setOpenId] = useState<string | null>(null);
-  // the list, or the stage board over the same department's leads (20270604000100)
-  const [boardOn, setBoardOn] = useState(false);
+  // the list, the stage board (20270604000100) or the reports (20270606000100) over the same department's leads
+  const [view, setView] = useState<'list' | 'board' | 'reports'>('list');
   if (!departmentId) return null;
   const tab = (on: boolean) => `px-3 py-1.5 rounded-lg text-xs font-semibold ${on ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`;
   return (
     <>
       <div role="tablist" aria-label="Leads view" className="mb-4 inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5">
-        <button type="button" role="tab" aria-selected={!boardOn} className={tab(!boardOn)} onClick={() => setBoardOn(false)}>Leads list</button>
-        <button type="button" role="tab" aria-selected={boardOn} className={tab(boardOn)} onClick={() => setBoardOn(true)}>Pipeline board</button>
+        {([['list', 'Leads list'], ['board', 'Pipeline board'], ['reports', 'Reports']] as const).map(([id, label]) => (
+          <button key={id} type="button" role="tab" aria-selected={view === id} className={tab(view === id)} onClick={() => setView(id)}>{label}</button>
+        ))}
       </div>
-      {boardOn ? <StageBoard departmentId={departmentId} onOpen={setOpenId} /> : <LeadsView
+      {view === 'board' ? <StageBoard departmentId={departmentId} onOpen={setOpenId} /> : view === 'reports' ? <SalesReports departmentId={departmentId} /> : <LeadsView
         key={initialOwnerId || 'all'}
         counts={data?.leads ? { leads: data.leads } : null}
         showInbound={false}

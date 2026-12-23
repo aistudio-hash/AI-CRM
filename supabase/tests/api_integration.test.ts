@@ -20382,6 +20382,88 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   await db.query(`delete from public.customers where name like 'SPB Api %'`);
 }
 
+// Sales pipeline Phase 4b (20270606000100; docs/SALES_PIPELINE_REPORTS.md): the reports
+{
+  const mk = async (who: string, name: string, phone: string, source: string, services: string[]) => {
+    const r = await api(who, 'POST', '/pipeline/leads', { name, company: `${name} Co`, phone, leadSource: source, services });
+    check(r.status === 201, `reports: lead ${name} is made`, r);
+    return r.json.data.id as string;
+  };
+  const r1 = await mk('a', 'SPR Api One', '+91 98765 43340', 'Instagram', ['AI_CRM']);
+  const r2 = await mk('a', 'SPR Api Two', '+91 98765 43341', 'Referral', ['AI_CRM', 'STARTER_PACKAGE']);
+  const r3 = await mk('a', 'SPR Api Three', '+91 98765 43342', 'Instagram', ['STARTER_PACKAGE']);
+  await mk('b', 'SPR Api Four', '+91 98765 43343', 'Instagram', ['AI_CRM']);
+  let r = await api('a', 'PATCH', `/pipeline/customers/${r2}/interests/AI_CRM`, { status: 'QUOTED', price: 1234 });
+  check(r.status === 200, 'reports: an interest is quoted', r);
+  r = await api('a', 'POST', `/pipeline/customers/${r1}/pitches`, { nextAction: 'Call back', followUpAt: new Date(Date.now() + 3 * 86400000).toISOString() });
+  check(r.status === 201 || r.status === 200, 'reports: a pitch with a follow-up date', r);
+  r = await api('a', 'POST', `/pipeline/customers/${r3}/stage`, { stage: 'LOST', reasonCode: 'PRICE_TOO_HIGH' });
+  check(r.status === 200, 'reports: a lead is lost with a reason', r);
+  const rep = async (who: string | null, name: string, q = '') => api(who, 'GET', `/pipeline/reports/${name}${q}`);
+  const num = (x: any) => Number(x);
+
+  // every report answers a member, with the shape the screen reads
+  const names = ['conversion-employee', 'conversion-department', 'services', 'packages', 'follow-ups', 'lost-reasons', 'sources'];
+  for (const n of names) {
+    r = await rep('a', n);
+    check(r.status === 200 && r.json.data.restricted === false && Array.isArray(r.json.data.rows), `reports: a member reads ${n}`, r);
+  }
+  const ov = (await api('a', 'GET', '/pipeline/board/overview')).json.data;
+  r = await rep('a', 'conversion-employee');
+  check(r.json.data.report === 'CONVERSION_EMPLOYEE' && r.json.data.rows.length === 1 && num(r.json.data.totals.total) === ov.total
+    && num(r.json.data.totals.lost) === (ov.stages.LOST ?? 0) && num(r.json.data.totals.won) === (ov.stages.WON ?? 0), 'reports: the conversion totals are the board\'s counts', r);
+  r = await rep('a', 'sources');
+  check(r.json.data.rows.reduce((x: number, y: any) => x + num(y.total), 0) === ov.total && r.json.data.rows.some((x: any) => x.source === 'Instagram') && r.json.data.rows.some((x: any) => x.source === 'Referral'),
+    'reports: the lead sources add up to the board\'s total', r);
+  r = await rep('a', 'services');
+  const crm = r.json.data.rows.find((x: any) => x.serviceCode === 'AI_CRM');
+  check(crm && num(crm.leads) >= 2 && num(crm.quoted) >= 1 && r.json.data.rows.some((x: any) => x.serviceCode === 'STARTER_PACKAGE' && num(x.leads) >= 2), 'reports: service-wise interest counts the form services and the quoted one', r);
+  r = await rep('a', 'packages');
+  check(r.json.data.rows.some((x: any) => x.serviceCode === 'AI_CRM' && num(x.quotedValue) >= 1234), 'reports: package-wise lists the quoted value of an interest with no package', r);
+  r = await rep('a', 'lost-reasons');
+  check(r.json.data.rows.some((x: any) => x.code === 'PRICE_TOO_HIGH' && num(x.count) >= 1 && x.label === 'Price is too high') && num(r.json.data.total) === (ov.stages.LOST ?? 0), 'reports: lost reasons name the reason and add up to the lost leads', r);
+  r = await rep('a', 'follow-ups');
+  check(num(r.json.data.totals.planned) >= 1 && num(r.json.data.totals.upcoming) >= 1, 'reports: a follow-up date written in a pitch is planned and upcoming', r);
+  r = await rep('a', 'sources', '?source=Instagram');
+  check(r.status === 200 && r.json.data.rows.length === 1 && r.json.data.rows[0].source === 'Instagram', 'reports: the board\'s filters apply', r);
+
+  // who sees what
+  r = await rep('a', 'conversion-ceo');
+  check(r.status === 200 && r.json.data.restricted === true && r.json.data.rows.length === 0, 'reports: the CEO view is restricted for a member', r);
+  r = await rep('dh', 'conversion-ceo');
+  check(r.status === 200 && r.json.data.restricted === true, 'reports: and for a Department Head', r);
+  r = await rep('sa', 'conversion-ceo');
+  check(r.status === 200 && r.json.data.restricted === false && Array.isArray(r.json.data.rows), 'reports: the Managing Director reads it', r);
+  r = await rep('dh', 'conversion-employee');
+  check(r.status === 200 && r.json.data.rows.length >= 2, 'reports: the Department Head sees several employees', r);
+  r = await rep('b', 'conversion-employee');
+  check(r.status === 200 && r.json.data.rows.length === 1 && num(r.json.data.totals.total) < ov.total + 1 && !JSON.stringify(r.json.data).includes('SPR Api One'), 'reports: another member sees their own leads only', r);
+  r = await rep('a', 'imports');
+  check(r.status === 200 && r.json.data.restricted === true && r.json.data.rows.length === 0, 'reports: the Sheets import history is not for a member', r);
+  r = await rep('dh', 'imports');
+  check(r.status === 200 && r.json.data.restricted === false && Array.isArray(r.json.data.rows) && typeof r.json.data.totals.imports === 'number', 'reports: it is for a Department Head', r);
+  r = await rep('sa', 'imports');
+  check(r.status === 200 && r.json.data.restricted === false, 'reports: and for the Managing Director', r);
+  r = await rep('accm', 'conversion-employee');
+  check(r.status === 200 && num(r.json.data.totals.total) === 0, 'reports: an Accounts member sees no lead', r);
+  r = await rep('cl1', 'sources');
+  check(r.status >= 400 && r.status < 500, 'reports: a client has no access', r);
+  r = await rep(null, 'sources');
+  check(r.status === 401, 'reports: not for visitors', r);
+
+  // validation
+  r = await rep('a', 'nope');
+  check(r.status === 422, 'reports: an unknown report (422)', r);
+  r = await rep('a', 'sources', '?stage=FLYING');
+  check(r.status === 422, 'reports: an unknown stage filter (422)', r);
+  r = await rep('a', 'sources', '?createdFrom=yesterday');
+  check(r.status === 422, 'reports: a bad date (422)', r);
+  r = await rep('a', 'sources', '?owner=x');
+  check(r.status === 422, 'reports: an unknown filter (422)', r);
+
+  await db.query(`delete from public.customers where name like 'SPR Api %'`);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

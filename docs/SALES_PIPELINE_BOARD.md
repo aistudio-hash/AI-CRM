@@ -43,6 +43,6 @@ department tables come from one grouped pass over the rows (not one scan per emp
 
 * The board is not on the Team Lead's or Department Head's own dashboards, nor the Business Associate's: those pages need a new navigation entry in each
   dashboard (a separate small change). The API already answers them with their own scope (tested).
-* No CEO filter or CEO-wise view yet (4b); no Team Lead control on the screen.
+* No CEO filter on the board and no Team Lead control on the screen (the CEO-wise view is a report: [SALES_PIPELINE_REPORTS.md](SALES_PIPELINE_REPORTS.md)).
 * A card cannot be dragged to another stage (the stage is changed on the lead page).
 * Not run: a real database or the live app; `test:worker`.

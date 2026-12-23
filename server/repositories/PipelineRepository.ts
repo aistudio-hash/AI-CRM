@@ -21,6 +21,7 @@ import type {
   LeadStageInfo,
   SalesPipelineLead,
   SalesPipelineOverview,
+  SalesPipelineReport,
   ServicePackage,
   PartPaymentsPage,
   PaymentOverview,
@@ -863,6 +864,10 @@ export class PipelineRepository {
 
   async boardLeads(filters: Record<string, unknown>, page: number, pageSize: number): Promise<Paginated<SalesPipelineLead>> {
     return unwrap(await this.db.rpc('sales_pipeline_leads', { p_filters: filters, p_page: page, p_page_size: pageSize })) as Paginated<SalesPipelineLead>;
+  }
+
+  async salesReport(report: string, filters: Record<string, unknown>): Promise<SalesPipelineReport> {
+    return unwrap(await this.db.rpc('sales_pipeline_report', { p_report: report, p_filters: filters })) as SalesPipelineReport;
   }
 
   async leadPitches(customerId: string): Promise<LeadPitch[]> {

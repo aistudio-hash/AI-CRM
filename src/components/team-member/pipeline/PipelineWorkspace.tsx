@@ -7,6 +7,7 @@ import { LeadsView } from './LeadsView';
 import { OnboardingCustomerView, OnboardingListView } from './OnboardingViews';
 import { PotentialView } from './PotentialView';
 import { StageBoard } from './StageBoard';
+import { SalesReports } from './SalesReports';
 import { PartPaymentsView } from '../../payments/PartPaymentsView';
 
 export type PipelineSection = 'leads' | 'potential' | 'onboarding' | 'part-payments';
@@ -44,8 +45,8 @@ export const PipelineWorkspace: React.FC<{
   // a Department Head has no team: their lead form asks who owns the lead (Myself first)
   const isHead = useAuth().profile?.role === 'DEPARTMENT_HEAD';
   const [pendingOpen, setPendingOpen] = useState<string | null>(null);
-  // the Leads list, or the stage board over the same leads (20270604000100)
-  const [boardOn, setBoardOn] = useState(false);
+  // the Leads list, the stage board (20270604000100) or the reports (20270606000100) over the same leads
+  const [view, setView] = useState<'list' | 'board' | 'reports'>('list');
   useEffect(() => onListChange?.(page.kind === 'list'), [page.kind]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Switching section resets to its list unless a cross-section open is pending.
@@ -75,10 +76,11 @@ export const PipelineWorkspace: React.FC<{
     return (
       <div className="space-y-4">
         <div role="tablist" aria-label="Leads view" className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5">
-          <button type="button" role="tab" aria-selected={!boardOn} className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${!boardOn ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`} onClick={() => setBoardOn(false)}>Leads list</button>
-          <button type="button" role="tab" aria-selected={boardOn} className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${boardOn ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`} onClick={() => setBoardOn(true)}>Pipeline board</button>
+          {([['list', 'Leads list'], ['board', 'Pipeline board'], ['reports', 'Reports']] as const).map(([id, label]) => (
+            <button key={id} type="button" role="tab" aria-selected={view === id} className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${view === id ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`} onClick={() => setView(id)}>{label}</button>
+          ))}
         </div>
-        {boardOn ? <StageBoard onOpen={id => setPage({ kind: 'edit-lead', id })} /> : list}
+        {view === 'board' ? <StageBoard onOpen={id => setPage({ kind: 'edit-lead', id })} /> : view === 'reports' ? <SalesReports /> : list}
       </div>
     );
   }

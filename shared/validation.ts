@@ -6583,3 +6583,11 @@ export const salesPipelineLeadsQuerySchema = salesPipelineFiltersSchema.extend({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25)
 }).strict();
+
+// ---------------------------------------------------------------------------
+// Sales pipeline Phase 4b (20270606000100): the reports. The same filters as the board; the report is named in the path.
+// ---------------------------------------------------------------------------
+export const SALES_PIPELINE_REPORTS = ['conversion-employee', 'conversion-department', 'conversion-ceo', 'services', 'packages', 'follow-ups', 'lost-reasons', 'sources', 'imports'] as const;
+export const salesPipelineReportSchema = z.enum(SALES_PIPELINE_REPORTS, { errorMap: () => ({ message: 'Choose one of the reports in the list.' }) });
+// 'follow-ups' -> FOLLOW_UPS, 'lost-reasons' -> LOST: the names the database function knows
+export const salesPipelineReportCode = (report: (typeof SALES_PIPELINE_REPORTS)[number]): string => (report === 'lost-reasons' ? 'LOST' : report.toUpperCase().replace(/-/g, '_'));
