@@ -4,6 +4,8 @@
 \set QUIET 1
 \echo '--- Daily Demo Report'
 reset role;
+-- earlier tests of the suite re-run older migrations: the current daily report functions again
+\i supabase/migrations/20270416000100_daily_reports_repair.sql
 \i supabase/migrations/20270611000100_ba_daily_demo_reports.sql
 \i supabase/migrations/20270611000100_ba_daily_demo_reports.sql
 
