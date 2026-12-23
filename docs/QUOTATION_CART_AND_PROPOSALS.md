@@ -483,11 +483,11 @@ Same content, data and rules; less height and one personality per trade. Where a
 
 * **Type scale:** business name 22-24 px on a phone and 28-32 px on a desktop (the smaller for names over 30 letters), section titles 19 / 22 px, text
   13-15 px, weights up to 600, no uppercase labels. `nameSize` and `H2` in `PublicProposalPage.tsx`.
-* **Hero:** Amuwa logo, the business name once, the introduction, one line with the number of insights, services and the validity date, one button, and
-  the trade's emblem (`ProposalEmblem.tsx`, an SVG that draws itself; still with reduced motion). The summary card on the right is gone: it repeated these.
+* **Hero:** the owner's rule is minimal: a slim bar (Amuwa logo and name, quotation reference), the business name, and its place and trade. No introduction,
+  counts, button, card or date; do not add any. The trade's animated background stays, with its emblem (`ProposalEmblem.tsx`) from 640 px up.
 * **Research:** four cards side by side on a desktop; on a phone one card whose rows open and close, the first open.
 * **Problem to solution:** one slim row each, joined by a line with a travelling light (a rail down the left on a phone).
-* **Quotation:** one receipt (items left, amounts right). The validity is in the hero, the offer's deadline in the closing band and the popup.
+* **Quotation:** one receipt (items left, amounts right). The quotation's date and validity are under the items, the offer's deadline in the closing band and the popup.
 * **Themes:** the palettes follow the owner's brief. `pageTheme` (`proposalPalette.ts`) adds automobile and hospitality **in the page only**: the server's
   `theme.ts` has no preset for them, so they are recognised from the category and the name it sends.
 * `ui_proposal_site.test.mjs` checks sizes, hero height, overlaps, touch height and sideways scroll at 320, 375, 390, 430, 768 and 1280 px.

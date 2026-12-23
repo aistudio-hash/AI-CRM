@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowRight, Bot, Building2, CakeSlice, Car, ChevronDown, ConciergeBell, Cpu, Factory, Check, CheckCircle2, Clock3, Dumbbell, Gem, Gift, GraduationCap, Handshake, Lightbulb, ListChecks, Lock, Mail, MessageCircle, Phone, Plus, Shirt, ShoppingBag, Sparkles, Stethoscope, TrendingUp, Trophy, Users, UtensilsCrossed, X } from 'lucide-react';
+import { Bot, Building2, CakeSlice, Car, ChevronDown, ConciergeBell, Cpu, Factory, Check, CheckCircle2, Clock3, Dumbbell, Gem, Gift, GraduationCap, Handshake, Lightbulb, ListChecks, Lock, Mail, MessageCircle, Phone, Plus, Shirt, ShoppingBag, Sparkles, Stethoscope, TrendingUp, Trophy, Users, UtensilsCrossed, X } from 'lucide-react';
 import type { ProposalOffer, ProposalTheme, PublicProposal, PublicProposalExpired } from '../../../shared/contracts';
 import { publicProposalApi } from '../../lib/api/proposals';
 import { Ambient, CineTitle, DrawnCheck, Magnet, Reveal, Roll, STYLE, Scene, Tilt, Words, deepWash, fill, loadFx, reduced } from './ProposalMotion';
@@ -79,14 +79,6 @@ const pattern = (m: Motif, ink = '#fff', opacity = 0.09) => `url("data:image/svg
 const lum = (h: string) => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
 const hex = /^#[0-9a-f]{6}$/i;
 const ink = (fg: string, bg: string, fallback: string) => { if (!hex.test(fg) || !hex.test(bg)) return fallback; const [x, y] = [lum(fg), lum(bg)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05) >= 4.5 ? fg : fallback; };
-
-const goTo = (id: string) => (e: React.MouseEvent) => {
-  const el = document.getElementById(id);
-  if (!el) return;
-  e.preventDefault();
-  el.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' });
-  history.replaceState(null, '', `#${id}`);
-};
 
 const Shell: React.FC<{ theme: ProposalTheme | null; children: React.ReactNode }> = ({ theme, children }) => {
   const t = dress(theme ?? FALLBACK);
@@ -176,8 +168,6 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
   const biz = data.business;
   const display: React.CSSProperties = { fontFamily: stack(look.display, t.font === 'serif'), fontWeight: look.weight };
   const eyebrow = ink(t.accent, t.surface, t.primary);
-  // the person's first name only when it is not already the business name ("Ridhima, here is your plan for Ridhima" never)
-  const person = biz.contactName && !biz.name.toLowerCase().includes(biz.contactName.toLowerCase()) ? biz.contactName : null;
   const strengths = ins.strengths ?? [];
   const growth = [...(ins.weaknesses ?? []), ...(ins.opportunities ?? [])];
   const research = (ins.recommendations ?? []).map(split);
@@ -368,10 +358,7 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
   );
 
   const shine = shineOf(t);
-  // what the page holds, in one line under the introduction: only facts the page itself shows
-  const insightCount = strengths.length + growth.length + competitors.length + recommendations.length;
-  const fits = addable.length + unpriced.length;
-  const facts = [insightCount > 0 ? `${insightCount} research insight${insightCount === 1 ? '' : 's'}` : '', fits > 0 ? `${fits} recommended service${fits === 1 ? '' : 's'}` : ''].filter(Boolean).join(' and ');
+
   const researchCards = [
     { title: 'Strengths', icon: Trophy, items: strengths },
     { title: 'Growth opportunities', icon: TrendingUp, items: growth.length ? growth : found },
@@ -392,21 +379,17 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
           <Wrap className="relative">
             <div className="pp-topbar flex items-center gap-2.5 border-b border-white/15 py-2">
               <span className="h-8 w-8 shrink-0 rounded-lg bg-white p-1"><img src="/amuwa-logo.png" alt="Amuwa Corporation" width={32} height={32} className="h-full w-full object-contain" /></span>
-              <div className="min-w-0 flex-1"><p className="text-sm font-semibold leading-tight">Amuwa Corporation</p><p className="text-[10px] leading-tight opacity-80 min-[375px]:text-[11px]">We Help The World To Find You</p></div>
-              <p className="shrink-0 text-right text-[11px] leading-tight opacity-85">{data.quotationNo}{data.revision > 1 ? ` · rev. ${data.revision}` : ''}{preview ? ' · preview' : ''}{data.quotationDate ? <><br />{day(data.quotationDate)}</> : null}</p>
+              <p className="min-w-0 flex-1 text-sm font-semibold leading-tight">Amuwa Corporation</p>
+              <p className="shrink-0 text-right text-xs leading-tight opacity-85">{data.quotationNo}{data.revision > 1 ? ` · rev. ${data.revision}` : ''}{preview ? ' · preview' : ''}</p>
             </div>
-            <div ref={heroRef} className="pp-depth relative flex items-center gap-8 pb-6 pt-3 sm:pb-9 sm:pt-5">
-              <div className="pp-hero min-w-0 flex-1 md:max-w-[42rem]">
-                <p className="text-[13px] opacity-85">{person ? `${person}, a growth plan prepared for` : 'A growth plan prepared for'}</p>
-                <h1 className={`mt-0.5 ${nameSize(biz.name)} leading-[1.15]`} style={{ ...display, ['--pp-shine' as string]: shine[0], ['--pp-shine2' as string]: shine[1] }}><CineTitle text={biz.name} delay={120} /></h1>
-                <p className="mt-1 text-sm leading-snug opacity-95 line-clamp-3 sm:mt-1.5 sm:text-[15px] sm:leading-relaxed">
-                  {ins.overview || `How ${biz.name} can win more customers, answer every enquiry on time and grow with smart automation.`}
-                </p>
-                <p className="mt-1 pr-24 text-[13px] leading-snug opacity-85 sm:mt-1.5 md:pr-0">{facts ? `${facts}. ` : ''}Valid until {validText}.</p>
-                <div className="mt-2.5 sm:mt-3"><a href="#solutions" onClick={goTo('solutions')} className="pp-cta inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold" style={{ color: t.primary }}>See your plan <ArrowRight className="pp-head h-4 w-4" aria-hidden="true" /></a></div>
+            {/* who the quotation is for, and nothing else: name, place, trade */}
+            <div ref={heroRef} className="pp-depth relative flex items-center gap-6 pb-9 pt-5 sm:pb-12 sm:pt-7">
+              <div className="pp-hero min-w-0 flex-1">
+                <h1 className={`${nameSize(biz.name)} leading-[1.15]`} style={{ ...display, ['--pp-shine' as string]: shine[0], ['--pp-shine2' as string]: shine[1] }}><CineTitle text={biz.name} delay={120} /></h1>
+                {(biz.city || biz.category) && <p className="mt-1.5 text-sm leading-snug opacity-90 sm:text-[15px]" data-testid="hero-facts">{[biz.city, biz.category].filter(Boolean).join(' · ')}</p>}
               </div>
-              {/* the trade's own emblem, drawing itself: beside the words on a wide screen, in the free corner by the button on a phone */}
-              <Emblem theme={t} className="pp-emblem absolute bottom-4 right-0 h-[88px] w-[88px] md:static md:ml-auto md:mr-6 md:h-[176px] md:w-[176px] md:shrink-0" />
+              {/* the trade's own emblem, drawing itself, where there is room beside the name */}
+              <Emblem theme={t} className="pp-emblem hidden h-[104px] w-[104px] shrink-0 sm:-my-3 sm:mr-4 sm:block" />
             </div>
           </Wrap>
           <svg aria-hidden="true" viewBox="0 0 1200 60" preserveAspectRatio="none" className="pointer-events-none absolute inset-x-0 -bottom-px block h-4 w-full sm:h-6">
@@ -561,6 +544,7 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
                 <p className="text-[15px] font-semibold tabular-nums" style={{ color: t.primary }} data-testid="quote-pretax"><Roll text={money(inv.total - inv.taxTotal + addNet + (neg?.addons.reduce((x, o) => x + o.price, 0) ?? 0))} /></p>
               </div>
               <div className="mt-2 space-y-0.5 text-xs leading-relaxed" style={{ color: t.muted }}>
+                <p>{data.quotationDate ? `Quotation dated ${day(data.quotationDate)}, valid` : 'Valid'} until <b className="font-semibold" style={{ color: t.text }}>{validText}</b>.</p>
                 {data.paymentTerms && <p><b className="font-semibold" style={{ color: t.text }}>Payment terms:</b> {data.paymentTerms}</p>}
                 {data.timeline && <p><b className="font-semibold" style={{ color: t.text }}>Timeline:</b> {data.timeline}</p>}
                 <p>Prices are fixed. Want a different price? Use Negotiate below and {ba} will get back to you.</p>

@@ -233,10 +233,10 @@ try {
   await first.locator('h1').waitFor();
   const atOnce = await first.evaluate(() => {
     const at = e => { const r = e.getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); };
-    const plan = [...document.querySelectorAll('header button, header a')].find(e => /See your plan/.test(e.textContent)); const dock = [...document.querySelectorAll('[data-testid="cart-dock"] button')].pop();
-    return { plan: plan.contains(at(plan)), dock: dock.contains(at(dock)), headings: document.querySelectorAll('h1').length, name: document.querySelector('h1 .sr-only').textContent, letters: document.querySelectorAll('h1 [aria-hidden="true"] .pp-cine-ch').length };
+    const dock = [...document.querySelectorAll('[data-testid="cart-dock"] button')].pop();
+    return { dock: dock.contains(at(dock)), headings: document.querySelectorAll('h1').length, name: document.querySelector('h1 .sr-only').textContent, letters: document.querySelectorAll('h1 [aria-hidden="true"] .pp-cine-ch').length };
   });
-  check(atOnce.plan && atOnce.dock && atOnce.headings === 1 && atOnce.name === 'Ruby Jewellers' && atOnce.letters === 13,
+  check(atOnce.dock && atOnce.headings === 1 && atOnce.name === 'Ruby Jewellers' && atOnce.letters === 13,
     'the page is in use as soon as it is there: no opening screen over it, the name revealed letter by letter in the hero and read plainly', atOnce);
   check(await first.getByTestId('pp-ambient').evaluate(e => getComputedStyle(e).position === 'fixed' && getComputedStyle(e).pointerEvents === 'none' && e.getAttribute('aria-hidden') === 'true' && Number(getComputedStyle(e).zIndex) < 0)
         && !(await first.evaluate(() => document.documentElement.scrollWidth > innerWidth)), 'the living background stays behind the page, takes no touch and adds no sideways scroll');
@@ -329,7 +329,7 @@ try {
   await phone.close();
 
   // the page stays compact: type sizes, the hero's height, nothing under anything else and nothing sideways, at each width a client may use
-  await Promise.all([[320, 640, 390], [375, 812, 350], [390, 844, 350], [430, 932, 350], [768, 1024, 330], [1280, 900, 330]].map(async ([w, h, heroMax]) => {
+  await Promise.all([[320, 640, 230], [375, 812, 210], [390, 844, 210], [430, 932, 210], [768, 1024, 230], [1280, 900, 230]].map(async ([w, h, heroMax]) => {
     const p = await browser.newPage({ viewport: { width: w, height: h } });
     await p.route('**/api/v1/public/proposals/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true,
       data: snapshot({ business: { name: 'Shree Laxmi Narayan Jewellers & Diamond House', contactName: 'Ravi', category: 'Jewellery', city: 'Pune' }, associate: { name: 'Asha Patil', phone: '9820011111', email: 'a@example.com' },
@@ -347,10 +347,14 @@ try {
         return a.width > 0 && a.left < c.right - 1 && c.left < a.right - 1 && a.top < c.bottom - 1 && c.top < a.bottom - 1; })).map(b => b.textContent);
       const small = [...document.querySelectorAll('main button, main a, [data-testid="cart-dock"] button')].filter(b => b.offsetParent && box(b).height < 43.5).map(b => b.textContent);
       return { h1: px(document.querySelector('h1')), h2: [...document.querySelectorAll('h2')].map(px), hero: box(document.querySelector('header')).height,
+        heroText: [...document.querySelectorAll('header p, header h1 .sr-only')].map(x => x.textContent).join('|'), heroLinks: document.querySelectorAll('header a, header button').length,
+        valid: /valid until 3 January 2027/i.test(document.querySelector('[data-testid="quote-cart"]').textContent),
         names: [...document.querySelectorAll('main h1, header h1, header p')].filter(x => x.textContent.includes('Diamond House')).length,
         page: document.documentElement.scrollWidth > innerWidth + 1, side: [...document.querySelectorAll('#amuwa li, #solutions li, #pricing li:not(#brands *), #answer a, [data-testid="cart-dock"] *')].filter(x => box(x).right > innerWidth + 1).map(x => x.textContent.slice(0, 40)), over, small, last: box(document.querySelector('footer')).bottom <= box(document.querySelector('[data-testid="cart-dock"]')).top + 1 };
     });
     check(m.h1 >= 22 && m.h1 <= (w < 640 ? 26 : 34) && m.h2.every(x => x <= (w < 640 ? 22 : 24)), `the headings keep the compact type scale at ${w} px`, m);
+    check(m.heroText === 'Amuwa Corporation|QT-2026-00099|Shree Laxmi Narayan Jewellers & Diamond House|Pune · Jewellery' && m.heroLinks === 0 && m.valid,
+      `the hero says only who the quotation is for; its validity is in the quotation, at ${w} px`, m.heroText);
     check(m.hero <= heroMax, `the hero stays compact at ${w} px`, m.hero);
     check(!m.page && m.side.length === 0 && m.over.length === 0, `nothing overlaps or scrolls sideways at ${w} px`, m);
     check(m.small.length === 0, `every button is tall enough to touch at ${w} px`, m.small);
@@ -360,8 +364,8 @@ try {
       check(await growth.getAttribute('aria-expanded') === 'false', 'on a phone the research folds after its first card');
       await growth.click(); await p.waitForTimeout(500);
       check(await growth.getAttribute('aria-expanded') === 'true' && await p.locator('#pp-find-1 li').first().isVisible(), 'a tap opens the findings');
-      check(await p.getByTestId('pp-emblem').first().isVisible(), "the trade's emblem is drawn in the hero");
     }
+    if (w === 1280) check(await p.getByTestId('pp-emblem').first().isVisible(), "the trade's emblem is drawn in the hero");
     await p.close();
   }));
 } finally {
