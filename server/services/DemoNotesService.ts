@@ -1,5 +1,5 @@
-import type { BaDailyFacts, DemoMeeting, DemoMeetingDetail, DemoMeetingList } from '../../shared/contracts.js';
-import { demoNotesDraftQuerySchema, demoNotesQuerySchema, demoNotesSaveSchema, uuidSchema } from '../../shared/validation.js';
+import type { BaDailyFacts, BaDemoReport, CrocReportFile, DemoMeeting, DemoMeetingDetail, DemoMeetingList, PerfDemoReports } from '../../shared/contracts.js';
+import { baDemoReportQuerySchema, demoNotesDraftQuerySchema, demoNotesQuerySchema, demoNotesSaveSchema, perfDemoReportsQuerySchema, uuidSchema } from '../../shared/validation.js';
 import { AppError } from '../http/errors.js';
 import { parse } from '../http/validate.js';
 import { runDemoNotes } from '../meetings/smartNotes.js';
@@ -24,6 +24,22 @@ export class DemoNotesService {
 
   dailyDraft(query: unknown): Promise<BaDailyFacts | null> { return this.quiet(this.repo.dailyDraft(parse(demoNotesDraftQuerySchema, query ?? {}).date ?? null), null); }
   forReport(report: unknown): Promise<DemoMeeting[]> { return this.quiet(this.repo.forReport(parse(uuidSchema, report)), []); }
+
+  // ---- the Daily Demo Report (20270611000100). Every PDF is drawn from the answer the database gave this very person.
+  myReport(query: unknown): Promise<BaDemoReport> { const q = parse(baDemoReportQuerySchema, query); return this.repo.myReport(q.from, q.to); }
+  report(report: unknown): Promise<BaDemoReport | null> { return this.quiet(this.repo.report(parse(uuidSchema, report)), null); }
+  submitted(query: unknown): Promise<PerfDemoReports> { return this.quiet(this.repo.submitted(parse(perfDemoReportsQuerySchema, query)), { total: 0, items: [] }); }
+  async myReportPdf(query: unknown): Promise<CrocReportFile> { return this.pdf(await this.myReport(query)); }
+  async reportPdf(report: unknown): Promise<CrocReportFile> {
+    const r = await this.repo.report(parse(uuidSchema, report));
+    if (!r) throw new AppError('NOT_FOUND', 'This report has no demos.');
+    return this.pdf(r);
+  }
+  private async pdf(r: BaDemoReport): Promise<CrocReportFile> {
+    // pdf-lib is loaded only when a PDF is drawn
+    const m = await import('../reports/demoReportPdf.js');
+    return { fileName: m.demoReportFileName(r), contentBase64: Buffer.from(await m.renderDemoReportPdf(r)).toString('base64') };
+  }
 
   /** Before the migration is run the daily report works as before, without these. */
   private async quiet<T>(p: Promise<T>, none: T): Promise<T> {

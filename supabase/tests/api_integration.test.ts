@@ -20361,6 +20361,26 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     check(n.status === 200 && n.json.data.demoMeetings.items.length === 1 && n.json.data.demoMeetings.items[0].summary === 'They need a booking page by May.' && !('documentUrl' in n.json.data.demoMeetings.items[0]), 'meeting notes API: Employee Performance carries the demo meeting', n);
     n = await api('sa', 'GET', `/employee-performance/pdf?from=${day}&to=${day}&scope=TEAM&departmentId=${wab.id}&teamId=${sales.id}`);
     check(n.status === 200 && Buffer.from(n.json.data.contentBase64, 'base64').subarray(0, 4).toString() === '%PDF', 'meeting notes API: the team-wise PDF', n.json?.error);
+    // ---- the Daily Demo Report (20270611000100): built from the records, sent once, read by HR with its PDF
+    n = await api('dnBa', 'GET', `/demo-notes/my-report?from=${day}&to=${day}`);
+    check(n.status === 200 && n.json.data.canSend && n.json.data.summary.demosConducted === 1 && n.json.data.demos[0].summary === 'They need a booking page by May.' && !('documentUrl' in n.json.data.demos[0]), 'daily demo report API: the day with its notes', n);
+    check((await api('dnBa', 'GET', `/demo-notes/my-report?from=${day}&to=2020-01-01`)).status === 422 && (await api('dnTc', 'GET', `/demo-notes/my-report?from=${day}&to=${day}`)).status === 403 && (await api(null, 'GET', `/demo-notes/my-report?from=${day}&to=${day}`)).status === 401, 'daily demo report API: a wrong period, a Telecaller and nobody signed in are refused');
+    await db.query(`update public.profiles set manager_id = null where id = $1`, [ba]);
+    const form = { title: 'API demo report', reportDate: day, periodType: 'DAILY', periodStart: day, periodEnd: day, content: { assignedTasks: [], completedTasks: [], workCompleted: 'Daily demo report: one demo scheduled and conducted today with its notes.' } };
+    n = await api('dnBa', 'POST', '/work-reports', form);
+    const reportId = n.json?.data?.id;
+    const twice = await Promise.all([api('dnBa', 'POST', `/work-reports/${reportId}/submit`, {}), api('dnBa', 'POST', `/work-reports/${reportId}/submit`, {})]);
+    check(twice.map(x => x.status).sort().join() === '200,409', 'daily demo report API: two clicks send one report', twice.map(x => x.json));
+    await api('dnBa', 'PATCH', `/demo-notes/${demo}`, { content: { summary: 'Changed later.' } });
+    n = await api('sa', 'GET', `/demo-notes/submitted/${reportId}`);
+    check(n.status === 200 && n.json.data.asSent && n.json.data.demos[0].summary === 'They need a booking page by May.', 'daily demo report API: a manager reads it as it was sent', n);
+    n = await api('sa', 'GET', `/demo-notes/submitted?from=${day}&to=${day}&profileId=${ba}`);
+    check(n.status === 200 && n.json.data.total === 1 && n.json.data.items[0].reportId === reportId, 'daily demo report API: and finds it in Employee Performance', n);
+    for (const url of [`/demo-notes/submitted/${reportId}/pdf`, `/demo-notes/my-report/pdf?from=${day}&to=${day}`]) {
+      n = await api(url.includes('my-report') ? 'dnBa' : 'sa', 'GET', url);
+      check(n.status === 200 && Buffer.from(n.json.data.contentBase64, 'base64').subarray(0, 4).toString() === '%PDF', `daily demo report API: the PDF ${url.includes('my-report') ? 'of one\'s own' : 'of a submitted report'}`, n.json?.error);
+    }
+    check((await api('dnBa2', 'GET', `/demo-notes/submitted/${reportId}`)).status === 404 && (await api('dnBa2', 'GET', `/demo-notes/submitted/${reportId}/pdf`)).status === 404, 'daily demo report API: another Business Associate cannot open it');
     n = await api('dnBa', 'POST', '/meetings/google/connect', { notes: true });
     check(n.status === 200 && n.json.data.url.includes('documents.readonly'), 'meeting notes API: allowing notes asks Google for them', n);
     n = await api('dnBa', 'POST', '/meetings/google/connect');

@@ -8,7 +8,7 @@ import { errorMessage } from '../../../lib/api/client';
 import { toast } from '../../feedback/AppFeedback';
 import { dayText, istDateTime, periodText } from './format';
 import { rangeOf, stepAnchor, todayIst, type PeriodMode } from './period';
-import { DemoMeetingSummaries } from '../../reports/DemoMeetingSummaries';
+import { PerfDemoReportsSection } from '../../reports/DemoMeetingSummaries';
 import { ui } from '../ui';
 
 /**
@@ -182,13 +182,7 @@ export const HrEmployeePerformance: React.FC = () => {
           <p className="text-xs text-slate-500">{periodText(report.from, report.to)} · generated {istDateTime(report.generatedAt)}</p>
           {report.sections.map(s => <SectionTable key={`${s.departmentId}|${s.designation}`} s={s} />)}
           {report.demoMeetings === null ? <p className="text-xs text-amber-700" role="alert">The demo meetings could not be read. View the report again.</p> : null}
-          {report.demoMeetings ? (
-            <section className="space-y-1" aria-label="Demo Meeting Summary" data-testid="perf-demo-meetings">
-              <h3 className="text-sm font-bold text-slate-800">Demo Meeting Summary <span className="text-xs font-normal text-slate-500">· {report.demoMeetings.items.length} meeting{report.demoMeetings.items.length === 1 ? '' : 's'}</span></h3>
-              {report.demoMeetings.items.length ? <DemoMeetingSummaries items={report.demoMeetings.items} showAssociate /> : <p className="text-xs text-slate-500">No demo meetings in this period.</p>}
-              {report.demoMeetings.total > report.demoMeetings.items.length ? <p className="text-[11px] text-amber-700">Only the latest are listed. Choose a shorter period for the others.</p> : null}
-            </section>
-          ) : null}
+          {report.demoMeetings ? <PerfDemoReportsSection from={report.from} to={report.to} departmentId={report.filters.departmentId ?? undefined} profileId={report.filters.profileId ?? undefined} meetings={report.demoMeetings.items} more={report.demoMeetings.total > report.demoMeetings.items.length} /> : null}
           {once && hasBoth && !designation && !employee ? (
             <p className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700" data-testid="perf-once">
               Department total, counted once: <b>{once.proposalsSent}</b> proposals sent · <b>{formatPerf('amount', once.amountProposed)}</b> proposed · <b>{formatPerf('amount', once.amountReceived)}</b> received (Accounts-verified).

@@ -4,6 +4,7 @@ import type { ReportKind } from '../../../shared/reportFields';
 import { ApiError } from '../../lib/api/client';
 import { workReportsApi } from '../../lib/api/workReports';
 import { ErrorBanner, Spinner } from '../team-member/pipeline/shared';
+import { BaDailyDemoReport } from './BaDailyDemoReport';
 import { DailyReportForm } from './DailyReportForm';
 import { DailySummary } from './DailySummary';
 import { DailyReportHierarchy } from './hierarchy/DailyReportHierarchy';
@@ -64,10 +65,12 @@ const ReportsWorkspace: React.FC = () => {
   const { user, profile } = useAuth();
   const dsw = useDswAccess(user?.id);
 
+  const isBa = profile?.salesSubRole === 'BUSINESS_ASSOCIATE';
+
   const loadCtx = useCallback(() => {
     setError('');
-    workReportsApi.context().then(c => { setCtx(c); setTab(t => t || (c.level === 'MEMBER' ? 'submit' : c.level === 'OPERATIONS_HEAD' || c.level === 'SUPER_ADMIN' ? 'departments' : 'team')); }, e => setError(errText(e)));
-  }, []);
+    workReportsApi.context().then(c => { setCtx(c); setTab(t => t || (c.level === 'MEMBER' ? (isBa ? 'demoReport' : 'submit') : c.level === 'OPERATIONS_HEAD' || c.level === 'SUPER_ADMIN' ? 'departments' : 'team')); }, e => setError(errText(e)));
+  }, [isBa]);
   useEffect(loadCtx, [loadCtx]);
 
   // a reviewed weekly report (a notification) opens Weekly Reports > Forwarded Reports
@@ -123,7 +126,7 @@ const ReportsWorkspace: React.FC = () => {
   const reportsTo = ctx.reportsTo.map(r => r.name);
   const tabs =
     // (20270326000100) every level that writes daily reports has Previous Reports: its own submitted reports, preview, edit and resubmit
-    ctx.level === 'MEMBER' ? [{ id: 'submit', label: 'Daily Report' }, { id: 'previous', label: 'Previous Reports' }, { id: 'mine', label: 'My Reports', badge: ctx.needsRevision }, { id: 'taskReports', label: 'Task Reports' }]
+    ctx.level === 'MEMBER' ? [...(isBa ? [{ id: 'demoReport', label: 'Daily Demo Report' }] : []), { id: 'submit', label: 'Daily Report' }, { id: 'previous', label: 'Previous Reports' }, { id: 'mine', label: 'My Reports', badge: ctx.needsRevision }, { id: 'taskReports', label: 'Task Reports' }]
     // (20270401000100) Team Member Reports / Department Reports show every submitted report at once (DailyReportHierarchy); the optional reviews
     // moved to a Review Queue tab
     : ctx.level === 'TEAM_LEAD' ? [{ id: 'own', label: 'My Daily Reports', badge: ctx.needsRevision }, { id: 'previous', label: 'Previous Reports' }, { id: 'team', label: 'Team Member Reports' }, { id: 'review', label: 'Review Queue', badge: ctx.pendingReview }, { id: 'overview', label: 'Team Reporting Overview' }, { id: 'taskReports', label: 'Task Reports' }]
@@ -144,9 +147,11 @@ const ReportsWorkspace: React.FC = () => {
 
       {tab === 'taskReports' && (ctx.level === 'MEMBER' || ctx.level === 'TEAM_LEAD' || ctx.level === 'DEPARTMENT_HEAD') ? <TaskReports level={ctx.level} /> : null}
 
+      {tab === 'demoReport' && isBa && ctx.level === 'MEMBER' ? <BaDailyDemoReport reportsTo={reportsTo} visibleTo={(ctx.visibleTo ?? []).map(v => v.name)} reloadKey={refresh} onSent={changed} /> : null}
+
       {tab === formTab && kind ? (
         <div className="space-y-4">
-          <DailyReportForm key={`${kind}-${formKey}`} kind={kind} reportsTo={reportsTo} visibleTo={(ctx.visibleTo ?? []).map(v => v.name)} initial={editing} businessAssociate={profile?.salesSubRole === 'BUSINESS_ASSOCIATE'} onDone={onFormDone} onCancel={editing ? () => { setEditing(null); setFormKey(k => k + 1); } : undefined} />
+          <DailyReportForm key={`${kind}-${formKey}`} kind={kind} reportsTo={reportsTo} visibleTo={(ctx.visibleTo ?? []).map(v => v.name)} initial={editing} businessAssociate={isBa} onDone={onFormDone} onCancel={editing ? () => { setEditing(null); setFormKey(k => k + 1); } : undefined} />
           {ctx.level !== 'MEMBER' ? <MyReports reportsTo={reportsTo} reloadKey={refresh} onOpen={ctx.level === 'TEAM_LEAD' ? openOwn : openReport} onEdit={startEdit} kind={kind} /> : null}
         </div>
       ) : null}

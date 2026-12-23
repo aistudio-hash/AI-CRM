@@ -4,6 +4,7 @@ import type { WorkReportDetail } from '../../../shared/contracts';
 import { ApiError } from '../../lib/api/client';
 import { workReportsApi } from '../../lib/api/workReports';
 import { btn, Dialog, ErrorBanner, Spinner } from '../team-member/pipeline/shared';
+import { DemoReportSection } from './DemoMeetingSummaries';
 import { ReportContentView, reportAsText } from './ReportContentView';
 import { notifyReportsChanged } from './reportEvents';
 import { ReviewActions } from './ReviewActions';
@@ -98,6 +99,7 @@ export const ReportDetailDialog: React.FC<{
           ) : null}
 
           <ReportContentView kind={report.kind} content={report.content} />
+          {report.kind === 'MEMBER' && report.status !== 'DRAFT' ? <DemoReportSection reportId={id} refreshKey={refreshKey} /> : null}
 
           {!simple && report.events && report.events.length > 0 ? (
             <section aria-label="History">
