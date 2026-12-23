@@ -1,10 +1,12 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import type { ProposalTheme } from '../../../shared/contracts';
+import React, { useEffect, useRef, useState } from 'react';
+import { mix } from './proposalPalette';
+import type { Dress } from './proposalPalette';
 
 /**
- * The motion of the client's proposal (PublicProposalPage): the industry scene, the opening, the reveals, the tilting cards, the magnetic
- * buttons, the gift and the countdown. Every piece is decoration on top of a page that works without it: with "reduce motion" the opening
- * and the bursts are skipped, the scene is one still picture and every element is simply in its final place.
+ * The motion of the client's proposal (PublicProposalPage): the industry scene, the living background, the title, the reveals, the tilting
+ * cards, the magnetic buttons, the rolling amounts, the gift and the countdown. Every piece is decoration on top of a page that works without
+ * it, and nothing ever stands in front of the quotation: there is no opening screen. With "reduce motion" the bursts are skipped, each scene
+ * is one still picture and every element is simply in its final place.
  */
 
 type Fx = typeof import('./proposalFx');
@@ -14,15 +16,64 @@ export const loadFx = (): Promise<Fx> => (fxLoad ??= import('./proposalFx'));
 
 export const reduced = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-/** The industry's animated scene, filling its (positioned) parent behind the content. */
-export const Scene: React.FC<{ theme: ProposalTheme; className?: string }> = ({ theme, className = '' }) => {
+const paintOf = (t: Dress) => ({ preset: t.preset, accent: t.accent, primary: t.primary, deep: t.deep, glow: t.glow });
+/** The scene's own colours as a still gradient: what is there before the scene is painted, and wherever it cannot be. */
+export const deepWash = (t: Dress) => `radial-gradient(ellipse at 88% 12%, ${t.deep[2]}a6, transparent 52%), linear-gradient(115deg, ${t.deep[0]}, ${t.deep[1]} 78%)`;
+/** A filled button (white text): its gradient, wide enough to slide. */
+export const fill = (t: Dress): React.CSSProperties => ({ backgroundColor: t.btn[0], backgroundImage: `linear-gradient(115deg, ${t.btn[0]}, ${t.btn[1]} 45%, ${t.btn[0]} 90%)`, backgroundSize: '220% 100%' });
+
+/**
+ * The industry's animated scene, filling its (positioned) parent behind the content, with the shade that keeps the white text over it
+ * readable: from the left for a text column, over the middle for centred text.
+ */
+export const Scene: React.FC<{ theme: Dress; shade: 'side' | 'middle' | 'even' }> = ({ theme: t, shade }) => {
   const ref = useRef<HTMLCanvasElement>(null);
+  const key = [t.preset, t.accent, t.primary, ...t.deep, t.glow].join();
+  const now = useRef(t); now.current = t;
   useEffect(() => {
     let stop: (() => void) | undefined; let gone = false;
-    loadFx().then(fx => { if (!gone && ref.current) stop = fx.startScene(ref.current, { preset: theme.preset, accent: theme.accent, primary: theme.primary }); }, () => undefined);
+    loadFx().then(fx => { if (!gone && ref.current) stop = fx.startScene(ref.current, paintOf(now.current)); }, () => undefined);
     return () => { gone = true; stop?.(); };
-  }, [theme.preset, theme.accent, theme.primary]);
-  return <canvas ref={ref} aria-hidden="true" data-testid="pp-scene" className={`pp-scene pointer-events-none absolute inset-0 w-full h-full ${className}`} />;
+  }, [key]);
+  return (<>
+    <canvas ref={ref} aria-hidden="true" data-testid="pp-scene" className="pp-scene pointer-events-none absolute inset-0 w-full h-full" />
+    <div aria-hidden="true" className={`pp-shade-${shade} pointer-events-none absolute inset-0`} style={{ ['--pp-dark' as string]: t.deep[0] }} />
+  </>);
+};
+
+/** One soft wash of colour: painted once, 128 pixels wide, and stretched by the graphics card (as a gradient it would cost a phone tens of megabytes). */
+const Wash: React.FC<{ color: string; className: string }> = ({ color, className }) => {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const c = ref.current?.getContext('2d');
+    if (!c) return;
+    const g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
+    g.addColorStop(0, color); g.addColorStop(0.38, `${color}b0`); g.addColorStop(1, `${color}00`);
+    c.clearRect(0, 0, 128, 128); c.fillStyle = g; c.fillRect(0, 0, 128, 128);
+  }, [color]);
+  return <canvas ref={ref} width={128} height={128} className={className} />;
+};
+
+/**
+ * The page's living background: three washes of the industry's tints drifting past each other, its motif sliding slowly, and a few particles.
+ * On the client's page it stays with the screen while the page moves over it; in the Business Associate's preview it simply fills the page.
+ */
+export const Ambient: React.FC<{ theme: Dress; motif: string; preview?: boolean }> = ({ theme: t, motif, preview }) => {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const now = useRef(t); now.current = t;
+  useEffect(() => {
+    if (preview || reduced()) return;
+    let stop: (() => void) | undefined; let gone = false;
+    loadFx().then(fx => { if (!gone && ref.current) stop = fx.startDrift(ref.current, paintOf(now.current)); }, () => undefined);
+    return () => { gone = true; stop?.(); };
+  }, [preview, t.preset]);
+  return (
+    <div aria-hidden="true" className={`pp-ambient pointer-events-none ${preview ? 'absolute' : 'fixed'} inset-0 overflow-hidden`} data-testid="pp-ambient">
+      {t.tints.map((c, i) => <Wash key={i} color={c} className={`pp-wash pp-wash-${i}`} />)}
+      <span className="pp-motif" style={{ backgroundImage: motif }} />
+      {!preview && <canvas ref={ref} className="absolute inset-0 h-full w-full" />}
+    </div>
+  );
 };
 
 /** A number that counts to each new value (ease-out), the first time from `start` when one is given. Instant with reduced motion. */
@@ -67,8 +118,8 @@ export const Reveal: React.FC<{ tag?: 'div' | 'li'; fx?: 'up' | 'left' | 'right'
 };
 
 /* ---------------------------------------------------------------- cards and buttons that answer the hand */
-/** A card that leans towards the pointer (a mouse), or towards the finger while it is pressed (touch), with a moving highlight. */
-export const Tilt: React.FC<{ className?: string; style?: React.CSSProperties; max?: number; children: React.ReactNode }> = ({ className = '', style, max = 7, children }) => {
+/** A card that leans towards the pointer (a mouse), or towards the finger while it is pressed (touch), with a moving highlight and a light that travels round its border. */
+export const Tilt: React.FC<{ className?: string; style?: React.CSSProperties; max?: number; children: React.ReactNode }> = ({ className = '', style, max = 10, children }) => {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current;
@@ -93,22 +144,29 @@ export const Tilt: React.FC<{ className?: string; style?: React.CSSProperties; m
       for (const ev of ['pointerleave', 'pointerup', 'pointercancel'] as const) el.removeEventListener(ev, rest);
     };
   }, [max]);
-  return <div ref={ref} className={`pp-tilt ${className}`} style={style}>{children}</div>;
+  return <div ref={ref} className={`pp-tilt pp-edge ${className}`} style={style}>{children}</div>;
 };
 
-/** A button that is drawn a little towards the mouse, and answers a press (mouse or finger) with a ripple from where it was touched. */
+/** A button that is drawn towards the mouse before it is reached, and answers a press (mouse or finger) with a ripple from where it was touched. */
 export const Magnet = React.forwardRef<HTMLButtonElement, React.ButtonHTMLAttributes<HTMLButtonElement>>(({ className = '', children, onPointerDown, ...rest }, fwd) => {
   const ref = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
     const el = ref.current;
     if (!el || reduced() || !window.matchMedia?.('(hover: hover) and (pointer: fine)').matches) return;
+    let raf = 0, dx = 0, dy = 0;
     const move = (e: PointerEvent) => {
-      const r = el.getBoundingClientRect(); const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
-      el.style.transform = `translate(${Math.max(-8, Math.min(8, dx * 0.2)).toFixed(1)}px,${Math.max(-6, Math.min(6, dy * 0.3)).toFixed(1)}px)`;
+      const { clientX, clientY } = e;
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        // its resting place: where it is now, less the pull it is already under
+        const r = el.getBoundingClientRect(); const x = clientX - (r.left - dx + r.width / 2), y = clientY - (r.top - dy + r.height / 2);
+        const far = Math.hypot(Math.max(0, Math.abs(x) - r.width / 2), Math.max(0, Math.abs(y) - r.height / 2)); const k = Math.max(0, 1 - far / 70);
+        dx = Math.max(-14, Math.min(14, x * 0.22)) * k; dy = Math.max(-9, Math.min(9, y * 0.34)) * k;
+        el.style.transform = k > 0 ? `translate(${dx.toFixed(1)}px,${dy.toFixed(1)}px)` : '';
+      });
     };
-    const leave = () => { el.style.transform = ''; };
-    el.addEventListener('pointermove', move); el.addEventListener('pointerleave', leave);
-    return () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerleave', leave); };
+    window.addEventListener('pointermove', move, { passive: true });
+    return () => { cancelAnimationFrame(raf); window.removeEventListener('pointermove', move); };
   }, []);
   const press = (e: React.PointerEvent<HTMLButtonElement>) => {
     onPointerDown?.(e);
@@ -123,93 +181,50 @@ export const Magnet = React.forwardRef<HTMLButtonElement, React.ButtonHTMLAttrib
 Magnet.displayName = 'Magnet';
 
 /* ---------------------------------------------------------------- words */
-/**
- * A title whose words rise into place one after another (and, on the metallic themes, catch the light): at the hero's entrance, or ("seen")
- * when its section scrolls into view. The text reads the same to a screen reader.
- */
-export const Words: React.FC<{ text: string; shimmer?: boolean; delay?: number; seen?: boolean }> = ({ text, shimmer, delay = 0, seen }) => (
+/** A title whose words rise into place one after another when its section scrolls into view. The text reads the same to a screen reader. */
+export const Words: React.FC<{ text: string; delay?: number }> = ({ text, delay = 0 }) => (
   <>{text.split(/\s+/).filter(Boolean).map((w, i) => (
-    <React.Fragment key={i}>
-      <span className="pp-word"><span className={seen ? 'pp-word-seen' : 'pp-word-in'} style={{ animationDelay: `${delay + i * (seen ? 55 : 90)}ms` }}>{shimmer ? <span className="pp-shimmer">{w}</span> : w}</span></span>{' '}
-    </React.Fragment>
+    <React.Fragment key={i}><span className="pp-word"><span className="pp-word-seen" style={{ animationDelay: `${delay + i * 70}ms` }}>{w}</span></span>{' '}</React.Fragment>
   ))}</>
 );
 
-/* ---------------------------------------------------------------- the opening */
-const INTRO_MS = 2400;
-/** The neutral dark the opening starts from while the proposal is still loading (no theme is known yet). */
-const NIGHT = '#14161D';
-const Mark: React.FC<{ ring: string; still?: boolean }> = ({ ring, still }) => (
-  <>
-    <span className={`${still ? '' : 'pp-intro-logo '}relative inline-flex h-16 w-16 items-center justify-center rounded-2xl bg-white p-2 shadow-2xl`}>
-      <img src="/amuwa-logo.png" alt="" width={64} height={64} className="h-full w-full object-contain" />
-      <span className="pp-intro-ring" style={{ borderColor: ring }} />
-    </span>
-    <p className={`${still ? '' : 'pp-intro-brand '}mt-3 text-sm font-bold tracking-wide`}>Amuwa Corporation</p>
-  </>
-);
-
-/** While the proposal loads (and the opening is still due): Amuwa's mark on the dark screen the opening continues from, instead of a grey placeholder. */
-export const Splash: React.FC = () => (
-  <div role="status" aria-label="Loading your proposal" className="fixed inset-0 z-50 text-center text-white" style={{ backgroundColor: NIGHT }}>
-    <div className="absolute inset-x-0 top-[24%] flex flex-col items-center px-6"><Mark ring="#ffffff" /></div>
-    <span className="sr-only">Loading your proposal…</span>
-  </div>
-);
-
 /**
- * The opening: Amuwa's mark, then the client's own business name over its industry scene, then the page. About two and a half seconds, once per
- * browser tab; any tap, key or scroll lifts it at once. Decoration only (hidden from screen readers; the page is already there underneath).
+ * The business name, arriving as in a film title: letter by letter out of depth and blur into focus, a flare of light crossing it, and then a
+ * glint that keeps travelling through the metal. A script whose letters join (Devanagari and others) arrives word by word, never cut apart.
+ * A screen reader reads the plain name.
  */
-export const Intro: React.FC<{ theme: ProposalTheme; name: string; font: React.CSSProperties; onLift: () => void }> = ({ theme: t, name, font, onLift }) => {
-  const [phase, setPhase] = useState<'in' | 'out' | 'gone'>('in');
-  const lifted = useRef(false);
-  const done = useRef(onLift); done.current = onLift;
-  const lift = useCallback(() => {
-    if (lifted.current) return;
-    lifted.current = true; setPhase('out'); done.current();
-    window.setTimeout(() => setPhase('gone'), 760);
-  }, []);
-  useEffect(() => {
-    try { window.sessionStorage.setItem('pp-intro', '1'); } catch { /* no storage: it plays again next time */ }
-    const id = window.setTimeout(lift, INTRO_MS);
-    window.addEventListener('keydown', lift); window.addEventListener('wheel', lift, { passive: true }); window.addEventListener('touchmove', lift, { passive: true });
-    return () => { window.clearTimeout(id); window.removeEventListener('keydown', lift); window.removeEventListener('wheel', lift); window.removeEventListener('touchmove', lift); };
-  }, [lift]);
-  if (phase === 'gone') return null;
-  const words = name.split(/\s+/).filter(Boolean);
-  const per = Math.min(45, 700 / Math.max(1, name.length));
+export const CineTitle: React.FC<{ text: string; delay?: number }> = ({ text, delay = 0 }) => {
+  const words = text.split(/\s+/).filter(Boolean);
+  const letters = /^[\u0020-\u024F\u2010-\u203A]*$/.test(text);
+  const per = Math.min(48, 1000 / Math.max(1, text.length));
   let n = 0;
-  return (
-    <div aria-hidden="true" data-testid="pp-intro" onClick={lift} className={`pp-intro fixed inset-0 z-50 text-center text-white${phase === 'out' ? ' pp-intro-out' : ''}`} style={{ backgroundColor: t.primary }}>
-      <div className="absolute inset-0" style={{ backgroundImage: `radial-gradient(ellipse at 50% 36%, ${t.accent}44, transparent 60%), radial-gradient(ellipse at 50% 125%, rgba(0,0,0,.5), transparent 62%)` }} />
-      <Scene theme={t} />
-      {/* the loading screen's dark gives way to the industry's own colour */}
-      <div className="pp-intro-veil absolute inset-0" style={{ backgroundColor: NIGHT }} />
-      <div className="pp-intro-skirt" style={{ backgroundColor: t.primary }} />
-      <div className="absolute inset-x-0 top-[24%] flex flex-col items-center px-6">
-        <Mark ring={t.accent} still />
-        <span className="pp-intro-rule mt-5 block h-px w-28" style={{ background: `linear-gradient(90deg, transparent, ${t.accent}, transparent)` }} />
-        <p className="pp-intro-kicker mt-5 text-[11px] font-semibold uppercase">A growth plan prepared for</p>
-        <p className="pp-display mt-2 max-w-[92vw] text-[clamp(34px,9.5vw,68px)] leading-[1.06]" style={{ ...font, perspective: '600px' }}>
-          {words.map((w, wi) => (
-            <span key={wi} className="mx-[0.12em] inline-block whitespace-nowrap">
-              {[...w].map((ch, ci) => <span key={ci} className="pp-intro-ch inline-block" style={{ animationDelay: `${Math.round(450 + n++ * per)}ms` }}>{ch}</span>)}
-            </span>
-          ))}
-        </p>
-      </div>
-      <span className="pp-intro-bar absolute bottom-12 left-1/2 block h-0.5 w-40 -translate-x-1/2 overflow-hidden rounded bg-white/20"><i style={{ background: t.accent }} /></span>
-      <span className="absolute bottom-5 left-0 right-0 text-[11px] opacity-60">Tap to continue</span>
-    </div>
-  );
+  return (<>
+    <span className="sr-only">{text}</span>
+    <span aria-hidden="true" className="pp-cine">
+      {words.map((w, wi) => (
+        <React.Fragment key={wi}><span className="pp-cine-w">{(letters ? [...w] : [w]).map((ch, i) => {
+          const at = Math.round(delay + n++ * per);
+          return <span key={i} className="pp-cine-ch" style={{ animationDelay: `${at}ms` }}><span className="pp-shimmer" style={{ animationDelay: `${at + 900}ms` }}>{ch}</span></span>;
+        })}</span>{' '}</React.Fragment>
+      ))}
+      <i className="pp-flare" />
+    </span>
+  </>);
 };
 
-/** Whether this browser tab still has to see the opening (once per tab; never with reduced motion). The opening marks itself as seen. */
-export function introPending(): boolean {
-  if (typeof window === 'undefined' || reduced()) return false;
-  try { return window.sessionStorage.getItem('pp-intro') !== '1'; } catch { return true; }
-}
+/**
+ * An amount that rolls to its new value digit by digit, like a counter in a till: only the digits that changed move. The text is always the
+ * real amount (the digit rolling away is drawn by the stylesheet).
+ */
+export const Roll: React.FC<{ text: string }> = ({ text }) => {
+  const last = useRef<{ text: string; cells: { ch: string; old: string; v: number }[] }>({ text, cells: [...text].reverse().map(ch => ({ ch, old: '', v: 0 })) });
+  if (last.current.text !== text) {
+    const was = last.current.cells;
+    last.current = { text, cells: [...text].reverse().map((ch, i) => (was[i]?.ch === ch ? was[i] : { ch, old: was[i]?.ch ?? ' ', v: (was[i]?.v ?? 0) + 1 })) };
+  }
+  const cells = last.current.cells;
+  return <span className="pp-roll">{cells.map((c, i) => <span key={`${i}-${c.v}`} className="pp-dg"><span className={c.v ? 'pp-dg-in' : undefined} data-old={c.old} style={c.v ? { animationDelay: `${i * 34}ms` } : undefined}>{c.ch}</span></span>).reverse()}</span>;
+};
 
 /* ---------------------------------------------------------------- the offer */
 /** The time left until the offer ends, counted every second from its real deadline. Calls onEnd once when it is over. */
@@ -244,14 +259,17 @@ export const Countdown: React.FC<{ until: string; onEnd?: () => void }> = ({ unt
 
 const RAYS = Array.from({ length: 10 }, (_, i) => { const a = (i / 10) * Math.PI * 2; return { x1: 70 + Math.cos(a) * 46, y1: 62 + Math.sin(a) * 46, x2: 70 + Math.cos(a) * 66, y2: 62 + Math.sin(a) * 66 }; });
 /** The wrapped offer: it bobs and its lid peeks; opened, the lid flies off and light comes out. */
-export const GiftBox: React.FC<{ accent: string; open: boolean }> = ({ accent, open }) => (
+export const GiftBox: React.FC<{ theme: Dress; open: boolean }> = ({ theme: { accent, glow }, open }) => (
   <span className={`pp-gift${open ? ' pp-gift-open' : ''}`} aria-hidden="true">
-    <span className="pp-gift-halo" style={{ background: `radial-gradient(circle, ${accent}70, transparent 62%)` }} />
+    <span className="pp-god" style={{ backgroundImage: `repeating-conic-gradient(from 0deg, ${glow}66 0deg 7deg, ${glow}00 13deg 24deg, ${accent}55 30deg 33deg, ${accent}00 40deg 45deg)` }} />
+    <span className="pp-gift-halo" style={{ background: `radial-gradient(circle, ${glow}80, ${accent}40 38%, transparent 64%)` }} />
+    {open && <><span className="pp-shock" style={{ borderColor: glow }} /><span className="pp-shock pp-shock-2" style={{ borderColor: accent }} /></>}
     <svg viewBox="0 0 140 140" width="150" height="150" className="relative">
       <ellipse cx="70" cy="127" rx="38" ry="5" fill="#000" opacity=".28" />
       <g className="pp-gift-rays" stroke="#fff" strokeWidth="2.5" strokeLinecap="round">{RAYS.map((r, i) => <line key={i} {...r} />)}</g>
       <g className="pp-gift-box">
         <rect x="30" y="62" width="80" height="60" rx="7" fill="#fff" />
+        <path d="M78 62h25a7 7 0 0 1 7 7v46a7 7 0 0 1-7 7H78z" fill={mix(accent, '#FFFFFF', 0.62)} opacity=".55" />
         <rect x="30" y="62" width="80" height="11" fill="#000" opacity=".1" />
         <rect x="62" y="62" width="16" height="60" fill={accent} />
       </g>
@@ -279,6 +297,34 @@ export const DrawnCheck: React.FC<{ color: string }> = ({ color }) => (
 /* ---------------------------------------------------------------- the stylesheet */
 /** Page-wide styles the utility classes cannot express. Everything that moves is inside "no-preference": with reduced motion nothing here animates. */
 export const STYLE = `
+.pp-root{position:relative;isolation:isolate}
+@property --pp-a{syntax:"<angle>";inherits:false;initial-value:0deg}
+.pp-ambient{z-index:-1}
+.pp-wash{position:absolute;max-width:none;width:120vmax;height:120vmax}
+.pp-wash-0{left:-50vmax;top:-46vmax}.pp-wash-1{right:-52vmax;top:-12vmax}.pp-wash-2{left:-18vmax;bottom:-74vmax}
+.pp-motif{position:absolute;inset:-32px;-webkit-mask-image:radial-gradient(ellipse at 50% 50%,transparent 20%,#000 100%);mask-image:radial-gradient(ellipse at 50% 50%,transparent 20%,#000 100%)}
+.pp-shade-side{background:linear-gradient(180deg,var(--pp-dark) 86%,transparent);opacity:.75}
+.pp-shade-middle{background:radial-gradient(ellipse at 50% 46%,var(--pp-dark) 34%,transparent 96%);opacity:.66}
+.pp-shade-even{background:var(--pp-dark);opacity:.6}
+@media (min-width:768px){.pp-shade-side{background:linear-gradient(90deg,var(--pp-dark) 26%,transparent 74%),linear-gradient(180deg,var(--pp-dark) 7%,transparent 26%);opacity:.83}.pp-shade-even{background:linear-gradient(100deg,var(--pp-dark) 46%,transparent 100%);opacity:.76}}
+.pp-glance .pp-glass{background:rgba(0,0,0,.5);background:color-mix(in srgb,var(--pp-deep) 76%,transparent)}
+.pp-edge{position:relative}
+.pp-edge::before,.pp-halo::before{content:"";position:absolute;inset:-1.5px;border-radius:inherit;padding:2px;pointer-events:none;opacity:0;background:conic-gradient(from var(--pp-a),transparent 0 48%,var(--pp-accent) 70%,var(--pp-light) 82%,var(--pp-accent) 88%,transparent 97%);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+.pp-halo::before{inset:0}
+.pp-cine{position:relative;display:block;perspective:900px}
+.pp-cine-w{display:inline-block;max-width:100%}
+.pp-cine-ch{display:inline-block;max-width:100%;overflow-wrap:anywhere}
+.pp-cine,.pp-cine *{font-family:var(--font-heading)}
+.pp-flare{position:absolute;left:0;top:50%;width:46%;height:2px;opacity:0;pointer-events:none;border-radius:50%;background:linear-gradient(90deg,transparent,var(--pp-light),#fff,var(--pp-light),transparent);box-shadow:0 0 24px 5px var(--pp-accent)}
+.pp-roll{white-space:nowrap}
+.pp-dg{display:inline-block;position:relative;overflow:hidden;overflow:clip;vertical-align:top}
+.pp-dg>span{display:inline-block;position:relative}
+.pp-num{padding:0 .1em;margin:0 -.1em;background:linear-gradient(transparent 58%,var(--pp-mark) 58%) no-repeat;background-size:100% 100%}
+.pp-hit,.pp-ringhit{position:absolute;inset:-1px;border-radius:inherit;pointer-events:none;opacity:0;box-shadow:0 0 0 2px var(--pp-accent),0 0 26px 3px var(--pp-accent)}
+.pp-beam{opacity:0}
+.pp-god{position:absolute;inset:-75%;border-radius:50%;-webkit-mask-image:radial-gradient(closest-side,#000 20%,transparent 92%);mask-image:radial-gradient(closest-side,#000 20%,transparent 92%);opacity:.75}
+.pp-shock{position:absolute;inset:18%;border:3px solid;border-radius:50%;opacity:0}
+.pp-flashout{position:absolute;inset:0;z-index:20;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 30%,#fff,var(--pp-light) 45%,var(--pp-accent))}
 .pp-root :focus-visible{outline:3px solid var(--pp-ring);outline-offset:2px}
 .pp-root .pp-card{border-radius:var(--pp-r,18px)}
 .pp-root :is(button,a).rounded-xl,.pp-root .pp-glass.rounded-xl{border-radius:var(--pp-br,12px)}
@@ -296,7 +342,7 @@ export const STYLE = `
 @media (min-width:768px){.pp-hero-h{min-height:460px}}
 .pp-sheet-h{max-height:92vh;max-height:92dvh}
 .pp-word{display:inline-block;overflow:hidden;vertical-align:top;max-width:100%;padding:0 .04em .14em;margin:0 -.04em -.14em}
-.pp-word-in,.pp-word-seen{display:inline-block;max-width:100%;overflow-wrap:anywhere}
+.pp-word-seen{display:inline-block;max-width:100%;overflow-wrap:anywhere}
 .pp-word,.pp-word *,.pp-display,.pp-display *{font-family:var(--font-heading)}
 .pp-tilt{position:relative}
 .pp-magnet{position:relative;overflow:hidden}
@@ -307,20 +353,28 @@ export const STYLE = `
 .pp-gift-halo{position:absolute;inset:-14%;border-radius:50%}
 .pp-gift-rays{opacity:0;transform-origin:70px 62px}
 .pp-draw{stroke-dasharray:1;stroke-dashoffset:0}
-.pp-intro-veil{opacity:0}
 .pp-hero{text-shadow:0 1px 14px rgba(0,0,0,.28)}
-.pp-hero a,.pp-hero .pp-shimmer{text-shadow:none}
+.pp-hero a,.pp-hero .pp-shimmer,.pp-stage .pp-shimmer{text-shadow:none}
 @media (prefers-reduced-motion: no-preference){
   .pp-scene{opacity:0;animation:pp-fade 1.4s .15s ease-out forwards}
   .pp-depth{transform:translate3d(0,calc(var(--pp-sy,0) * .2px),0);opacity:calc(1 - var(--pp-sy,0) / 560)}
   .pp-reveal{opacity:0;transform:translateY(18px);transition:opacity var(--pp-dur,.6s) ease,transform var(--pp-dur2,.75s) var(--pp-ease,cubic-bezier(.2,.8,.2,1))}
   .pp-reveal.pp-in{opacity:1;transform:none}
   .pp-rv{opacity:0;transition:opacity var(--pp-dur,.6s) ease,transform var(--pp-dur2,.75s) var(--pp-ease,cubic-bezier(.2,.8,.2,1))}
-  .pp-rv-up{transform:translateY(24px)}.pp-rv-left{transform:translateX(-30px)}.pp-rv-right{transform:translateX(30px)}.pp-rv-zoom{transform:scale(.88)}
-  .pp-rv-flip{transform:perspective(800px) rotateX(20deg) translateY(26px);transform-origin:50% 100%}
+  .pp-rv-up{transform:translateY(24px)}.pp-rv-left{transform:perspective(900px) translateX(-46px) rotateY(24deg)}.pp-rv-right{transform:translateX(46px)}.pp-rv-zoom{transform:scale(.88)}
+  .pp-rv-flip{transform:perspective(900px) rotateX(38deg) translateY(44px) scale(.94);transform-origin:50% 100%}
   .pp-rv.pp-in{opacity:1;transform:none}
-  .pp-rv .pp-pt{opacity:0;transform:translateX(-12px);transition:opacity .45s ease,transform .5s cubic-bezier(.2,.8,.2,1)}
-  .pp-rv.pp-in .pp-pt{opacity:1;transform:none}
+  .pp-rv .pp-pt{opacity:0;transform:translateY(14px);clip-path:inset(0 100% 0 0);transition:opacity .4s ease,transform .7s cubic-bezier(.16,1,.3,1),clip-path .95s cubic-bezier(.16,1,.3,1)}
+  .pp-rv.pp-in .pp-pt{opacity:1;transform:none;clip-path:inset(0 0 0 0)}
+  .pp-rv .pp-num{background-size:0 100%}
+  .pp-rv.pp-in .pp-num{background-size:100% 100%;transition:background-size .7s 1s cubic-bezier(.16,1,.3,1)}
+  .pp-tile svg *{stroke-dasharray:80;stroke-dashoffset:80}
+  .pp-in .pp-tile svg *{stroke-dashoffset:0;transition:stroke-dashoffset 1.3s .45s cubic-bezier(.5,0,.2,1)}
+  .pp-tilt .pp-tile,.pp-tilt h3,.pp-tilt h4{transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+  .pp-tilt.pp-tilting .pp-tile{transform:translateZ(46px) scale(1.06)}.pp-tilt.pp-tilting :is(h3,h4){transform:translateZ(30px)}.pp-tilt.pp-tilting .pp-magnet{translate:0 0 24px}
+  .pp-in .pp-edge::before,.pp-in.pp-edge::before{opacity:1;animation:pp-orbit 5.5s linear infinite}
+  .pp-edge.pp-tilting::before{animation-duration:2s}
+  .pp-lift.pp-edge::before{animation-delay:-2s}
   .pp-rv.pp-in .pp-tile{animation:pp-pop-in .55s .25s cubic-bezier(.2,.9,.3,1.4) both}
   .pp-stage{animation:pp-fade .45s ease-out}
   .pp-reveal.pp-in .pp-rule,.pp-in>.pp-rule{transform:none}
@@ -342,26 +396,45 @@ export const STYLE = `
   .pp-go .pp-hero>*:nth-child(1){animation-name:pp-track-in}
   .pp-go .pp-hero>*:nth-child(3){animation-delay:.42s}.pp-go .pp-hero>*:nth-child(4){animation-delay:.52s}.pp-go .pp-hero>*:nth-child(5){animation-delay:.62s}
   .pp-go .pp-hero>h1{animation:none}
-  .pp-go .pp-word-in,.pp-reveal.pp-in .pp-word-seen{animation:pp-rise .9s cubic-bezier(.2,.8,.2,1) both}
+  .pp-word-seen{opacity:0}
+  .pp-reveal.pp-in .pp-word-seen{animation:pp-rise .95s cubic-bezier(.16,1,.3,1) both}
   .pp-wiggle{transform-origin:50% 60%;animation:pp-wiggle 3.2s ease-in-out infinite}
   .pp-go .pp-chip{animation:pp-pop-in .5s cubic-bezier(.2,.9,.3,1.4) both}
   .pp-go .pp-glance{animation:pp-glance .9s .5s cubic-bezier(.2,.8,.2,1) both}
   .pp-topbar>*{animation:pp-down .6s cubic-bezier(.2,.8,.2,1) both}
-  .pp-float{animation:pp-float 6s ease-in-out infinite}
-  .pp-aurora{animation:pp-drift 18s ease-in-out infinite alternate}
-  .pp-shimmer{background:linear-gradient(110deg,#fff 38%,var(--pp-shine) 47%,var(--pp-shine2,var(--pp-shine)) 54%,#fff 63%);background-size:260% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:pp-shine 6s ease-in-out infinite}
-  .pp-marquee{animation:pp-scroll 32s linear infinite}
-  .pp-marquee:hover{animation-play-state:paused}
+  .pp-float{animation:pp-float 7s ease-in-out infinite}
+  .pp-wash{will-change:transform}
+  .pp-wash-0{animation:pp-wash-a 21s ease-in-out infinite alternate}.pp-wash-1{animation:pp-wash-b 26s ease-in-out infinite alternate}.pp-wash-2{animation:pp-wash-c 31s ease-in-out infinite alternate}
+  .pp-motif{animation:pp-slide 9s linear infinite}
+  .pp-panel,.pp-fill{animation:pp-flowbg 7s ease-in-out infinite alternate}
+  .pp-dg-in{animation:pp-dg .72s cubic-bezier(.2,1,.3,1) both}
+  .pp-dg-in::before{content:attr(data-old);content:attr(data-old) / "";position:absolute;left:0;right:0;bottom:100%;text-align:center}
+  .pp-beam{stroke-dasharray:.34 1;opacity:1;animation:pp-beam 2.4s cubic-bezier(.5,0,.25,1) infinite}
+  .pp-hit{animation:pp-hit 2.4s ease-out infinite}
+  .pp-ringhit{animation:pp-ringhit .95s .62s cubic-bezier(.16,1,.3,1) both}
+  .pp-added{position:relative;overflow:hidden}
+  .pp-added::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(105deg,transparent 30%,var(--pp-mark) 46%,var(--pp-light) 50%,var(--pp-mark) 54%,transparent 70%);transform:translateX(-100%);animation:pp-pass 1.1s .3s cubic-bezier(.4,0,.2,1) both}
+  .pp-god{animation:pp-turn 16s linear infinite}
+  .pp-gift-open .pp-god{animation:pp-godopen .75s ease-in forwards}
+  .pp-shock{animation:pp-shock .75s cubic-bezier(.1,.7,.3,1) forwards}.pp-shock-2{animation-delay:.12s}
+  .pp-flashout{animation:pp-flashout .65s ease-out both}
+  .pp-slam{transform-origin:0 60%;animation:pp-slam .85s .15s cubic-bezier(.16,1,.3,1) both}
+  .pp-ink{background-size:240% 100%;-webkit-background-clip:text;background-clip:text;color:transparent!important;animation:pp-flowbg 3.2s ease-in-out infinite alternate}
+  .pp-shimmer{background:linear-gradient(110deg,#fff 36%,var(--pp-shine) 46%,var(--pp-shine2,var(--pp-shine)) 54%,#fff 64%);background-size:320% 100%;background-position:100% 0;-webkit-background-clip:text;background-clip:text;color:transparent;animation:pp-shine 5.5s cubic-bezier(.4,0,.3,1) infinite}
+  .pp-cine-ch{transform-origin:50% 100%;animation:pp-cine 1.05s cubic-bezier(.16,1,.3,1) both}
+  .pp-flare{animation:pp-flare 1.5s .35s cubic-bezier(.4,0,.2,1) both}
+  .pp-marquee{will-change:transform}
   .pp-logo{transition:transform .25s ease,box-shadow .25s ease}
   .pp-logo:hover{transform:translateY(-3px);box-shadow:0 10px 20px -14px rgba(0,0,0,.35)}
   .pp-row{animation:pp-up .55s cubic-bezier(.2,.8,.2,1) both}
   .pp-cta{position:relative;overflow:hidden}
   .pp-cta::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 35%,rgba(255,255,255,.4) 50%,transparent 65%);transform:translateX(-100%);animation:pp-sweep 3s ease-in-out infinite;pointer-events:none}
-  .pp-halo{animation:pp-halo 2.2s ease-out infinite}
+  .pp-halo{animation:pp-glow 2.6s ease-in-out infinite}
+  .pp-halo::before{opacity:1;animation:pp-orbit 2.8s linear infinite}
   .pp-save{animation:pp-save 2.2s ease-in-out infinite}
-  .pp-flow{animation:pp-flow 1.1s linear infinite}
-  .pp-runner{animation:pp-run 1.8s cubic-bezier(.5,0,.3,1) infinite}
-  .pp-head{animation:pp-nudge 1.8s ease-in-out infinite}
+  .pp-runner{animation:pp-run 2.4s cubic-bezier(.5,0,.25,1) infinite}
+  .pp-head{animation:pp-nudge 2.4s ease-in-out infinite}
+  .pp-chev{animation:pp-chev 2.4s ease-out infinite}.pp-chev-2{animation-delay:.12s}
   .pp-tick{animation:pp-tick .35s cubic-bezier(.2,.8,.2,1)}
   .pp-strike{transform:scaleX(0);animation:pp-grow .5s .35s cubic-bezier(.2,.8,.2,1) forwards}
   .pp-toast{animation:pp-toast 2.6s cubic-bezier(.2,.8,.2,1) both}
@@ -370,17 +443,6 @@ export const STYLE = `
   .pp-draw-2{animation-delay:.7s;animation-duration:.45s}
   .pp-accepted{animation:pp-sheet .6s cubic-bezier(.2,.9,.25,1)}
   .pp-progress{transition:transform .1s linear}
-  .pp-intro{transition:transform .72s cubic-bezier(.76,0,.24,1);will-change:transform}
-  .pp-intro-out{transform:translateY(-114%)}
-  .pp-intro-skirt{position:absolute;left:-10%;right:-10%;top:calc(100% - 1px);height:12vh;border-radius:0 0 50% 50%/0 0 100% 100%}
-  .pp-intro-logo{animation:pp-zoom .7s cubic-bezier(.2,.9,.25,1.25) both}
-  .pp-intro-ring{position:absolute;inset:-6px;border:2px solid;border-radius:22px;opacity:0;animation:pp-ringout 1.6s .4s ease-out infinite}
-  .pp-intro-brand{animation:pp-up .5s .25s both}
-  .pp-intro-veil{animation:pp-fade .6s ease-out reverse both}
-  .pp-intro-rule{animation:pp-grow-c .7s .15s cubic-bezier(.2,.8,.2,1) both}
-  .pp-intro-kicker{letter-spacing:.26em;animation:pp-track .8s .25s cubic-bezier(.2,.8,.2,1) both}
-  .pp-intro-ch{transform-origin:50% 100%;animation:pp-char .65s cubic-bezier(.2,.9,.25,1) both}
-  .pp-intro-bar i{display:block;height:100%;transform-origin:0 50%;animation:pp-grow ${INTRO_MS}ms linear both}
   .pp-gift-halo{animation:pp-breathe 2.6s ease-in-out infinite}
   .pp-gift svg{animation:pp-bob 2.6s ease-in-out infinite}
   .pp-gift-lid{transform-box:fill-box;transform-origin:50% 100%;animation:pp-peek 2.6s ease-in-out infinite}
@@ -392,12 +454,40 @@ export const STYLE = `
   .pp-gift-open .pp-gift-rays{animation:pp-rays .75s ease-out forwards}
   .pp-gift-open .pp-gift-halo{animation:pp-flash .75s ease-out forwards}
 }
+/* a phone: the light goes round a card three times and rests; no blur, no depth to work out */
+@media (max-width:767px) and (prefers-reduced-motion: no-preference){
+  .pp-in .pp-edge::before,.pp-in.pp-edge::before{animation:pp-orbit 4s linear 3,pp-rest 1s 11s linear forwards}
+  .pp-cine-ch{animation-name:pp-cine-s}
+  .pp-wash{width:150vmax;height:150vmax}
+}
 @media (prefers-reduced-motion: reduce){.pp-marquee{flex-wrap:wrap;justify-content:center;width:100%!important}.pp-logo{margin-bottom:.75rem}.pp-dupe{display:none}.pp-runner{display:none}}
-@keyframes pp-drift{0%{transform:translate3d(-4%,-3%,0) scale(1)}100%{transform:translate3d(4%,3%,0) scale(1.12)}}
-@keyframes pp-shine{0%,100%{background-position:100% 0}50%{background-position:0 0}}
-@keyframes pp-scroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@keyframes pp-shine{0%{background-position:100% 0}38%,100%{background-position:0 0}}
+@keyframes pp-rise{from{opacity:0;transform:translateY(115%) rotate(6deg)}30%{opacity:1}to{opacity:1;transform:none}}
+@keyframes pp-cine{from{opacity:0;filter:blur(14px);transform:translateY(.55em) rotateX(-82deg) scale(1.5)}55%{opacity:1}to{opacity:1;filter:none;transform:none}}
+@keyframes pp-cine-s{from{opacity:0;transform:translateY(.6em) rotateX(-82deg) scale(1.3)}55%{opacity:1}to{opacity:1;transform:none}}
+@keyframes pp-flare{0%{opacity:0;transform:translateX(-60%) scaleX(.3)}25%{opacity:1}75%{opacity:.9}100%{opacity:0;transform:translateX(190%) scaleX(1.2)}}
+@keyframes pp-float{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-12px) rotate(.5deg)}}
+@keyframes pp-wash-a{from{transform:translate3d(-6vmax,-4vmax,0)}to{transform:translate3d(34vmax,22vmax,0) scale(1.12)}}
+@keyframes pp-wash-b{from{transform:translate3d(8vmax,10vmax,0) scale(1.08)}to{transform:translate3d(-32vmax,-14vmax,0)}}
+@keyframes pp-wash-c{from{transform:translate3d(-14vmax,6vmax,0)}to{transform:translate3d(26vmax,-22vmax,0) scale(1.15)}}
+@keyframes pp-slide{to{transform:translate3d(32px,32px,0)}}
+@keyframes pp-flowbg{from{background-position:0 0}to{background-position:100% 0}}
+@keyframes pp-orbit{to{--pp-a:360deg}}
+@keyframes pp-rest{to{opacity:0}}
+@keyframes pp-dg{from{transform:translateY(100%)}to{transform:none}}
+@keyframes pp-beam{0%{stroke-dashoffset:.34}62%,100%{stroke-dashoffset:-1}}
+@keyframes pp-run{0%{transform:translateX(0);opacity:0}10%{opacity:1}56%{opacity:1}62%,100%{transform:translateX(var(--pp-run,34px));opacity:0}}
+@keyframes pp-chev{0%,42%{opacity:.35;transform:none}62%{opacity:1;transform:translateX(4px)}100%{opacity:.35;transform:none}}
+@keyframes pp-hit{0%,54%{opacity:0;transform:scale(1)}66%{opacity:.75}100%{opacity:0;transform:scale(1.035)}}
+@keyframes pp-ringhit{0%{opacity:0;transform:scale(.97)}25%{opacity:1}100%{opacity:0;transform:scale(1.07)}}
+@keyframes pp-pass{to{transform:translateX(100%)}}
+@keyframes pp-turn{to{transform:rotate(360deg)}}
+@keyframes pp-godopen{to{transform:rotate(60deg) scale(2.2);opacity:0}}
+@keyframes pp-shock{0%{opacity:1;transform:scale(.3)}100%{opacity:0;transform:scale(3.4)}}
+@keyframes pp-flashout{0%{opacity:1}100%{opacity:0}}
+@keyframes pp-slam{0%{opacity:0;transform:scale(1.7);filter:blur(8px)}60%{opacity:1;filter:none}100%{opacity:1;transform:none;filter:none}}
+@keyframes pp-glow{0%,100%{box-shadow:0 6px 18px -8px var(--pp-accent),0 0 0 0 var(--pp-glow)}50%{box-shadow:0 10px 34px -4px var(--pp-accent),0 0 0 5px var(--pp-glow)}}
 @keyframes pp-sweep{0%,55%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
-@keyframes pp-halo{0%{box-shadow:0 0 0 0 var(--pp-glow,rgba(255,255,255,.55))}75%,100%{box-shadow:0 0 0 11px rgba(255,255,255,0)}}
 @keyframes pp-save{0%,100%{box-shadow:0 0 0 0 rgba(255,255,255,0)}50%{box-shadow:0 0 0 6px var(--pp-glow,rgba(0,0,0,.14))}}
 @keyframes pp-fade{from{opacity:0}to{opacity:1}}
 @keyframes pp-up{from{opacity:0;transform:translateY(28px) scale(.98)}to{opacity:1;transform:none}}
@@ -406,23 +496,14 @@ export const STYLE = `
 @keyframes pp-pop{0%{transform:scale(1)}40%{transform:scale(1.14)}100%{transform:scale(1)}}
 @keyframes pp-pop-in{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
 @keyframes pp-nudge{0%,100%{transform:translateX(0)}50%{transform:translateX(3px)}}
-@keyframes pp-rise{from{transform:translateY(118%) rotate(5deg)}to{transform:none}}
 @keyframes pp-track-in{from{opacity:0;letter-spacing:.5em}to{opacity:.85;letter-spacing:.24em}}
 @keyframes pp-glance{from{opacity:0;transform:perspective(900px) rotateY(-24deg) translateX(40px)}to{opacity:1;transform:none}}
-@keyframes pp-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
 @keyframes pp-ripple{to{transform:scale(24);opacity:0}}
-@keyframes pp-flow{to{stroke-dashoffset:-14}}
 @keyframes pp-wiggle{0%,72%,100%{transform:rotate(0)}76%{transform:rotate(-16deg) scale(1.12)}82%{transform:rotate(13deg) scale(1.12)}88%{transform:rotate(-9deg)}94%{transform:rotate(5deg)}}
-@keyframes pp-run{0%{transform:translateX(0);opacity:0}15%{opacity:1}80%{opacity:1}100%{transform:translateX(var(--pp-run,34px));opacity:0}}
 @keyframes pp-tick{from{transform:translateY(-60%);opacity:0}to{transform:none;opacity:1}}
 @keyframes pp-grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
-@keyframes pp-grow-c{from{transform:scaleX(0);opacity:0}to{transform:scaleX(1);opacity:1}}
 @keyframes pp-toast{0%{opacity:0;transform:translateY(16px) scale(.94)}12%,82%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-8px)}}
 @keyframes pp-draw{to{stroke-dashoffset:0}}
-@keyframes pp-zoom{from{opacity:0;transform:scale(.4)}to{opacity:1;transform:none}}
-@keyframes pp-ringout{0%{opacity:.75;transform:scale(1)}100%{opacity:0;transform:scale(1.55)}}
-@keyframes pp-track{from{opacity:0;letter-spacing:.62em}to{opacity:.9;letter-spacing:.26em}}
-@keyframes pp-char{from{opacity:0;transform:translateY(60%) rotateX(-85deg)}to{opacity:1;transform:none}}
 @keyframes pp-breathe{0%,100%{opacity:.55;transform:scale(.92)}50%{opacity:1;transform:scale(1.06)}}
 @keyframes pp-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
 @keyframes pp-peek{0%,68%,100%{transform:translateY(0) rotate(0)}78%{transform:translateY(-7px) rotate(-4deg)}88%{transform:translateY(-2px) rotate(2deg)}}
