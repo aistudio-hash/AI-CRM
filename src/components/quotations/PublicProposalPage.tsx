@@ -3,6 +3,7 @@ import { ArrowRight, Bot, Building2, CakeSlice, Cpu, Factory, Check, CheckCircle
 import type { ProposalOffer, ProposalTheme, PublicProposal, PublicProposalExpired } from '../../../shared/contracts';
 import { publicProposalApi } from '../../lib/api/proposals';
 import { Ambient, CineTitle, DrawnCheck, Magnet, Reveal, Roll, STYLE, Scene, Tilt, Words, deepWash, fill, loadFx, reduced, useCountTo } from './ProposalMotion';
+import { ProposalConversation } from './ProposalConversation';
 import { OfferSheet } from './ProposalOfferSheet';
 import { dress } from './proposalPalette';
 import type { Dress } from './proposalPalette';
@@ -137,7 +138,7 @@ interface Row { key: number; challenge: string; service: string; benefit: string
 export type ProposalAnswer = (kind: 'ACCEPTED' | 'CHANGES_REQUESTED', b: { name: string; note: string; website: string; addons: number[]; expectedPrice?: number }) => Promise<void>;
 
 /** The proposal itself; also the Business Associate's preview in the CRM (no answer buttons, no fixed cart bar there). */
-export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalAnswer; preview?: boolean }> = ({ data, onAnswer, preview }) => {
+export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalAnswer; onMessage?: (text: string) => Promise<void>; preview?: boolean }> = ({ data, onAnswer, onMessage, preview }) => {
   const t = dress(data.theme ?? FALLBACK);
   const look = lookOf(t);
   const ins = data.insights ?? {};
@@ -188,17 +189,19 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
   const addGst = (o: Row) => (inv.gstApplicable ? Math.round((o.price ?? 0) * (o.gstRate ?? 18)) / 100 : 0);
   const addNet = added.reduce((s, o) => s + (o.price ?? 0), 0);
   const addTax = added.reduce((s, o) => s + addGst(o), 0);
-  const total = inv.total + addNet + addTax;
+  // a price agreed with the Business Associate (a counteroffer, or the client's request approved): it covers the quotation and the services named in it
+  const neg = data.negotiated ?? null;
+  const total = (neg ? neg.was : inv.total) + addNet + addTax;
   const [tick, setTick] = useState(0);
   // the Business Associate's offer while it lasts: each eligible line loses pct % before GST and its GST in proportion (an estimate here;
   // the database computes the payable amount again when the client answers, and applies nothing after the deadline)
-  const offer = data.offer && new Date(data.offer.until).getTime() > Date.now() ? data.offer : null;
+  const offer = !neg && data.offer && new Date(data.offer.until).getTime() > Date.now() ? data.offer : null;
   const cut = (base: number, gst: number) => { const p = offer?.pct ?? 0; return { s: Math.round(base * p) / 100 + gst - Math.round(gst * (100 - p)) / 100 }; };
   const offerParts = offer ? [
     ...inv.lines.filter((_, i) => offer.lines[i]).map(l => cut(l.total - l.gst, l.gst)),
     ...added.filter(o => o.offerEligible).map(o => cut(o.price ?? 0, addGst(o)))
   ] : [];
-  const saving = offerParts.reduce((x, p) => x + p.s, 0);
+  const saving = neg ? neg.saving : offerParts.reduce((x, p) => x + p.s, 0);
   const payable = total - saving;
   // re-render at the deadline, so the offer leaves the page when it ends (the countdown in the pop-up does the same while it is open)
   const offerUntil = offer?.until;
@@ -291,12 +294,13 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
     if (!onAnswer || busy) return;
     const price = expected.trim() ? Number(expected.replace(/[,\s₹]/g, '')) : undefined;
     if (mode === 'changes' && price !== undefined && !(price > 0 && price <= 1e9)) { setError('Enter the price you expect in rupees, for example 25000.'); return; }
+    if (mode === 'changes' && price !== undefined && price >= payable) { setError(`Your price is already ${money(payable)}. Enter a lower amount, or leave it empty and tell us what to change.`); return; }
     if (mode === 'changes' && note.trim().length < 3 && price === undefined) { setError('Tell us what you would like to change, or the price you expect.'); return; }
     setBusy(true); setError(null);
     const accepting = mode === 'accept';
     try {
-      await onAnswer(accepting ? 'ACCEPTED' : 'CHANGES_REQUESTED', { name: name.trim(), note: note.trim(), website, addons: added.map(o => o.key), expectedPrice: mode === 'changes' ? price : undefined });
-      setMode('none');
+      await onAnswer(accepting ? 'ACCEPTED' : 'CHANGES_REQUESTED', { name: name.trim(), note: note.trim(), website, addons: added.map(o => o.key), expectedPrice: mode === 'changes' && price !== undefined ? Math.round(price * 100) / 100 : undefined });
+      setMode('none'); setNote(''); setExpected('');
       if (accepting) { boom(0.1, 1, { angle: -Math.PI / 2 + 0.42, spread: 0.5, power: 1250 }); boom(0.9, 1, { angle: -Math.PI / 2 - 0.42, spread: 0.5, power: 1250 }); boom(0.5, 0.55, { n: 60 }); }
     } catch (e) { setError(e instanceof Error ? e.message : 'Something went wrong. Please try again.'); } finally { setBusy(false); }
   };
@@ -308,6 +312,7 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
   const primaryBtn = 'inline-flex items-center justify-center gap-2 min-h-[48px] px-6 rounded-xl font-bold text-white shadow-sm transition-transform hover:-translate-y-0.5 motion-reduce:transform-none disabled:opacity-60 disabled:hover:translate-y-0';
   const ghostBtn = 'inline-flex items-center justify-center gap-2 min-h-[48px] px-6 rounded-xl font-bold border-2 transition-colors disabled:opacity-60';
   const chip = 'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold';
+  const gstTotal = inv.taxTotal + addTax + (neg ? neg.addons.reduce((x, o) => x + o.gst, 0) : 0);
   const validText = day(data.validUntil ?? data.expiresAt);
   const tile = (C: typeof Gem) => <span className="pp-tile inline-flex w-9 h-9 shrink-0 items-center justify-center rounded-xl" style={{ background: `${t.accent}26`, color: t.primary }}><C className="w-[18px] h-[18px]" aria-hidden="true" /></span>;
   /** Research evidence with its numbers in bold ("222 Google reviews"). */
@@ -319,15 +324,18 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
       <dl className="mt-3 space-y-1.5 text-sm">
         <div className="flex justify-between gap-3"><dt style={{ color: t.muted }}>Subtotal</dt><dd>{money(inv.subtotal)}</dd></div>
         {inv.discountTotal > 0 && <div className="flex justify-between gap-3"><dt style={{ color: t.muted }}>Discounts</dt><dd>- {money(inv.discountTotal)}</dd></div>}
+        {neg && neg.addons.length > 0 && <div className="flex justify-between gap-3"><dt style={{ color: t.muted }}>Services in the revised offer ({neg.addons.length})</dt><dd>{money(neg.addons.reduce((x, o) => x + o.price, 0))}</dd></div>}
         {added.length > 0 && <div className="flex justify-between gap-3"><dt style={{ color: t.muted }}>Added by you ({added.length})</dt><dd>{money(addNet)}</dd></div>}
-        <div className="flex justify-between gap-3"><dt style={{ color: t.muted }}>GST</dt><dd>{inv.gstApplicable ? money(inv.taxTotal + addTax) : 'Not applicable'}</dd></div>
+        <div className="flex justify-between gap-3"><dt style={{ color: t.muted }}>GST</dt><dd>{inv.gstApplicable ? money(gstTotal) : 'Not applicable'}</dd></div>
+        {neg && neg.saving > 0 && <div className="flex justify-between gap-3 font-semibold" style={{ color: t.primary }}><dt>Negotiated discount{inv.gstApplicable ? ' incl. GST' : ''}</dt><dd>- {money(neg.saving)}</dd></div>}
       </dl>
       <div className="pp-panel mt-3 rounded-2xl p-4 text-white" style={{ ...fill(t), backgroundImage: `${pattern(look.motif)}, ${fill(t).backgroundImage}`, backgroundSize: '32px 32px, 220% 100%' }}>
         <p className="text-xs font-semibold uppercase tracking-wider opacity-90">Final quotation value</p>
-        <p className="mt-0.5 text-[28px] font-extrabold tabular-nums" data-testid="quote-total"><Roll text={money(total)} /></p>
-        {saving > 0 && <p className="text-sm font-semibold opacity-95">{offer?.pct}% offer: pay {money(payable)}</p>}
+        <p className="mt-0.5 text-[28px] font-extrabold tabular-nums" data-testid="quote-total"><Roll text={money(neg ? payable : total)} /></p>
+        {neg && neg.saving > 0 && <p className="text-sm font-semibold opacity-95">Your negotiated price, was {money(total)}</p>}
+        {!neg && saving > 0 && <p className="text-sm font-semibold opacity-95">{offer?.pct}% offer: pay {money(payable)}</p>}
       </div>
-      <p className="sr-only" aria-live="polite">Final quotation value {money(total)}</p>
+      <p className="sr-only" aria-live="polite">Final quotation value {money(neg ? payable : total)}</p>
       <p className="mt-3 flex items-center gap-1.5 text-sm" style={{ color: t.muted }}><Clock3 className="w-4 h-4" aria-hidden="true" /> Valid until {validText}</p>
       <button type="button" onClick={() => setOfferOpen(true)} className="mt-3 inline-flex w-full items-center justify-center gap-1.5 min-h-[44px] rounded-xl border-2 text-sm font-bold" style={{ borderColor: t.primary, color: t.primary }}><Gift className="w-4 h-4" aria-hidden="true" /> View Your Offer{offer ? ` · ${offer.pct}% off` : ''}</button>
     </div>
@@ -525,6 +533,12 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
                     <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold shrink-0" style={{ background: `${t.primary}12`, color: t.primary }}><Lock className="w-3.5 h-3.5" aria-hidden="true" /> Original quotation item</span>
                   </li>
                 ))}
+                {(neg?.addons ?? []).map((o, i) => (
+                  <li key={`n${i}`} className="flex items-center gap-3 rounded-xl border p-3" style={{ borderColor: `${t.muted}26`, background: t.background }}>
+                    <div className="min-w-0 flex-1"><p className="font-semibold text-[15px] leading-snug">{o.service}</p><p className="text-sm" style={{ color: t.muted }}>{[o.plan, money(o.price)].filter(Boolean).join(' · ')}</p></div>
+                    <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold shrink-0" style={{ background: `${t.primary}12`, color: t.primary }}><Check className="w-3.5 h-3.5" aria-hidden="true" /> In your revised offer</span>
+                  </li>
+                ))}
                 {added.map(o => (
                   <li key={`o${o.key}`} className="pp-pop pp-added flex items-center gap-3 rounded-xl border-2 p-3" style={{ borderColor: t.primary, background: t.surface }}>
                     <div className="min-w-0 flex-1">
@@ -538,8 +552,8 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
               </ul>
               <div className="mt-3 flex items-end justify-between gap-3 rounded-xl px-3 py-2.5" style={{ background: `${t.primary}0d` }}>
                 <div><p className="text-xs font-semibold uppercase tracking-wider" style={{ color: t.muted }}>Quotation total</p>
-                  <p className="text-xs" style={{ color: t.muted }}>{inv.lines.length + added.length} selected service{inv.lines.length + added.length === 1 ? '' : 's'} · Before applicable GST</p></div>
-                <p className="text-xl font-extrabold tabular-nums" style={{ color: t.primary }} data-testid="quote-pretax"><Roll text={money(inv.total - inv.taxTotal + addNet)} /></p>
+                  <p className="text-xs" style={{ color: t.muted }}>{inv.lines.length + added.length + (neg?.addons.length ?? 0)} selected service{inv.lines.length + added.length + (neg?.addons.length ?? 0) === 1 ? '' : 's'} · Before applicable GST</p></div>
+                <p className="text-xl font-extrabold tabular-nums" style={{ color: t.primary }} data-testid="quote-pretax"><Roll text={money(inv.total - inv.taxTotal + addNet + (neg?.addons.reduce((x, o) => x + o.price, 0) ?? 0))} /></p>
               </div>
               {(data.paymentTerms || data.timeline) && <div className="mt-3 space-y-0.5 text-sm" style={{ color: t.muted }}>
                 {data.paymentTerms && <p><b style={{ color: t.text }}>Payment terms:</b> {data.paymentTerms}</p>}
@@ -559,6 +573,7 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
         {/* 4. The final offer (a checkout-style sheet), then accept or negotiate */}
         <Part theme={t} id="answer" kicker="Final offer" title={answered ? 'Thank you for choosing Amuwa' : 'Your smarter business starts here'} tint>
           <div className="max-w-2xl">
+            {data.negotiation && data.negotiation.messages.length > 0 && <ProposalConversation theme={t} negotiation={data.negotiation} ba={ba} money={money} onMessage={onMessage} />}
             {answered ? (
               <div className={`${cardCls} pp-accepted p-6 text-center`} style={card} data-testid="accepted">
                 <DrawnCheck color={t.primary} />
@@ -566,12 +581,12 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
               </div>
             ) : mode === 'none' ? (
               <>
-                {data.response === 'CHANGES_REQUESTED' && <p className="mb-4 text-[15px]" style={{ color: t.muted }}>Thank you, we received your request. {a?.name ?? 'Your associate'} will send you an updated proposal on this same link.</p>}
+                {data.response === 'CHANGES_REQUESTED' && !data.negotiation && <p role="status" className="mb-4 text-[15px]" style={{ color: t.muted }}>Negotiation request submitted successfully! Your Business Associate will review your request and get back to you shortly.</p>}
                 <div className="relative overflow-hidden mb-3 rounded-2xl p-4 sm:p-5 text-white flex flex-wrap items-center gap-4" style={{ backgroundColor: t.deep[0], backgroundImage: deepWash(t) }}>
                   <Scene theme={t} shade="even" />
                   <div className="relative flex-1 min-w-[10rem]" style={{ textShadow: '0 1px 12px rgba(0,0,0,.4)' }}><p className="text-sm font-bold">Your personalised quotation</p><p className="mt-1 text-xs font-semibold uppercase tracking-wider opacity-90">Quotation amount</p>
-                    <p className="text-[28px] font-extrabold tabular-nums leading-tight"><Roll text={money(total)} /></p>
-                    <p className="text-xs opacity-90">{offer ? `${offer.pct}% offer until ${untilText} · ` : inv.discountTotal > 0 ? `Includes your discount of ${money(inv.discountTotal)} · ` : ''}Valid until {validText}</p></div>
+                    <p className="text-[28px] font-extrabold tabular-nums leading-tight"><Roll text={money(neg ? payable : total)} /></p>
+                    <p className="text-xs opacity-90">{neg && neg.saving > 0 ? `Negotiated price, was ${money(total)} · ` : offer ? `${offer.pct}% offer until ${untilText} · ` : inv.discountTotal > 0 ? `Includes your discount of ${money(inv.discountTotal)} · ` : ''}Valid until {validText}</p></div>
                   <Magnet type="button" onClick={() => setOfferOpen(true)} className="pp-cta pp-halo inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-xl bg-white font-bold shadow-lg" style={{ color: t.primary }}><Gift className={`w-4 h-4${wrapped ? ' pp-wiggle' : ''}`} aria-hidden="true" /> View Your Offer</Magnet>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -582,19 +597,20 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
             ) : (
               <form className={`${cardCls} p-5 sm:p-6 space-y-3`} style={card} onSubmit={e => { e.preventDefault(); void submit(); }}>
                 <p className="text-lg font-bold" style={{ color: t.primary }}>{mode === 'accept' ? `Accept ${data.quotationNo}` : 'Negotiate your quotation'}</p>
-                {mode === 'accept' && <p className="text-3xl font-extrabold tabular-nums" style={{ color: t.primary }}>{money(payable)}{saving > 0 && <span className="ml-2 align-middle text-sm font-semibold" style={{ color: t.muted }}>after your {offer?.pct}% offer</span>}</p>}
+                {mode === 'accept' && <p className="text-3xl font-extrabold tabular-nums" style={{ color: t.primary }}>{money(payable)}{saving > 0 && <span className="ml-2 align-middle text-sm font-semibold" style={{ color: t.muted }}>{neg ? `negotiated price, was ${money(total)}` : `after your ${offer?.pct}% offer`}</span>}</p>}
                 {added.length > 0 && <p className="text-sm" style={{ color: t.muted }}>Including the services you added: {added.map(o => o.service).join(', ')}.</p>}
                 <label className="block text-sm font-semibold" style={{ color: t.muted }}>Your name (optional)
                   <input className={field} style={fieldStyle} value={name} maxLength={120} onChange={e => setName(e.target.value)} autoComplete="name" /></label>
-                {mode === 'changes' && <label className="block text-sm font-semibold" style={{ color: t.muted }}>The price you expect, in rupees (optional)
+                {mode === 'changes' && <p className="text-sm" style={{ color: t.muted }}>{biz.name} · {data.quotationNo} · {inv.gstApplicable ? 'price today, GST included' : 'price today'}: <b style={{ color: t.text }}>{money(payable)}</b>. Your request goes to {ba}.</p>}
+                {mode === 'changes' && <label className="block text-sm font-semibold" style={{ color: t.muted }}>The total price you expect, in rupees{inv.gstApplicable ? ' (GST included)' : ''}
                   <input className={field} style={fieldStyle} value={expected} inputMode="numeric" maxLength={14} onChange={e => setExpected(e.target.value)} placeholder="For example 25000" /></label>}
                 {/* spam trap: people never see or fill this */}
                 <input type="text" tabIndex={-1} autoComplete="off" aria-hidden="true" className="hidden" value={website} onChange={e => setWebsite(e.target.value)} name="website" />
-                <label className="block text-sm font-semibold" style={{ color: t.muted }}>{mode === 'accept' ? 'Note (optional)' : 'What would you like changed?'}
+                <label className="block text-sm font-semibold" style={{ color: t.muted }}>{mode === 'accept' ? 'Note (optional)' : 'What would you like changed? (optional with a price)'}
                   <textarea className={`${field} min-h-[96px]`} style={fieldStyle} value={note} maxLength={1500} onChange={e => setNote(e.target.value)} /></label>
                 {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
                 <div className="flex flex-wrap gap-2">
-                  <button type="submit" disabled={busy} className={`${primaryBtn} pp-fill`} style={fill(t)}>{busy ? 'Sending…' : mode === 'accept' ? 'Confirm acceptance' : `Send to ${ba}`}</button>
+                  <button type="submit" disabled={busy} className={`${primaryBtn} pp-fill`} style={fill(t)}>{busy ? 'Sending…' : mode === 'accept' ? 'Confirm acceptance' : 'Submit negotiation request'}</button>
                   <button type="button" disabled={busy} onClick={() => { setMode('none'); setError(null); }} className="min-h-[48px] px-4 rounded-xl font-semibold" style={{ color: t.muted }}>Cancel</button>
                 </div>
                 {mode === 'accept' && <p className="text-sm" style={{ color: t.muted }}>Accepting confirms this quotation; payment is arranged separately with our accounts team.</p>}
@@ -625,7 +641,7 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
             {added.length > 0 && <i key={added.length} aria-hidden="true" className="pp-ringhit" />}
             <div className="min-w-0 flex-1">
               <p className="flex items-center gap-1.5 text-xs" style={{ color: t.muted }}><ShoppingBag className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /> Total{added.length ? <span key={added.length} className="pp-badge inline-block"> · {added.length} added</span> : null}</p>
-              <p ref={cartRef} className="text-lg font-extrabold tabular-nums" style={{ color: t.primary }}><Roll text={money(payable)} />{saving > 0 && <span className="ml-1.5 text-xs font-bold" style={{ color: t.muted }}>{offer?.pct}% off</span>}</p>
+              <p ref={cartRef} className="text-lg font-extrabold tabular-nums" style={{ color: t.primary }}><Roll text={money(payable)} />{saving > 0 && <span className="ml-1.5 text-xs font-bold" style={{ color: t.muted }}>{neg ? 'negotiated' : `${offer?.pct}% off`}</span>}</p>
             </div>
             <Magnet type="button" onClick={() => setOfferOpen(true)} className="pp-cta pp-halo inline-flex items-center gap-1.5 min-h-[48px] px-5 rounded-xl text-sm font-bold text-white shadow-md" style={fill(t)}><Gift className={`w-4 h-4${wrapped ? ' pp-wiggle' : ''}`} aria-hidden="true" />View Your Offer</Magnet>
           </div>
@@ -638,8 +654,8 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
       {/* "View Your Offer": the real offer, wrapped until the client opens it; without a live offer, the plain summary (no invented discount or deadline) */}
       {offerOpen && <OfferSheet theme={t} font={display} money={money} quotationNo={data.quotationNo} storeKey={offerKey}
         lines={inv.lines.map(l => ({ name: l.name, plan: l.plan, quantity: l.quantity, net: l.total - l.gst }))}
-        added={added.map(o => ({ key: o.key, service: o.service, plan: o.plan, price: o.price ?? 0 }))}
-        subtotal={inv.subtotal} discountTotal={inv.discountTotal} addNet={addNet} gstText={inv.gstApplicable ? money(inv.taxTotal + addTax) : 'Not applicable'} gst={inv.gstApplicable}
+        added={[...(neg?.addons ?? []).map((o, i) => ({ key: -1 - i, service: o.service, plan: o.plan, price: o.price })), ...added.map(o => ({ key: o.key, service: o.service, plan: o.plan, price: o.price ?? 0 }))]} agreed={!!neg}
+        subtotal={inv.subtotal} discountTotal={inv.discountTotal} addNet={addNet + (neg?.addons.reduce((x, o) => x + o.price, 0) ?? 0)} gstText={inv.gstApplicable ? money(gstTotal) : 'Not applicable'} gst={inv.gstApplicable}
         total={total} saving={saving} payable={payable} offer={offer} untilText={untilText} validText={validText} ba={ba} answered={answered} canAnswer={!!onAnswer}
         onClose={closeOffer} onAccept={() => { setOfferOpen(false); open('accept'); }} onNegotiate={() => { setOfferOpen(false); open('changes'); }} onExpire={() => setTick(x => x + 1)} boom={boom} />}
       {/* the confetti (offer opened, proposal accepted) is drawn over everything and takes no clicks */}
@@ -671,6 +687,16 @@ const PublicProposalPage: React.FC<{ token: string }> = ({ token }) => {
     publicProposalApi.view(token, preview).then(setData, e => setError(e instanceof Error ? e.message : 'This proposal could not be opened.'));
   }, [token, preview]);
 
+  // the Business Associate may have answered: read again when the client comes back to the page (not counted as a view)
+  const live = !!data && !data.expired;
+  const refresh = useCallback(() => publicProposalApi.view(token, true).then(setData, () => undefined), [token]);
+  useEffect(() => {
+    if (!live || preview) return;
+    const on = () => { if (document.visibilityState === 'visible') void refresh(); };
+    document.addEventListener('visibilitychange', on);
+    return () => document.removeEventListener('visibilitychange', on);
+  }, [live, preview, refresh]);
+
   if (error) return <Shell theme={null}><Narrow><div className="rounded-[18px] border border-slate-200 bg-white p-8 text-center shadow-sm"><h1 className="text-xl font-bold">This proposal could not be opened</h1><p className="mt-2 text-[15px] text-slate-600">{error}</p><p className="mt-4 text-sm text-slate-500">Please check the link, or ask your Business Associate to send it again.</p></div></Narrow></Shell>;
   if (!data) return <Skeleton />;
   if (data.expired) {
@@ -689,11 +715,19 @@ const PublicProposalPage: React.FC<{ token: string }> = ({ token }) => {
     );
   }
   const answer: ProposalAnswer = async (kind, b) => {
-    const r = await publicProposalApi.respond(token, { version: data.version, kind, name: b.name || undefined, note: b.note || undefined, website: b.website || undefined,
-      addons: b.addons.length ? b.addons : undefined, expectedPrice: b.expectedPrice });
-    setData({ ...data, response: r.response, respondedAt: r.respondedAt });
+    try {
+      const r = await publicProposalApi.respond(token, { version: data.version, kind, name: b.name || undefined, note: b.note || undefined, website: b.website || undefined,
+        addons: b.addons.length ? b.addons : undefined, expectedPrice: b.expectedPrice });
+      // only the server's saved answer changes the page
+      setData({ ...data, response: r.response, respondedAt: r.respondedAt, negotiation: r.negotiation ?? data.negotiation });
+    } catch (e) {
+      // the price was changed meanwhile: show the current one next to the message
+      if (e instanceof Error && /was updated/.test(e.message)) await refresh();
+      throw e;
+    }
   };
-  return <ProposalView data={data} onAnswer={preview ? undefined : answer} preview={preview} />;
+  const message = async (text: string) => { const n = await publicProposalApi.message(token, text); setData(d => (d && !d.expired ? { ...d, negotiation: n } : d)); };
+  return <ProposalView data={data} onAnswer={preview ? undefined : answer} onMessage={preview ? undefined : message} preview={preview} />;
 };
 
 export default PublicProposalPage;
