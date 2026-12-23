@@ -65,6 +65,8 @@ HR asked for the filters to start from the person. The screen now reads **Employ
   stays as it is. An employee with no job role and none chosen gets "choose the Job Role", not an empty or zero report.
 * Without an employee, a department (and optionally a job role) gives the combined report and the designation-wise / department PDFs, exactly as before
   (`perf_report_as` without an employee is `perf_report`, checked in `employee_performance_test.sql`).
+* **Department Heads with a job role** (migration `20270608000100`) are in their department's report and PDF for HR and the Managing Director; no other reader sees
+  them there.
 * **Who sees whom is unchanged.** Only HR and the Super Admin get the people without a designation; every other role's list is `perf_roster`'s. (`perf_visible`
   lets a Sales Department Head see their whole department, Support included; the designation rule is what kept those people out, so it stays for them.)
 * Before the migration is run the API falls back to `perf_options` / `perf_report`: the list is the people with a designation, as before, and only choosing a

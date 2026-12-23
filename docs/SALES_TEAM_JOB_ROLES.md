@@ -15,11 +15,40 @@ Support keeps the Designation filter (a Support person has no job role).
 
 `private.job_role_of(role, sales_sub_role, team_division, job_role)` is the one rule both reports read:
 
+* a Department Head, who has no team: `profiles.job_role` (since `20270608000100`; before that a head was always "Not assigned");
 * not in a Sales team: none;
 * a Team Member of a Sales team: derived from `sales_sub_role` exactly as before (`TELECALLER`, `BUSINESS_ASSOCIATE`, or Sales Executive when it is empty; Influencer, Visit Sales and Business Partner have none). That column still drives the dashboards (`telecaller`, `business-associate`, `sales-member`) and the Crocodial / Appointo / Field Visit routing, so it stays the source for members and can never disagree with the report;
-* a Team Lead or Department Head in a Sales team: `profiles.job_role`.
+* a Team Lead of a Sales team: `profiles.job_role`.
 
 Reporting history is not edited: past calls, demos, leads, visits, proposals and payments stay with the person who earned them.
+
+## Choosing the job role on screen: "Change role / team" (migration `20270608000100_job_role_choice.sql`)
+
+*Decided by the owner on 2026-12-23. Verified by the SQL, unit, API and browser tests; not run on the testing or the live database.*
+
+Team Members → a person → **Change role / team** has a **Job role** box next to the position. It opens on what the person works as now.
+
+| Position after the change | Job role offers | Saved as |
+| --- | --- | --- |
+| Team Member of a Sales team | Sales Executive, Telecaller, Business Associate, Influencer, Visit Sales, Business Partner | the Sales role (`sales_sub_role`, `staff_change_placement`): it decides their dashboard and hand-overs, as before |
+| Team Lead of a Sales team; Department Head on the Sales side, or with no side set in a department that has a Sales team | Not assigned, Business Associate, Telecaller, Sales Executive | `profiles.job_role`, `POST /users/:id/job-role` → `public.staff_set_job_role` |
+| Team Member of a Support team | Support Team Member, Technical Consultant, Meta Verifier | the two Support flags ([META_VERIFIER_DEPARTMENTS.md](META_VERIFIER_DEPARTMENTS.md)) |
+| Everyone else (Support Team Leads and heads, CEOs, HR, Accounts, General teams) | no box | |
+
+* **Who:** the Managing Director, and a CEO for people in the departments they oversee; the database decides (`staff_set_job_role`). Nobody changes their own.
+* **For a Team Lead or Department Head it decides only what HR's reports list them as.** No permission, team, dashboard or hand-over changes. The change is in the
+  audit log (`SALES_SUB_ROLE_SET`, before and after) and the person is told (`USER_JOB_ROLE_CHANGED`, which does not reload their open dashboard).
+* **A promotion keeps it.** A Team Member made Team Lead or Department Head, with this dialog or with the *Make Team Lead* / *Make Department Head* buttons,
+  keeps the job role they worked as. Influencer, Visit Sales and Business Partner have no equivalent there: "Not assigned".
+* **It is cleared where it cannot apply:** a team outside Sales, a Department Head on the Support side, a CEO (trigger `profiles_job_role`).
+* **The staff list** shows it for Sales Team Leads and Department Heads, and "Job role not assigned" when there is none.
+* **HR > Employee Performance** of a department, and its PDF, also list the Department Heads who have a job role, for HR and the Managing Director only.
+* **Before the migration is run** everything works as it did: positions and Sales roles are saved, and a job role for a Team Lead or Department Head answers
+  "needs a database update". On a database without `profiles.job_role` the box is not shown for them.
+* **Known limit:** a Team Lead or Department Head added with the *Add Team Member* form starts as "Not assigned"; choose the job role here afterwards.
+
+Code: `src/lib/auth/jobRoles.ts` (what each position offers), `ChangePlacementDialog.tsx`, `StaffManagementPanel.tsx`. Tests: `job_role_choice_test.sql`,
+`job_role_choice.test.ts`, `ui_staff_placement.test.mjs` and the "job role API" block of `api_integration.test.ts`.
 
 ## The update: `private.apply_sales_job_roles(telecaller_email, executive_email, department_id, expected_changes, also_business_associate_emails)`
 
