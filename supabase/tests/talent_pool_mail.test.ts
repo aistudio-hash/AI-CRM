@@ -3,7 +3,7 @@
  * The matching and the limits are tested in career_talent_pool_test.sql. Run: npm run test:unit
  */
 import { partnerRequestMail } from '../../server/careers/partnerRequests.js';
-import { careerMailContent, careerMailHeldBack, greeting, runCareerMailDispatch } from '../../server/automations/careerDispatcher.js';
+import { careerMailContent, careerMailHeldBack, careersReplyTo, greeting, noReplyNote, runCareerMailDispatch } from '../../server/automations/careerDispatcher.js';
 
 let passed = 0;
 function check(cond: unknown, label: string, extra?: unknown) {
@@ -91,12 +91,29 @@ for (const [name, want] of [['Yash Khatra', 'Yash'], ["D'Souza Maria", "D'Souza"
 // the confirmation of a business partner request: a call back, no promise of income, and nothing a stranger typed but a plain first name
 const partner = partnerRequestMail('Asha Patil');
 check(partner.subject === 'Thank you for your enquiry – Amuwa Corporation' && partner.text.startsWith('Dear Asha,') && /will call you/.test(partner.text), 'the partner confirmation greets and says a call follows', partner.text);
-check(!/candidate|application|earn up to|guarantee|₹|Rs/i.test(partner.text), 'it does not call them a candidate or promise money', partner.text);
+check(!/candidate|application|earn up to|guarantee|₹|\bRs\b/i.test(partner.text), 'it does not call them a candidate or promise money', partner.text);
 for (const step of ['CALLED', 'AGREED', 'CLOSED'] as const) {
   const c = partnerRequestMail('Asha Patil', step);
   check(c.text.startsWith('Dear Asha,') && c.subject.endsWith('– Amuwa Corporation') && c.subject !== partner.subject && !/candidate|application|₹|commission|guarantee|undefined/i.test(c.text), `the partner's ${step} e-mail has its own words and promises no money`, c.text);
 }
 check(partnerRequestMail('<b>www.evil.com</b>').text.startsWith('Hello,') && !partnerRequestMail('<b>www.evil.com</b>').html.includes('evil'), 'an odd name never reaches the e-mail');
+
+// no-reply (owner decision, 23 Dec 2026): every candidate and partner e-mail says not to reply and where to reach a person; a reply goes back
+// to the sender, never to the general (client team) reply address
+const note = noReplyNote('https://careers.example.com/');
+check(note.text.endsWith('on our careers website: https://careers.example.com/company') && note.html.includes('href="https://careers.example.com/company"'), 'the no-reply note links to the contact details on the careers website (no double slash)', note.text);
+check(!noReplyNote('').text.includes('http') && noReplyNote('').text.endsWith('on our careers website.'), 'without a site address the note has no link');
+for (const job of [{ kind: 'CAREER_APPLICATION_SUBMITTED' }, { kind: 'CAREER_NEW_ROLE', title: 'Telecaller', postingId: POSTING }, { kind: 'CAREER_SOMETHING_NEW' }]) {
+  const c = careerMailContent({ id: 'k', recipient: 'a@b.co', ...job }, 'https://careers.example.com');
+  check(c.text.includes('Please do not reply to this e-mail') && c.text.includes('https://careers.example.com/company') && c.html.includes('href="https://careers.example.com/company"'), `${job.kind} says it is no-reply and where to contact us`, c.text);
+}
+check(partnerRequestMail('Asha Patil').text.includes('Please do not reply to this e-mail') && partnerRequestMail('Asha Patil', 'AGREED').html.includes('Please do not reply'), 'the partner e-mails say so too');
+const sender = { email: { fromEmail: 'no-reply@example.com', replyTo: 'client-team@example.com' } } as Parameters<typeof careersReplyTo>[0];
+delete process.env.EMAIL_REPLY_TO_CAREERS;
+check(careersReplyTo(sender) === 'no-reply@example.com', 'a reply goes back to the no-reply sender, not to the general reply address');
+process.env.EMAIL_REPLY_TO_CAREERS = 'hr@example.com';
+check(careersReplyTo(sender) === 'hr@example.com', 'unless EMAIL_REPLY_TO_CAREERS names an inbox on purpose');
+delete process.env.EMAIL_REPLY_TO_CAREERS;
 
 // A testers' list holds the candidate e-mails back on the live CRM (not launched yet), never on the test site (the staging guard handles each e-mail there)
 check(careerMailHeldBack(true, false) === true, 'live CRM with a testers list: candidate e-mails are held back');
