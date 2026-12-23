@@ -1,7 +1,7 @@
 import { StorageRepository } from '../repositories/StorageRepository.js';
 import type { StorageProviderName } from '../storage/types.js';
 import { getServiceClient, hasServiceClient } from '../db/supabase.js';
-import { automationSettings, liveChannels, senderSettings } from './config.js';
+import { automationSettings, liveChannels, senderSettings, type AutomationSettings } from './config.js';
 import { sendEmail } from './providers.js';
 import { isStaging } from '../security/stagingGuard.js';
 interface CareerMail {
@@ -134,6 +134,21 @@ const CANDIDATE_MAILS: Record<string, { template: string; subject: string; lines
   },
 };
 const SIGN_OFF = ['Regards,', 'HR Recruitment Team', 'Amuwa Corporation'];
+/**
+ * Candidate and partner e-mails are no-reply (owner decision, 23 Dec 2026): each says so and points to the phone number and the e-mail address on
+ * the careers website, which stay written in one place. `careersUrl` is CAREERS_SITE_URL; without it the note has no link.
+ */
+export function noReplyNote(careersUrl = process.env.CAREERS_SITE_URL ?? '') {
+  const base = careersUrl.trim().replace(/\/+$/, '');
+  const text = 'Please do not reply to this e-mail: replies are not read. To contact us, use the phone number or the e-mail address on our careers website';
+  const link = base ? `${base}/company` : '';
+  return link ? { text: `${text}: ${link}`, html: `${text}: <a href="${escapeHtml(link)}">${escapeHtml(link)}</a>` } : { text: `${text}.`, html: `${text}.` };
+}
+/**
+ * Where a reply goes: back to the e-mail's own (no-reply) sender. The general EMAIL_REPLY_TO is the client team's inbox, which must not receive
+ * candidates' or partners' replies. EMAIL_REPLY_TO_CAREERS can still name an inbox on purpose.
+ */
+export const careersReplyTo = (s: AutomationSettings): string => process.env.EMAIL_REPLY_TO_CAREERS?.trim() || s.email.fromEmail;
 const automatic = (about = 'your application') => `This e-mail was sent automatically about ${about} with Amuwa Corporation.`;
 /**
  * "Dear Yash,": the first name only, and only when it is plain letters. The name is typed by whoever signs up, with an address nobody has
@@ -165,14 +180,15 @@ const forRole = (role?: string | null) => {
  */
 export function careerMailContent(job: CareerMail, careersUrl = process.env.CAREERS_SITE_URL ?? '') {
   const base = careersUrl.trim().replace(/\/+$/, '');
+  const note = noReplyNote(careersUrl);
   if (job.kind === 'CAREER_NEW_ROLE' && job.title) {
     const link = base && job.postingId && /^[0-9a-f-]{36}$/i.test(job.postingId) ? `${base}/jobs/${job.postingId}` : '';
     const where = link ? `See the role and apply: ${link}` : 'Sign in to the Amuwa candidate portal to see the role and apply.';
     const stop = 'You get this because you joined the Amuwa talent pool. To stop these e-mails, sign in and turn off "E-mail me about new roles" in My profile.';
     return {
       subject: `A new role at Amuwa may suit you: ${job.title}`,
-      text: `A new role has opened that matches your profile: ${job.title}.\n\n${where}\n\n${stop}`,
-      html: `<p>A new role has opened that matches your profile: <strong>${escapeHtml(job.title)}</strong>.</p><p>${link ? `<a href="${escapeHtml(link)}">See the role and apply</a>` : escapeHtml(where)}</p><p style="color:#667085;font-size:13px">${escapeHtml(stop)}</p>`,
+      text: `A new role has opened that matches your profile: ${job.title}.\n\n${where}\n\n${stop}\n\n${note.text}`,
+      html: `<p>A new role has opened that matches your profile: <strong>${escapeHtml(job.title)}</strong>.</p><p>${link ? `<a href="${escapeHtml(link)}">See the role and apply</a>` : escapeHtml(where)}</p><p style="color:#667085;font-size:13px">${escapeHtml(stop)}</p><p style="color:#667085;font-size:13px">${note.html}</p>`,
       template: 'candidate-new-role',
     };
   }
@@ -183,17 +199,17 @@ export function careerMailContent(job: CareerMail, careersUrl = process.env.CARE
     const body = [greeting(job.name), ...m.lines.map((l) => l.replace('{role}', () => forRole(job.role)).replace('{when}', () => callTime(job.at)).replace('{on}', () => (validTime(job.at) ? ` ${callTime(job.at)}` : '')))];
     return {
       subject: m.subject.replace('{day}', () => shortTime(job.at)),
-      text: [...body, where, SIGN_OFF.join('\n'), automatic(m.about)].join('\n\n'),
+      text: [...body, where, SIGN_OFF.join('\n'), `${automatic(m.about)} ${note.text}`].join('\n\n'),
       html: `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;color:#1f2a44;max-width:560px">${body.map((l) => `<p>${escapeHtml(l)}</p>`).join('')}`
         + `<p>${link ? `<a href="${escapeHtml(link)}" style="display:inline-block;background:#0f1d3a;color:#ffffff;text-decoration:none;font-weight:600;padding:11px 20px;border-radius:8px">${escapeHtml(m.action)}</a>` : escapeHtml(where)}</p>`
-        + `<p>${SIGN_OFF.map(escapeHtml).join('<br>')}</p><p style="color:#667085;font-size:13px">${escapeHtml(automatic(m.about))}</p></div>`,
+        + `<p>${SIGN_OFF.map(escapeHtml).join('<br>')}</p><p style="color:#667085;font-size:13px">${escapeHtml(automatic(m.about))} ${note.html}</p></div>`,
       template: m.template,
     };
   }
   return {
     subject: 'An update to your Amuwa application',
-    text: 'There is an update to your recruitment journey. Sign in to the Amuwa candidate portal to review your applications and next steps.',
-    html: '<p>There is an update to your recruitment journey.</p><p>Sign in to the Amuwa candidate portal to review your applications and next steps.</p>',
+    text: `There is an update to your recruitment journey. Sign in to the Amuwa candidate portal to review your applications and next steps.\n\n${note.text}`,
+    html: `<p>There is an update to your recruitment journey.</p><p>Sign in to the Amuwa candidate portal to review your applications and next steps.</p><p style="color:#667085;font-size:13px">${note.html}</p>`,
     template: 'candidate-update',
   };
 }
@@ -293,7 +309,7 @@ export async function runCareerMailDispatch() {
         {
           ...settings,
           mode: 'live',
-          email: { ...settings.email, cc: [], bcc: [] },
+          email: { ...settings.email, cc: [], bcc: [], replyTo: careersReplyTo(settings) },
         },
         { email: job.recipient, name: 'Candidate' },
         { subject: content.subject, text: content.text, html: content.html },
