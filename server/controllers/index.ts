@@ -48,6 +48,7 @@ export const usersController = {
   setHeadDivision: (async ctx => ok(await svc(ctx).users.setHeadDivision(ctx.actor, ctx.params.id, ctx.req.body))) as Handler,
   setSalesSubRole: (async ctx => ok(await svc(ctx).users.setSalesSubRole(ctx.actor, ctx.params.id, ctx.req.body))) as Handler,
   changePlacement: (async ctx => ok(await svc(ctx).users.changePlacement(ctx.actor, ctx.params.id, ctx.req.body))) as Handler,
+  setJobRole: (async ctx => ok(await svc(ctx).users.setJobRole(ctx.actor, ctx.params.id, ctx.req.body))) as Handler,
   departmentHeads: (async ctx => ok(await svc(ctx).users.departmentHeads(ctx.actor, (ctx.req.query as Record<string, unknown>).departmentId))) as Handler,
   departmentAccess: (async ctx => ok(await svc(ctx).users.departmentAccess(ctx.actor, ctx.params.id))) as Handler,
   verifierDepartments: (async ctx => ok(await svc(ctx).users.verifierDepartments(ctx.params.id))) as Handler,
@@ -449,6 +450,9 @@ export const supportRechargesController = {
   customers: (async ctx => ok(await svc(ctx).supportRecharges.customers(ctx.req.query))) as Handler,
   customerContext: (async ctx => ok(await svc(ctx).supportRecharges.customerContext(ctx.params.id))) as Handler,
   performance: (async ctx => ok(await svc(ctx).supportRecharges.performance(ctx.req.query))) as Handler,
+  report: (async ctx => ok(await svc(ctx).supportRecharges.report(ctx.req.query))) as Handler,
+  rmChoices: (async ctx => ok(await svc(ctx).supportRecharges.rmChoices(ctx.req.query))) as Handler,
+  reportFilters: (async ctx => ok(await svc(ctx).supportRecharges.reportFilters())) as Handler,
   verify: (async ctx => ok(await svc(ctx).supportRecharges.verify(ctx.params.id, ctx.req.body))) as Handler,
   correct: (async ctx => ok(await svc(ctx).supportRecharges.correct(ctx.params.id, ctx.req.body))) as Handler,
   beginUpload: (async ctx => ok(await svc(ctx).supportRecharges.beginUpload(ctx.req.body), 201)) as Handler,
@@ -831,6 +835,18 @@ export const pipelineController = {
     await svc(ctx).pipeline.updateConversation(ctx.params.id, ctx.req.body);
     return ok(null);
   }) as Handler,
+  servicePackages: (async ctx => ok(await svc(ctx).pipeline.servicePackages(ctx.req.query))) as Handler,
+  createServicePackage: (async ctx => ok(await svc(ctx).pipeline.createServicePackage(ctx.req.body), 201)) as Handler,
+  updateServicePackage: (async ctx => ok(await svc(ctx).pipeline.updateServicePackage(ctx.params.id, ctx.req.body))) as Handler,
+  leadInterests: (async ctx => ok(await svc(ctx).pipeline.leadInterests(ctx.params.id))) as Handler,
+  saveLeadInterest: (async ctx => ok(await svc(ctx).pipeline.saveLeadInterest(ctx.params.id, ctx.params.serviceCode, ctx.req.body))) as Handler,
+  leadStage: (async ctx => ok(await svc(ctx).pipeline.leadStage(ctx.params.id))) as Handler,
+  setLeadStage: (async ctx => ok(await svc(ctx).pipeline.setLeadStage(ctx.params.id, ctx.req.body))) as Handler,
+  boardOverview: (async ctx => ok(await svc(ctx).pipeline.boardOverview(ctx.req.query))) as Handler,
+  boardLeads: (async ctx => ok(await svc(ctx).pipeline.boardLeads(ctx.req.query))) as Handler,
+  salesReport: (async ctx => ok(await svc(ctx).pipeline.salesReport(ctx.params.report, ctx.req.query))) as Handler,
+  leadPitches: (async ctx => ok(await svc(ctx).pipeline.leadPitches(ctx.params.id))) as Handler,
+  addLeadPitch: (async ctx => ok(await svc(ctx).pipeline.addLeadPitch(ctx.params.id, ctx.req.body), 201)) as Handler,
   sendToAccounts: (async ctx => ok(await svc(ctx).pipeline.sendToAccounts(ctx.params.id, ctx.req.body))) as Handler,
   paymentOverview: (async ctx => ok(await svc(ctx).pipeline.paymentOverview(ctx.params.id))) as Handler,
   paymentRequests: (async ctx => ok(await svc(ctx).pipeline.paymentRequests(ctx.req.query))) as Handler,
@@ -1389,6 +1405,7 @@ export const performanceReportController = {
   access: (async ctx => ok(await svc(ctx).performanceReports.access())) as Handler,
   options: (async ctx => ok(await svc(ctx).performanceReports.options())) as Handler,
   report: (async ctx => ok(await svc(ctx).performanceReports.report(ctx.req.query))) as Handler,
+  daily: (async ctx => ok(await svc(ctx).performanceReports.daily(ctx.req.query))) as Handler,
   pdf: (async ctx => ok(await svc(ctx).performanceReports.pdf(ctx.req.query))) as Handler
 };
 
@@ -1405,6 +1422,7 @@ export const crocodialReportController = {
   hrOptions: (async ctx => ok(await svc(ctx).crocodialReports.hrOptions())) as Handler,
   hrPdf: (async ctx => ok(await svc(ctx).crocodialReports.hrPdf(ctx.req.query))) as Handler,
   hrEmployee: (async ctx => ok(await svc(ctx).crocodialReports.hrEmployee(ctx.req.query))) as Handler,
+  hrEmployeeDaily: (async ctx => ok(await svc(ctx).crocodialReports.hrEmployeeDaily(ctx.req.query))) as Handler,
   hrEmployeePdf: (async ctx => ok(await svc(ctx).crocodialReports.hrEmployeePdf(ctx.req.query))) as Handler,
   file: (async ctx => ok(await svc(ctx).crocodialReports.file(ctx.params.id, ctx.req.query))) as Handler
 };

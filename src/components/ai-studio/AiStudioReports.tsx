@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Plus } from 'lucide-react';
+import { Download, Plus } from 'lucide-react';
 import { AI_STUDIO_REPORT_STATUS_LABELS, type AiStudioPerson, type AiStudioProject, type AiStudioReportContext, type AiStudioReportDetail, type AiStudioReportPage, type AiStudioReportStatus, type AiStudioRole } from '../../../shared/contracts';
 import { aiStudioReportLeadEditSchema, aiStudioReportReviewSchema, aiStudioReportSchema } from '../../../shared/validation';
 import { aiStudioApi } from '../../lib/api/aiStudio';
@@ -16,6 +16,9 @@ import { TaskDialog } from './AiStudioTasks';
 import { Paged } from '../common/Paged';
 import { PreviousReports } from '../reports/previous/PreviousReports';
 import { WorkSummaries } from './WorkSummaries';
+import { downloadReportsPdf, type ReportPdfKind, type ReportPdfSelection } from './reportDownloads';
+import { rangeOf } from '../crocodial/reports/period';
+import { toast } from '../feedback/AppFeedback';
 
 // the person's own additional remarks on a consolidated report (the work itself comes from the tasks)
 // (20270308000100) the report's three fields; the challenges and tomorrow's plan are shown only on an older report that has them
@@ -334,7 +337,45 @@ export const ReportList: React.FC<{
       : [{ id: '', label: 'All' }, { id: 'DRAFT', label: 'Drafts', count: counts.DRAFT ?? 0 }, { id: 'PENDING_TL_APPROVAL', label: 'Pending Team Lead', count: counts.PENDING_TL_APPROVAL ?? 0 }, { id: 'PENDING_DH_APPROVAL', label: 'Pending Department Head', count: counts.PENDING_DH_APPROVAL ?? 0 }, { id: 'APPROVED', label: 'Approved', count: counts.APPROVED ?? 0 },
          { id: 'RETURNED_BY_TL', label: 'Returned', count: (counts.RETURNED_BY_TL ?? 0) + (counts.RETURNED_BY_DH ?? 0) }, { id: 'REJECTED_BY_TL', label: 'Rejected', count: counts.REJECTED_BY_TL ?? 0 }];
   const leads = people.filter(p => p.role === 'TEAM_HEAD');
-  const members = people.filter(p => p.role === 'TEAM_MEMBER' || (view === 'department' && p.role === 'TEAM_HEAD'));
+  const members = people.filter(p => (p.role === 'TEAM_MEMBER' || (view === 'department' && p.role === 'TEAM_HEAD')) && (!f.leadId || p.leadId === f.leadId || p.id === f.leadId));
+  // the period choices (Daily / Weekly / Custom range) only set the From / To dates the list already filters by
+  const [mode, setMode] = useState<'daily' | 'weekly' | 'custom'>('custom');
+  const [anchor, setAnchor] = useState(todayIso());
+  const pickMode = (m: 'daily' | 'weekly' | 'custom') => {
+    setMode(m);
+    if (m === 'custom') return;
+    const [from, to] = rangeOf(m === 'daily' ? 'day' : 'week', anchor);
+    set({ from, to });
+  };
+  const pickAnchor = (d: string) => {
+    if (!d) return;
+    setAnchor(d);
+    const [from, to] = rangeOf(mode === 'weekly' ? 'week' : 'day', d);
+    set({ from, to });
+  };
+  const [pdfBusy, setPdfBusy] = useState<ReportPdfKind | null>(null);
+  const lead = leads.find(p => p.id === f.leadId) ?? null;
+  const employee = people.find(p => p.id === f.authorId) ?? null;
+  const download = async (kind: ReportPdfKind) => {
+    const base: Pick<ReportPdfSelection, 'from' | 'to' | 'projectId'> = { from: f.from || undefined, to: f.to || undefined, projectId: f.projectId || undefined };
+    let sels: ReportPdfSelection[];
+    let hint = '';
+    if (kind === 'EMPLOYEE') { sels = [{ view, authorId: f.authorId, ...base }]; hint = employee?.fullName ?? 'Employee'; }
+    else if (view === 'department') {
+      sels = [{ view, ...(kind === 'TEAM_LEAD' ? { authorId: f.leadId } : { leadId: f.leadId }), ...base }];
+      hint = lead?.fullName ?? 'Team Lead';
+    } else {
+      // a Team Lead: their own reports are 'mine', their team's 'team'
+      sels = kind === 'TEAM_LEAD' ? [{ view: 'mine', ...base }] : [{ view: 'team', ...base }, { view: 'mine', ...base }];
+      hint = 'My-team';
+    }
+    setPdfBusy(kind);
+    try {
+      const n = await downloadReportsPdf(kind, sels, { from: base.from, to: base.to }, { teamName: null, leadName: kind === 'EMPLOYEE' ? (employee?.leadName ?? null) : lead?.fullName ?? null, fileHint: hint });
+      if (n === 0) toast.info('No submitted report was found for this selection, so the PDF says so.');
+    } catch (e) { toast.error(errorMessage(e)); } finally { setPdfBusy(null); }
+  };
+  const canTeamPdf = view === 'department' ? !!f.leadId : true;
   return (
     <Card>
       <div className="p-4 border-b border-slate-100 space-y-3">
@@ -342,6 +383,17 @@ export const ReportList: React.FC<{
           <Tabs label="Report status" value={f.status} options={tabs} onChange={v => set({ status: v })} />
           {onNew && <button type="button" className={primaryBtn} onClick={onNew}><Plus className="w-4 h-4" aria-hidden="true" /> New report</button>}
         </div>
+        {view !== 'mine' && !initial && (
+          <div className="flex flex-wrap items-center gap-2" data-testid="ai-report-period">
+            <Tabs<'daily' | 'weekly' | 'custom'> label="Reporting period" value={mode} options={[{ id: 'daily', label: 'Daily' }, { id: 'weekly', label: 'Weekly' }, { id: 'custom', label: 'Custom range' }]} onChange={pickMode} />
+            {mode !== 'custom' && (
+              <label className="flex items-center gap-1.5 text-xs text-slate-500">{mode === 'daily' ? 'Date' : 'Week containing'}
+                <input type="date" aria-label={mode === 'daily' ? 'Report day' : 'Day in the week'} className={`${fieldCls} !w-auto`} value={anchor} max={todayIso()} onChange={e => pickAnchor(e.target.value)} />
+              </label>
+            )}
+            {mode === 'weekly' && f.from && f.to && <span className="text-xs text-slate-500">{dateText(f.from)} to {dateText(f.to)}</span>}
+          </div>
+        )}
         <div className="flex flex-wrap gap-2">
           <select aria-label="Project" className={`${fieldCls} !w-auto min-w-[9rem]`} value={f.projectId} onChange={e => set({ projectId: e.target.value })}>
             <option value="">All projects</option>{projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -368,9 +420,18 @@ export const ReportList: React.FC<{
               </select>
             </>
           )}
-          {!initial && (f.projectId || f.leadId || f.authorId || f.from || f.to || f.blockers || f.crossTeam) && <button type="button" className={ghostBtn} onClick={() => set({ ...NO_FILTERS, status: f.status })}>Clear filters</button>}
+          {!initial && (f.projectId || f.leadId || f.authorId || f.from || f.to || f.blockers || f.crossTeam) && <button type="button" className={ghostBtn} onClick={() => { setMode('custom'); set({ ...NO_FILTERS, status: f.status }); }}>Clear filters</button>}
         </div>
       </div>
+      {view !== 'mine' && !initial && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-4 py-3" data-testid="ai-report-downloads">
+          <span className="text-xs font-bold text-slate-700">Download reports</span>
+          <button type="button" className={ghostBtn} disabled={!!pdfBusy || !f.authorId} title={f.authorId ? undefined : 'Choose an employee first'} onClick={() => void download('EMPLOYEE')} data-testid="ai-pdf-employee"><Download className="w-4 h-4" aria-hidden="true" /> {pdfBusy === 'EMPLOYEE' ? 'Preparing…' : 'Individual Employee PDF'}</button>
+          <button type="button" className={ghostBtn} disabled={!!pdfBusy || !canTeamPdf} title={canTeamPdf ? undefined : 'Choose a Team Lead first'} onClick={() => void download('TEAM_LEAD')} data-testid="ai-pdf-lead"><Download className="w-4 h-4" aria-hidden="true" /> {pdfBusy === 'TEAM_LEAD' ? 'Preparing…' : 'Team Lead PDF'}</button>
+          <button type="button" className={ghostBtn} disabled={!!pdfBusy || !canTeamPdf} title={canTeamPdf ? undefined : 'Choose a Team Lead first'} onClick={() => void download('TEAM')} data-testid="ai-pdf-team"><Download className="w-4 h-4" aria-hidden="true" /> {pdfBusy === 'TEAM' ? 'Preparing…' : 'Complete Team PDF'}</button>
+          <span className="text-xs text-slate-500">Each PDF holds the submitted Work Completed, Work Pending and Additional Notes for the period above.</span>
+        </div>
+      )}
       {error && <div className="p-4"><ErrorBanner message={error} onRetry={reload} /></div>}
       {loading && !data && <Spinner label="Loading reports…" />}
       {data && data.items.length === 0 && !error && <p className="py-12 px-6 text-center text-sm text-slate-500">No reports here.</p>}

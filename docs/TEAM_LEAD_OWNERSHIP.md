@@ -148,7 +148,8 @@ Managing Director account, CEOs and themselves. One dialog sets:
 
 * the role: Team Member, Team Lead or Department Head (promotion **and** demotion);
 * the team (a Department Head has none) and, for a Team Member, the Team Lead they report to;
-* the Sales role (Team Member of a Sales team only; cleared otherwise);
+* the job role (`SALES_TEAM_JOB_ROLES.md`): the Sales role of a Team Member of a Sales team (cleared otherwise), Business Associate / Telecaller / Sales Executive
+  for a Sales Team Lead or Department Head, Technical Consultant or Meta Verifier for a Team Member of a Support team;
 * when a Team Lead leaves their team: the Team Lead of that team their Team Members report to now (required when the team has another
   active Team Lead; otherwise the members wait for one).
 

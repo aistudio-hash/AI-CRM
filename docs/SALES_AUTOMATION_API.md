@@ -7,6 +7,8 @@ A read-only, server-to-server feed of Sales leads for the external Sales Automat
 
 *Status of statements:* **verified** = seen in a test run on a scratch database; **decision** = chosen on purpose; **limit** = known and accepted.
 
+> **Lead upload (write).** A key can also add leads from a Google Sheet once the Managing Director allows it for that key: see [SALES_LEADS_SHEETS_UPLOAD.md](SALES_LEADS_SHEETS_UPLOAD.md). Every other endpoint below is read only.
+
 ## 1. At a glance
 
 | | |

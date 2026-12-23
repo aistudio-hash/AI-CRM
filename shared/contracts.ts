@@ -161,6 +161,9 @@ export interface Profile {
   isOperationsHead?: boolean;
   /** Sales role of a Sales team member (Telecaller, Business Associate, ...); null for everybody else. */
   salesSubRole?: SalesSubRole | null;
+  /** The Sales job role of a Team Lead or Department Head, in the staff lists only (null: none, and always null for a Team Member, whose job role is
+   *  their Sales role). Absent when it was not read: one's own profile, or a database that does not have job roles yet. */
+  jobRole?: CrocReportJobRole | null;
   /** The Team Lead a Team Member reports to directly (profiles.manager_id), when one is named. */
   managerId?: string | null;
   /** HR designation of an HR employee: HR Assistant (the existing HR dashboard) or HR Recruiter (the recruiter dashboard); null for everybody else. */
@@ -8533,9 +8536,14 @@ export interface SupportRecharge {
   customerPhone: string | null;
   customerAddress: string | null;
   customerGstin: string | null;
-  /** the customer's Relationship Manager when the recharge was made: read from the database, frozen on the recharge */
+  /** the employee the recharge is attributed to ("handled by"): the customer's own Relationship Manager unless the recorder chose another Support member; frozen on the recharge */
   rmId: string | null;
   rmName: string | null;
+  /** the customer's own Relationship Manager when the recharge was made, kept apart from the handler (20270525000100; absent before that migration) */
+  assignedRmId?: string | null;
+  assignedRmName?: string | null;
+  customerDepartmentId?: string | null;
+  customerDepartmentName?: string | null;
   rechargeDate: string;
   billingType: RechargeBillingType;
   /** the amount before GST (for Non-GST, the whole amount) */
@@ -8598,6 +8606,19 @@ export interface RechargeCustomer { id: string; name: string; company: string | 
 export interface RechargeRmPerformance {
   rmId: string; rmName: string; panelAmount: number; messageAmount: number; totalAmount: number; panelCount: number; messageCount: number; totalCount: number; pendingAmount: number; pendingCount: number;
 }
+// ---- Recharge RM report (20270522000100): the buckets apart, with filters
+export type RechargeReportStatus = 'PENDING' | 'VERIFIED' | 'COMPLETED' | 'REJECTED' | 'NOT_RECEIVED';
+/** One RM. Panel / message / total / recharge / GST are the confirmed money (verified + completed), the GST counted once; every other bucket is apart and never added to it. */
+export interface RechargeRmReportRow extends RechargeRmPerformance {
+  rechargeAmount: number; gstAmount: number;
+  verifiedAmount: number; verifiedCount: number; completedAmount: number; completedCount: number;
+  rejectedAmount: number; rejectedCount: number; notReceivedAmount: number; notReceivedCount: number;
+  /** the confirmed money (verified + completed) this person handled for customers whose own Relationship Manager is someone else (20270525000100) */
+  coveredAmount?: number; coveredCount?: number;
+}
+/** A Support member who may be chosen as the Relationship Manager of a recharge (20270524000100). */
+export interface RechargeRmChoice { id: string; name: string; role: string; teamName: string | null; /** the HR designation, else the position, else the role (20270525000100) */ designation?: string | null }
+export interface RechargeReportFilters { rms: { id: string; name: string }[]; /** the customers' own Relationship Managers (20270525000100) */ assignedRms?: { id: string; name: string }[]; customers: { id: string; name: string }[]; departments: { id: string; name: string }[] }
 export interface RechargeUploadTicket {
   attachment: { id: string; name: string; mime: string; size: number };
   bucket: string;
@@ -10364,6 +10385,12 @@ export interface StaffPlacementResult {
   membersMoved: number;
   pendingReportsMoved: number;
 }
+/** The Sales job role of a Team Lead or Department Head after staff_set_job_role (changed: false when it was that already). */
+export interface StaffJobRoleResult {
+  id: string;
+  jobRole: CrocReportJobRole | null;
+  changed: boolean;
+}
 
 // ---------------------------------------------------------------------------
 // Team Tasks: what the person who delegated a task can do with it (20270416000100)
@@ -10780,10 +10807,16 @@ export interface CrocReportCalls {
   /** outgoing calls whose connection Crocodial left empty: in neither column, never counted as failed */
   unknownStatus: number;
   connectRate: number | null; talkSeconds: number; uniqueNumbers: number; incoming: number; missed: number;
+  /** different CRM customers (Crocodial leads linked to a customer) the person called or took a call from (20270603000100; absent before it: N/A, never 0) */
+  customersApproached?: number | null;
 }
 export interface CrocReportFollowups { scheduled: number; completed: number; pending: number; overdue: number; completionRate: number | null }
+/** The operational Sales job role (20270602000100), kept apart from the hierarchy designation (Department Head / Team Lead / Team Member). */
+export type CrocReportJobRole = 'TELECALLER' | 'BUSINESS_ASSOCIATE' | 'SALES_EXECUTIVE';
 export interface CrocReportPerson {
   profileId: string; name: string; role: CrocReportDesignationFilter; designation: string; roleDetail: string | null; teamName: string | null; timezone: string;
+  /** the Sales job role; null for Support people and for a Team Lead / Department Head who has none (older databases do not send it) */
+  jobRole?: CrocReportJobRole | null;
   departmentId: string; departmentName: string; division: CrocReportDivision;
   /** false: Crocodial data has not been read for this person yet: no figures (never zeros) */
   available: boolean; stale: boolean; lastSyncAt: string | null;
@@ -10794,6 +10827,8 @@ export interface CrocReportPerson {
 export interface CrocReportTotals {
   made: number; connected: number; notConnected: number; unknownStatus: number; connectRate: number | null; talkSeconds: number; uniqueNumbers: number;
   incoming: number; missed: number; followupsScheduled: number; followupsCompleted: number; followupsPending: number; followupsOverdue: number;
+  /** each CRM customer once across the section's people (20270603000100; absent before it) */
+  customersApproached?: number | null;
 }
 /** One department and one side. Sales and Support are never added together. */
 export interface CrocReportSection {
@@ -10807,7 +10842,7 @@ export interface CrocReportSection {
 }
 export interface CrocReport {
   from: string; to: string; timezone: string; generatedAt: string;
-  filters: { departmentId: string | null; division: CrocReportDivision | null; designation: CrocReportDesignationFilter | null; profileId: string | null };
+  filters: { departmentId: string | null; division: CrocReportDivision | null; designation: CrocReportDesignationFilter | null; profileId: string | null; jobRole?: CrocReportJobRole | null };
   caller: { id: string; name: string; designation: 'OH' | 'DH' | 'HR'; designationName: string };
   hasData: boolean; sections: CrocReportSection[];
 }
@@ -11061,6 +11096,15 @@ export interface CrocHrEmployeeActivity {
   calls: { total: number; offset: number; limit: number; items: CrocHrCall[] };
   followups: { total: number; items: CrocHrFollowup[] };
 }
+/**
+ * One employee's activity for each day of a period (HR's Weekly view): one consolidated card per date, no individual calls. `person` carries the figures of the
+ * whole period (counted over the period, not added up from the days: the connection % and the unique numbers would be wrong that way).
+ */
+export interface CrocHrEmployeeDay { date: string; calls: CrocReportCalls | null; followups: CrocReportFollowups | null }
+export interface CrocHrEmployeeByDay {
+  person: CrocReportPerson; from: string; to: string; timezone: string; generatedAt: string; caller: CrocReport['caller'];
+  days: CrocHrEmployeeDay[];
+}
 export interface CrocHrOptions { departments: { id: string; name: string; divisions: CrocReportDivision[] }[] }
 
 // ---------------------------------------------------------------------------
@@ -11271,6 +11315,8 @@ import type { PerfDesignation } from './performanceMetrics.js';
 // ---- Employee Performance reports (migration 20270507000100) ----
 export interface PerfEmployee {
   profileId: string; name: string; designation: PerfDesignation; departmentId: string; departmentName: string; teamName: string | null;
+  /** 20270526000100: the designation the CRM records, when the report shows the person as another job role HR chose (null: none recorded) */
+  assignedDesignation?: PerfDesignation | null;
   /** key > number; null = not available (never zero); the keys of shared/performanceMetrics.ts */
   metrics: Record<string, number | null>;
 }
@@ -11279,10 +11325,22 @@ export interface PerfSection {
   /** the people added up; a key is null when nobody's figure was available; `unavailable` says how many people had none */
   totals: Record<string, number | null>; unavailable: Record<string, number>;
 }
+/**
+ * One employee's performance date by date (HR's Weekly report): the metrics of the employee's JOB ROLE for each day, and the whole period's figures read in one go
+ * (not added up from the days: a lead, shop or proposal seen on two days is one in the period). Built from the same database function as PerfReport.
+ */
+export interface PerfDaily {
+  from: string; to: string; timezone: string; generatedAt: string; caller: { id: string; name: string };
+  hasData: boolean; missingRole?: boolean;
+  employee: PerfEmployee | null;
+  days: { date: string; metrics: Record<string, number | null> }[];
+}
 export interface PerfReport {
   from: string; to: string; timezone: string; generatedAt: string;
   filters: { departmentId: string | null; designation: PerfDesignation | null; profileId: string | null };
   caller: { id: string; name: string }; hasData: boolean; sections: PerfSection[];
+  /** 20270526000100: the chosen employee has no designation and no job role was chosen to report them as */
+  missingRole?: boolean;
   /** per department: proposals and money counted ONCE even when credited to both a Business Associate and a Sales Executive */
   departments: { departmentId: string; departmentName: string; once: { proposalsSent: number; amountProposed: number; amountReceived: number } }[];
   /** the Business Associates' demo meetings (20270608000100): absent before that migration, null when they could not be read */
@@ -11292,8 +11350,8 @@ export interface PerfReport {
 }
 export interface PerfOptions {
   departments: { id: string; name: string }[];
-  /** the team: absent before migration 20270608000100 */
-  employees: { id: string; name: string; departmentId: string; designation: PerfDesignation; teamId?: string; teamName?: string }[];
+  /** 20270526000100 lists every person HR may see: their department and designation may be missing (null). The team: absent before migration 20270608000100 (demo_meeting_notes) */
+  employees: { id: string; name: string; departmentId: string | null; departmentName?: string | null; designation: PerfDesignation | null; teamId?: string; teamName?: string }[];
 }
 
 // ---- HR: Sync All Employee Data and Daily Reports (migration 20270509000100) ----
@@ -11325,6 +11383,8 @@ export interface SalesAutomationIntegration {
   key_hint: string;
   rate_limit_per_minute: number;
   share_employee_email: boolean;
+  /** Whether this key may upload leads (POST /sales-automation/leads/bulk). Absent from a server whose migration 20270527000100 has not been run. */
+  allow_lead_upload?: boolean;
   expires_at: string | null;
   created_at: string;
   updated_at: string;
@@ -11395,3 +11455,277 @@ export interface BaDailyFacts {
   quotationsToPrepare: string[]; quotationsToSend: string[]; followUps: { client: string; date: string }[]; negotiations: string[];
 }
 export interface PerfDemoMeetings { total: number; items: DemoMeeting[] }
+
+// ---------------------------------------------------------------------------
+// Sales pipeline Phase 2 (20270528000100): service packages, what a lead is interested in, the pitch history
+// ---------------------------------------------------------------------------
+export const BILLING_FREQUENCIES = ['ONE_TIME', 'MONTHLY', 'QUARTERLY', 'HALF_YEARLY', 'YEARLY'] as const;
+export type BillingFrequency = (typeof BILLING_FREQUENCIES)[number];
+/** Sales sets Interested and Quoted; Purchased follows Accounts and Activated follows Support. */
+export const SERVICE_INTEREST_STATUSES = ['INTERESTED', 'QUOTED', 'PURCHASED', 'ACTIVATED'] as const;
+export type ServiceInterestStatus = (typeof SERVICE_INTEREST_STATUSES)[number];
+export const PITCH_INTEREST_LEVELS = ['COLD', 'WARM', 'HOT'] as const;
+export type PitchInterestLevel = (typeof PITCH_INTEREST_LEVELS)[number];
+export const PITCH_QUOTATION_STATUSES = ['NOT_SENT', 'SENT', 'NEGOTIATING', 'ACCEPTED', 'REJECTED'] as const;
+export type PitchQuotationStatus = (typeof PITCH_QUOTATION_STATUSES)[number];
+export const PITCH_DEMO_STATUSES = ['NOT_REQUIRED', 'TO_BE_SCHEDULED', 'SCHEDULED', 'DONE', 'CANCELLED'] as const;
+export type PitchDemoStatus = (typeof PITCH_DEMO_STATUSES)[number];
+
+export interface ServicePackage {
+  id: string;
+  serviceCode: string;
+  serviceName: string;
+  name: string;
+  description: string | null;
+  defaultPrice: number | null;
+  billingFrequency: BillingFrequency | null;
+  isActive: boolean;
+  sortOrder: number;
+}
+
+/** One service of the lead with what Sales has noted about it. The price is what was told to the customer: no invoice or payment reads it. */
+export interface LeadServiceInterest {
+  serviceCode: string;
+  serviceName: string;
+  category: string;
+  status: ServiceInterestStatus;
+  /** Who the status comes from: the lead form (nothing noted yet), Sales, Accounts (converted) or Support (activated). */
+  statusFrom: 'LEAD_FORM' | 'SALES' | 'ACCOUNTS' | 'SUPPORT';
+  packageId: string | null;
+  packageName: string | null;
+  price: number | null;
+  billingFrequency: BillingFrequency | null;
+  quantity: number | null;
+  remarks: string | null;
+  updatedAt: string | null;
+  updatedBy: { id: string; fullName: string } | null;
+}
+
+export interface LeadPitch {
+  id: string;
+  pitchedAt: string;
+  serviceCode: string | null;
+  serviceName: string | null;
+  packageName: string | null;
+  customerResponse: string | null;
+  interestLevel: PitchInterestLevel | null;
+  followUpAt: string | null;
+  nextAction: string | null;
+  quotationStatus: PitchQuotationStatus;
+  demoStatus: PitchDemoStatus;
+  author: { id: string; fullName: string } | null;
+}
+
+// ---------------------------------------------------------------------------
+// Sales pipeline Phase 3 (20270529000100): the sales stage of a lead, the history and the lost reasons
+// ---------------------------------------------------------------------------
+export const LEAD_STAGES = ['NEW_LEAD', 'ASSIGNED', 'CONTACTED', 'PITCH_IN_PROGRESS', 'INTERESTED', 'DEMO_SCHEDULED', 'DEMO_COMPLETED', 'QUOTATION_SENT', 'NEGOTIATION', 'WON', 'LOST'] as const;
+export type LeadStage = (typeof LEAD_STAGES)[number];
+export interface LeadStageHistoryEntry {
+  id: string;
+  fromStage: LeadStage | null;
+  toStage: LeadStage;
+  changedAt: string;
+  /** SALES: a person chose it. AUTO: it followed another change (an assignment, a status edit, Accounts). */
+  source: 'SALES' | 'AUTO';
+  reasonCode: string | null;
+  reasonLabel: string | null;
+  note: string | null;
+  author: { id: string; fullName: string } | null;
+}
+export interface LeadStageInfo {
+  stage: LeadStage;
+  lifecycleStage: string;
+  canChange: boolean;
+  /** The stages this lead may move to now (never Won). */
+  next: LeadStage[];
+  lostReasons: { code: string; label: string }[];
+  history: LeadStageHistoryEntry[];
+}
+
+// ---------------------------------------------------------------------------
+// Sales pipeline Phase 4a (20270604000100): the pipeline overview and the stage board
+// ---------------------------------------------------------------------------
+export type SalesPipelineStageCounts = Partial<Record<LeadStage, number>>;
+export interface SalesPipelineEmployeeRow {
+  ownerId: string | null;
+  fullName: string | null;
+  total: number;
+  won: number;
+  lost: number;
+  followUpsDue: number;
+  stages: SalesPipelineStageCounts;
+}
+export interface SalesPipelineDepartmentRow {
+  departmentId: string;
+  name: string;
+  total: number;
+  won: number;
+  lost: number;
+  stages: SalesPipelineStageCounts;
+}
+export interface SalesPipelineOverview {
+  total: number;
+  stages: SalesPipelineStageCounts;
+  /** Open leads whose next follow-up date has passed. */
+  followUpsDue: number;
+  byEmployee: SalesPipelineEmployeeRow[];
+  byDepartment: SalesPipelineDepartmentRow[];
+}
+export interface SalesPipelineLead {
+  id: string;
+  name: string;
+  company: string | null;
+  /** LEAD opens on the lead page; the others (Potential, Onboarding, Lost) are shown here only. */
+  lifecycleStage: string;
+  stage: LeadStage;
+  leadStatus: string;
+  source: string | null;
+  owner: { id: string; fullName: string | null } | null;
+  department: string | null;
+  nextFollowUpAt: string | null;
+  dealAmount: number | null;
+  createdAt: string;
+  stageChangedAt: string;
+  services: string[];
+}
+
+// ---------------------------------------------------------------------------
+// Sales pipeline Phase 4b (20270606000100): the reports
+// ---------------------------------------------------------------------------
+/** Every report says `restricted: true` (and has no rows) when the caller's role may not see it. Rates are percentages with one decimal, null when nothing is counted. */
+export interface SalesReportBase {
+  restricted: boolean;
+}
+export interface SalesReportConversionRow {
+  /** The employee, department or CEO id; null for leads with no owner, no department or no CEO. */
+  key: string | null;
+  name: string;
+  /** CEO-wise only: the departments the CEO supervises (among the leads counted). */
+  departments?: string[] | null;
+  total: number;
+  open: number;
+  won: number;
+  lost: number;
+  wonAmount: number;
+  /** Won of all the leads. */
+  conversionPct: number | null;
+  /** Won of the decided ones (won + lost). */
+  winRatePct: number | null;
+}
+export interface SalesReportConversionTotals {
+  total: number;
+  open: number;
+  won: number;
+  lost: number;
+  wonAmount: number;
+  conversionPct: number | null;
+  winRatePct: number | null;
+}
+export interface SalesReportConversion extends SalesReportBase {
+  report: 'CONVERSION_EMPLOYEE' | 'CONVERSION_DEPARTMENT' | 'CONVERSION_CEO';
+  rows: SalesReportConversionRow[];
+  /** From the leads themselves: with several CEOs over one department the CEO rows can add up to more. */
+  totals: SalesReportConversionTotals;
+}
+export interface SalesReportServiceRow {
+  serviceCode: string;
+  name: string;
+  leads: number;
+  interested: number;
+  quoted: number;
+  won: number;
+  lost: number;
+  conversionPct: number | null;
+}
+export interface SalesReportServices extends SalesReportBase {
+  report: 'SERVICES';
+  leadsWithInterest: number;
+  rows: SalesReportServiceRow[];
+}
+export interface SalesReportPackageRow {
+  serviceCode: string;
+  serviceName: string;
+  packageId: string | null;
+  packageName: string;
+  leads: number;
+  quoted: number;
+  wonLeads: number;
+  /** Rupees: price x quantity of the quoted interests, and of those of won leads. */
+  quotedValue: number;
+  wonValue: number;
+}
+export interface SalesReportPackages extends SalesReportBase {
+  report: 'PACKAGES';
+  rows: SalesReportPackageRow[];
+}
+export interface SalesReportFollowUpRow {
+  key: string | null;
+  name: string;
+  planned: number;
+  completed: number;
+  missed: number;
+  upcoming: number;
+  closed: number;
+  /** Completed of the due ones (completed + missed). */
+  completionPct: number | null;
+}
+export interface SalesReportFollowUps extends SalesReportBase {
+  report: 'FOLLOW_UPS';
+  rows: SalesReportFollowUpRow[];
+  totals: Omit<SalesReportFollowUpRow, 'key' | 'name'>;
+}
+export interface SalesReportLostRow {
+  /** Null: the lead was lost with no reason recorded. */
+  code: string | null;
+  label: string;
+  count: number;
+  pct: number | null;
+}
+export interface SalesReportLost extends SalesReportBase {
+  report: 'LOST';
+  total: number;
+  rows: SalesReportLostRow[];
+}
+export interface SalesReportSourceRow {
+  source: string;
+  total: number;
+  open: number;
+  won: number;
+  lost: number;
+  wonAmount: number;
+  conversionPct: number | null;
+  winRatePct: number | null;
+}
+export interface SalesReportSources extends SalesReportBase {
+  report: 'SOURCES';
+  rows: SalesReportSourceRow[];
+}
+export interface SalesReportImportRow {
+  id: string;
+  createdAt: string;
+  completedAt: string | null;
+  fileName: string;
+  status: string;
+  integration: string | null;
+  department: string | null;
+  totalRows: number;
+  created: number;
+  duplicates: number;
+  invalid: number;
+  failed: number;
+}
+export interface SalesReportImports extends SalesReportBase {
+  report: 'IMPORTS';
+  /** The newest 50 imports; the totals cover all that match. */
+  rows: SalesReportImportRow[];
+  totals: { imports: number; rows: number; created: number; duplicates: number; invalid: number; failed: number };
+}
+export type SalesPipelineReport =
+  | SalesReportConversion
+  | SalesReportServices
+  | SalesReportPackages
+  | SalesReportFollowUps
+  | SalesReportLost
+  | SalesReportSources
+  | SalesReportImports;

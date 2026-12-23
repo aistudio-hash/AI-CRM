@@ -2,7 +2,7 @@
 // money (amount + GST = total, never negative, 2 decimals), the date, Accounts' decisions, the payment proof's type and size, the list filters. The
 // Relationship Manager is never part of a request.
 import {
-  RECHARGE_MAX_FILE_BYTES, rechargeBodySchema, rechargeCorrectSchema, rechargeCreateSchema, rechargeListQuerySchema, rechargePerformanceQuerySchema, rechargeUploadSchema, rechargeVerifySchema
+  RECHARGE_MAX_FILE_BYTES, rechargeBodySchema, rechargeCorrectSchema, rechargeCreateSchema, rechargeListQuerySchema, rechargePerformanceQuerySchema, rechargeReportQuerySchema, rechargeRmChoicesQuerySchema, rechargeUploadSchema, rechargeVerifySchema
 } from '../../shared/validation.js';
 
 let passed = 0;
@@ -41,8 +41,10 @@ check((gst({ gstNumber: '27aapfu0939f1zv' }) as any).data.gstNumber === GSTIN &&
 check(/valid 15-character/.test(msg(gst({ gstNumber: '27AAPFU0939F1Z' }))) && !gst({ gstNumber: 'abc' }).success, 'a GST number must look like one');
 check((create({ paymentReference: '  UPI-7001 ' }) as any).data.paymentReference === 'UPI-7001' && (create({ paymentReference: '' }) as any).data.paymentReference === null, 'the payment reference is trimmed; empty is nothing');
 check(!create({ paymentReference: 'x'.repeat(101) }).success && !create({ remarks: 'x'.repeat(1001) }).success, 'reference 100 and remarks 1000 characters at most');
-check(!create({ rmId: ID }).success && !create({ rm: ID }).success && !create({ createdBy: ID }).success && !create({ departmentId: ID }).success && !create({ paymentStatus: 'PAYMENT_RECEIVED' }).success && !create({ status: 'COMPLETED' }).success,
+check(!create({ rm: ID }).success && !create({ createdBy: ID }).success && !create({ departmentId: ID }).success && !create({ paymentStatus: 'PAYMENT_RECEIVED' }).success && !create({ status: 'COMPLETED' }).success,
   'a Relationship Manager, an owner, a department or a status cannot be sent');
+check(create({ rmId: ID }).success && create({}).success && !create({ rmId: 'x' }).success && !create({ rmId: '' }).success && !create({ rmId: ID, rm: ID }).success,
+  'creating: the Relationship Manager may be chosen (an id, or left out for the customer\'s own); anything else is refused');
 check(!body({ customerId: ID }).success && !body({ kind: 'PANEL' }).success && !body({ rmId: ID }).success, 'editing cannot change the customer, the kind or the Relationship Manager');
 
 check(rechargeVerifySchema.safeParse({ decision: 'RECEIVED' }).success && rechargeVerifySchema.safeParse({ decision: 'RECEIVED', receivedAmount: 590, note: 'seen in the statement' }).success, 'Accounts can confirm a payment');
@@ -71,4 +73,15 @@ check(/after the "to" date/.test(msg(list({ from: '2026-12-31', to: '2026-01-01'
 check(!list({ search: 'x'.repeat(101) }).success && !list({ min: -1 }).success && !list({ extra: 1 }).success, 'search length, negative amounts and unknown filters are refused');
 check(rechargePerformanceQuerySchema.safeParse({}).success && rechargePerformanceQuerySchema.safeParse({ from: '2026-01-01', to: '2026-02-01', rm: ID }).success && !rechargePerformanceQuerySchema.safeParse({ from: '2026-03-01', to: '2026-02-01' }).success
   && !rechargePerformanceQuerySchema.safeParse({ rm: 'x' }).success, 'the performance query: optional dates and RM, a reversed range is refused');
+check(rechargeReportQuerySchema.safeParse({}).success && rechargeReportQuerySchema.safeParse({ from: '2026-01-01', to: '2026-02-01', rm: ID, customer: ID, department: ID, kind: 'PANEL', status: 'COMPLETED' }).success
+  && rechargeReportQuerySchema.safeParse({ rm: '', customer: '', department: '', kind: '', status: '' }).success && rechargeReportQuerySchema.parse({ kind: '' }).kind === undefined,
+  'the report query: every filter is optional and a blank one means "all"');
+check(!rechargeReportQuerySchema.safeParse({ kind: 'OTHER' }).success && !rechargeReportQuerySchema.safeParse({ status: 'DONE' }).success && !rechargeReportQuerySchema.safeParse({ customer: 'x' }).success
+  && !rechargeReportQuerySchema.safeParse({ from: '2026-03-01', to: '2026-02-01' }).success && !rechargeReportQuerySchema.safeParse({ rmId: ID }).success,
+  'the report query: an unknown type or status, a bad id, a reversed range and an unknown field are refused');
+check(rechargeReportQuerySchema.safeParse({ assignedRm: ID }).success && rechargeReportQuerySchema.parse({ assignedRm: '' }).assignedRm === undefined && !rechargeReportQuerySchema.safeParse({ assignedRm: 'x' }).success,
+  'the report query: the customer\'s own Relationship Manager is an optional id, blank means "all"');
+check(rechargeRmChoicesQuerySchema.safeParse({}).success && rechargeRmChoicesQuerySchema.safeParse({ customer: ID }).success && rechargeRmChoicesQuerySchema.parse({ customer: '' }).customer === undefined
+  && !rechargeRmChoicesQuerySchema.safeParse({ customer: 'x' }).success && !rechargeRmChoicesQuerySchema.safeParse({ customer: ID, other: 1 }).success,
+  'the handler list query: an optional customer id, blank means none, anything else is refused');
 console.log(`=== ${passed} SUPPORT RECHARGE VALIDATION CHECKS PASSED ===`);

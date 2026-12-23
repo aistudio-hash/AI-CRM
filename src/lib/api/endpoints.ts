@@ -27,7 +27,7 @@ import type { BaAssignedLeadList, BaDashboardMetrics, TelecallerBaLink, Telecall
 import type { FieldLeadMyAddedList, FieldLeadQuickResult } from '../../../shared/contracts';
 import type { CrocodialDemoReady, CrocodialDemoReadyMode } from '../../../shared/contracts';
 import type { FieldLeadQuickInput } from '../../../shared/validation';
-import type { StaffPlacementResult } from '../../../shared/contracts';
+import type { CrocReportJobRole, StaffJobRoleResult, StaffPlacementResult } from '../../../shared/contracts';
 import type { StaffPlacementInput } from '../../../shared/validation';
 import type { BaAvailabilityBlockInput } from '../../../shared/validation';
 import type { BaAssignedCalls, BaAvailability, BaAvailabilityBlock, BaContactCrocodial, BaDemoBoard, BaDemoBoardFilter, DemoAllocation, LeadDemoStatus, LeadDuplicate } from '../../../shared/contracts';
@@ -175,6 +175,13 @@ import type {
   CustomerDocument,
   CustomerSummary,
   Conversation,
+  LeadPitch,
+  LeadServiceInterest,
+  LeadStageInfo,
+  SalesPipelineLead,
+  SalesPipelineOverview,
+  SalesPipelineReport,
+  ServicePackage,
   FollowUpOutcome,
   LeadAccountsFilter,
   PartPaymentItem,
@@ -224,7 +231,7 @@ import type { BusinessOrdersQuery, BusinessReportQuery, BusinessTransactionsQuer
 import type { HrAwardDetail, HrAwardOptions, HrAwardsOverview } from '../../../shared/contracts';
 import type { AwardNominateInput } from '../../../shared/validation';
 import type { OfferLetterhead, OfferLetterheadOption, OfferTemplate, OfferTemplateContent, OfferTemplateFile, OfferTemplateHistory, OfferTemplateList, OfferTemplateVersion } from '../../../shared/contracts';
-import type { PaymentProof, PaymentProofUploadTicket, RechargeCustomer, RechargeInvoice, RechargeInvoicePlan, RechargeRmPerformance, RechargeSendResult, RechargeUploadTicket, SupportRecharge, SupportRechargeList } from '../../../shared/contracts';
+import type { PaymentProof, PaymentProofUploadTicket, RechargeCustomer, RechargeInvoice, RechargeInvoicePlan, RechargeReportFilters, RechargeRmChoice, RechargeRmPerformance, RechargeRmReportRow, RechargeSendResult, RechargeUploadTicket, SupportRecharge, SupportRechargeList } from '../../../shared/contracts';
 import { requireSupabase } from '../../services/supabaseClient';
 import { api } from './client';
 
@@ -413,6 +420,23 @@ export const pipelineApi = {
   conversations: (id: string) => api.get<Conversation[]>(`/pipeline/customers/${id}/conversations`),
   addConversation: (id: string, note: string) => api.post<Conversation[]>(`/pipeline/customers/${id}/conversations`, { note }),
   updateConversation: (conversationId: string, note: string) => api.patch<null>(`/pipeline/conversations/${conversationId}`, { note }),
+  // (20270528000100) packages, what a lead is interested in, the pitch history
+  servicePackages: (includeInactive = false) => api.get<ServicePackage[]>(`/pipeline/service-packages${includeInactive ? '?includeInactive=true' : ''}`),
+  createServicePackage: (body: Record<string, unknown>) => api.post<ServicePackage[]>('/pipeline/service-packages', body),
+  updateServicePackage: (id: string, body: Record<string, unknown>) => api.patch<ServicePackage[]>(`/pipeline/service-packages/${id}`, body),
+  leadInterests: (customerId: string) => api.get<LeadServiceInterest[]>(`/pipeline/customers/${customerId}/interests`),
+  saveLeadInterest: (customerId: string, serviceCode: string, body: Record<string, unknown>) =>
+    api.patch<LeadServiceInterest[]>(`/pipeline/customers/${customerId}/interests/${serviceCode}`, body),
+  // (20270529000100) the sales stage, its history, the lost reasons
+  leadStage: (customerId: string) => api.get<LeadStageInfo>(`/pipeline/customers/${customerId}/stage`),
+  setLeadStage: (customerId: string, body: { stage: string; reasonCode?: string | null; note?: string | null }) =>
+    api.post<LeadStageInfo>(`/pipeline/customers/${customerId}/stage`, body),
+  // (20270604000100) the pipeline overview and the stage board
+  boardOverview: (q: Record<string, string | undefined> = {}) => api.get<SalesPipelineOverview>('/pipeline/board/overview', { ...q }),
+  boardLeads: (q: Record<string, string | number | undefined> = {}) => api.get<Paginated<SalesPipelineLead>>('/pipeline/board/leads', { ...q }),
+  salesReport: (report: string, q: Record<string, string | undefined> = {}) => api.get<SalesPipelineReport>(`/pipeline/reports/${report}`, { ...q }),
+  leadPitches: (customerId: string) => api.get<LeadPitch[]>(`/pipeline/customers/${customerId}/pitches`),
+  addLeadPitch: (customerId: string, body: Record<string, unknown>) => api.post<LeadPitch[]>(`/pipeline/customers/${customerId}/pitches`, body),
   paymentProofs: (customerId: string) => api.get<PaymentProof[]>(`/pipeline/customers/${customerId}/payment-proofs`),
   beginPaymentProof: (customerId: string, body: { fileName: string; mimeType: string; sizeBytes: number; paymentId?: string | null }) =>
     api.post<PaymentProofUploadTicket>(`/pipeline/customers/${customerId}/payment-proofs`, body),
@@ -694,6 +718,8 @@ export const usersApi = {
   setSalesSubRole: (id: string, role: SalesSubRole | null) => api.post<Profile>(`/users/${id}/sales-sub-role`, { role }),
   /** Managing Director / CEO: role, team, Team Lead and Sales role in one step. */
   changePlacement: (id: string, body: StaffPlacementInput) => api.post<StaffPlacementResult>(`/users/${id}/placement`, body),
+  /** Managing Director / CEO: the Sales job role of a Team Lead or Department Head (null = Not assigned). */
+  setJobRole: (id: string, role: CrocReportJobRole | null, note?: string | null) => api.post<StaffJobRoleResult>(`/users/${id}/job-role`, { role, note }),
   remove: (id: string) => api.delete<null>(`/users/${id}`)
 };
 
@@ -1206,11 +1232,14 @@ export const rechargesApi = {
   list: (q: RechargeListQuery) => api.get<SupportRechargeList>('/support/recharges', { ...q }),
   get: (id: string) => api.get<SupportRecharge>(`/support/recharges/${id}`),
   /** the customer's Relationship Manager is not sent: the database reads it from the customer */
-  create: (kind: 'PANEL' | 'MESSAGE', customerId: string, body: RechargeFormInput, requestId: string) => api.post<SupportRecharge>('/support/recharges', { kind, customerId, requestId, ...body }),
+  create: (kind: 'PANEL' | 'MESSAGE', customerId: string, body: RechargeFormInput, requestId: string, rmId?: string) => api.post<SupportRecharge>('/support/recharges', { kind, customerId, requestId, ...(rmId ? { rmId } : {}), ...body }),
+  rmChoices: (customer?: string) => api.get<RechargeRmChoice[]>('/support/recharge-rm-choices', customer ? { customer } : {}),
   update: (id: string, body: RechargeFormInput) => api.post<SupportRecharge>(`/support/recharges/${id}/update`, body),
   customers: (search = '') => api.get<RechargeCustomer[]>('/support/recharge-customers', { search }),
   customerContext: (id: string) => api.get<RechargeCustomer>(`/support/recharge-customers/${id}`),
   performance: (q: { from?: string; to?: string; rm?: string } = {}) => api.get<RechargeRmPerformance[]>('/support/recharge-performance', { ...q }),
+  report: (q: { from?: string; to?: string; rm?: string; kind?: string; customer?: string; department?: string; status?: string; assignedRm?: string } = {}) => api.get<RechargeRmReportRow[]>('/support/recharge-report', { ...q }),
+  reportFilters: () => api.get<RechargeReportFilters>('/support/recharge-report-filters'),
   verify: (id: string, decision: 'RECEIVED' | 'NOT_RECEIVED' | 'REJECTED', note?: string, receivedAmount?: number) =>
     api.post<SupportRecharge & { replayed: boolean }>(`/support/recharges/${id}/verify`, { decision, note: note || null, ...(receivedAmount !== undefined ? { receivedAmount } : {}) }),
   correct: (id: string, body: { note: string; billingType?: 'GST' | 'NON_GST'; rechargeAmount?: number; gstAmount?: number; gstNumber?: string | null; paymentReference?: string | null; customerEmail?: string | null; customerPhone?: string | null; customerAddress?: string | null }) =>
@@ -1554,6 +1583,7 @@ export const salesAutomationApi = {
   update: (id: string, body: { name?: string; status?: 'ACTIVE' | 'DISABLED'; departmentIds?: string[]; rateLimitPerMinute?: number; shareEmployeeEmail?: boolean; expiresAt?: string | null }) =>
     api.patch<SalesAutomationIntegration>(`/sales-automation/integrations/${id}`, body),
   rotateKey: (id: string) => api.post<SalesAutomationKeyResult>(`/sales-automation/integrations/${id}/rotate-key`, {}),
+  setLeadUpload: (id: string, allow: boolean) => api.patch<SalesAutomationIntegration>(`/sales-automation/integrations/${id}/lead-upload`, { allow }),
   audit: (id: string, limit = 50) => api.get<SalesAutomationAuditEntry[]>(`/sales-automation/integrations/${id}/audit`, { limit }),
 };
 

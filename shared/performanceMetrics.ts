@@ -47,3 +47,21 @@ export function formatPerf(kind: PerfKind, v: number | null | undefined): string
   if (kind === 'amount') return `Rs. ${Math.round(v).toLocaleString('en-IN')}`;
   return String(Math.round(v));
 }
+
+/**
+ * The call summary of the daily report (Telecaller and Business Associate): the five lines HR asked for, from the same Crocodial call figures as every
+ * Crocodial screen. Total Calls is every call the person made or received (outgoing + incoming + missed); Customers Approached is the number of different
+ * phone numbers they called (a number called ten times is one customer). Not part of the role tables above it (whose "Total Calls" is outgoing calls only).
+ */
+export const PERF_CALL_SUMMARY_ROLES: PerfDesignation[] = ['TELECALLER', 'BUSINESS_ASSOCIATE'];
+export interface PerfCallSummaryInput { made: number; incoming: number; missed: number; talkSeconds: number; uniqueNumbers: number }
+export function callSummaryItems(c: PerfCallSummaryInput): { label: string; value: string }[] {
+  return [
+    { label: 'Total Calls', value: String(c.made + c.incoming + c.missed) },
+    { label: 'Call Duration', value: formatPerf('duration', c.talkSeconds) },
+    { label: 'Incoming', value: String(c.incoming) },
+    { label: 'Outgoing', value: String(c.made) },
+    { label: 'Customers Approached', value: String(c.uniqueNumbers) }
+  ];
+}
+export const CALL_SUMMARY_NOTE = 'Total Calls = outgoing + incoming + missed. Customers Approached = different phone numbers called. Duration is talk time of connected calls.';

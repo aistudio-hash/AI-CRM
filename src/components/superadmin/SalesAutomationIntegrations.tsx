@@ -243,6 +243,30 @@ export const SalesAutomationIntegrations: React.FC = () => {
     }
   };
 
+  // Lead upload (the Google Sheets script) is off for every key until it is switched on here. Turning it on lets the holder of this key ADD leads.
+  const toggleLeadUpload = async (i: SalesAutomationIntegration) => {
+    const turningOn = !i.allow_lead_upload;
+    const yes = await confirmAction({
+      title: turningOn ? `Let ${i.name} upload leads?` : `Stop ${i.name} uploading leads?`,
+      description: turningOn
+        ? 'Whoever holds this key will be able to ADD leads to the CRM in its departments (for example from a Google Sheet), not only read them. Leads are given only to active Sales employees of those departments.'
+        : 'This key goes back to read only. Leads it already added stay in the CRM.',
+      confirmLabel: turningOn ? 'Allow lead upload' : 'Stop lead upload',
+      variant: turningOn ? 'default' : 'destructive'
+    });
+    if (!yes) return;
+    setBusy(i.id);
+    try {
+      await salesAutomationApi.setLeadUpload(i.id, turningOn);
+      toast.success(turningOn ? 'Lead upload is on for this key.' : 'Lead upload is off for this key.');
+      await load();
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setBusy('');
+    }
+  };
+
   const rotate = async (i: SalesAutomationIntegration) => {
     const yes = await confirmAction({
       title: `Make a new key for ${i.name}?`,
@@ -278,7 +302,7 @@ export const SalesAutomationIntegrations: React.FC = () => {
       />
       <section className="rounded-2xl border border-slate-200 bg-white p-4 text-xs text-slate-600 space-y-1" aria-label="How to use it">
         <p>Base URL for the other team: <code className="font-mono text-slate-800" data-testid="sa-base-url">{baseUrl()}</code></p>
-        <p>They send <code className="font-mono">Authorization: Bearer &lt;key&gt;</code>. Read only: leads, one lead, its activities, changes since the last sync, departments and employees. The guide for them is <code>docs/SALES_AUTOMATION_API.md</code>.</p>
+        <p>They send <code className="font-mono">Authorization: Bearer &lt;key&gt;</code>. Read only: leads, one lead, its activities, changes since the last sync, departments and employees. A key can also add leads (the Google Sheets upload) once you allow that for it. The guide for them is <code>docs/SALES_AUTOMATION_API.md</code>.</p>
       </section>
 
       {error && <ErrorBanner message={forbidden ? 'Only the Managing Director can manage Sales API integrations.' : error} onRetry={forbidden ? undefined : () => void load()} />}
@@ -306,6 +330,7 @@ export const SalesAutomationIntegrations: React.FC = () => {
                 <dd>{i.rate_limit_per_minute} requests a minute</dd>
                 <dt className="text-slate-500">Employee e-mail</dt>
                 <dd>{i.share_employee_email ? 'Shared' : 'Not shared'}</dd>
+                {i.allow_lead_upload !== undefined && (<><dt className="text-slate-500">Lead upload</dt><dd data-testid={`sa-upload-${i.name}`}>{i.allow_lead_upload ? 'On: this key can add leads' : 'Off: read only'}</dd></>)}
                 <dt className="text-slate-500">Last used</dt>
                 <dd>{i.last_used_at ? when(i.last_used_at) : 'Never'}</dd>
                 {i.expires_at && (<><dt className="text-slate-500">Expires</dt><dd>{when(i.expires_at)}</dd></>)}
@@ -314,6 +339,11 @@ export const SalesAutomationIntegrations: React.FC = () => {
               <div className="flex flex-wrap gap-2 pt-1">
                 <button type="button" className={btn.secondary} onClick={() => setEditing(i)} aria-label={`Edit ${i.name}`}>Edit</button>
                 <button type="button" className={btn.secondary} onClick={() => void rotate(i)} disabled={busy === i.id} aria-label={`Make a new key for ${i.name}`}><KeyRound className="w-3.5 h-3.5" aria-hidden="true" /> New key</button>
+                {i.allow_lead_upload !== undefined && (
+                  <button type="button" className={btn.secondary} onClick={() => void toggleLeadUpload(i)} disabled={busy === i.id} aria-label={`${i.allow_lead_upload ? 'Stop' : 'Allow'} lead upload for ${i.name}`}>
+                    {i.allow_lead_upload ? 'Stop lead upload' : 'Allow lead upload'}
+                  </button>
+                )}
                 <button type="button" className={btn.secondary} onClick={() => setAuditOf(i)} aria-label={`Recent requests of ${i.name}`}><ScrollText className="w-3.5 h-3.5" aria-hidden="true" /> Requests</button>
                 <button type="button" className={i.status === 'ACTIVE' ? btn.danger : btn.secondary} onClick={() => void toggleStatus(i)} disabled={busy === i.id} aria-label={`${i.status === 'ACTIVE' ? 'Disable' : 'Enable'} ${i.name}`}>
                   {i.status === 'ACTIVE' ? 'Disable' : 'Enable'}

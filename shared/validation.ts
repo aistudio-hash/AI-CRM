@@ -4567,8 +4567,10 @@ const rechargeRules = (v: { billingType: string; rechargeAmount: number; gstAmou
 };
 /** Editing: the customer, the kind and the RM are fixed, so none of them can be sent. */
 export const rechargeBodySchema = rechargeFields.strict().superRefine(rechargeRules);
-/** Creating: the customer is chosen; the Relationship Manager, the department and the status are never accepted from the browser. */
-export const rechargeCreateSchema = rechargeFields.extend({ kind: rechargeKindSchema, customerId: uuidSchema, requestId: uuidSchema.optional() }).strict().superRefine(rechargeRules)
+/** Creating: the customer is chosen; the Relationship Manager may be chosen from the Support members the database offers (and is checked there); the department and the status are never accepted from the browser. */
+export const rechargeCreateSchema = rechargeFields.extend({ kind: rechargeKindSchema, customerId: uuidSchema, requestId: uuidSchema.optional(),
+  /** the Relationship Manager credited with this recharge, when the recorder chose someone other than the customer's own; the database checks the person */
+  rmId: uuidSchema.optional() }).strict().superRefine(rechargeRules)
   .refine(v => !!v.screenshotId, { message: 'Upload the screenshot of the payment.', path: ['screenshotId'] });
 /** Accounts: the money arrived, did not arrive, or the recharge is rejected. */
 export const rechargeVerifySchema = z
@@ -4615,7 +4617,21 @@ export const rechargePerformanceQuerySchema = z
   .object({ from: isoDate.optional().or(z.literal('')), to: isoDate.optional().or(z.literal('')), rm: uuidSchema.optional().or(z.literal('').transform(() => undefined)) })
   .strict()
   .refine(v => !v.from || !v.to || v.from <= v.to, { message: 'The "from" date must not be after the "to" date.', path: ['to'] });
+// ---- Recharge RM report (20270522000100)
+export const RECHARGE_REPORT_STATUSES = ['PENDING', 'VERIFIED', 'COMPLETED', 'REJECTED', 'NOT_RECEIVED'] as const;
+export const rechargeReportQuerySchema = z
+  .object({
+    from: isoDate.optional().or(z.literal('')), to: isoDate.optional().or(z.literal('')),
+    rm: uuidSchema.optional().or(z.literal('').transform(() => undefined)), customer: uuidSchema.optional().or(z.literal('').transform(() => undefined)), department: uuidSchema.optional().or(z.literal('').transform(() => undefined)),
+    kind: z.enum(['PANEL', 'MESSAGE']).optional().or(z.literal('').transform(() => undefined)), status: z.enum(RECHARGE_REPORT_STATUSES).optional().or(z.literal('').transform(() => undefined)),
+    /** the customer's own Relationship Manager (20270525000100) */
+    assignedRm: uuidSchema.optional().or(z.literal('').transform(() => undefined))
+  })
+  .strict()
+  .refine(v => !v.from || !v.to || v.from <= v.to, { message: 'The "from" date must not be after the "to" date.', path: ['to'] });
 export const rechargeCustomerQuerySchema = z.object({ search: z.string().trim().max(100).optional() }).strict();
+/** the people who may be chosen as the handler: for one customer (its department), else the recorder's own department */
+export const rechargeRmChoicesQuerySchema = z.object({ customer: uuidSchema.optional().or(z.literal('').transform(() => undefined)) }).strict();
 /** The payment proof: an image or a PDF, at most 5 MB. */
 export const rechargeUploadSchema = z
   .object({
@@ -6112,10 +6128,17 @@ const crocReportFields = {
 };
 const crocReportPeriodOk = (v: { from: string; to: string }) => v.from <= v.to;
 const crocReportPeriodShort = (v: { from: string; to: string }) => (Date.parse(v.to) - Date.parse(v.from)) / 86_400_000 < CROC_REPORT_MAX_DAYS;
-export const crocReportQuerySchema = z.object(crocReportFields).strict()
+/** 20270602000100: the Sales job role filter of HR's Crocodial Activity (kept apart from the hierarchy designation) */
+export const CROC_REPORT_JOB_ROLES = ['TELECALLER', 'BUSINESS_ASSOCIATE', 'SALES_EXECUTIVE'] as const;
+export const crocReportQuerySchema = z.object({
+  ...crocReportFields,
+  jobRole: z.enum(CROC_REPORT_JOB_ROLES, { message: 'Choose Telecaller, Business Associate or Sales Executive.' }).optional()
+}).strict()
   .refine(crocReportPeriodOk, { message: 'The start date is after the end date.', path: ['from'] })
   .refine(crocReportPeriodShort, { message: `Choose at most ${CROC_REPORT_MAX_DAYS} days.`, path: ['to'] });
 export type CrocReportQuery = z.infer<typeof crocReportQuerySchema>;
+/** Change role / team (20270609000100): the Sales job role of a Team Lead or Department Head; null is "Not assigned". */
+export const staffJobRoleSchema = z.object({ role: z.enum(CROC_REPORT_JOB_ROLES, { message: 'Choose Business Associate, Telecaller or Sales Executive.' }).nullable(), note: optionalText(500) }).strict();
 export const crocReportSubmitSchema = z.object({ ...crocReportFields, preset: z.string().trim().max(40).optional(), requestId: uuidSchema }).strict()
   .refine(crocReportPeriodOk, { message: 'The start date is after the end date.', path: ['from'] })
   .refine(crocReportPeriodShort, { message: `Choose at most ${CROC_REPORT_MAX_DAYS} days.`, path: ['to'] });
@@ -6261,7 +6284,13 @@ export const crocHrEmployeeQuerySchema = z.object({
   .refine(crocReportPeriodOk, { message: 'The start date is after the end date.', path: ['from'] })
   .refine(crocReportPeriodShort, { message: `Choose at most ${CROC_REPORT_MAX_DAYS} days.`, path: ['to'] });
 export type CrocHrEmployeeQuery = z.infer<typeof crocHrEmployeeQuerySchema>;
-export const crocHrEmployeePdfQuerySchema = z.object({ profileId: uuidSchema, from: isoDate, to: isoDate }).strict()
+/** The day-by-day view (HR's Weekly report) is for a week or two: one database read per day. */
+export const CROC_BY_DAY_MAX_DAYS = 14;
+const crocByDayShort = (v: { from: string; to: string }) => (Date.parse(v.to) - Date.parse(v.from)) / 86_400_000 < CROC_BY_DAY_MAX_DAYS;
+export const crocHrEmployeeDailyQuerySchema = z.object({ profileId: uuidSchema, from: isoDate, to: isoDate }).strict()
+  .refine(crocReportPeriodOk, { message: 'The start date is after the end date.', path: ['from'] })
+  .refine(crocByDayShort, { message: `The day-by-day report covers at most ${CROC_BY_DAY_MAX_DAYS} days.`, path: ['to'] });
+export const crocHrEmployeePdfQuerySchema = z.object({ profileId: uuidSchema, from: isoDate, to: isoDate, layout: z.enum(['calls', 'daily']).optional() }).strict()
   .refine(crocReportPeriodOk, { message: 'The start date is after the end date.', path: ['from'] })
   .refine(crocReportPeriodShort, { message: `Choose at most ${CROC_REPORT_MAX_DAYS} days.`, path: ['to'] });
 
@@ -6393,20 +6422,30 @@ export const PERF_DESIGNATION_VALUES = ['TELECALLER', 'BUSINESS_ASSOCIATE', 'SAL
 const perfFields = {
   from: isoDate, to: isoDate, departmentId: uuidSchema.optional(),
   designation: z.enum(PERF_DESIGNATION_VALUES, { message: 'Choose Telecaller, Business Associate or Sales Executive.' }).optional(),
-  profileId: uuidSchema.optional()
+  profileId: uuidSchema.optional(),
+  /** 20270526000100: the job role one chosen employee is reported as, for this report only (their designation is not changed) */
+  reportAs: z.enum(PERF_DESIGNATION_VALUES, { message: 'Choose Telecaller, Business Associate or Sales Executive.' }).optional()
 };
 export const perfReportQuerySchema = z.object(perfFields).strict()
   .refine(crocReportPeriodOk, { message: 'The start date is after the end date.', path: ['from'] })
-  .refine(crocReportPeriodShort, { message: `Choose at most ${CROC_REPORT_MAX_DAYS} days.`, path: ['to'] });
+  .refine(crocReportPeriodShort, { message: `Choose at most ${CROC_REPORT_MAX_DAYS} days.`, path: ['to'] })
+  .refine(v => !v.reportAs || !!v.profileId, { message: 'Choose the employee.', path: ['profileId'] });
 export type PerfReportQuery = z.infer<typeof perfReportQuerySchema>;
+/** One employee date by date (the Weekly report): at most 31 days, one database read per day */
+export const PERF_DAILY_MAX_DAYS = 31;
+export const perfDailyQuerySchema = z.object({ from: isoDate, to: isoDate, profileId: uuidSchema, reportAs: perfFields.reportAs }).strict()
+  .refine(crocReportPeriodOk, { message: 'The start date is after the end date.', path: ['from'] })
+  .refine(v => (Date.parse(v.to) - Date.parse(v.from)) / 86_400_000 < PERF_DAILY_MAX_DAYS, { message: `Choose at most ${PERF_DAILY_MAX_DAYS} days.`, path: ['to'] });
+export type PerfDailyQuery = z.infer<typeof perfDailyQuerySchema>;
 /** A PDF: one employee, one designation of a department, or the complete department */
-export const perfPdfQuerySchema = z.object({ ...perfFields, teamId: uuidSchema.optional(), scope: z.enum(['INDIVIDUAL', 'DESIGNATION', 'TEAM', 'DEPARTMENT'], { message: 'Choose individual, designation-wise, team-wise or department.' }) }).strict()
+export const perfPdfQuerySchema = z.object({ ...perfFields, teamId: uuidSchema.optional(), /** 'weekly': one employee date by date on a single landscape page */ layout: z.literal('weekly').optional(), scope: z.enum(['INDIVIDUAL', 'DESIGNATION', 'TEAM', 'DEPARTMENT'], { message: 'Choose individual, designation-wise, team-wise or department.' }) }).strict()
   .refine(crocReportPeriodOk, { message: 'The start date is after the end date.', path: ['from'] })
   .refine(crocReportPeriodShort, { message: `Choose at most ${CROC_REPORT_MAX_DAYS} days.`, path: ['to'] })
   .refine(v => v.scope !== 'INDIVIDUAL' || !!v.profileId, { message: 'Choose the employee.', path: ['profileId'] })
   .refine(v => v.scope === 'INDIVIDUAL' || !!v.departmentId, { message: 'Choose the department.', path: ['departmentId'] })
   .refine(v => v.scope !== 'DESIGNATION' || !!v.designation, { message: 'Choose the designation.', path: ['designation'] })
-  .refine(v => v.scope !== 'TEAM' || !!v.teamId, { message: 'Choose the team.', path: ['teamId'] });
+  .refine(v => v.scope !== 'TEAM' || !!v.teamId, { message: 'Choose the team.', path: ['teamId'] })
+  .refine(v => !v.layout || (v.scope === 'INDIVIDUAL' && (Date.parse(v.to) - Date.parse(v.from)) / 86_400_000 < PERF_DAILY_MAX_DAYS), { message: 'The date-by-date layout is for one employee and at most 31 days.', path: ['layout'] });
 export type PerfPdfQuery = z.infer<typeof perfPdfQuerySchema>;
 
 // ---- HR > Daily Reports (migration 20270509000100) ----
@@ -6529,3 +6568,118 @@ export type DemoNotesContent = z.infer<typeof demoNotesContentSchema>;
 /** content null: back to the original notes */
 export const demoNotesSaveSchema = z.object({ content: demoNotesContentSchema.nullable() }).strict();
 export const demoNotesDraftQuerySchema = z.object({ date: isoDate.optional() }).strict();
+
+// ---- Sales leads bulk upload from Google Sheets (migration 20270527000100; docs/SALES_AUTOMATION_API.md) ------------------------------------
+// The body of POST /sales-automation/leads/bulk (and /validate). The envelope is strict; a ROW with a wrong value is not a refused request: it is
+// reported with its row number and the other rows go on (partial success). The row's values are checked with the Add Lead rules (leadCreateSchema's fields).
+export const SALES_LEADS_BULK_MAX_ROWS = 500;
+export const SALES_LEADS_BULK_BATCH_ID = /^[A-Za-z0-9_-]{8,64}$/;
+const bulkCell = z.preprocess(
+  v => (v === null || v === undefined ? '' : typeof v === 'number' ? String(v) : v),
+  z.string().max(1000, 'A value in this row is too long (at most 1000 characters).')
+);
+export const salesLeadsBulkRowSchema = z.object({
+  row: z.number().int().min(1).max(1_000_000),
+  customer_name: bulkCell, business_name: bulkCell, mobile: bulkCell, whatsapp: bulkCell, email: bulkCell, city: bulkCell,
+  business_address: bulkCell, business_category: bulkCell, lead_source: bulkCell, assigned_employee_email: bulkCell, department: bulkCell,
+  website: bulkCell, notes: bulkCell, interested_services: bulkCell
+}).strict();
+export type SalesLeadsBulkRow = z.infer<typeof salesLeadsBulkRowSchema>;
+export const salesLeadsBulkBodySchema = z.object({
+  batch_id: z.string().regex(SALES_LEADS_BULK_BATCH_ID, 'batch_id must be 8 to 64 letters, digits, "-" or "_".'),
+  file_name: z.string().trim().max(200).optional(),
+  leads: z.array(salesLeadsBulkRowSchema).min(1, 'Send at least one lead.').max(SALES_LEADS_BULK_MAX_ROWS, `Send at most ${SALES_LEADS_BULK_MAX_ROWS} leads in one request.`)
+}).strict().refine(v => new Set(v.leads.map(l => l.row)).size === v.leads.length, { message: 'Each row number can appear once.' });
+export const salesLeadsBulkValidateBodySchema = z.object({
+  batch_id: z.string().regex(SALES_LEADS_BULK_BATCH_ID, 'batch_id must be 8 to 64 letters, digits, "-" or "_".').optional(),
+  file_name: z.string().trim().max(200).optional(),
+  leads: salesLeadsBulkBodySchema.innerType().shape.leads
+}).strict().refine(v => new Set(v.leads.map(l => l.row)).size === v.leads.length, { message: 'Each row number can appear once.' });
+export const salesLeadsBulkImportsQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).max(100000).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20)
+}).strict();
+export const salesLeadsBulkImportQuerySchema = z.object({ format: z.enum(['json', 'csv']).default('json') }).strict();
+export const salesLeadsBulkImportIdSchema = z.object({ importId: saUuid }).strict();
+export const salesAutomationLeadUploadToggleSchema = z.object({ allow: z.boolean() }).strict();
+
+// ---------------------------------------------------------------------------
+// Sales pipeline Phase 2 (20270528000100): service packages, service interests, pitch history
+// ---------------------------------------------------------------------------
+const spBilling = z.enum(['ONE_TIME', 'MONTHLY', 'QUARTERLY', 'HALF_YEARLY', 'YEARLY']);
+const spRupees = z.number({ invalid_type_error: 'Enter the price in whole rupees.' }).int('Enter the price in whole rupees.').min(0, 'Enter the price in whole rupees.').max(9999999999);
+export const serviceCodeParamSchema = z.string().regex(/^[A-Z][A-Z0-9_]{1,59}$/, 'Choose a service from the list.');
+export const servicePackageSaveSchema = z.object({
+  serviceCode: serviceCodeParamSchema.optional(),
+  name: z.string().trim().min(2, 'Give the package a name of 2 to 120 characters.').max(120, 'Give the package a name of 2 to 120 characters.').optional(),
+  description: z.string().trim().max(1000).nullable().optional(),
+  defaultPrice: spRupees.nullable().optional(),
+  billingFrequency: spBilling.nullable().optional(),
+  isActive: z.boolean().optional(),
+  sortOrder: z.number().int().min(0).max(100000).optional()
+}).strict();
+export const servicePackageCreateSchema = servicePackageSaveSchema.refine(v => !!v.serviceCode && !!v.name, { message: 'Choose the service and give the package a name.' });
+export const servicePackagesQuerySchema = z.object({ includeInactive: z.enum(['true', 'false']).default('false').transform(v => v === 'true') }).strict();
+/** Only the keys that are sent change; null clears an optional one. Purchased and Activated are never set by Sales. */
+export const leadInterestSaveSchema = z.object({
+  status: z.enum(['INTERESTED', 'QUOTED'], { errorMap: () => ({ message: 'Choose Interested or Quoted.' }) }).optional(),
+  packageId: uuidSchema.nullable().optional(),
+  packageName: z.string().trim().max(120, 'Keep the package name under 120 characters.').nullable().optional(),
+  price: spRupees.nullable().optional(),
+  billingFrequency: spBilling.nullable().optional(),
+  quantity: z.number({ invalid_type_error: 'Enter the quantity as a whole number.' }).int('Enter the quantity as a whole number.').min(1, 'The quantity must be between 1 and 100000.').max(100000, 'The quantity must be between 1 and 100000.').nullable().optional(),
+  remarks: z.string().trim().max(2000, 'Keep the remarks under 2000 characters.').nullable().optional()
+}).strict().refine(v => Object.keys(v).length > 0, { message: 'Send at least one detail to save.' });
+export const leadPitchAddSchema = z.object({
+  pitchedAt: z.string().datetime({ offset: true, message: 'Enter a valid date.' }).optional(),
+  serviceCode: serviceCodeParamSchema.nullable().optional(),
+  packageName: z.string().trim().max(120, 'Keep the package name under 120 characters.').nullable().optional(),
+  customerResponse: z.string().trim().max(2000, 'Keep the customer\'s response under 2000 characters.').nullable().optional(),
+  interestLevel: z.enum(['COLD', 'WARM', 'HOT']).nullable().optional(),
+  followUpAt: z.string().datetime({ offset: true, message: 'Enter a valid follow-up date.' }).nullable().optional(),
+  nextAction: z.string().trim().max(500, 'Keep the next action under 500 characters.').nullable().optional(),
+  quotationStatus: z.enum(['NOT_SENT', 'SENT', 'NEGOTIATING', 'ACCEPTED', 'REJECTED']).optional(),
+  demoStatus: z.enum(['NOT_REQUIRED', 'TO_BE_SCHEDULED', 'SCHEDULED', 'DONE', 'CANCELLED']).optional()
+}).strict().refine(v => !!(v.customerResponse && v.customerResponse.trim()) || !!(v.nextAction && v.nextAction.trim()), { message: 'Write what the customer said or what happens next.' });
+
+// ---------------------------------------------------------------------------
+// Sales pipeline Phase 3 (20270529000100): the sales stage of a lead, the history and the lost reasons
+// ---------------------------------------------------------------------------
+/** Won is never set by hand: it follows Accounts and Support. */
+export const leadStageSetSchema = z.object({
+  stage: z.enum(['NEW_LEAD', 'ASSIGNED', 'CONTACTED', 'PITCH_IN_PROGRESS', 'INTERESTED', 'DEMO_SCHEDULED', 'DEMO_COMPLETED', 'QUOTATION_SENT', 'NEGOTIATION', 'LOST'],
+    { errorMap: () => ({ message: 'Choose a stage from the list.' }) }),
+  reasonCode: z.string().trim().regex(/^[A-Z][A-Z0-9_]{1,39}$/, 'Choose why the lead was lost.').nullable().optional(),
+  note: z.string().trim().max(1000, 'Keep the note under 1000 characters.').nullable().optional()
+}).strict();
+
+// ---------------------------------------------------------------------------
+// Sales pipeline Phase 4a (20270604000100): the pipeline overview and the stage board
+// ---------------------------------------------------------------------------
+export const salesPipelineFiltersSchema = z.object({
+  departmentId: uuidSchema.optional(),
+  ownerId: uuidSchema.optional(),
+  teamLeadId: uuidSchema.optional(),
+  leadStatus: z.enum(LEAD_STATUSES).optional(),
+  source: trimmed(60).optional(),
+  serviceCode: z.string().regex(/^[A-Z][A-Z0-9_]{1,59}$/, 'Choose a service from the list.').optional(),
+  packageId: uuidSchema.optional(),
+  createdFrom: isoDate.optional(),
+  createdTo: isoDate.optional(),
+  followUpFrom: isoDate.optional(),
+  followUpTo: isoDate.optional(),
+  saleStatus: z.enum(['OPEN', 'WON', 'LOST']).optional(),
+  stage: z.enum(['NEW_LEAD', 'ASSIGNED', 'CONTACTED', 'PITCH_IN_PROGRESS', 'INTERESTED', 'DEMO_SCHEDULED', 'DEMO_COMPLETED', 'QUOTATION_SENT', 'NEGOTIATION', 'WON', 'LOST']).optional()
+}).strict();
+export const salesPipelineLeadsQuerySchema = salesPipelineFiltersSchema.extend({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25)
+}).strict();
+
+// ---------------------------------------------------------------------------
+// Sales pipeline Phase 4b (20270606000100): the reports. The same filters as the board; the report is named in the path.
+// ---------------------------------------------------------------------------
+export const SALES_PIPELINE_REPORTS = ['conversion-employee', 'conversion-department', 'conversion-ceo', 'services', 'packages', 'follow-ups', 'lost-reasons', 'sources', 'imports'] as const;
+export const salesPipelineReportSchema = z.enum(SALES_PIPELINE_REPORTS, { errorMap: () => ({ message: 'Choose one of the reports in the list.' }) });
+// 'follow-ups' -> FOLLOW_UPS, 'lost-reasons' -> LOST: the names the database function knows
+export const salesPipelineReportCode = (report: (typeof SALES_PIPELINE_REPORTS)[number]): string => (report === 'lost-reasons' ? 'LOST' : report.toUpperCase().replace(/-/g, '_'));

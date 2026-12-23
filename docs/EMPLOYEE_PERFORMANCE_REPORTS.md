@@ -49,6 +49,11 @@ The report and every PDF list the Business Associates' demo meetings, client by 
 duration, the meeting's summary, requirements and action items, next follow-up and quotation status. No figure is taken from them. **Download Team-wise PDF** is the department
 report narrowed to one team. See `DEMO_MEETING_NOTES.md`.
 
+Together with the features of `20270526000100` below: the Weekly PDF of one employee keeps its single date-by-date page, and a Business Associate's demo meetings of that
+week, when there are any, follow on their own pages. The meetings are listed by the **recorded** job role, so somebody HR only *reports as* a Business Associate gets the
+figures without a meeting list (not a "none", which could be wrong). The employee list is `perf_options_all`'s; the teams come from `perf_options`, so either migration can be
+run first.
+
 ## Who may read what (decided in the database, PDFs included)
 
 Super Admin: everyone. HR: everyone (central HR) or their own department (Department HR). Operations Head: assigned departments. Department Head: their department.
@@ -58,3 +63,22 @@ Team Lead: their team's people. Any employee: their own report. Others see nothi
 
 * Crocodial stores a lead's **current** status only, so "Hot leads" are the leads that are Hot now and were updated in the period.
 * The screen is delivered for HR; the other roles' permissions are enforced in the database and the API (`/employee-performance/report`, `/pdf`) and need only a screen.
+
+## Every employee, and a reporting job role (migration 20270526000100)
+
+HR asked for the filters to start from the person. The screen now reads **Employee Name > Job Role > Department**:
+
+* **Employee Name** lists everyone HR may see (`perf_options_all`), whatever their designation, team or department and whether or not they have any activity. A
+  person with no designation is listed as "(No job role)".
+* **Job Role** always offers All Job Roles, Telecaller, Business Associate and Sales Executive, whatever the department has.
+* Choosing an employee fills in their recorded job role and department (the department is then shown, not chosen). HR may pick another job role to report them
+  as: the report and the individual PDF are drawn for that role (`perf_report_as`, `reportAs` in the API) and **nothing is written**: the employee's designation
+  stays as it is. An employee with no job role and none chosen gets "choose the Job Role", not an empty or zero report.
+* Without an employee, a department (and optionally a job role) gives the combined report and the designation-wise / department PDFs, exactly as before
+  (`perf_report_as` without an employee is `perf_report`, checked in `employee_performance_test.sql`).
+* **Department Heads with a job role** (migration `20270609000100`) are in their department's report and PDF for HR and the Managing Director; no other reader sees
+  them there.
+* **Who sees whom is unchanged.** Only HR and the Super Admin get the people without a designation; every other role's list is `perf_roster`'s. (`perf_visible`
+  lets a Sales Department Head see their whole department, Support included; the designation rule is what kept those people out, so it stays for them.)
+* Before the migration is run the API falls back to `perf_options` / `perf_report`: the list is the people with a designation, as before, and only choosing a
+  different job role for an employee answers "needs a database update".

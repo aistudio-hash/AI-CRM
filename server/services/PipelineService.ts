@@ -17,6 +17,13 @@ import type {
   ChecklistItem,
   ConsultantNote,
   Conversation,
+  LeadPitch,
+  LeadServiceInterest,
+  LeadStageInfo,
+  SalesPipelineLead,
+  SalesPipelineOverview,
+  SalesPipelineReport,
+  ServicePackage,
   PartPaymentsPage,
   PaymentOverview,
   PaymentRequestItem,
@@ -49,6 +56,17 @@ import {
   orderGstSchema,
   assignPaymentOwnerSchema,
   conversationSchema,
+  leadInterestSaveSchema,
+  leadPitchAddSchema,
+  leadStageSetSchema,
+  salesPipelineFiltersSchema,
+  salesPipelineLeadsQuerySchema,
+  salesPipelineReportCode,
+  salesPipelineReportSchema,
+  serviceCodeParamSchema,
+  servicePackageCreateSchema,
+  servicePackageSaveSchema,
+  servicePackagesQuerySchema,
   partPaymentsQuerySchema,
   paymentDecisionSchema,
   paymentFollowUpSchema,
@@ -709,6 +727,70 @@ export class PipelineService {
 
   async updateConversation(id: string, body: unknown): Promise<void> {
     await this.repo.updateConversation(parse(uuidSchema, id), parse(conversationSchema, body).note);
+  }
+
+  // -------------------------------------------------------------------------
+  // Service packages, what a lead is interested in, the pitch history (20270528000100). The database decides who may read and write.
+  // -------------------------------------------------------------------------
+  servicePackages(query: unknown): Promise<ServicePackage[]> {
+    return this.repo.servicePackages(parse(servicePackagesQuerySchema, query ?? {}).includeInactive);
+  }
+
+  async createServicePackage(body: unknown): Promise<ServicePackage[]> {
+    await this.repo.saveServicePackage(null, parse(servicePackageCreateSchema, body));
+    return this.repo.servicePackages(true);
+  }
+
+  async updateServicePackage(id: string, body: unknown): Promise<ServicePackage[]> {
+    await this.repo.saveServicePackage(parse(uuidSchema, id), parse(servicePackageSaveSchema, body));
+    return this.repo.servicePackages(true);
+  }
+
+  leadInterests(id: string): Promise<LeadServiceInterest[]> {
+    return this.repo.leadInterests(parse(uuidSchema, id));
+  }
+
+  async saveLeadInterest(id: string, serviceCode: string, body: unknown): Promise<LeadServiceInterest[]> {
+    const customerId = parse(uuidSchema, id);
+    await this.repo.saveLeadInterest(customerId, parse(serviceCodeParamSchema, serviceCode), parse(leadInterestSaveSchema, body));
+    return this.repo.leadInterests(customerId);
+  }
+
+  // The sales stage and its history (20270529000100). The database decides who may read and change it.
+  leadStage(id: string): Promise<LeadStageInfo> {
+    return this.repo.leadStage(parse(uuidSchema, id));
+  }
+
+  async setLeadStage(id: string, body: unknown): Promise<LeadStageInfo> {
+    const customerId = parse(uuidSchema, id);
+    const v = parse(leadStageSetSchema, body);
+    await this.repo.setLeadStage(customerId, v.stage, v.reasonCode ?? null, v.note ?? null);
+    return this.repo.leadStage(customerId);
+  }
+
+  // The pipeline overview and the stage board (20270604000100). The database applies the caller's scope to every filter.
+  boardOverview(query: unknown): Promise<SalesPipelineOverview> {
+    return this.repo.boardOverview(parse(salesPipelineFiltersSchema, query ?? {}));
+  }
+
+  // The reports (20270606000100): one function, the report named in the path; the database applies the caller's scope.
+  salesReport(report: string, query: unknown): Promise<SalesPipelineReport> {
+    return this.repo.salesReport(salesPipelineReportCode(parse(salesPipelineReportSchema, report)), parse(salesPipelineFiltersSchema, query ?? {}));
+  }
+
+  boardLeads(query: unknown): Promise<Paginated<SalesPipelineLead>> {
+    const { page, pageSize, ...filters } = parse(salesPipelineLeadsQuerySchema, query ?? {});
+    return this.repo.boardLeads(filters, page, pageSize);
+  }
+
+  leadPitches(id: string): Promise<LeadPitch[]> {
+    return this.repo.leadPitches(parse(uuidSchema, id));
+  }
+
+  async addLeadPitch(id: string, body: unknown): Promise<LeadPitch[]> {
+    const customerId = parse(uuidSchema, id);
+    await this.repo.addLeadPitch(customerId, parse(leadPitchAddSchema, body));
+    return this.repo.leadPitches(customerId);
   }
 
   // -------------------------------------------------------------------------

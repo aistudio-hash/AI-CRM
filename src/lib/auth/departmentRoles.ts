@@ -28,6 +28,13 @@ export function registerUnifiedDepartments(departments: readonly { slug: string;
 /** Departments whose forms offer only Department Head / Team Lead / Team Member, the one General team and no side. */
 export const hasPlainRolesOnly = (slug?: string | null): boolean => hasNoSalesSupport(slug) || isUnifiedDepartment(slug);
 
+/**
+ * Does the department do Sales work: it has a Sales team, or one team for Sales and Support together (International, Reseller). Not the Design Studios:
+ * Amuwa Design Studio still has its old Sales team, but nobody there has a Sales role. The database decides the same way (private.department_has_sales).
+ */
+export const departmentHasSales = (slug: string | null | undefined, teams: readonly { division: TeamDivision | string }[]): boolean =>
+  !hasNoSalesSupport(slug) && (isUnifiedDepartment(slug) || teams.some(t => t.division === 'SALES'));
+
 const PLAIN_ROLES: readonly string[] = ['DEPARTMENT_HEAD', 'TEAM_HEAD', 'TEAM_MEMBER'];
 
 /** The role choices of the Add Team Member form for this department (the order of `choices` is kept). */

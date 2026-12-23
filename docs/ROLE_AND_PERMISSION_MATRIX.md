@@ -183,4 +183,62 @@ person who changed team stays on the tasks they already had. The task was visibl
 | Read leads, activities, departments, employees through `/api/v1/sales-automation` | no (uses the CRM) | no | no | no | only the Sales departments ticked for its key; read only |
 | See an employee's e-mail in the feed | sets "share employee e-mail" per integration | — | — | — | only when the Managing Director allowed it |
 | Support-owned customers, other departments, other CEOs' departments | — | — | — | — | never |
+| Switch "lead upload" on or off for a key (migration 20270527000100) | yes | no | no | no | no (off by default for every key) |
+| Upload leads from a Google Sheet (`POST /leads/bulk`, docs/SALES_LEADS_SHEETS_UPLOAD.md) | no (uses Upload Leads) | no | no | no | only a key that has lead upload ON, only into its ticked departments; the lead goes to an active Sales employee of that department, else the Sales Department Head |
+| Read the import history and the failed rows of an upload | — | — | — | — | only the key that made the upload |
 
+### Customer interest and sales pitch on a lead (migration 20270528000100, docs/SALES_SERVICE_INTEREST_PITCH.md)
+
+All of it is read and written through database functions that check the lead with the same rule as the lead itself (`can_access_customer`): the
+owner, the Team Lead who sees that owner, the Department Head of the department, the Managing Director. Anyone else gets "not found".
+
+| Capability | Managing Director | Department Head | Team Lead | Team Member (owner) | Anyone else (another member, Support, Accounts, clients) |
+| --- | --- | --- | --- | --- | --- |
+| Read a lead's interests and pitches | yes | own department | own team's leads | own leads | no (404) |
+| Note package, price told, billing, quantity, remarks; set Interested / Quoted | yes | own department | own team's leads | own leads | no |
+| Record a pitch (append only, never edited or deleted) | yes | own department | own team's leads | own leads | no |
+| Set Purchased or Activated by hand | no, never | no | no | no | no: Purchased follows Accounts, Activated follows Support |
+| Change anything once the lead is converted (onboarding or customer) | no | no | no | no | no (409) |
+| Create or change a service package | yes | no | no | no | no |
+
+### Sales stage and stage history on a lead (migration 20270529000100, docs/SALES_STAGE_HISTORY.md)
+
+Read and written through `lead_stage` and `lead_stage_set`, which check the lead with `can_access_customer`. The history table has no grant.
+
+| Capability | Managing Director | Department Head | Team Lead | Team Member (owner) | Anyone else (another member, Support, Accounts, clients) |
+| --- | --- | --- | --- | --- | --- |
+| Read the stage and its history | yes | own department | own team's leads | own leads | no (404) |
+| Move a lead between the open stages | yes | own department | own team's leads | own leads | no |
+| Mark a lead Lost (reason required) and reopen it (note required) | yes | own department | own team's leads | own leads | no |
+| Set Won by hand | no, never | no | no | no | no: Won follows Accounts |
+| Change the stage while Accounts has the lead, or after conversion | no | no | no | no | no (409) |
+
+### Pipeline overview and stage board (migration 20270604000100, docs/SALES_PIPELINE_BOARD.md)
+
+Read only, through `sales_pipeline_overview` and `sales_pipeline_leads`; the scope is applied on the row, with the same rule as the lead itself.
+
+| Capability | Managing Director | Department Head | Team Lead | Team Member | Anyone else (Support, Accounts, clients) |
+| --- | --- | --- | --- | --- | --- |
+| Counts per stage, follow-ups due, the lead cards | every department | own department | own and own members' leads | own leads | nothing (empty; clients refused) |
+| Employee-wise and department-wise counts | yes | own department | own team | own row only | nothing |
+| List the active packages | yes (also inactive) | yes | yes | yes | any signed-in employee |
+
+### Pipeline reports (migration 20270606000100, docs/SALES_PIPELINE_REPORTS.md)
+
+Read only, through `sales_pipeline_report`; the lead reports use the same row source and scope as the board.
+
+| Capability | Managing Director | Department Head | Team Lead | Team Member | Anyone else (Support, Accounts, clients) |
+| --- | --- | --- | --- | --- | --- |
+| Conversion, service, package, follow-up, lost-reason and source reports | every department | own department | own and own members' leads | own leads | nothing (empty; clients refused) |
+| CEO-wise pipeline | yes | no (`restricted`) | no | no | no |
+| Google Sheets import history | every import | own department's imports | no (`restricted`) | no (`restricted`) | no |
+
+### Sales Motivation settings (migration 20270608000100, docs/SALES_MOTIVATION.md)
+
+Stage 1 has no screen: only database functions. Points and notices are written by the server only.
+
+| Capability | Managing Director | Department Head | Team Lead | Sales Team Member | Anyone else |
+| --- | --- | --- | --- | --- | --- |
+| Switch the system on, set targets, points rules, quiet hours, limits | yes (audited) | no | no | no | no |
+| Earn points and receive motivation notices | no | no | no | yes: Telecaller, Business Associate, Business Partner, Sales Executive (not Influencer, Visit Sales) | never (Support, Technical, Accounts, HR...) |
+| Read or write the points tables directly | no | no | no | no | no (no grant: functions only) |

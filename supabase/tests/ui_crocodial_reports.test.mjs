@@ -51,9 +51,14 @@ const total = (ps) => { const ok = ps.filter(p => p.available); const s = f => o
 function reportFor(q) {
   const division = q.get('division'), designation = q.get('designation'), profile = q.get('profileId');
   if (state.empty) return { from: q.get('from'), to: q.get('to'), timezone: 'Asia/Kolkata', generatedAt: now, filters: {}, caller: { id: 'h', name: 'Ravi Mehta', designation: 'DH', designationName: 'Department Head' }, hasData: false, sections: [] };
-  let salesPeople = [person('p1', 'Anita Shah', 'Team Lead', 'TEAM_HEAD', 1), person('p2', 'Bharat Joshi', 'Team Member', 'TEAM_MEMBER', 2),
-    person('p3', 'Chetan Rao', 'Team Member', 'TEAM_MEMBER', 0, { available: false, calls: null, followups: null, lastSyncAt: null, stale: true }), person('p4', 'Old Data', 'Team Member', 'TEAM_MEMBER', 1, { stale: true })];
-  let supportPeople = [person('p5', 'Deepa Nair', 'Team Member', 'TEAM_MEMBER', 3, { division: 'SUPPORT' })];
+  // the Sales job role is kept apart from the hierarchy: the Team Lead is a Sales Executive, the members are a Business Associate and a Telecaller (20270602000100)
+  const jobRole = q.get('jobRole');
+  let salesPeople = [person('p1', 'Anita Shah', 'Team Lead', 'TEAM_HEAD', 1, { jobRole: 'SALES_EXECUTIVE' }), person('p2', 'Bharat Joshi', 'Team Member', 'TEAM_MEMBER', 2, { jobRole: 'BUSINESS_ASSOCIATE' }),
+    person('p3', 'Chetan Rao', 'Team Member', 'TEAM_MEMBER', 0, { jobRole: 'TELECALLER', available: false, calls: null, followups: null, lastSyncAt: null, stale: true }), person('p4', 'Old Data', 'Team Member', 'TEAM_MEMBER', 1, { jobRole: 'BUSINESS_ASSOCIATE', stale: true })];
+  let supportPeople = [person('p5', 'Deepa Nair', 'Team Member', 'TEAM_MEMBER', 3, { division: 'SUPPORT', jobRole: null })];
+  // Support's Customers Approached (20270603000100): the period has it; the days of the fake Weekly answer do not (N/A, never 0)
+  supportPeople[0].calls = { ...supportPeople[0].calls, incoming: 5, missed: 2, customersApproached: 4 };
+  if (jobRole) { salesPeople = salesPeople.filter(p => p.jobRole === jobRole); supportPeople = supportPeople.filter(p => p.jobRole === jobRole); }
   if (designation) { salesPeople = salesPeople.filter(p => p.role === designation); supportPeople = supportPeople.filter(p => p.role === designation); }
   if (profile) { salesPeople = salesPeople.filter(p => p.profileId === profile); supportPeople = supportPeople.filter(p => p.profileId === profile); }
   const sec = (name, id, div, people, hash) => ({ departmentId: id, departmentName: name, division: div, connectedEmployees: people.length, unavailable: people.filter(p => !p.available).length,
@@ -98,6 +103,13 @@ function list(q) {
   const size = Number(q.get('pageSize') || 25), page = Number(q.get('page') || 1);
   return { total: items.length, page, pageSize: size, items: items.slice((page - 1) * size, page * size) };
 }
+const PM = {
+  TELECALLER: { calls: 120, callSeconds: 5400, hotLeads: 7, demosScheduled: 4, demosAttempted: 3 },
+  BUSINESS_ASSOCIATE: { connectedCalls: 60, leads: 25, callSeconds: 7300, demosGiven: 9, proposalsSent: 6, followUps: 31, amountProposed: 450000, amountReceived: 125000 },
+  SALES_EXECUTIVE: { uniqueVisits: 40, demos: 5, shopsCovered: 33, proposalsSent: 3, amountProposed: 90000, amountReceived: 25000 }
+};
+const perfOf = id => { const p = hrActivity(new URLSearchParams({ from: '2026-12-01', to: '2026-12-01' })).sections.flatMap(x => x.people).find(x => x.profileId === id);
+  return p && p.jobRole ? { profileId: id, name: p.name, designation: p.jobRole, departmentId: MP, departmentName: 'M Pillar Corporation', teamName: 'Team A', metrics: PM[p.jobRole] } : null; };
 async function api(req, res, body) {
   const u = new URL(req.url, 'http://x');
   const p = u.pathname.replace(/^\/api\/v1/, '');
@@ -111,8 +123,27 @@ async function api(req, res, body) {
   if (p === '/crocodial/hr/options') return state.hrForbidden ? err(res, 'FORBIDDEN', 403, 'You cannot open Crocodial activity.') : ok(res, { departments: [{ id: MP, name: 'M Pillar Corporation', divisions: ['SALES', 'SUPPORT'] }, { id: DG, name: 'Digitree Infotech', divisions: ['SALES'] }] });
   if (p === '/crocodial/hr/activity') return state.hrForbidden ? err(res, 'FORBIDDEN', 403, 'You cannot open Crocodial activity.') : ok(res, hrActivity(q));
   if (p === '/crocodial/hr/employee') { const e = hrEmployee(q); return e ? ok(res, e) : err(res, 'NOT_FOUND', 404, 'Employee not found.'); }
+  if (p === '/crocodial/hr/employee/daily') {
+    const e = hrEmployee(q);
+    if (!e) return err(res, 'NOT_FOUND', 404, 'Employee not found.');
+    const days = []; for (let t = Date.parse(q.get('from')); t <= Date.parse(q.get('to')); t += 86400000) days.push(new Date(t).toISOString().slice(0, 10));
+    const c = n => ({ made: n, connected: n, notConnected: 0, unknownStatus: 0, connectRate: n ? 100 : null, talkSeconds: n * 60, uniqueNumbers: n, incoming: 0, missed: 0 });
+    return ok(res, { person: { ...e.person, calls: { ...e.person.calls, uniqueNumbers: 5 } }, from: e.from, to: e.to, timezone: e.timezone, generatedAt: e.generatedAt, caller: e.caller,
+      days: days.map((d, i) => ({ date: d, calls: c(i === days.length - 1 ? 0 : 2), followups: { scheduled: 2, completed: 1, pending: 1, overdue: 0, completionRate: 50 } })) });
+  }
   if (p === '/crocodial/hr/pdf') return ok(res, { fileName: q.get('departmentId') ? 'Crocodial-Activity-M-Pillar-Corporation-Sales-2026-12-12-to-2026-12-12.pdf' : 'Crocodial-Activity-Report-2026-12-12-to-2026-12-12.pdf', contentBase64: PDF.toString('base64') });
   if (p === '/crocodial/hr/employee/pdf') return ok(res, { fileName: 'Crocodial-Activity-Anita-Shah-2026-12-12-to-2026-12-12.pdf', contentBase64: PDF.toString('base64') });
+  // the Employee Performance report: the figures of the employee's JOB ROLE only (the same functions HR > Employee Performance reads)
+  if (p === '/employee-performance/report' || p === '/employee-performance/daily') {
+    const e = perfOf(q.get('profileId'));
+    if (p === '/employee-performance/daily') {
+      const days = []; for (let t = Date.parse(q.get('from')), i = 0; t <= Date.parse(q.get('to')); t += 86400000, i++) days.push({ date: new Date(t).toISOString().slice(0, 10), metrics: i % 2 ? Object.fromEntries(Object.keys(PM[e.designation]).map(k => [k, 0])) : PM[e.designation] });
+      return ok(res, { from: q.get('from'), to: q.get('to'), timezone: 'Asia/Kolkata', generatedAt: now, caller: { id: 'hr', name: 'Hema HR' }, hasData: true, employee: e, days });
+    }
+    return ok(res, { from: q.get('from'), to: q.get('to'), timezone: 'Asia/Kolkata', generatedAt: now, filters: {}, caller: { id: 'hr', name: 'Hema HR' }, hasData: !!e, departments: [],
+      sections: e ? [{ departmentId: MP, departmentName: e.departmentName, designation: e.designation, employeeCount: 1, employees: [e], totals: e.metrics, unavailable: {} }] : [] });
+  }
+  if (p === '/employee-performance/pdf') return ok(res, { fileName: `Employee-Performance-${q.get('scope')}.pdf`, contentBase64: PDF.toString('base64') });
   if (p === '/crocodial/report/options') return ok(res, { departments: [{ id: MP, name: 'M Pillar Corporation', divisions: ['SALES', 'SUPPORT'] }], employees: [
     { id: 'p1', name: 'Anita Shah', designation: 'Team Lead', role: 'TEAM_HEAD', departmentId: MP, division: 'SALES' }, { id: 'p2', name: 'Bharat Joshi', designation: 'Team Member', role: 'TEAM_MEMBER', departmentId: MP, division: 'SALES' },
     { id: 'p5', name: 'Deepa Nair', designation: 'Team Member', role: 'TEAM_MEMBER', departmentId: MP, division: 'SUPPORT' }] });
@@ -244,9 +275,15 @@ try {
     check(hrq().from === today && hrq().to === today && await page.getByTestId('hr-side-support').isVisible(), `${label}: HR sees employees directly (today), Sales and Support in separate sections`);
     const hrSales = page.getByTestId('hr-side-sales');
     check(await hrSales.getByRole('heading', { name: /M Pillar Corporation/ }).isVisible(), `${label}: department by department`);
-    check((await hrSales.locator('thead th').allTextContents()).slice(0, 5).join('|') === 'Employee Name|Department|Designation|Activity Date|Actions', `${label}: the columns are Employee Name, Department, Designation, Activity Date, Actions`);
+    check((await hrSales.locator('thead th').allTextContents()).slice(0, 5).join('|') === 'Employee Name|Department|Job Role|Activity Date|Actions', `${label}: the columns are Employee Name, Department, Job Role, Activity Date, Actions`);
     const anita = hrSales.getByTestId('hr-employee-row').filter({ hasText: 'Anita Shah' });
-    check(/M Pillar Corporation/.test(await anita.innerText()) && /Team Lead/.test(await anita.innerText()) && /12 Dec 2026/.test(await anita.innerText()), `${label}: name, department, designation and the activity date (India date)`, await anita.innerText());
+    check(/M Pillar Corporation/.test(await anita.innerText()) && /Sales Executive/.test(await anita.getByTestId('hr-job-role').innerText()) && /12 Dec 2026/.test(await anita.innerText()), `${label}: name, department, JOB ROLE (a Team Lead who is a Sales Executive) and the activity date (India date)`, await anita.innerText());
+    const roleOf = async n => (await hrSales.getByTestId('hr-employee-row').filter({ hasText: n }).getByTestId('hr-job-role').innerText()).split('\n')[0].trim();
+    check(await roleOf('Anita Shah') === 'Sales Executive' && await roleOf('Bharat Joshi') === 'Business Associate' && await roleOf('Chetan Rao') === 'Telecaller', `${label}: the table lists the operational job role of each Sales employee`);
+    check(await page.getByRole('combobox', { name: /^Designation/ }).count() === 0, `${label}: there is no hierarchy Designation dropdown for Sales`);
+    const jobSel = page.getByRole('combobox', { name: /^Job Role/ });
+    const jobOpts = await jobSel.evaluate(el => [...el.querySelectorAll('option')].map(o => o.textContent));
+    check(jobOpts.join('|') === 'All Job Roles|Telecaller|Business Associate|Sales Executive' && !jobOpts.some(o => /Department Head|Team Lead|Team Member/.test(o)), `${label}: the Job Role dropdown: All Job Roles, Telecaller, Business Associate, Sales Executive (no Department Head / Team Lead / Team Member)`, jobOpts);
     check(/Not synced yet/.test(await hrSales.getByTestId('hr-employee-row').filter({ hasText: 'Chetan Rao' }).innerText()), `${label}: someone never synced is "Not synced yet", not a made-up date`);
     check(await anita.getByRole('button', { name: /View activity of Anita Shah/ }).isVisible() && await anita.getByRole('button', { name: /Download PDF of Anita Shah/ }).isVisible(), `${label}: View Activity and Download PDF against each employee`);
     // periods: weekly / monthly / previous / custom
@@ -277,11 +314,29 @@ try {
     await page.waitForTimeout(400);
     check(hrq().departmentId === MP && hrq().division === 'SALES' && await page.getByTestId('hr-side-support').count() === 0, `${label}: choosing a department shows only that department's employees`, hrq());
     const [dlDept] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download Department Report' }).click()]);
-    const dpq = last('GET', '/crocodial/hr/pdf').query;
-    check(/Sales/.test(dlDept.suggestedFilename()) && dpq.departmentId === MP && dpq.division === 'SALES' && !dpq.profileId, `${label}: Download Department Report is that department's complete report`, dpq);
-    await page.getByRole('combobox', { name: /^Designation/ }).selectOption('TEAM_HEAD');
+    const dpq = last('GET', '/employee-performance/pdf').query;
+    check(/Employee-Performance-DEPARTMENT/.test(dlDept.suggestedFilename()) && dpq.departmentId === MP && dpq.scope === 'DEPARTMENT' && !dpq.profileId, `${label}: Download Department Report for Sales is the role-wise report (each job role in its own section)`, dpq);
+    await page.getByRole('combobox', { name: /^Job Role/ }).selectOption('SALES_EXECUTIVE');
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="hr-employee-row"]').length === 1);
+    check(hrq().jobRole === 'SALES_EXECUTIVE' && !hrq().designation && /Anita Shah/.test(await page.getByTestId('hr-employee-row').first().innerText()), `${label}: the Job Role filter asks for that job role (not a designation) and lists the Team Lead who is a Sales Executive`, hrq());
+    await page.getByRole('combobox', { name: /^Job Role/ }).selectOption('');
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="hr-employee-row"]').length > 1);
+    check(!hrq().jobRole, `${label}: All Job Roles sends no job-role filter`, hrq());
+    // opt-in screenshots (CROC_SHOT_DIR=<dir>): the filter bar with the Job Role dropdown open, and the table; synthetic names and figures only
+    if (process.env.CROC_SHOT_DIR && label.startsWith('desktop')) {
+      const { mkdirSync } = await import('node:fs');
+      mkdirSync(process.env.CROC_SHOT_DIR, { recursive: true });
+      await page.locator('label:has-text("Job Role") select').evaluate(el => { el.size = 4; el.style.height = '92px'; el.style.position = 'relative'; el.style.zIndex = '5'; });
+      await page.getByTestId('hr-employee-activity').screenshot({ path: `${process.env.CROC_SHOT_DIR}/crocodial-activity-job-role.png` });
+      await page.locator('label:has-text("Job Role") select').evaluate(el => { el.removeAttribute('size'); el.style.height = ''; });
+    }
+    // Support keeps the designation filter
+    await deptSel.selectOption(`${MP}|SUPPORT`);
+    await page.getByRole('combobox', { name: /^Designation/ }).waitFor();
+    check(await page.getByRole('combobox', { name: /^Job Role/ }).count() === 0, `${label}: a Support department is filtered by designation, not by job role`);
+    await page.getByRole('combobox', { name: /^Designation/ }).selectOption('TEAM_MEMBER');
     await page.waitForTimeout(400);
-    check(hrq().designation === 'TEAM_HEAD', `${label}: the designation filter`);
+    check(hrq().designation === 'TEAM_MEMBER' && !hrq().jobRole, `${label}: the Support designation filter`, hrq());
     await page.getByRole('combobox', { name: /^Designation/ }).selectOption('');
     await deptSel.selectOption('');
     await page.waitForTimeout(400);
@@ -299,12 +354,30 @@ try {
     await lb.getByRole('option', { name: 'All Employees' }).click();
     await page.waitForFunction(() => document.querySelectorAll('[data-testid="hr-employee-row"]').length > 1);
     check(true, `${label}: All Employees brings everyone back`);
-    // View Activity
+    // View Activity of a Sales Executive: the Sales Executive figures only, not the generic call figures
+    const crocBefore = calledWith('GET', '/crocodial/hr/employee').length;
     await anita.getByRole('button', { name: /View activity of Anita Shah/ }).click();
+    const seDlg = page.getByTestId('hr-employee-panel');
+    await seDlg.getByTestId('perf-role-figures').waitFor();
+    const seTxt = (await seDlg.getByTestId('perf-role-figures').innerText()).replace(/\s+/g, ' ');
+    check(['Total Unique Visits', 'Total Demos', 'Total Shops Covered', 'Total Proposals Sent', 'Total Amount Proposed', 'Total Amount Received'].every(l => new RegExp(l, 'i').test(seTxt))
+      && !/Total Calls|Connected Calls|Hot Leads|Outgoing|Connection %|Talk time/i.test(seTxt) && await seDlg.getByTestId('hr-employee-stats').count() === 0 && await seDlg.getByTestId('hr-employee-calls').count() === 0
+      && calledWith('GET', '/crocodial/hr/employee').length === crocBefore, `${label}: View Activity of a Sales Executive shows the Sales Executive parameters only (no call figures, no call log)`, seTxt);
+    check(last('GET', '/employee-performance/report').query.profileId === 'p1', `${label}: read through the Employee Performance report`);
+    if (process.env.CROC_SHOT_DIR && label.startsWith('desktop')) await seDlg.screenshot({ path: `${process.env.CROC_SHOT_DIR}/activity-sales-executive.png` });
+    await seDlg.getByRole('button', { name: 'Back to all employees' }).click();
+    await seDlg.waitFor({ state: 'detached' });
+    // View Activity of a Business Associate: the Business Associate figures, and the call log under them
+    const bharat = hrSales.getByTestId('hr-employee-row').filter({ hasText: 'Bharat Joshi' });
+    await bharat.getByRole('button', { name: /View activity of Bharat Joshi/ }).click();
     const dlg = page.getByTestId('hr-employee-panel');
     await dlg.getByTestId('hr-employee-calls').waitFor();
+    const baTxt = (await dlg.getByTestId('perf-role-figures').innerText()).replace(/\s+/g, ' ');
+    check(['Total Connected Calls', 'Total Leads', 'Total Call Duration', 'Total Demos Given', 'Total Proposals Sent', 'Total Daily Follow-ups', 'Total Amount Proposed', 'Total Amount Received'].every(l => new RegExp(l, 'i').test(baTxt))
+      && !/Hot Leads|Unique Visits|Shops Covered|Outgoing|Connection %/i.test(baTxt) && await dlg.getByTestId('hr-employee-stats').count() === 0, `${label}: View Activity of a Business Associate shows the Business Associate parameters only`, baTxt);
+    if (process.env.CROC_SHOT_DIR && label.startsWith('desktop')) await dlg.screenshot({ path: `${process.env.CROC_SHOT_DIR}/activity-business-associate.png` });
     const eq = last('GET', '/crocodial/hr/employee').query;
-    check(eq.profileId === 'p1' && eq.from === hrq().from && eq.to === hrq().to, `${label}: View Activity asks for that employee and the period on screen`, eq);
+    check(eq.profileId === 'p2' && eq.from === hrq().from && eq.to === hrq().to, `${label}: View Activity asks for that employee and the period on screen`, eq);
     const callsTxt = await dlg.getByTestId('hr-employee-calls').innerText();
     check((await dlg.getByTestId('hr-employee-calls').locator('thead th').allTextContents()).join('|') === 'Date and time|Type|Contact|Phone|Lead status|Duration|Status' && /XXXXXX1000/.test(callsTxt) && /1m 06s/.test(callsTxt)
       && /Connected/.test(callsTxt) && /Not connected/.test(callsTxt) && /Unknown/.test(callsTxt) && /Missed/.test(callsTxt) && /Incoming/.test(callsTxt) && /IST/.test(callsTxt), `${label}: every call with its time (India), type, masked number, duration and status`);
@@ -314,15 +387,76 @@ try {
     check(last('GET', '/crocodial/hr/employee').query.page === '2', `${label}: the next page is asked for`);
     check(await dlg.getByText('Follow-ups scheduled in this period (1)').isVisible() && /Call back/.test(await dlg.innerText()), `${label}: follow-ups are listed`);
     const [dlE] = await Promise.all([page.waitForEvent('download'), dlg.getByTestId('hr-employee-pdf').click()]);
-    check(/^Crocodial-Activity-Anita-Shah-.*\.pdf$/.test(dlE.suggestedFilename()) && last('GET', '/crocodial/hr/employee/pdf').query.profileId === 'p1', `${label}: Download PDF in the employee's panel saves that employee's PDF`);
+    check(/^Employee-Performance-INDIVIDUAL\.pdf$/.test(dlE.suggestedFilename()) && last('GET', '/employee-performance/pdf').query.profileId === 'p2' && last('GET', '/employee-performance/pdf').query.scope === 'INDIVIDUAL', `${label}: Download PDF in the employee's panel saves that employee's role-specific PDF`);
     await dlg.getByRole('button', { name: 'Back to all employees' }).click();
     await dlg.waitFor({ state: 'detached' });
+    // the Weekly view: a table with one row for each date and only the parameters of the employee's job role, the week's own totals, no individual call, and the single-page weekly PDF
+    await page.getByRole('button', { name: 'Weekly', exact: true }).click();
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="hr-employee-row"]').length > 0);
+    const ROLE_LABELS = { 'Anita Shah': ['Total Unique Visits', 'Total Demos', 'Total Shops Covered', 'Total Proposals Sent', 'Total Amount Proposed', 'Total Amount Received'],
+      'Bharat Joshi': ['Total Connected Calls', 'Total Leads', 'Total Call Duration', 'Total Demos Given', 'Total Proposals Sent', 'Total Daily Follow-ups', 'Total Amount Proposed', 'Total Amount Received'],
+      'Chetan Rao': ['Total Calls', 'Total Call Duration', 'Total Hot Leads', 'Total Demos Scheduled', 'Total Demos Attempted'] };
+    const headSets = [];
+    for (const [who, labels] of Object.entries(ROLE_LABELS)) {
+      await page.locator('[data-testid="hr-employee-row"]').filter({ hasText: who }).getByRole('button', { name: new RegExp(`View activity of ${who}`) }).click();
+      const wk = page.getByTestId('hr-employee-panel');
+      await wk.getByTestId('perf-daily-table').waitFor();
+      const heads = (await wk.getByTestId('perf-daily-table').locator('thead th').allTextContents()).map(x => x.trim().toLowerCase());
+      headSets.push(heads.join('|'));
+      check(heads.join('|') === ['Date', ...labels].map(x => x.toLowerCase()).join('|'), `${label}: the Weekly report of ${who} has the date and exactly their job role's parameters`, heads);
+      check(await wk.getByTestId('perf-daily-row').count() === 7 && await wk.getByTestId('perf-daily-total').count() === 1 && /Weekly Total/.test(await wk.getByTestId('perf-daily-total').innerText()), `${label}: ${who}: a row for each of the seven dates and the weekly total`);
+      const wq = last('GET', '/employee-performance/daily').query;
+      check(wq.profileId === calledWith('GET', '/employee-performance/daily').at(-1).query.profileId && (Date.parse(wq.to) - Date.parse(wq.from)) / 86400000 === 6, `${label}: ${who}: the week is asked for date by date`, wq);
+      check(await wk.getByTestId('hr-employee-calls').count() === 0 && await wk.getByTestId('hr-week-days').count() === 0 && !/XXXXXX|Outgoing calls|Connection %/i.test(await wk.innerText()), `${label}: ${who}: no individual call and no generic call cards in the Weekly view`);
+      const [dlW] = await Promise.all([page.waitForEvent('download'), wk.getByTestId('hr-employee-pdf').click()]);
+      const pq = last('GET', '/employee-performance/pdf').query;
+      check(/Weekly PDF/.test(await wk.getByTestId('hr-employee-pdf').innerText()) && pq.layout === 'weekly' && pq.scope === 'INDIVIDUAL' && pq.profileId === wq.profileId && dlW.suggestedFilename().endsWith('.pdf'), `${label}: ${who}: the Weekly PDF is the single-page role report`, pq);
+      if (process.env.CROC_SHOT_DIR && label.startsWith('desktop')) await wk.screenshot({ path: `${process.env.CROC_SHOT_DIR}/weekly-${who.split(' ')[0].toLowerCase()}.png` });
+      await wk.getByRole('button', { name: 'Back to all employees' }).click();
+      await wk.waitFor({ state: 'detached' });
+    }
+    check(new Set(headSets).size === 3, `${label}: the three job roles get three different Weekly reports`);
+    // a Support employee: the standard Crocodial figures plus the Support parameters, date by date with the week's own totals
+    const SUPPORT_LABELS = ['Total Outgoing Calls', 'Total Incoming Calls', 'Connected Calls', 'Not Connected Calls', 'Connection %', 'Total Call Duration', 'Unique Numbers', 'Customers Approached', 'Follow-ups', 'Missed Calls'];
+    {
+      await page.locator('[data-testid="hr-employee-row"]').filter({ hasText: 'Deepa Nair' }).getByRole('button', { name: /View activity of Deepa Nair/ }).click();
+      const sw = page.getByTestId('hr-employee-panel');
+      await sw.getByTestId('hr-support-week').waitFor();
+      const heads = (await sw.getByTestId('hr-support-week').locator('thead th').allTextContents()).map(x => x.trim());
+      check(heads.join('|') === ['Date', ...SUPPORT_LABELS].join('|'), `${label}: the Support Weekly report has the date and the Support parameters`, heads);
+      check(await sw.getByTestId('hr-support-week-row').count() === 7 && /Weekly Total/.test(await sw.getByTestId('hr-support-week-total').innerText()), `${label}: Support: a row for each of the seven dates and the weekly total`);
+      const tot = (await sw.getByTestId('hr-support-week-total').locator('td').allTextContents()).map(x => x.trim());
+      check(tot[1] === '30' && tot[2] === '5' && tot[8] === '4' && tot[10] === '2', `${label}: Support: the weekly total is the period's own figures (30 outgoing, 5 incoming, 4 customers approached, 2 missed)`, tot);
+      const day = (await sw.getByTestId('hr-support-week-row').first().locator('td').allTextContents()).map(x => x.trim());
+      check(day[8] === 'N/A', `${label}: Support: a date whose Customers Approached is not available says N/A, never 0`, day);
+      check(await sw.getByTestId('perf-daily-table').count() === 0 && await sw.getByTestId('hr-employee-calls').count() === 0, `${label}: Support: no job-role table and no individual call in the Weekly view`);
+      const [dlS] = await Promise.all([page.waitForEvent('download'), sw.getByTestId('hr-employee-pdf').click()]);
+      const sq = last('GET', '/crocodial/hr/employee/pdf').query;
+      check(sq.profileId === 'p5' && sq.layout === 'daily' && dlS.suggestedFilename().endsWith('.pdf'), `${label}: Support: the Weekly PDF is the Crocodial weekly report of that employee`, sq);
+      if (process.env.CROC_SHOT_DIR && label.startsWith('desktop')) await sw.screenshot({ path: `${process.env.CROC_SHOT_DIR}/weekly-support.png` });
+      await sw.getByRole('button', { name: 'Back to all employees' }).click();
+      await sw.waitFor({ state: 'detached' });
+    }
+    await page.getByRole('button', { name: 'Daily', exact: true }).click();
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="hr-employee-row"]').length > 0);
+    {
+      // Support, Daily: the ten figures as cards, and the detailed call history under them
+      await page.locator('[data-testid="hr-employee-row"]').filter({ hasText: 'Deepa Nair' }).getByRole('button', { name: /View activity of Deepa Nair/ }).click();
+      const sd = page.getByTestId('hr-employee-panel');
+      await sd.getByTestId('hr-support-figures').waitFor();
+      const txt = await sd.getByTestId('hr-support-figures').innerText();
+      check(SUPPORT_LABELS.every(l => txt.toLowerCase().includes(l.toLowerCase())) && /Customers Approached\s*4/i.test(txt) && /Missed Calls\s*2/i.test(txt), `${label}: Support Daily view shows every Support parameter`, txt);
+      check(await sd.getByTestId('hr-employee-stats').count() === 0 && await sd.getByTestId('hr-employee-calls').isVisible(), `${label}: Support: no duplicate generic cards, and the call history is kept`);
+      if (process.env.CROC_SHOT_DIR && label.startsWith('desktop')) await sd.screenshot({ path: `${process.env.CROC_SHOT_DIR}/daily-support.png` });
+      await sd.getByRole('button', { name: 'Back to all employees' }).click();
+      await sd.waitFor({ state: 'detached' });
+    }
     // PDFs from the list
     const [dlR] = await Promise.all([page.waitForEvent('download'), anita.getByRole('button', { name: /Download PDF of Anita Shah/ }).click()]);
-    check(/^Crocodial-Activity-Anita-Shah-/.test(dlR.suggestedFilename()) && last('GET', '/crocodial/hr/employee/pdf').query.from === hrq().from, `${label}: Download PDF against an employee`);
+    check(/^Employee-Performance-INDIVIDUAL/.test(dlR.suggestedFilename()) && last('GET', '/employee-performance/pdf').query.from === hrq().from && last('GET', '/employee-performance/pdf').query.profileId === 'p1', `${label}: Download PDF against a Sales employee is the role-specific report`);
     const [dlD] = await Promise.all([page.waitForEvent('download'), hrSales.getByRole('button', { name: /M Pillar Corporation Sales department PDF/ }).click()]);
-    const dq = last('GET', '/crocodial/hr/pdf').query;
-    check(/Sales/.test(dlD.suggestedFilename()) && dq.departmentId === MP && dq.division === 'SALES', `${label}: a department PDF for one side`, dq);
+    const dq = last('GET', '/employee-performance/pdf').query;
+    check(/Employee-Performance-DEPARTMENT/.test(dlD.suggestedFilename()) && dq.departmentId === MP && dq.scope === 'DEPARTMENT', `${label}: a Sales department PDF is the role-wise report`, dq);
     const [dlC] = await Promise.all([page.waitForEvent('download'), page.getByTestId('hr-consolidated-pdf').click()]);
     const cq = last('GET', '/crocodial/hr/pdf').query;
     check(/^Crocodial-Activity-Report-/.test(dlC.suggestedFilename()) && !cq.departmentId && !cq.division, `${label}: the all-departments report for everything in view`, cq);

@@ -135,6 +135,29 @@ Each entry: **Problem** / **Where** / **Cause** / **What did not work** (if anyt
 - **Prevention:** a read function that many roles call should not depend on the caller's table and column grants. When a refusal has no
   reason text, look for a missing grant first.
 
+## Sales job role is not the hierarchy role
+
+* **Trap (verified, 2026-12):** `profiles.sales_sub_role` exists only for a Team Member of a Sales team: the profiles trigger clears it for everyone else. So a Team Lead
+  could not be a Sales Executive, and a report filtered by `profiles.role` (Department Head / Team Lead / Team Member) listed Sales by the wrong thing. The operational
+  job role is `private.job_role_of(...)` (Team Member: from `sales_sub_role`; Team Lead / Department Head: `profiles.job_role`, migration `20270602000100`).
+  Never filter or label a Sales report by `profiles.role`; see `docs/SALES_TEAM_JOB_ROLES.md`.
+* **Trap (verified, 2026-12): a rule that takes the side from the team forgets the Department Heads.** They have no team, so `job_role_of` answered "none" for every
+  head, even with a job role stored: the value was written, audited and never shown. Test a rule about people with a head, a head with no side set, and a CEO.
+* **Trap: two columns for one idea lose the value at the border.** A Team Member's job role is `sales_sub_role` and a Team Lead's is `job_role`; the promotion cleared
+  the first and filled neither. A `before update` trigger (`profiles_job_role`, `20270609000100`) carries it on every path, instead of each function that promotes.
+* **Trap: a second request that repeats what the database does by itself.** The dialog first sent the job role after every promotion. Between the deployment and the
+  migration that second request fails, so every promotion of a Sales Team Member would have ended in an error. Send only what the person changed.
+* **Trap: a rule about who may be GIVEN a value also stops it from being taken away.** Values written by SQL, or left by a transfer, then stay on people whom no
+  screen can correct. Check the target when giving; let removing pass.
+* **Trap: "the department has a Sales team" is not "the department does Sales".** International and Reseller do Sales in one General team, and Amuwa Design Studio
+  still has an old Sales team without Sales roles. Ask `private.department_has_sales` / `departmentHasSales`.
+* **Pattern: a notification type of its own when nothing on the dashboard changes.** `ROLE_CHANGED` reloads the person's open CRM (`PLACEMENT_CHANGE_TYPES`).
+* **Pattern: read a new column on a list by repeating the read without it on `42703`** (`withJobRole` in `ProfileRepository.ts`), so the list works on a database
+  where the migration has not been run, and the screen can tell "no value" (`null`) from "not known" (absent).
+* **Pattern: SQL tests that re-run an older migration restore its function bodies and can leave the old overload next to a new one** (a new default argument is a
+  new signature). The newer migration drops the old signature, so test files that `\i` an old migration (`crocodial_activity_reports_test`, `employee_performance_test`,
+  `hr_sync_daily_reports_test`) re-run the newer one after it.
+
 ## Process and tooling
 
 ### L-17 The unit suite was not in CI, and CI can be silently off
@@ -420,6 +443,11 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
   creation times sets `session_replication_role = replica` for one statement (scratch database only).
 * **Observation (not changed here).** `customer_code` is `'CUS-' || lpad(nextval(...)::text, 5, '0')`: `lpad` TRUNCATES, so from the 100,000th customer
   the code is cut to five digits (`CUS-10000`) and collides with an earlier customer. Found while loading 200,000 test customers. Open question for the owner: widen the code before the customer count nears 100,000.
+* **Trap: a migration that changes a function's argument list breaks every older test that re-runs an older migration.** `create or replace function` with a different
+  argument list creates an *overload*, it does not replace. `20270525000100` replaced `recharge_rm_choices()` and `recharge_rm_report(...)` with versions that take one more
+  argument (it drops the old ones first), so a test that `\i`s `20270522`/`20270524` after it would bring the old signatures back and PostgREST would see two functions of one name.
+  The older recharge tests now re-run the later migrations too (22, 24, 25), and their privilege checks use the new signatures. Verified on a scratch database; known limit:
+  pasting an older recharge migration after a newer one on a live database has the same effect, so run them in order.
 
 
 ### L-42 A span inside a heading does not take the heading's font, and the first animation frame can run time backwards (verified, `ui_proposal_site.test.mjs` and screenshots)
@@ -445,3 +473,83 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
   A Meet link that came late, or a webhook that answered 503 ("try again in 10 minutes"), therefore waited until the next morning, often after
   the demo. The document said a 5-minute run sent it; the 5-minute route ran reminders only.
 * **Rule:** a retry delay in minutes needs a run every few minutes. `/internal/attendance/reminders` now retries the Google sync and the demo messages.
+
+### Sales leads from a Google Sheet: an integration that writes (verified, 2026-12-19)
+
+* **Pattern: a key that must write acts as a person, for one transaction.** The bulk function sets `request.jwt.claims` (`set_config(..., true)`) to the
+  Sales Department Head of the row's department, exactly as `private.sheet_sync_act_as` does, then calls the existing `lead_upload_evaluate`,
+  `create_lead` and `lead_upload_finish`. No permission rule was copied: owner eligibility, duplicates, department, attribution and notifications
+  are the existing ones, so they cannot drift. The cost: a department without an active Sales Department Head cannot receive uploads (refused row by
+  row with that reason).
+* **Trap: widening a read-only key by shipping a write endpoint.** Keys already handed to other teams were read only. Write is a separate column
+  (`allow_lead_upload`, default false) the Managing Director switches per key; the function checks it itself, not only the route.
+* **Pattern: idempotency that survives a split request.** One request can span departments, and each department needs its own actor and lock, so the
+  stored unit is `(integration, batch_id, department)` (unique index with `coalesce(department_id, zero uuid)` because a null does not collide).
+  The replay returns the stored rows; the stored content hash makes "same id, different rows" a 409.
+* **Trap: the Add Lead mobile rule rejects invented numbers.** `mobileProblem` refuses numbers such as `9000000001` as "not a real mobile": use
+  realistic synthetic numbers (`98765 43211`) in API and unit tests (the SQL layer only checks the shape).
+* **Trap: spreadsheet cells.** A CSV cell that starts with `=`, `+`, `-` or `@` runs as a formula when opened; `csvCell` writes it as text. Sheet cells
+  come from `getDisplayValues()` so a mobile number is never `9.0E+9`.
+* **Testing an Apps Script without Google:** load the `.gs` text in `node:vm` with fakes for `SpreadsheetApp`, `UrlFetchApp`, `PropertiesService`,
+  `LockService` and `Utilities` (`sales_leads_bulk_unit.test.ts`). It proves the logic, the request shapes and the retry; it does **not** prove
+  Google's runtime, quotas or consent screen.
+
+### Sales pipeline Phase 2: interest and pitch next to workflows that already own the same facts (verified, 2026-12-19)
+
+* **Decision: derive a status that another workflow already owns, do not copy it.** The spec lists four states per service (interested, quoted,
+  purchased, activated). Purchased is "the lead passed Accounts" (`lifecycle_stage` ONBOARDING or CUSTOMER) and activated is
+  `customer_services.activation_confirmed_at`. `lead_interests` computes them on read, so no handover, payment or subscription function was
+  edited and the two can never disagree. Only INTERESTED and QUOTED are stored (a check constraint), and Sales cannot write the others.
+* **Trap: `customer_services` already carries plan, price and duration for the subscription** (`20261101000100`, `20261210000200`). The new
+  interest row holds only the pre-sale facts (package, price told, billing, quantity, remarks); it has no duration or activation columns.
+* **Pattern: a per-lead detail table read only through a function.** RLS on, no grant and no policy, the function calls
+  `private.can_access_customer` once, not per row (the policy-per-row shape is the known slow one, `DATABASE_GUIDE.md` §5).
+* **Trap: the test helper tables are not readable by `anon`.** A SQL test that switches to `set role anon` cannot read its own temp table of
+  ids; use a literal id there (the refusal comes before the function runs).
+* **Trap: invented fixtures collide in the full run.** A mobile number such as `9876541103` or a lead name prefix can exist in another suite's
+  data. Count only inside your own departments, and name a fixture lead so it does not match a `like 'Your prefix%'` count in the same test.
+* **Decision: compute a status that other workflows already move, do not store a second copy.** The 11 sales stages are `private.sales_stage_of(...)`
+  over `lifecycle_stage`, `lead_status`, the owner's role and one nullable `customers.sales_stage`; a stored stage counts only while it agrees with
+  `lead_status`. The lead form, assignment, the sheet upload and Accounts keep working and are all recorded by one AFTER trigger that compares the
+  computed stage before and after, so no existing function was edited.
+* **Trap: nothing in the app set `lifecycle_stage = 'LOST'` before Phase 3.** The value existed (screens map it) but no function wrote it.
+  `private.tg_customers_lifecycle_guard` lets `lead_status` change only while the customer is a lead, and on insert only LEAD or CUSTOMER.
+* **Trap: a plain `update customers set owner_id` in a SQL test as superuser fails** ("You cannot assign customers to this user"): the ownership
+  trigger reads the signed-in person. Switch to `authenticated` and `test.login` the head who would do it.
+* **Pattern: pass a reason to a trigger with `set_config('crm.x', v, true)`** (transaction-local) from the function that updates, and read it with
+  `current_setting('crm.x', true)` in the trigger; reset it afterwards so a later statement in the same transaction is not tagged.
+* **Pattern: a scoped row source for a read model.** `private.sales_pipeline_rows(filters jsonb)` (security definer, no grant) holds the caller's scope
+  written on the row (the role, department, team and id looked up once as initplans, as `customer_pipeline_counts` does) and the filters; the public
+  functions only aggregate or page over it. One place decides who sees what, and the board cannot disagree with the lead page.
+* **Trap: per-group sub-selects over a CTE are quadratic.** The first overview scanned `rows` once per employee (five sub-selects each); one grouped
+  pass (`group by owner, department, stage`, then re-grouped) took it from about 320 to 170 ms at 30,000 leads and does not grow with the number of employees.
+* **Trap: customers Support imported are `CUSTOMER` rows too.** A "Won" count over `lifecycle_stage in ('ONBOARDING','CUSTOMER')` counts them; restrict to
+  `coalesce(acquisition_division, 'SALES') = 'SALES'`. In a SQL test, make one with `app.attribution_edit = '1'` (a Support member cannot own a customer).
+* **Trap: a superuser SQL test inherits the last `test.login`.** After `reset role` the JWT claims remain, so an `insert into customers` is checked as that
+  person ("You cannot assign customers to this user"). Clear `request.jwt.claims`, or set it to the owner, before the insert.
+* **Trap: a browser test of a filter bar has to open the phone fold first.** `PhoneFold` hides the filters below 768 px; click its toggle before `selectOption`.
+* **Trap: a lead's services are `customer_services`, not `lead_service_interests`.** The form's services live in `customer_services`; the interest table
+  holds only what Sales saved (status, package, price). A report over the interest table alone misses every lead nobody has edited (3 of 7 in the test).
+  Join the two as `public.lead_interests` does (`coalesce(i.status, 'INTERESTED')`).
+* **Trap: the pitch screen refuses a follow-up date in the past, a missed-follow-up report needs one.** `lead_pitch_add` raises "Choose a follow-up date from
+  now to a year ahead". In a SQL test insert the history rows directly, with explicit `created_at` so "a later entry exists" is deterministic.
+* **Trap: a CEO cannot be a second Sales head of the department they supervise.** The one-Sales-head trigger refuses it; give the CEO their own home
+  department and grant the supervised one in `operations_head_departments` (that is how a real CEO is set up).
+* **Pattern: one read function per report family, named by the caller.** `sales_pipeline_report(report, filters)` answers nine reports from the scoped row
+  source of the board; a role that may not see one gets `restricted: true` and no rows (a stable answer the screen can explain), not an error.
+* **Trap: a hidden filter must not stay active.** A date set on the follow-up report kept being sent (and counted) on the others while its field was
+  hidden; the browser test caught it. Send and count only the filters the current view shows.
+* **Trap: a browser test of a table report waits on text that also exists in a filter `<option>`.** `getByText('Referral')` resolves to the hidden option
+  first; wait inside the table (`getByTestId('report-table').getByText(...)`).
+* **Trap: a debounce that resets the page fires on opening, too.** `SalesRoleSection` ran `setTerm(search); setPage(1)` 300 ms after it mounted, with the same
+  empty search, so a "Next page" clicked in the first 300 ms went back to page 1 (and `ui_sales_role_dashboards` failed about half its runs, on `main` too).
+  Reset the page only when the applied search text differs from the last one applied.
+* **Trap: `private.notify` and `notify_once` skip a notice whose recipient is the signed-in user.** Fine for "a manager did something to you", wrong for a notice about the person's
+  own action (their demo, their call): nothing is sent and nothing fails. Write the `notifications` row directly (as `private.sm_emit` does) and test it with the recipient logged in.
+* **Trap in SQL tests: a sub-select in the same statement cannot see the row a function inserts in that statement.** `select f() is null and (select ... from t where key = 'x') = 'y'`
+  is null, so the check fails for the wrong reason. Make the call and the check two statements.
+* **Trap: `array_agg` of no rows is null, so `coalesce(that, old_value)` silently ignores an empty list.** Validate "empty list" before the update (a rule with no roles was accepted and did nothing).
+* **Trap: `case x when null` never matches.** Use `when x is null`. (It would have made every Sales Executive "not eligible".)
+* **Pattern: an append-only ledger with `before update` raising, a unique `dedupe_key` and `insert ... on conflict do nothing`,** so retries, triggers and cron replays award and send nothing twice;
+  a mistake is a reversal row (`reverses_id` unique: reversed once). Deletes stay possible so a deleted profile still cascades.
+* **Pattern: a clock you can pass in.** `sm_emit(..., p_at)` takes the time of the event, so the quiet hours, the cooldown and the India day are tested at exact instants and in a UTC session.

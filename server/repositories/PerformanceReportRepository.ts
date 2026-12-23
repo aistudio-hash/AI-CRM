@@ -13,7 +13,14 @@ export class PerformanceReportRepository {
   demoMeetings(q: PerfReportQuery) {
     return this.rpc<PerfDemoMeetings>('perf_demo_meetings', { p_from: q.from, p_to: q.to, p_department: q.departmentId ?? null, p_designation: q.designation ?? null, p_profile: q.profileId ?? null });
   }
+  /** 20270526000100: every person the caller may see, whatever their designation */
+  optionsAll() { return this.rpc<PerfOptions>('perf_options_all'); }
   report(q: PerfReportQuery) {
     return this.rpc<PerfReport>('perf_report', { p_from: q.from, p_to: q.to, p_department: q.departmentId ?? null, p_designation: q.designation ?? null, p_profile: q.profileId ?? null });
+  }
+  /** 20270526000100: perf_report, with one chosen employee reported as the job role HR chose (or their own designation, or none) */
+  reportAs(q: PerfReportQuery) {
+    return this.rpc<PerfReport>('perf_report_as', { p_from: q.from, p_to: q.to, p_department: q.departmentId ?? null, p_designation: q.designation ?? null,
+      p_profile: q.profileId ?? null, p_as: q.reportAs ?? null });
   }
 }
