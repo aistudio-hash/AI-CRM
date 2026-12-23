@@ -14,8 +14,9 @@ import { isStaging } from '../security/stagingGuard.js';
  *   dry_run  (default) each message is decided and logged as "would send"; nothing leaves the server.
  *   live     sent, and only for a template the settings mark approved. AUTOMATION_TEST_RECIPIENTS still limits who receives it.
  *
- * Where it is sent: the Business Associate WhatsApp automation webhook in the Worker variable `business` when set, else WHATSAPP_WEBHOOK_URL
- * (demoWebhookPayload is the JSON for either), else Wabastore (WABASTORE_WEBHOOK_URL). Exactly one of them: one booking is one message.
+ * Where it is sent: the Appointo demo webhook APPOINTO_WHATSAPP_WEBHOOK_URL when set, else the Worker variable `business`, else
+ * WHATSAPP_WEBHOOK_URL (demoWebhookPayload is the JSON for each), else Wabastore (WABASTORE_WEBHOOK_URL). Exactly one of them: one booking is one
+ * message. WHATSAPP_WEBHOOK_URL is shared with the onboarding and invoice messages, so demos get their own secret.
  */
 export type DemoWhatsAppMode = 'off' | 'dry_run' | 'live';
 
@@ -29,7 +30,7 @@ export function demoWhatsAppDelivery(env: NodeJS.ProcessEnv = process.env): { mo
   const mode = demoWhatsAppMode(env);
   if (mode === 'off') return { mode, ready: false, note: 'The server has the demo WhatsApp switched off (AUTOMATION_MODE_DEMO_WHATSAPP or AUTOMATION_MODE is "off"). Nothing is sent.' };
   if (mode === 'dry_run') return { mode, ready: false, note: 'The server is in test mode: messages are prepared and logged but NOT sent to clients. Set AUTOMATION_MODE_DEMO_WHATSAPP=live to send.' };
-  if (whatsAppWebhookUrl(env)) return { mode, ready: true, note: `Messages go to the WhatsApp automation webhook (${businessWebhookUrl(env) ? 'business' : 'WHATSAPP_WEBHOOK_URL'}).` };
+  if (whatsAppWebhookUrl(env)) return { mode, ready: true, note: `Messages go to the WhatsApp automation webhook (${demoWebhookName(env)}).` };
   if (!wabastoreConfig(env).webhookUrl) return { mode, ready: false, note: 'No WhatsApp sender is connected on the server (WHATSAPP_WEBHOOK_URL or WABASTORE_WEBHOOK_URL). Nothing is sent.' };
   return { mode, ready: true, note: 'Messages go through Wabastore.' };
 }
@@ -151,12 +152,22 @@ export function businessWebhookUrl(env: NodeJS.ProcessEnv = process.env): string
   return safeHookUrl(env.business);
 }
 
+/** The Appointo demo confirmation webhook (1automations): the Worker secret APPOINTO_WHATSAPP_WEBHOOK_URL. */
+export function appointoWebhookUrl(env: NodeJS.ProcessEnv = process.env): string | null {
+  return safeHookUrl(env.APPOINTO_WHATSAPP_WEBHOOK_URL);
+}
+
 /**
- * Where demo messages are posted: `business` when it is set, otherwise the older WHATSAPP_WEBHOOK_URL. Only one is used, so a booking is never
- * sent through both (the onboarding and invoice messages keep WHATSAPP_WEBHOOK_URL).
+ * Where demo messages are posted: APPOINTO_WHATSAPP_WEBHOOK_URL, else `business`, else the older WHATSAPP_WEBHOOK_URL. Only one is used, so a
+ * booking is never sent through two (the onboarding and invoice messages keep WHATSAPP_WEBHOOK_URL).
  */
 export function whatsAppWebhookUrl(env: NodeJS.ProcessEnv = process.env): string | null {
-  return businessWebhookUrl(env) ?? safeHookUrl(env.WHATSAPP_WEBHOOK_URL);
+  return appointoWebhookUrl(env) ?? businessWebhookUrl(env) ?? safeHookUrl(env.WHATSAPP_WEBHOOK_URL);
+}
+
+/** The name of the variable whatsAppWebhookUrl used, for messages (never the URL). */
+export function demoWebhookName(env: NodeJS.ProcessEnv = process.env): string {
+  return appointoWebhookUrl(env) ? 'APPOINTO_WHATSAPP_WEBHOOK_URL' : businessWebhookUrl(env) ? 'business' : 'WHATSAPP_WEBHOOK_URL';
 }
 
 const STAGE: Record<DemoWhatsAppKind, { code: string; status: string; event: string }> = {
@@ -263,7 +274,7 @@ export class WebhookDemoSender implements DemoWhatsAppSender {
       if (res.status === 408 || res.status === 429 || res.status >= 500) {
         return { outcome: 'RETRY', detail: `The WhatsApp automation is busy or unavailable (HTTP ${res.status}). It will be tried again.`, code: res.status };
       }
-      return { outcome: 'FAILED', detail: `The WhatsApp automation refused the message (HTTP ${res.status}). Check WHATSAPP_WEBHOOK_URL and the workflow.`, code: res.status };
+      return { outcome: 'FAILED', detail: `The WhatsApp automation refused the message (HTTP ${res.status}). Check ${demoWebhookName()} and the workflow.`, code: res.status };
     } catch (err) {
       const aborted = (err as Error)?.name === 'AbortError';
       return { outcome: 'RETRY', detail: aborted ? `The WhatsApp automation did not answer within ${Math.round(this.timeoutMs / 1000)} seconds.` : 'Could not reach the WhatsApp automation.' };
@@ -312,7 +323,7 @@ export async function runDemoWhatsApp(
   if (!opts.db && !hasServiceClient()) { trace('demo whatsapp not sent', { mode, reason: 'The server has no service key.' }); return { ...out, note: 'The server has no service key.' }; }
   const sender = opts.sender === undefined ? demoWhatsAppSender() : opts.sender;
   if (mode === 'live' && !sender) {
-    const note = 'Live demo WhatsApp is not available: no sender is connected (set WHATSAPP_WEBHOOK_URL or WABASTORE_WEBHOOK_URL). Nothing was sent.';
+    const note = 'Live demo WhatsApp is not available: no sender is connected (set APPOINTO_WHATSAPP_WEBHOOK_URL or WABASTORE_WEBHOOK_URL). Nothing was sent.';
     trace('demo whatsapp not sent', { mode: 'off', reason: note });
     return { ...out, mode: 'off', note };
   }

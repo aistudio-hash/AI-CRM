@@ -104,6 +104,12 @@ check((await runDemoWhatsApp({ mode: 'off' })).claimed === 0, 'off processes not
   check(whatsAppWebhookUrl({ business: BIZ, WHATSAPP_WEBHOOK_URL: HOOK } as any) === BIZ && whatsAppWebhookUrl({ business: ' ', WHATSAPP_WEBHOOK_URL: HOOK } as any) === HOOK
     && whatsAppWebhookUrl({ business: 'http://hooks.example.test/x' } as any) === null, 'the `business` variable wins over WHATSAPP_WEBHOOK_URL (one webhook only), https only');
   check(/\(business\)/.test(demoWhatsAppDelivery({ AUTOMATION_MODE_DEMO_WHATSAPP: 'live', business: BIZ } as any).note), 'the settings page names the `business` webhook');
+  const APT = 'https://hooks.example.test/appointo';
+  check(whatsAppWebhookUrl({ APPOINTO_WHATSAPP_WEBHOOK_URL: APT, business: BIZ, WHATSAPP_WEBHOOK_URL: HOOK } as any) === APT
+    && whatsAppWebhookUrl({ APPOINTO_WHATSAPP_WEBHOOK_URL: 'http://hooks.example.test/x', WHATSAPP_WEBHOOK_URL: HOOK } as any) === HOOK,
+    'APPOINTO_WHATSAPP_WEBHOOK_URL wins over `business` and the shared WHATSAPP_WEBHOOK_URL, https only');
+  check(/APPOINTO_WHATSAPP_WEBHOOK_URL/.test(demoWhatsAppDelivery({ AUTOMATION_MODE_DEMO_WHATSAPP: 'live', APPOINTO_WHATSAPP_WEBHOOK_URL: APT } as any).note),
+    'the settings page names the Appointo webhook');
 
   const full = job({ dedupeKey: 'k', company: 'Ravi Traders', email: null, endsAt: '2026-12-15T10:15:00Z', demoStatus: 'SCHEDULED', mode: 'ONLINE',
     service: 'WHATSAPP_API', serviceName: 'WhatsApp API', baId: 'ba-1', requestedById: 'se-1', requestedByName: 'Sam', requestSource: 'SALES_EXECUTIVE',

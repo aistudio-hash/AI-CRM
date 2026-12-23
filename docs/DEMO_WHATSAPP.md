@@ -95,6 +95,10 @@ not for every row of the list.
 
 ## Sending through the WhatsApp automation webhook (`WHATSAPP_WEBHOOK_URL`)
 
+**Own secret for demos (`APPOINTO_WHATSAPP_WEBHOOK_URL`).** `WHATSAPP_WEBHOOK_URL` is shared with the onboarding and invoice messages, so the demo
+confirmations use the Worker secret `APPOINTO_WHATSAPP_WEBHOOK_URL` when it is set (https), before `business` and `WHATSAPP_WEBHOOK_URL`. One
+webhook only: a booking is never posted to two.
+
 When the server has `WHATSAPP_WEBHOOK_URL` (https; set as a Worker secret, never in code), each demo message is **POSTed as JSON to that
 webhook** instead of Wabastore, and the automation behind it sends the WhatsApp. Never both: one message per booking.
 
