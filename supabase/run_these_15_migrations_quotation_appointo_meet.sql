@@ -1679,7 +1679,7 @@ grant execute on function public.proposal_public_view(text, boolean) to service_
 notify pgrst, 'reload schema';
 
 
--- >>>>>>>>>> 20270609000200_proposal_offer_existing_links.sql
+-- >>>>>>>>>> 20270610000200_proposal_offer_existing_links.sql
 -- Proposal links that clients already have get no automatic discount. 20270604000400 starts a 5-10 % offer on a client's first visit; on the live
 -- database that would also discount every quotation shared before that feature existed. Those are marked as decided: no automatic offer. The
 -- Business Associate can still give one of them an offer (proposal_set_offer). No price, status, version or offer already set is changed.
@@ -3032,7 +3032,7 @@ grant execute on function public.perf_options() to authenticated;
 notify pgrst, 'reload schema';
 
 
--- >>>>>>>>>> 20270609000100_perf_options_teams.sql
+-- >>>>>>>>>> 20270610000100_perf_options_teams.sql
 -- HR > Employee Performance: the employee list (perf_options_all, 20270526000100) also names each person's team, so the team-wise PDF of the demo
 -- meeting notes release (20270608000100, which added it to the older perf_options) is offered. Two added keys; who is listed does not change.
 -- Run after 20270526000100_employee_performance_any_role.sql. Safe to run twice. The code works before it is run (no team-wise button).

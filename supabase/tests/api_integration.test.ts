@@ -20696,6 +20696,25 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   } finally {
     globalThis.fetch = realFetch;
     for (const [k, v] of Object.entries(before)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+// ---- Sales Motivation engine: the 5-minute run (20270609000100)
+{
+  const secretBefore = process.env.AUTOMATION_DISPATCH_SECRET;
+  process.env.AUTOMATION_DISPATCH_SECRET = 'dispatch-secret-0123456789';
+  try {
+    await db.query(`update public.sales_motivation_settings set enabled = false`);
+    const smRun = () => fetch(`${base}/internal/attendance/reminders`, { method: 'POST', headers: { authorization: 'Bearer dispatch-secret-0123456789' } })
+      .then(async x => ({ status: x.status, json: (await x.json()) as any }));
+    let r = await smRun();
+    check(r.status === 200 && r.json.data.salesMotivation?.skipped === 'DISABLED' && r.json.data.salesMotivation.telecallers === 0,
+      'sales motivation run: the 5-minute run reports it does nothing while the system is off', r.json);
+    await db.query(`update public.sales_motivation_settings set enabled = true`);
+    r = await smRun();
+    check(r.status === 200 && typeof r.json.data.salesMotivation?.telecallers === 'number' && typeof r.json.data.salesMotivation?.followUps === 'number'
+      && !r.json.data.salesMotivation.skipped, 'sales motivation run: switched on, the run evaluates and never stops the other reminders', r.json);
+    check(typeof r.json.data.due === 'number', 'sales motivation run: the attendance reminders still ran in the same call', r.json);
+  } finally {
+    await db.query(`update public.sales_motivation_settings set enabled = false`);
+    if (secretBefore === undefined) delete process.env.AUTOMATION_DISPATCH_SECRET; else process.env.AUTOMATION_DISPATCH_SECRET = secretBefore;
   }
 }
 

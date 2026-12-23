@@ -1,4 +1,4 @@
--- 20270609000100 (teams in the employee list) and 20270609000200 (no automatic offer on links shared before it). Leaves nothing behind.
+-- 20270610000100 (teams in the employee list) and 20270610000200 (no automatic offer on links shared before it). Leaves nothing behind.
 begin;
 do $$
 declare

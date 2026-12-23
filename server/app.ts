@@ -36,6 +36,7 @@ import { dispatchQuietly, runDispatch } from './automations/dispatcher.js';
 import { resolveAttendancePlaces } from './automations/attendancePlaces.js';
 import { runAttendanceReminders } from './automations/attendanceReminders.js';
 import { runChatUnansweredReminders } from './automations/chatWaiting.js';
+import { runSalesMotivation } from './automations/salesMotivation.js';
 import { messageIdFrom, pushChatMessage } from './automations/chatPush.js';
 import { runWelcomeEmailDispatch, welcomeEmailQuietly } from './automations/welcomeDispatcher.js';
 import { handleAuthEmailHook } from './automations/authEmailHook.js';
@@ -379,11 +380,16 @@ app.post('/internal/attendance/reminders', async c => {
   // meeting summaries to the Managing Director by WhatsApp (20270418000100): what the send after the save did not finish, and
   // the retries. One database call when nothing is due; never stops the reminders.
   const mdSummaries = await runMdSummaryMessages({ limit: 5, budgetMs: 6_000 }).catch(() => ({ error: 'FAILED' }));
+  // Sales motivation (20270609000100): call milestones and the follow-up check; off until the Super Admin switches it on; a failure never stops the reminders
+  const salesMotivation = await runSalesMotivation().catch(e => {
+    log('error', 'sales motivation run failed', c, { message: e instanceof Error ? e.message : 'error' });
+    return { telecallers: 0, followUps: 0, skipped: 'FAILED' };
+  });
   // a demo whose Google Meet link was not ready right after the booking, or whose WhatsApp has to be tried again (+10, +30 minutes): within
   // minutes, not at the next morning's dispatch, when the demo may be over. The link first: it is what queues the message.
   if (demoWhatsAppMode() !== 'off') await runMeetingsDispatch({ budgetMs: 8_000, limit: 5 }).catch(() => undefined);
   const demoWhatsApp = await runDemoWhatsApp({ limit: 5, budgetMs: 8_000 });
-  return c.json(ok({ ...run, chatWaiting, meetings, demos, mdSummaries, demoWhatsApp }));
+  return c.json(ok({ ...run, chatWaiting, salesMotivation, meetings, demos, mdSummaries, demoWhatsApp }));
 });
 
 // Safety net + retries: call with "Authorization: Bearer <AUTOMATION_DISPATCH_SECRET>"

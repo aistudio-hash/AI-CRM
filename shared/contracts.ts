@@ -11327,7 +11327,7 @@ export interface PerfReport {
 }
 export interface PerfOptions {
   departments: { id: string; name: string }[];
-  /** the team: absent before migration 20270609000100. 20270526000100 lists every person HR may see: their department and designation may be missing (null) */
+  /** the team: absent before migration 20270610000100. 20270526000100 lists every person HR may see: their department and designation may be missing (null) */
   employees: { id: string; name: string; departmentId: string | null; departmentName?: string | null; designation: PerfDesignation | null; teamId?: string | null; teamName?: string | null }[];
 }
 

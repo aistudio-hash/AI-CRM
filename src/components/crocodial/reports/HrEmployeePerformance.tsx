@@ -107,7 +107,7 @@ export const HrEmployeePerformance: React.FC = () => {
   // every employee HR may see, whatever their job role or recorded activity; the job roles are always the three
   const people = useMemo(() => [...(options?.employees ?? [])].sort((a, b) => a.name.localeCompare(b.name)), [options]);
   const deptName = useMemo(() => new Map((options?.departments ?? []).map(d => [d.id, d.name])), [options]);
-  // (20270609000100) the department's teams, for the team-wise PDF; absent before that migration
+  // (20270610000100) the department's teams, for the team-wise PDF; absent before that migration
   const teams = useMemo(() => [...new Map(people.filter(e => e.departmentId === department && e.designation && e.teamId).map(e => [e.teamId!, e.teamName ?? 'Team'])).entries()].sort((a, b) => a[1].localeCompare(b[1])), [people, department]);
   const teamId = teams.some(([id]) => id === team) ? team : '';
   const chosen = people.find(p => p.id === employee) ?? null;

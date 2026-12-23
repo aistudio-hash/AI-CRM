@@ -515,6 +515,15 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
 * **Pattern: an append-only ledger with `before update` raising, a unique `dedupe_key` and `insert ... on conflict do nothing`,** so retries, triggers and cron replays award and send nothing twice;
   a mistake is a reversal row (`reverses_id` unique: reversed once). Deletes stay possible so a deleted profile still cascades.
 * **Pattern: a clock you can pass in.** `sm_emit(..., p_at)` takes the time of the event, so the quiet hours, the cooldown and the India day are tested at exact instants and in a UTC session.
+* **Trap: joining mappings to calls counts a call once per mapping row.** A Crocodial extension can have an `APPROVED` and a `REVOKED` row for the same person; a plain join to
+  `crocodial_employee_mappings` doubles the calls. Join a `select distinct connection_id, external_employee_id` and keep `private.croc_person_at(...) = person` for the date check.
+* **Trap: a customer's team and acquisition division come from the owner at insert.** `customers_before_write` takes the team from the owner, so a test lead "in the Support team"
+  owned by a Sales person is a Sales lead. To get a Support-acquired lead, create it owned by a Support employee, then change the owner (the acquisition never changes).
+* **Pattern: re-awarding after a reversal.** A unique `dedupe_key` plus an append-only ledger would forbid giving points back when a demo becomes valid again. Treat an activity as awarded
+  only while its newest award is not reversed, and store a later award as `<key>#<n>`; reversal takes the newest standing one. A test that re-runs an older migration (test 142 re-runs
+  the foundation) restores the older function body, so each test file must `\i` every migration it needs, in order.
+* **Pattern: one scheduled hook per feature on the existing 5-minute run,** `.catch`ed so a failure never stops the attendance reminders, answering `skipped` when the migration is not run
+  (`isMissingFunction`) or the feature is off, and bounded by a time budget and a row limit so a late run catches up on the next one.
 
 ### L-42 A span inside a heading does not take the heading's font, and the first animation frame can run time backwards (verified, `ui_proposal_site.test.mjs` and screenshots)
 * **Trap: fonts.** `src/index.css` sets `*, ::before, ::after { font-family: var(--font-body) }` and gives headings `var(--font-heading) !important`. A
