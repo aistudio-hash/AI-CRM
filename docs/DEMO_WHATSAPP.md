@@ -110,6 +110,13 @@ not for every row of the list.
 
 ## Sending through the WhatsApp automation webhook (`WHATSAPP_WEBHOOK_URL`)
 
+**Straight through the WhatsApp API (23 Dec 2026, the owner's choice).** With the secret `WhatsApp_Access_Token` and the variables
+`WHATSAPP_API_URL` and `WHATSAPP_PHONE_NUMBER_ID` (in `wrangler.jsonc` for staging) the message is sent as a WhatsApp template to
+`<WHATSAPP_API_URL>/<phone number id>/messages`, and **no webhook gets it**. The template is the one named in the settings; its name and language must
+match WhatsApp exactly. Six body variables for booked and moved, three for cancelled. Verified against the API on 23 Dec 2026: the version (`v19.0`)
+must be in the address, and an error can come with **HTTP 200**, so only a message id counts as accepted. There is no idempotency key: a request
+that times out is FAILED ("may have been sent") and never repeated. "Accepted" is not "delivered".
+
 **Own secret for demos (`APPOINTO_WHATSAPP_WEBHOOK_URL`).** `WHATSAPP_WEBHOOK_URL` is shared with the onboarding and invoice messages, so the demo
 confirmations use the Worker secret `APPOINTO_WHATSAPP_WEBHOOK_URL` when it is set (https), before `business` and `WHATSAPP_WEBHOOK_URL`. One
 webhook only: a booking is never posted to two.
@@ -190,7 +197,7 @@ configuration and the data of that environment first. Read-only checks (Supabase
 | 4 | The demo is **online**, scheduled, in the future, and the meeting has its link | `select google_sync_status, google_sync_error, meet_link is not null from meetings where source_type = 'ba_demo' and source_id = '<the demo>';` |
 | 5 | The client has a valid Indian mobile number | the dispatch row is SKIPPED with `NO_VALID_NUMBER` |
 | 6 | Migration `20270607000100` is run and the Worker has `MEETING_LINK_SECRET` (or `GOOGLE_TOKEN_KEY`), 32+ characters | `select to_regprocedure('public.demo_public_get(uuid)');` must be non-null; a missing secret is a FAILED row that says so |
-| 6b | The Worker: `APPOINTO_WHATSAPP_WEBHOOK_URL` (or `business`, or `WHATSAPP_WEBHOOK_URL`) is set (https; a Worker secret), the mode is live (`AUTOMATION_MODE_DEMO_WHATSAPP` or `AUTOMATION_MODE`), and on the test site `AUTOMATION_TEST_RECIPIENTS` lists the number (an empty list sends nothing to any phone) | Super Admin › Automations › Demo WhatsApp shows the server's mode and sender in words (`demoWhatsAppDelivery`) |
+| 6b | The Worker: `WhatsApp_Access_Token` with its two variables, or `APPOINTO_WHATSAPP_WEBHOOK_URL` (or `business`, or `WHATSAPP_WEBHOOK_URL`) is set (https; a Worker secret), the mode is live (`AUTOMATION_MODE_DEMO_WHATSAPP` or `AUTOMATION_MODE`), and on the test site `AUTOMATION_TEST_RECIPIENTS` lists the number (an empty list sends nothing to any phone) | Super Admin › Automations › Demo WhatsApp shows the server's mode and sender in words (`demoWhatsAppDelivery`) |
 | 7 | Something runs the sender: right after a booking (the API route kicks the Google sync, then the WhatsApp run), the 5-minute cron (since 23 Dec 2026; before, a Meet link that came late or a retry waited for the next morning) and the daily dispatch | `select status, kind, attempts, response_code, detail, created_at from demo_whatsapp_dispatches order by created_at desc limit 10;` |
 
 What the dispatch's `status` says: no row = gates 1 to 4 (the message was never queued); `PENDING` = waiting for a run (gate 7) or for an approved
