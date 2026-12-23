@@ -1347,6 +1347,12 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/demo-notes', handler: demoNotes.list },
   { method: 'GET', path: '/demo-notes/daily-draft', handler: demoNotes.dailyDraft },
   { method: 'GET', path: '/demo-notes/report/:id', handler: demoNotes.forReport },
+  // the Daily Demo Report (20270611000100); fixed paths before /demo-notes/:id
+  { method: 'GET', path: '/demo-notes/my-report', handler: demoNotes.myReport },
+  { method: 'GET', path: '/demo-notes/my-report/pdf', handler: demoNotes.myReportPdf, options: S },
+  { method: 'GET', path: '/demo-notes/submitted', handler: demoNotes.submitted },
+  { method: 'GET', path: '/demo-notes/submitted/:id', handler: demoNotes.report },
+  { method: 'GET', path: '/demo-notes/submitted/:id/pdf', handler: demoNotes.reportPdf, options: S },
   { method: 'GET', path: '/demo-notes/:id', handler: demoNotes.get },
   { method: 'PATCH', path: '/demo-notes/:id', handler: demoNotes.save, options: S },
   { method: 'POST', path: '/demo-notes/:id/sync', handler: demoNotes.sync, options: S },

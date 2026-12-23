@@ -6529,3 +6529,6 @@ export type DemoNotesContent = z.infer<typeof demoNotesContentSchema>;
 /** content null: back to the original notes */
 export const demoNotesSaveSchema = z.object({ content: demoNotesContentSchema.nullable() }).strict();
 export const demoNotesDraftQuerySchema = z.object({ date: isoDate.optional() }).strict();
+export const baDemoReportQuerySchema = z.object({ from: isoDate, to: isoDate }).strict().refine(v => v.to >= v.from, { path: ['to'], message: 'The end date is before the start date.' });
+export const perfDemoReportsQuerySchema = z.object({ from: isoDate, to: isoDate, departmentId: uuidSchema.optional(), profileId: uuidSchema.optional() }).strict()
+  .refine(v => v.to >= v.from, { path: ['to'], message: 'The end date is before the start date.' });

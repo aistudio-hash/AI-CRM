@@ -11395,3 +11395,24 @@ export interface BaDailyFacts {
   quotationsToPrepare: string[]; quotationsToSend: string[]; followUps: { client: string; date: string }[]; negotiations: string[];
 }
 export interface PerfDemoMeetings { total: number; items: DemoMeeting[] }
+/** A demo in the Daily Demo Report (20270611000100): every demo of the day, whatever became of it. */
+export interface ReportDemo extends DemoMeeting {
+  noShow?: 'CLIENT' | 'BA' | null;
+  /** the report was sent before these notes existed */
+  notesAddedLater?: boolean;
+}
+export interface BaDemoReportSummary {
+  demosScheduled: number; demosConducted: number; durationSeconds: number; demosMissed: number;
+  proposalsSent: number; amountProposed: number; amountReceived: number; followUps: number;
+}
+export interface BaDemoReport {
+  reportId: string | null; from: string; to: string; status: string | null; submittedAt: string | null; reviewComment: string | null;
+  associate: { id: string; name: string };
+  /** true: exactly what was sent; false: the records as they are now */
+  asSent: boolean;
+  /** null only before the migration is run */
+  summary: BaDemoReportSummary | null; demos: ReportDemo[];
+  /** the caller's own report only */
+  google?: DemoMeetingList['google']; canSend?: boolean;
+}
+export interface PerfDemoReports { total: number; items: BaDemoReport[] }

@@ -1222,6 +1222,11 @@ export const demoNotesController = {
   get: (async ctx => ok(await svc(ctx).demoNotes.get(ctx.params.id))) as Handler,
   save: (async ctx => ok(await svc(ctx).demoNotes.save(ctx.params.id, ctx.req.body))) as Handler,
   sync: (async ctx => ok(await svc(ctx).demoNotes.sync(ctx.params.id))) as Handler,
+  myReport: (async ctx => ok(await svc(ctx).demoNotes.myReport(ctx.req.query))) as Handler,
+  myReportPdf: (async ctx => ok(await svc(ctx).demoNotes.myReportPdf(ctx.req.query))) as Handler,
+  submitted: (async ctx => ok(await svc(ctx).demoNotes.submitted(ctx.req.query))) as Handler,
+  report: (async ctx => ok(await svc(ctx).demoNotes.report(ctx.params.id))) as Handler,
+  reportPdf: (async ctx => ok(await svc(ctx).demoNotes.reportPdf(ctx.params.id))) as Handler,
   dailyDraft: (async ctx => ok(await svc(ctx).demoNotes.dailyDraft(ctx.req.query))) as Handler,
   forReport: (async ctx => ok(await svc(ctx).demoNotes.forReport(ctx.params.id))) as Handler
 };

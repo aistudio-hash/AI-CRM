@@ -30,6 +30,17 @@ notes tab says that a database update is needed.
 **The demo's own status is never changed by this.** Completing a demo is the Business Associate's decision and pays incentives. A meeting Google shows as
 held whose outcome is not recorded is listed in the daily report's Work Pending ("Demo outcome to record").
 
+## Daily Demo Report (migration `20270611000100`)
+
+- Work Reports > Daily Demo Report (the Business Associate's first tab): every demo of the day with its complete notes beside it, the day's figures, PDF.
+  Daily, Weekly, Monthly, Custom to look; one day at a time to send. **Send Today's Report** submits the person's ordinary daily report
+  (`work_report_save` / `work_report_submit`), so one per day, the same reviewers and notifications. A saved draft is sent in its own words.
+- On submission a trigger on `work_reports` stores the demos, notes and figures in `ba_demo_reports`. Later corrections and syncs do not change them; only
+  a demo that had no notes shows them once they exist, marked as added later. A report that is sent back can be corrected and is stored anew.
+- Figures: `private.perf_employee`, the same as Employee Performance. Conducted = recorded as Completed; a held demo without an outcome is "Outcome to record".
+- HR is not notified; the report appears in HR > Employee Performance. The PDF font has Latin letters only.
+- Reports sent before the migration show the day's demos as they are now.
+
 ## Set-up (administrator, once per environment)
 
 1. **Google Cloud console**, the project of `GOOGLE_CLIENT_ID` › APIs & Services › Library: enable **Google Meet API** and **Google Docs API**.
@@ -56,7 +67,8 @@ needs a service account (new code) and, in Admin console › Security › API co
 
 - The notes in full: the presenter, the client's Business Associate, and whoever may read the client (their Team Lead, Department Head, the Super Admin).
 - Edit and Sync again: the presenter and the client's Business Associate only.
-- Summary, requirements and action items: whoever may read the submitted daily report, and Employee Performance under its own rule.
+- The Daily Demo Report (complete notes, without the Google document's link): whoever may read the submitted daily report, and HR and management under
+  Employee Performance's own rule, at once after it is sent. Demos of days not sent yet: Employee Performance shows them without the discussion points.
 - Never: the Telecaller who booked the demo, other Business Associates, clients, public proposal pages.
 - The client is told that notes may be taken: a line in the demo's confirmation and reminder e-mails, and Google Meet's own notice in the call. The WhatsApp
   message is a Meta-approved template and does not say it.
@@ -70,5 +82,5 @@ needs a service account (new code) and, in Admin console › Security › API co
 
 ## Tests
 
-`demo_meeting_notes_test.sql`, `demo_meeting_notes.test.ts`, `ui_meeting_notes.test.mjs`, and the "demo meeting notes" block of `api_integration.test.ts` (Google is a fake in
+`demo_meeting_notes_test.sql`, `demo_meeting_notes.test.ts`, `ba_daily_demo_reports_test.sql`, `ui_meeting_notes.test.mjs`, and the "demo meeting notes" block of `api_integration.test.ts` (Google is a fake in
 all of them). A real meeting has to be tried on the testing site after the set-up: book a demo, hold it for 15 minutes in English, and wait for Synced.

@@ -1,11 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, ChevronUp, ClipboardList, FileText } from 'lucide-react';
-import type { DailyReportPerson, DailyReportView, DemoMeeting } from '../../../../shared/contracts';
+import type { DailyReportPerson, DailyReportView } from '../../../../shared/contracts';
 import { ApiError } from '../../../lib/api/client';
-import { demoNotesApi } from '../../../lib/api/demoNotes';
 import { workReportsApi } from '../../../lib/api/workReports';
 import { btn, ErrorBanner, Spinner } from '../../team-member/pipeline/shared';
-import { DemoMeetingSummaries } from '../DemoMeetingSummaries';
+import { DemoReportSection } from '../DemoMeetingSummaries';
 import { ReportContentView } from '../ReportContentView';
 import { dateLabel, timeLabel } from '../reportUi';
 
@@ -66,15 +65,6 @@ export const ReportBox: React.FC<{ reportId: string; onClose: () => void; onRevi
     return () => { live = false; };
   }, [reportId]);
   useEffect(load, [load, refreshKey]);
-  // (20270608000100) a Business Associate's demo meetings of the day; none for anybody else. The report is complete without them
-  const [demos, setDemos] = useState<DemoMeeting[]>([]);
-  useEffect(() => {
-    let live = true;
-    setDemos([]);
-    demoNotesApi.forReport(reportId).then(r => { if (live) setDemos(r); }, () => undefined);
-    return () => { live = false; };
-  }, [reportId, refreshKey]);
-
   const c = (report?.content ?? {}) as Record<string, unknown>;
   const str = (k: string) => (typeof c[k] === 'string' ? (c[k] as string) : '');
   // an older long-form report (before the three fields) is still shown, in its own format
@@ -99,12 +89,7 @@ export const ReportBox: React.FC<{ reportId: string; onClose: () => void; onRevi
             <Field title="Work Pending" limit={100} text={str('pendingWork')} testId="detail-work-pending" />
             <Field title="Additional Note" limit={50} text={str('remarks')} testId="detail-additional-note" />
           </div>
-          {demos.length ? (
-            <section aria-label="Demo meeting summaries">
-              <h4 className="mb-1.5 text-xs font-bold text-slate-800">Demo meeting summaries ({demos.length})</h4>
-              <DemoMeetingSummaries items={demos} />
-            </section>
-          ) : null}
+          {report.employee.level === 'MEMBER' ? <DemoReportSection reportId={reportId} refreshKey={refreshKey} /> : null}
           {older ? (
             <section aria-label="Earlier report format" className="rounded-lg border border-slate-200 bg-white p-3">
               <h4 className="text-xs font-bold text-slate-800 mb-2">Report (earlier format)</h4>
