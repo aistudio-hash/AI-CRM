@@ -70,7 +70,10 @@
         "CRM_PLATFORM": "cloudflare",
         "CRM_ENVIRONMENT": "staging",
         "SCHEDULED_ENABLED": "true",
-        "AUTOMATION_MODE": "live"
+        "AUTOMATION_MODE": "live",
+        // demo WhatsApp through the API (docs/DEMO_WHATSAPP.md); it starts once the secret WhatsApp_Access_Token is set
+        "WHATSAPP_API_URL": "https://crmapi.1automations.com/api/meta/v19.0",
+        "WHATSAPP_PHONE_NUMBER_ID": "1562560603599465"
       },
       "triggers": {
         "crons": ["30 3 * * *", "0 5 * * *", "*/5 * * * *"]
