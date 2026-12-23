@@ -171,6 +171,9 @@ const json = async (r: Response) => (await r.json()) as any;
   const { portalServerToken } = await import('../../server/security/abuse.js');
   const jobs = (h: Record<string, string>) => app.request('/api/v1/careers/jobs', { headers: { 'x-real-ip': '192.0.2.99', ...h } });
   process.env.JOBS_PER_IP_MINUTE = '2';
+  // the limit counts per clock minute (server/http/rateLimit.ts): do not let the three calls fall on both sides of one
+  const left = 60_000 - (Date.now() % 60_000);
+  if (left < 5_000) await new Promise(r => setTimeout(r, left + 50));
   const js: number[] = [];
   for (let i = 0; i < 3; i++) js.push((await jobs({})).status);
   check(js[2] === 429, 'job listings: limited per address', js);
