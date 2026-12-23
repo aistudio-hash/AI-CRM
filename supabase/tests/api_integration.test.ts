@@ -20098,6 +20098,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check((await fetch(`${base}/internal/attendance/reminders`, { method: 'POST' })).status === 401, 'candidate e-mails every 5 minutes: the run still needs its secret');
   if (keep.mode === undefined) delete process.env.CAREER_EMAIL_MODE; else process.env.CAREER_EMAIL_MODE = keep.mode;
   if (keep.secret === undefined) delete process.env.AUTOMATION_DISPATCH_SECRET; else process.env.AUTOMATION_DISPATCH_SECRET = keep.secret;
+}
 
 // ---- Demo meeting notes (20270607000100): the 5-minute run asks (a fake) Google, the notes are stored once, the Business Associate edits them and
 // their daily report starts from them; HR sees the summary; the Telecaller who booked the demo and other people do not.
