@@ -769,6 +769,15 @@ export const dashboardController = {
   scope: (async ctx => ok(await svc(ctx).dashboards.scopeOverview(ctx.actor, ctx.req.query))) as Handler
 };
 
+// Sales Motivation stage 3 (20270609000200): the signed-in employee's own notices, points and progress
+export const salesMotivationController = {
+  me: (async ctx => ok(await svc(ctx).salesMotivation.me())) as Handler,
+  notices: (async ctx => ok(await svc(ctx).salesMotivation.notices(ctx.req.query))) as Handler,
+  markRead: (async ctx => ok(await svc(ctx).salesMotivation.markRead(ctx.params.id))) as Handler,
+  markAllRead: (async ctx => ok(await svc(ctx).salesMotivation.markAllRead())) as Handler,
+  points: (async ctx => ok(await svc(ctx).salesMotivation.points(ctx.req.query))) as Handler
+};
+
 export const pipelineController = {
   services: (async ctx => ok(await svc(ctx).pipeline.services())) as Handler,
   counts: (async ctx => ok(await svc(ctx).pipeline.counts())) as Handler,

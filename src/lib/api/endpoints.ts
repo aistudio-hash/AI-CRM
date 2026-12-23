@@ -8,6 +8,7 @@ import type { TcPerformanceList, TcPolicy, TcProfile, TcReviewDetail, TcReviewLi
 import type { TelecallerHandoverDetailsResult } from '../../../shared/contracts';
 import type { SalesAutomationAuditEntry, SalesAutomationIntegration, SalesAutomationKeyResult } from '../../../shared/contracts';
 import type { NotificationHealthDetail, NotificationHealthReport, NotificationTestResult } from '../../../shared/contracts';
+import type { SalesMotivationMe, SalesMotivationNotice, SalesMotivationPointRow } from '../../../shared/contracts';
 import type { EmailHistoryDetail, EmailHistoryPage, EmailOverview, EmailProviderCheck, EmailRule, EmailRulePreview, EmailSettings, EmailSuppression } from '../../../shared/contracts';
 import type { CrocodialLeadEventsCreated, CrocodialLeadEventsLink } from '../../../shared/contracts';
 import type { CareerEmployeePrefill } from '../../../shared/contracts';
@@ -1585,3 +1586,11 @@ export const salesAutomationApi = {
   audit: (id: string, limit = 50) => api.get<SalesAutomationAuditEntry[]>(`/sales-automation/integrations/${id}/audit`, { limit }),
 };
 
+// Sales Motivation stage 3 (20270609000200): the signed-in employee's own notices, points and progress
+export const salesMotivationApi = {
+  me: () => api.get<SalesMotivationMe>('/sales-motivation/me'),
+  notices: (q: { filter?: string; page?: number; pageSize?: number } = {}) => api.get<Paginated<SalesMotivationNotice>>('/sales-motivation/me/notices', { ...q }),
+  markRead: (id: string) => api.patch<{ updated: number }>(`/sales-motivation/me/notices/${id}/read`, {}),
+  markAllRead: () => api.post<{ updated: number }>('/sales-motivation/me/notices/read-all'),
+  points: (q: { page?: number; pageSize?: number } = {}) => api.get<Paginated<SalesMotivationPointRow>>('/sales-motivation/me/points', { ...q })
+};

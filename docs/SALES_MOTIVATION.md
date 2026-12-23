@@ -1,7 +1,7 @@
 # Sales Motivation & Performance Notifications
 
 Status marks: **verified** (seen running in the test named), **decision**, **known limit**. Design and the decisions taken: [SALES_MOTIVATION_ARCHITECTURE.md](SALES_MOTIVATION_ARCHITECTURE.md).
-Stages: 1 foundation, **2 facts and rules (below)**, 3 employee Notification Center, 4 Super Admin settings and leaderboard, 5 scheduled summaries and push.
+Stages: 1 foundation, 2 facts and rules, **3 employee Notification Center (last section)**, 4 Super Admin settings and leaderboard, 5 scheduled summaries and push.
 
 ## Stage 1: the foundation (migration `20270608000100_sales_motivation_foundation.sql`, database only)
 
@@ -109,3 +109,50 @@ replays of the job; follow-ups for both sources (two letters is not a note); the
 * Only a person's own activity earns points: nothing is awarded to a Team Lead or Department Head.
 * The employee Notification Center, the Super Admin screen, the leaderboard, the daily/weekly/monthly summaries and push are stages 3 to 5.
 * Not run: the live database.
+
+## Stage 3: the employee Notification Center (migration `20270609000200_sales_motivation_center.sql`, API, one section of the Notification Center page)
+
+Needs stages 1 and 2. Read-only for the employee, except "mark as read" on their own motivation notices. Nothing is shown until the Super Admin switches the system on.
+
+### What the employee sees
+
+On the existing **Notification Center** page (every dashboard already has it; the Telecaller, Business Associate and Sales Executive dashboards use it), above the ordinary list, a
+**Sales motivation** section appears **only** for an eligible person while the system is on (verified in the browser test: not for anybody else, not when off, not when the migration
+is not run, not when the summary cannot be read):
+
+* **Points**: today, this week (Monday to Sunday, India), this month, in total. A line says points are recognition, not salary, wallet or incentive money.
+* **Progress** against today's and this month's targets, by role. A metric with no target shows the number and "No target set", never a made-up percentage.
+  Telecaller: calls (target = the existing `telecaller_targets` call target), successful calls, follow-ups, qualified leads today, customers won this month.
+  Business Associate and Sales Executive: demos, follow-ups, customers won, revenue won this month.
+* **Notices** with the filters **All, Unread, Achievements, Targets, Reminders** (with counts), five to a page; clicking an unread one marks it read; "Mark motivation notices read".
+* **Points history** (expandable): the person's own ledger, newest first, reversals shown as "Reversed: ..." with negative points.
+* Motivation notices (`SM_*`) are ordinary notifications, so they also show in the bell and the general list, category **Sales**.
+
+### The database functions (public, `authenticated`; **none takes a person's id**, so nobody can ask for another person's data; verified in test 144)
+
+| Function | Answers |
+| --- | --- |
+| `sales_motivation_me()` | `eligible`, `enabled`, `role`; when eligible and on: points (today, week, month, total), unread counts by kind, progress. Not eligible (Support, Technical, Accounts, HR, Team Lead, Department Head, the Managing Director) or off: only the first three |
+| `sales_motivation_notices(filter, page, pageSize)` | the person's own `SM_*` notices, newest first; filter `ALL`, `UNREAD`, `ACHIEVEMENT`, `TARGET`, `REMINDER` (case-insensitive); page size 1 to 50; anything else is a `VALIDATION_ERROR` |
+| `sales_motivation_mark_read(id?)` | marks one own notice read (`NOT_FOUND` for somebody else's, for an unknown one, and for an ordinary non-motivation notification), or all the person's unread motivation notices; returns how many changed |
+| `sales_motivation_points_history(page, pageSize)` | the person's own ledger with the rule name |
+
+A person can still read their earlier notices when the system is switched off (they are theirs); the screen simply hides the section.
+
+### The API (`/api/v1/sales-motivation/me/...`, all for the signed-in person)
+
+`GET /me`, `GET /me/notices?filter&page&pageSize`, `PATCH /me/notices/:id/read`, `POST /me/notices/read-all`, `GET /me/points?page&pageSize`. Strict query schemas (an unknown
+parameter such as `employee=` is a 422). Before the migration is run the API answers "not eligible" and empty lists instead of an error, so the code deploys first.
+
+### Tests
+
+`supabase/tests/sales_motivation_center_test.sql` (144, 51 checks): off-switch, who is eligible, points by period and a reversal, history paging, every filter, the unread counts, mark
+read (own only, one and all, ordinary notifications untouched), progress against targets for a Telecaller and a Sales Executive, validation, no profile-id parameter, anonymous refusal.
+`supabase/tests/ui_sales_motivation.test.mjs` (53 checks, desktop and phone): the cases above in the browser. API checks in `api_integration.test.ts`.
+
+### Known limits (stage 3)
+
+* The section is part of the shared Notification Center page: there is no separate menu entry. A person who opens another page does not see motivation numbers except through the bell.
+* "Customers won" and revenue use `customers.stage_changed_at` in the month (the same rule as the stage 2 revenue notice): a customer who moves from onboarding to customer later in the
+  month moves with it. A Business Partner has no progress yet.
+* The Super Admin settings screen and the leaderboard are stage 4; summaries and push are stage 5.

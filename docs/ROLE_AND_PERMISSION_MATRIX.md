@@ -242,3 +242,6 @@ Stage 1 has no screen: only database functions. Points and notices are written b
 | Switch the system on, set targets, points rules, quiet hours, limits | yes (audited) | no | no | no | no |
 | Earn points and receive motivation notices | no | no | no | yes: Telecaller, Business Associate, Business Partner, Sales Executive (not Influencer, Visit Sales) | never (Support, Technical, Accounts, HR...) |
 | Read or write the points tables directly | no | no | no | no | no (no grant: functions only) |
+| See own points, progress and motivation notices (Notification Center section, migration 20270609000200) | no | no | no | yes, own only: the same four Sales roles, while the system is on | no |
+| Mark own motivation notices read | no | no | no | yes, own only | no |
+| Ask for another person's points or notices | no function or route takes a person's id | | | | |

@@ -26,7 +26,8 @@ delete from test.users where name like 'se\_%';
 delete from teams where department_id in (select id from departments where slug like 'se-%');
 delete from departments where slug like 'se-%';
 update sales_motivation_settings set enabled = false;
-update sales_motivation_targets set effective_to = current_date - 1, ended_by = null where effective_to is null and metric = 'REVENUE';
+-- (an open target made today cannot be ended yesterday: its end date would precede its start; test data, so it is simply removed)
+delete from sales_motivation_targets where effective_to is null and metric = 'REVENUE';
 insert into departments (slug, name) values ('se-a', 'SME Alpha');
 insert into teams (department_id, name, division) select d.id, t.n, t.dv::team_division from departments d
   join (values ('se-a', 'Sales One', 'SALES'), ('se-a', 'Support', 'SUPPORT')) t(s, n, dv) on t.s = d.slug;

@@ -20721,6 +20721,50 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   }
 }
 
+// ---- Sales Motivation stage 3: the employee's own notices (20270609000200)
+{
+  const aId = (await db.query(`select id from public.profiles where email = 'a@amuwa.com'`)).rows[0].id as string;
+  await db.query(`delete from public.notifications where title = 'SMC Api notice'`);
+  await db.query(`insert into public.notifications (recipient_id, type, title, body, data) values ($1, 'SM_DEMO_DONE', 'SMC Api notice', 'Well done', '{"category":"ACHIEVEMENT","points":5}')`, [aId]);
+  const noticeId = (await db.query(`select id from public.notifications where title = 'SMC Api notice'`)).rows[0].id as string;
+  let r = await api(null, 'GET', '/sales-motivation/me');
+  check(r.status === 401, 'sales motivation: 401 signed out', r);
+  r = await api('a', 'GET', '/sales-motivation/me');
+  check(r.status === 200 && typeof r.json.data.eligible === 'boolean' && typeof r.json.data.enabled === 'boolean', 'sales motivation: the summary answers for the signed-in person', r);
+  r = await api('a', 'GET', '/sales-motivation/me/notices?filter=achievement');
+  check(r.status === 200 && r.json.data.items.some((i: any) => i.id === noticeId && i.kind === 'DEMO_DONE' && i.points === 5 && i.category === 'ACHIEVEMENT') && r.json.data.total >= 1,
+    'sales motivation: the person\'s own notice is listed (the filter is not case sensitive)', r);
+  r = await api('a', 'GET', '/sales-motivation/me/notices?filter=TARGET');
+  check(r.status === 200 && !r.json.data.items.some((i: any) => i.id === noticeId), 'sales motivation: another kind does not list it', r);
+  r = await api('b', 'GET', '/sales-motivation/me/notices');
+  check(r.status === 200 && !r.json.data.items.some((i: any) => i.id === noticeId), 'sales motivation: another employee does not see it', r);
+  r = await api('b', 'PATCH', `/sales-motivation/me/notices/${noticeId}/read`, {});
+  check(r.status === 404, 'sales motivation: another employee cannot mark it read (404)', r);
+  r = await api('a', 'PATCH', `/sales-motivation/me/notices/${noticeId}/read`, {});
+  check(r.status === 200 && r.json.data.updated === 1, 'sales motivation: the owner marks it read', r);
+  r = await api('a', 'PATCH', `/sales-motivation/me/notices/${noticeId}/read`, {});
+  check(r.status === 200 && r.json.data.updated === 0, 'sales motivation: marking it again changes nothing', r);
+  r = await api('a', 'GET', '/sales-motivation/me/notices?filter=UNREAD');
+  check(r.status === 200 && !r.json.data.items.some((i: any) => i.id === noticeId), 'sales motivation: it is no longer unread', r);
+  r = await api('a', 'POST', '/sales-motivation/me/notices/read-all', {});
+  check(r.status === 200 && typeof r.json.data.updated === 'number', 'sales motivation: mark all read answers a count', r);
+  r = await api('a', 'PATCH', '/sales-motivation/me/notices/00000000-0000-4000-8000-000000000000/read', {});
+  check(r.status === 404, 'sales motivation: an unknown notice (404)', r);
+  r = await api('a', 'PATCH', '/sales-motivation/me/notices/not-a-uuid/read', {});
+  check(r.status === 422, 'sales motivation: a bad id (422)', r);
+  r = await api('a', 'GET', '/sales-motivation/me/notices?filter=EVERYTHING');
+  check(r.status === 422, 'sales motivation: an unknown filter (422)', r);
+  r = await api('a', 'GET', '/sales-motivation/me/notices?pageSize=500');
+  check(r.status === 422, 'sales motivation: a page of 500 (422)', r);
+  r = await api('a', 'GET', '/sales-motivation/me/notices?employee=x');
+  check(r.status === 422, 'sales motivation: there is no way to name another person (422)', r);
+  r = await api('a', 'GET', '/sales-motivation/me/points');
+  check(r.status === 200 && Array.isArray(r.json.data.items) && typeof r.json.data.total === 'number', 'sales motivation: the points history answers', r);
+  r = await api('a', 'GET', '/sales-motivation/me/points?page=0');
+  check(r.status === 422, 'sales motivation: page 0 of the history (422)', r);
+  await db.query(`delete from public.notifications where title = 'SMC Api notice'`);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();
