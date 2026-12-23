@@ -1,47 +1,44 @@
-import type { BaDailyFacts, BaDemoReportSummary, ReportDemo } from './contracts.js';
-import { composeBaDailyReport } from './baDailyReport.js';
+import type { BaDemoFigures, ReportDemo } from './contracts.js';
 import { formatPerf } from './performanceMetrics.js';
-import { countWords, DAILY_REPORT_FIELDS } from './validation.js';
 
-/** The Daily Demo Report (20270611000100): the words the screen and the PDF share, so the two always say the same. */
-export const NOTE_PARTS = [
-  { key: 'summary', label: 'Summary' }, { key: 'discussion', label: 'Discussion points' }, { key: 'requirements', label: 'Client requirements' },
-  { key: 'actionItems', label: 'Action items' }, { key: 'followUp', label: 'Follow-up' }
-] as const;
-export type NotePart = (typeof NOTE_PARTS)[number]['key'];
-
+/** The Business Associate demo reports (20270611000100, 20270612000100): the words the screens and the PDFs share, so they always say the same. */
 export const lengthText = (s: number | null): string => {
   if (s == null) return 'Duration not recorded';
   if (s > 0 && s < 60) return 'Under 1 min';
   const m = Math.round(s / 60);
   return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
 };
-export const demoOutcome = (d: ReportDemo, now = Date.now()): string =>
-  d.demoStatus === 'COMPLETED' ? 'Completed'
-    : d.noShow === 'CLIENT' ? 'Missed: client did not join'
-    : d.demoStatus === 'CANCELLED' ? 'Cancelled'
-    : d.noShow === 'BA' ? 'Missed'
-    : new Date(d.actualEnd ?? d.scheduledEnd).getTime() <= now ? 'Outcome to record' : 'Scheduled';
-export const hasNotes = (d: ReportDemo): boolean => NOTE_PARTS.some(p => d[p.key]);
-/** What stands in place of the notes while there are none. */
-export function notesPlaceholder(d: ReportDemo, now = Date.now()): string {
-  const o = demoOutcome(d, now);
-  if (o === 'Cancelled' || o.startsWith('Missed')) return 'No meeting took place.';
-  if (o === 'Scheduled') return 'The demo has not taken place yet.';
-  if (d.syncStatus === 'NOTES_UNAVAILABLE') return `Notes unavailable. ${d.syncNote ?? 'Google Meet has no notes for this demo.'}`;
-  return `Awaiting Notes. ${d.syncStatus === 'PERMISSION_REQUIRED' || d.syncStatus === 'SYNC_FAILED' ? d.syncNote ?? '' : 'They are added here automatically once Google has them.'}`.trim();
-}
-export const summaryFigures = (s: BaDemoReportSummary): { label: string; value: string }[] => [
-  { label: 'Demos scheduled', value: String(s.demosScheduled) }, { label: 'Demos conducted', value: String(s.demosConducted) },
-  { label: 'Meeting duration', value: lengthText(s.durationSeconds) }, { label: 'Missed or cancelled', value: String(s.demosMissed) },
-  { label: 'Proposals sent', value: String(s.proposalsSent) }, { label: 'Amount proposed', value: formatPerf('amount', s.amountProposed) },
-  { label: 'Amount received', value: formatPerf('amount', s.amountReceived) }, { label: 'Follow-ups', value: String(s.followUps) }
-];
+/** Took place: the database's answer; in a report stored before 20270612000100, the recorded outcome. */
+const held = (d: ReportDemo): boolean => d.conducted ?? d.demoStatus === 'COMPLETED';
+export const hasNotes = (d: ReportDemo): boolean => !!(d.summary || d.discussion || d.requirements || d.actionItems || d.followUp);
 
-/** The daily report's own text (Work Completed needs 10 words), so the Business Associate writes nothing. */
-export function demoReportText(s: BaDemoReportSummary, facts: BaDailyFacts | null): { workCompleted: string; pendingWork: string } {
-  const t = facts ? composeBaDailyReport(facts) : { workCompleted: '', pendingWork: '' };
-  const min = DAILY_REPORT_FIELDS.find(f => f.key === 'workCompleted')!.minWords ?? 0;
-  if (countWords(t.workCompleted) >= min) return t;
-  return { ...t, workCompleted: `Daily demo report: ${s.demosScheduled} demos scheduled, ${s.demosConducted} conducted, ${s.demosMissed} missed or cancelled, ${s.proposalsSent} proposals sent, ${s.followUps} follow-ups completed.` };
+export interface DemoState { label: string; tone: 'good' | 'wait' | 'plain' | 'bad'; /** what stands in place of the notes while there are none */ message: string | null }
+/** One demo in one word, and the line that stands in for missing notes. `own`: the reader is its Business Associate, who can add notes. */
+export function demoState(demo: ReportDemo, own = false, now = Date.now()): DemoState {
+  const d = own || !demo.syncNote ? demo : { ...demo, syncNote: demo.syncNote.replace(/\s*(You can still a|A)dd (them|the notes|notes) yourself\.?/, '').trim() || null };
+  if (hasNotes(d)) return { label: 'Completed', tone: 'good', message: null };
+  if (!held(d)) {
+    if (d.noShow === 'CLIENT') return { label: 'Client did not join', tone: 'bad', message: 'No meeting took place.' };
+    if (d.demoStatus === 'CANCELLED') return { label: 'Cancelled', tone: 'bad', message: 'No meeting took place.' };
+    if (new Date(d.scheduledStart).getTime() > now) return { label: 'Scheduled', tone: 'plain', message: null };
+    if (d.syncStatus === 'IN_PROGRESS') return { label: 'In progress', tone: 'plain', message: 'Meeting notes will appear automatically when available.' };
+    if (d.noShow === 'BA') return { label: 'Missed', tone: 'bad', message: 'No meeting took place.' };
+    // over by the calendar, with neither a record at Google nor an outcome in Appointo
+    if (d.syncStatus === 'NOTES_UNAVAILABLE') return { label: 'Not held', tone: 'bad', message: d.syncNote ?? 'There is no record of this meeting.' };
+    return { label: new Date(d.scheduledEnd).getTime() <= now ? 'Not confirmed yet' : 'In progress', tone: 'wait', message: d.syncNote ?? 'Meeting notes will appear automatically when available.' };
+  }
+  if (d.syncStatus === 'NOTES_UNAVAILABLE') return { label: 'Completed', tone: 'good', message: `No meeting notes. ${d.syncNote ?? 'Google Meet has none for this demo.'}` };
+  const why = d.syncStatus === 'PERMISSION_REQUIRED' || d.syncStatus === 'SYNC_FAILED' ? d.syncNote : null;
+  return { label: 'Awaiting notes', tone: 'wait', message: why ?? 'Meeting notes will appear automatically when available.' };
+}
+
+/** The ten figures of a report, in one order everywhere. A figure that is not part of the answer is left out; one that could not be read is N/A, never 0. */
+export function reportFigures(s: Partial<BaDemoFigures>): { key: string; label: string; value: string }[] {
+  const n = (v: number | null) => (v == null ? 'N/A' : v.toLocaleString('en-IN'));
+  const all: [keyof BaDemoFigures, string, (v: number | null) => string][] = [
+    ['demosConducted', 'Demos conducted', n], ['durationSeconds', 'Total duration', lengthText], ['proposalsSent', 'Proposals sent', n],
+    ['demosScheduled', 'Demos scheduled', n], ['connectedCalls', 'Connected calls', n], ['leads', 'Leads', n], ['callSeconds', 'Call duration', v => formatPerf('duration', v)],
+    ['followUps', 'Follow-ups', n], ['amountProposed', 'Amount proposed', v => formatPerf('amount', v)], ['amountReceived', 'Amount received', v => formatPerf('amount', v)]
+  ];
+  return all.filter(([key]) => s[key] !== undefined).map(([key, label, show]) => ({ key, label, value: show(s[key] ?? null) }));
 }

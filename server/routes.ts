@@ -1350,7 +1350,9 @@ export const routes: RouteDef[] = [
   // the Daily Demo Report (20270611000100); fixed paths before /demo-notes/:id
   { method: 'GET', path: '/demo-notes/my-report', handler: demoNotes.myReport },
   { method: 'GET', path: '/demo-notes/my-report/pdf', handler: demoNotes.myReportPdf, options: S },
-  { method: 'GET', path: '/demo-notes/submitted', handler: demoNotes.submitted },
+  // (20270612000100) every Business Associate's demos and notes, live: HR and whoever Employee Performance lets see them
+  { method: 'GET', path: '/demo-notes/reports', handler: demoNotes.reports },
+  { method: 'GET', path: '/demo-notes/reports/pdf', handler: demoNotes.reportsPdf, options: S },
   { method: 'GET', path: '/demo-notes/submitted/:id', handler: demoNotes.report },
   { method: 'GET', path: '/demo-notes/submitted/:id/pdf', handler: demoNotes.reportPdf, options: S },
   { method: 'GET', path: '/demo-notes/:id', handler: demoNotes.get },

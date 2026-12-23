@@ -30,7 +30,7 @@ The **Business Associate (BA) Workspace** (`salesSubRole = 'BUSINESS_ASSOCIATE'`
    - **Follow up (due date)** when a follow-up date (yours, or the Telecaller's) has come;
    - **Send quotation** after a demo, **Follow up the quotation** once one exists.
    The other tabs are **Leads** (your own and your department's leads), **Potential customers**, **Onboarding** and **Payment status**.
-3. **Appointo**: only demos. **To schedule**, **Upcoming** (today's demos with **Start Demo & Join**, Join Google Meet and Copy Link), **History**, **Meeting notes** (the notes Gemini takes in Google Meet, fetched after each demo; press **Allow meeting notes** once), **Dashboard** (every demo, where it came from and why it was given to you) and **My availability**. A booked demo whose time is over shows **Outcome pending** until you mark it Done or No-show.
+3. **Appointo**: only demos. **To schedule**, **Upcoming** (today's demos with **Start Demo & Join**, Join Google Meet and Copy Link), **History**, **Meeting notes** (the notes Gemini takes in Google Meet, fetched after each demo; press **Allow meeting notes** once), **Dashboard** (every demo, where it came from and why it was given to you) and **My availability**. A booked demo whose time is over shows **Outcome pending** until you mark it Done or No-show. Your demos and their notes also make up **Work Reports > Daily Demo Report** by themselves: HR reads the same report, so there is nothing to submit; press **Correct notes** if something is wrong.
 4. **Business research**: pick a client to see, run or download their research.
 5. **Crocodial**, **My tasks**, **Quotations**, **Customers**, **Customer follow-ups** (follow-ups on leads you added yourself), **Field visits** and **Calendar**.
 

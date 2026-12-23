@@ -147,7 +147,7 @@ const ReportsWorkspace: React.FC = () => {
 
       {tab === 'taskReports' && (ctx.level === 'MEMBER' || ctx.level === 'TEAM_LEAD' || ctx.level === 'DEPARTMENT_HEAD') ? <TaskReports level={ctx.level} /> : null}
 
-      {tab === 'demoReport' && isBa && ctx.level === 'MEMBER' ? <BaDailyDemoReport reportsTo={reportsTo} visibleTo={(ctx.visibleTo ?? []).map(v => v.name)} reloadKey={refresh} onSent={changed} /> : null}
+      {tab === 'demoReport' && isBa && ctx.level === 'MEMBER' ? <BaDailyDemoReport reloadKey={refresh} /> : null}
 
       {tab === formTab && kind ? (
         <div className="space-y-4">

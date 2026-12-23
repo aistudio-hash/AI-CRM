@@ -1,6 +1,6 @@
 // Browser test of the demo meeting notes (20270608000100): Appointo > Meeting notes (each status, allowing notes, view / edit / manual notes / sync
-// again), the daily report that fills itself in for a Business Associate and never replaces what they typed, the summaries beside a submitted report,
-// and the Demo Meeting Summary and team PDF of HR's Employee Performance. Desktop and phone width. The API is a fake.
+// again), the daily report that fills itself in for a Business Associate and never replaces what they typed, the demos beside a submitted report,
+// and the team PDF of HR's Employee Performance. (The demo reports themselves: ui_ba_demo_reports.test.mjs.) Desktop and phone width. The API is a fake.
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -50,13 +50,8 @@ const srv = createServer(async (req, res) => {
     calls.push({ m: req.method, p, q, body });
     if (p === '/demo-notes') { const items = state.demos.filter(d => !q.status || d.syncStatus === q.status); return send(res, { total: items.length, page: 1, pageSize: 20, items, google: state.google }); }
     if (p === '/demo-notes/daily-draft') return send(res, state.facts && { ...state.facts, date: q.date });
-    if (p === '/demo-notes/my-report') return send(res, { reportId: state.sent ? id(6) : state.draft?.id ?? null, from: q.from, to: q.to, status: state.sent ? 'SUBMITTED' : state.draft ? 'DRAFT' : null, submittedAt: state.sent ? iso(0) : null, reviewComment: null, associate: { id: 'b1', name: 'Bina Associate' },
-      asSent: !!state.sent, summary: FIGURES, demos: state.demos.slice(0, 3), google: 'READY', canSend: !state.sent && q.from === q.to });
     if (p.endsWith('/pdf') && p.startsWith('/demo-notes/')) return send(res, { fileName: 'demo.pdf', contentBase64: Buffer.from('%PDF-1.4').toString('base64') });
-    if (p === '/demo-notes/submitted') return send(res, state.hrReports ?? { total: 0, items: [] });
     if (p.startsWith('/demo-notes/submitted/')) return send(res, state.report ?? null);
-    if (p === '/work-reports' && req.method === 'POST') return send(res, { id: id(6), ...body });
-    if (p === `/work-reports/${id(6)}/submit`) { if (state.refuse) return send(res, 'You already submitted your report for this day.', 409); await new Promise(r => setTimeout(r, 150)); state.sent = true; return send(res, { id: id(6), status: 'SUBMITTED' }); }
     if (p.startsWith('/demo-notes/report/')) return send(res, [state.demos[0]]);
     const m = /^\/demo-notes\/([\w-]+)(\/sync)?$/.exec(p), d = m && state.demos.find(x => x.demoId === m[1]);
     if (d && m[2]) { if (d.businessName === 'Broken Co') return send(res, 'A sync was just started.', 409); Object.assign(d, NOTES, { syncStatus: 'SYNCED' }); return send(res, detail(d)); }
@@ -68,7 +63,7 @@ const srv = createServer(async (req, res) => {
     if (state.draft && p === `/work-reports/${state.draft.id}`) return send(res, state.draft);
     if (p.startsWith('/work-reports/hierarchy/reports/')) return send(res, { id: 'r', kind: 'MEMBER', title: 'R', reportDate: '2026-12-22', content: { workCompleted: 'Gave one demo.' }, employee: { id: 'b1', name: 'Bina Associate', level: 'MEMBER', department: 'Wabastore' }, tasks: [], reviewed: false, canReview: false, previous: [], visibleTo: [] });
     if (p === '/employee-performance/options') return send(res, { departments: [{ id: id(8), name: 'Wabastore' }], employees: [{ id: 'b1', name: 'Bina Associate', departmentId: id(8), designation: 'BUSINESS_ASSOCIATE', teamId: id(9), teamName: 'Team One' }] });
-    if (p === '/employee-performance/report') return send(res, { from: q.from, to: q.to, timezone: 'Asia/Kolkata', generatedAt: iso(0), filters: {}, caller: { id: 'h', name: 'H' }, hasData: true, sections: [], departments: [], demoMeetings: { total: 1, items: [state.demos[0]] } });
+    if (p === '/employee-performance/report') return send(res, { from: q.from, to: q.to, timezone: 'Asia/Kolkata', generatedAt: iso(0), filters: {}, caller: { id: 'h', name: 'H' }, hasData: true, sections: [{ departmentId: id(8), departmentName: 'Wabastore', designation: 'BUSINESS_ASSOCIATE', employeeCount: 0, employees: [], totals: {}, unavailable: {} }], departments: [], demoMeetings: { total: 1, items: [state.demos[0]] } });
     if (p === '/employee-performance/pdf') return send(res, { fileName: `${q.scope}.pdf`, contentBase64: Buffer.from('%PDF-1.4').toString('base64') });
     return send(res, 'no fake', 404);
   }
@@ -171,70 +166,24 @@ try {
     await done.waitFor(); await page.waitForTimeout(300);
     check(!calls.some(c => c.p === '/demo-notes/daily-draft') && await done.inputValue() === '' && !(await page.getByTestId('ba-report-fill').count()), `${label}: other employees' daily report is unchanged`);
 
-    // ---- the Daily Demo Report: everything visible, corrected in place, sent once
-    reset();
-    await open('mountDemoReport');
-    const rep = page.getByTestId('ba-demo-report'), row = name => page.getByTestId('demo-report-row').filter({ hasText: name });
-    await row('DN Foods').waitFor();
-    const all = await rep.innerText();
-    for (const w of ['Bina Associate |', 'Demos scheduled', 'Demos conducted', '54 min', 'Missed or cancelled', 'Proposals sent', 'Rs. 25,000', 'Rs. 5,000', 'Follow-ups', 'They want an online menu for two outlets.', 'Pricing', 'Online orders', 'Send the quotation', 'Call on Friday', 'Awaiting Notes']) check(all.includes(w), `${label}: the daily demo report shows "${w}" at once`, all);
-    check(!/view notes/i.test(all) && !(await rep.locator('details').count()) && !(await page.getByRole('dialog').count()), `${label}: no View Notes button, nothing to open`);
-    const [a, b] = await row('DN Foods').evaluate(li => [...li.children].map(c => { const r = c.getBoundingClientRect(); return { x: r.x, y: r.y }; }));
-    check(label === 'desktop' ? b.x > a.x && Math.abs(a.y - b.y) < 2 : b.y > a.y && Math.abs(a.x - b.x) < 2, `${label}: the notes stand ${label === 'desktop' ? 'beside' : 'under'} the demo`);
-    check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${label}: the report has no sideways scroll`);
-    if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/demo_report_${label}.png`, fullPage: true });
-    await row('DN Foods').getByRole('button', { name: 'Correct the notes of DN Foods' }).click();
-    check(await page.getByTestId('send-demo-report').isDisabled(), `${label}: a correction is finished before sending`);
-    await page.getByLabel('Summary', { exact: true }).fill('Corrected summary.');
-    await page.getByRole('button', { name: 'Save notes' }).click();
-    await row('DN Foods').getByText('Corrected summary.').waitFor();
-    check(calls.some(c => c.m === 'PATCH' && c.p === `/demo-notes/${id(1)}` && c.body.content.summary === 'Corrected summary.'), `${label}: notes are corrected in the report itself`);
-    for (const m of ['Weekly', 'Monthly', 'Custom']) { await page.getByRole('button', { name: m, exact: true }).click(); await row('DN Foods').waitFor(); }
-    await page.getByLabel('From').fill('2026-01-05'); await page.getByLabel('To', { exact: true }).fill('2026-01-09'); await row('DN Foods').waitFor();
-    check(calls.some(c => c.p === '/demo-notes/my-report' && c.q.from === '2026-01-05' && c.q.to === '2026-01-09') && !(await page.getByTestId('send-demo-report').count()), `${label}: weekly, monthly and custom periods; only a day can be sent`);
-    await page.getByRole('button', { name: 'Daily', exact: true }).click(); await row('DN Foods').waitFor();
-    const [own] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download PDF' }).click()]);
-    check(own.suggestedFilename() === 'demo.pdf', `${label}: the PDF downloads`);
-    state.refuse = true;
-    await page.getByRole('button', { name: "Send Today's Report" }).click();
-    await page.getByText('You already submitted your report for this day.').waitFor();
-    state.refuse = false; calls = [];
-    await page.getByRole('button', { name: "Send Today's Report" }).dblclick();
-    await page.getByTestId('demo-report-sent').waitFor();
-    const sentText = calls.find(c => c.p === '/work-reports' && c.m === 'POST').body.content.workCompleted;
-    check(calls.filter(c => c.p.endsWith('/submit')).length === 1 && sentText.split(/\s+/).length >= 10 && !(await page.getByTestId('send-demo-report').count()) && !(await page.getByRole('button', { name: /Correct the notes/ }).count()), `${label}: a double click sends one report; then nothing can be changed`, sentText);
-    // a draft the person wrote is sent in their own words
-    reset(); state.draft = { id: id(6), title: 'Mine', reportDate: today, status: 'DRAFT', kind: 'MEMBER', content: { workCompleted: 'My own words about the other work of today, at some length.' } };
-    await open('mountDemoReport'); await row('DN Foods').waitFor();
-    await page.getByRole('button', { name: "Send Today's Report" }).click();
-    await page.getByTestId('demo-report-sent').waitFor();
-    check(calls.find(c => c.m === 'PATCH' && c.p === `/work-reports/${id(6)}`)?.body.content.workCompleted === 'My own words about the other work of today, at some length.', `${label}: a saved draft is never overwritten`);
-
     // ---- beside a submitted report, and HR
     reset();
     state.report = { reportId: id(6), from: '2026-12-22', to: '2026-12-22', status: 'SUBMITTED', submittedAt: iso(0), reviewComment: null, associate: { id: 'b1', name: 'Bina Associate' }, asSent: true, summary: FIGURES, demos: [state.demos[0], { ...state.demos[1], ...NOTES, summary: 'Notes that came later.', notesAddedLater: true }] };
     await open('mountReport');
     await page.getByTestId('submitted-demo-report').waitFor();
     const mgr = await page.getByTestId('submitted-demo-report').innerText();
-    check(['Demos conducted', 'They want an online menu', 'Pricing', 'Notes that came later.', 'after the report was submitted', 'Download PDF'].every(w => mgr.includes(w)), `${label}: a manager sees the figures and every note, without a click`, mgr);
-    state.hrReports = { total: 1, items: [{ ...state.report, demos: [state.demos[1]] }] };
-    await open('mountHr');
-    await page.getByRole('combobox', { name: 'Department', exact: true }).selectOption({ label: 'Wabastore' });
-    await page.getByTestId('perf-view').click();
-    await page.getByTestId('submitted-demo-report').waitFor();
-    const hr1 = await page.getByTestId('perf-report').innerText();
-    check(hr1.includes('Daily Demo Report: Bina Associate') && hr1.includes('Demos not in a submitted report') && hr1.split('They want an online menu').length === 2, `${label}: HR has the submitted report, and each demo once`, hr1);
-    state.report = null; state.hrReports = null;
+    check(['Demos conducted', 'They want an online menu', 'Pricing', 'Notes that came later.', 'after the daily report was submitted', 'Download PDF'].every(w => mgr.includes(w)), `${label}: a manager sees the figures and every note, without a click`, mgr);
+    state.report = null;
     await open('mountReport');
-    await page.getByTestId('demo-meeting-summaries').waitFor();
-    check((await page.getByTestId('demo-meeting-summaries').innerText()).includes('They want an online menu'), `${label}: a submitted report shows its demo summaries`);
+    await page.getByTestId('submitted-demo-report').waitFor();
+    check((await page.getByTestId('submitted-demo-report').innerText()).includes('They want an online menu'), `${label}: a daily report from before shows the day's demos`);
     await open('mountHr');
     await page.getByRole('combobox', { name: 'Department', exact: true }).selectOption({ label: 'Wabastore' });
     await page.getByTestId('perf-view').click();
-    await page.getByTestId('perf-demo-meetings').waitFor();
-    const hr = await page.getByTestId('perf-demo-meetings').innerText();
-    check(['Demo Meeting Summary', 'DN Foods', 'Client 1', '32 min', 'Bina Associate', 'Quotation: Not prepared', 'They want an online menu', 'Send the quotation'].every(w => hr.includes(w)), `${label}: HR sees the Demo Meeting Summary`, hr);
-    if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/hr_${label}.png` });
+    await page.getByTestId('perf-report').waitFor();
+    await page.evaluate(() => window.addEventListener('crm:open-hr-tab', e => { window.went.push(e.detail); }));
+    await page.getByRole('button', { name: 'Business Associate Demo Reports' }).click();
+    check(await page.evaluate(() => window.went.at(-1)) === 'hr_ba_demo_reports' && !(await page.getByTestId('perf-report').innerText()).includes('They want an online menu'), `${label}: Employee Performance leads to the demo reports instead of repeating them`);
     check(await page.getByRole('button', { name: 'Download Team-wise PDF' }).isDisabled(), `${label}: the team PDF waits for a team`);
     await page.getByRole('combobox', { name: 'Team for the team-wise PDF' }).selectOption({ label: 'Team One' });
     const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download Team-wise PDF' }).click()]);

@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { BaDailyFacts, BaDemoReport, DemoMeeting, DemoMeetingDetail, DemoMeetingList, PerfDemoReports } from '../../shared/contracts.js';
-import type { DemoNotesContent } from '../../shared/validation.js';
+import type { BaDailyFacts, BaDemoReport, BaDemoReports, DemoMeeting, DemoMeetingDetail, DemoMeetingList } from '../../shared/contracts.js';
+import type { DemoNotesContent, DemoReportsQuery } from '../../shared/validation.js';
 import { unwrap } from './base.js';
 
 /** Demo meeting notes (20270608000100): every call is one database function that reads the caller from the login and decides what they may see. */
@@ -17,8 +17,10 @@ export class DemoNotesRepository {
   // the Daily Demo Report (20270611000100)
   myReport(from: string, to: string) { return this.rpc<BaDemoReport>('ba_demo_report', { p_from: from, p_to: to }); }
   report(report: string) { return this.rpc<BaDemoReport | null>('ba_demo_report_get', { p_report: report }); }
-  submitted(q: { from: string; to: string; departmentId?: string; profileId?: string }) {
-    return this.rpc<PerfDemoReports>('perf_demo_reports', { p_from: q.from, p_to: q.to, p_department: q.departmentId ?? null, p_profile: q.profileId ?? null });
+  /** (20270612000100) every Business Associate the caller may see, live */
+  reports(q: DemoReportsQuery) {
+    return this.rpc<BaDemoReports>('ba_demo_reports', { p_from: q.from, p_to: q.to, p_department: q.departmentId ?? null, p_associate: q.associateId ?? null, p_client: q.client || null,
+      p_limit: q.limit, p_offset: q.offset });
   }
   forReport(report: string) { return this.rpc<DemoMeeting[]>('demo_notes_for_report', { p_report: report }); }
 }

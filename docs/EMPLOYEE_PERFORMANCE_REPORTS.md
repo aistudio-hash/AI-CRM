@@ -45,9 +45,9 @@ left out of the totals and counted in `unavailable`.
 
 ## Demo Meeting Summary and team-wise PDF (20270608000100)
 
-The report and every PDF list the Business Associates' demo meetings, client by client (`perf_demo_meetings`, the same people as the figures; at most 300): real date and
+Every PDF lists the Business Associates' demo meetings, client by client (`perf_demo_meetings`, the same people as the figures; at most 300): real date and
 duration, the meeting's summary, requirements and action items, next follow-up and quotation status. No figure is taken from them. **Download Team-wise PDF** is the department
-report narrowed to one team. See `DEMO_MEETING_NOTES.md`.
+report narrowed to one team. On the screen the meetings and notes have their own page, HR > Reports > Business Associate Demo Reports (20270612000100). See `DEMO_MEETING_NOTES.md`.
 
 ## Who may read what (decided in the database, PDFs included)
 

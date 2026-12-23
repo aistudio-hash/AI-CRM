@@ -8,7 +8,7 @@ import { errorMessage } from '../../../lib/api/client';
 import { toast } from '../../feedback/AppFeedback';
 import { dayText, istDateTime, periodText } from './format';
 import { rangeOf, stepAnchor, todayIst, type PeriodMode } from './period';
-import { PerfDemoReportsSection } from '../../reports/DemoMeetingSummaries';
+import { openHrTab } from '../../hr/hrTabEvents';
 import { ui } from '../ui';
 
 /**
@@ -181,8 +181,10 @@ export const HrEmployeePerformance: React.FC = () => {
         <div className="space-y-4" data-testid="perf-report">
           <p className="text-xs text-slate-500">{periodText(report.from, report.to)} · generated {istDateTime(report.generatedAt)}</p>
           {report.sections.map(s => <SectionTable key={`${s.departmentId}|${s.designation}`} s={s} />)}
-          {report.demoMeetings === null ? <p className="text-xs text-amber-700" role="alert">The demo meetings could not be read. View the report again.</p> : null}
-          {report.demoMeetings ? <PerfDemoReportsSection from={report.from} to={report.to} departmentId={report.filters.departmentId ?? undefined} profileId={report.filters.profileId ?? undefined} meetings={report.demoMeetings.items} more={report.demoMeetings.total > report.demoMeetings.items.length} /> : null}
+          {/* (20270612000100) the demos and their notes have their own page, live; the figures stay here */}
+          {report.sections.some(x => x.designation === 'BUSINESS_ASSOCIATE') ? (
+            <p className="text-xs text-slate-600">Demos and meeting notes: <button type="button" className={ui.btn.link} onClick={() => openHrTab('hr_ba_demo_reports')}>Business Associate Demo Reports</button></p>
+          ) : null}
           {once && hasBoth && !designation && !employee ? (
             <p className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700" data-testid="perf-once">
               Department total, counted once: <b>{once.proposalsSent}</b> proposals sent · <b>{formatPerf('amount', once.amountProposed)}</b> proposed · <b>{formatPerf('amount', once.amountReceived)}</b> received (Accounts-verified).
