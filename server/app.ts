@@ -1,4 +1,4 @@
-import {runCareerAutomation} from './automations/careerDispatcher.js';
+import {runCareerAutomation, runCareerMailDispatch} from './automations/careerDispatcher.js';
 import { CareerRepository } from './repositories/CareerRepository.js';
 import { candidateRoutes } from './candidateRoutes.js';
 import { finishGoogleConnect } from './meetings/connect.js';
@@ -349,7 +349,8 @@ app.post('/internal/attendance/reminders', async c => {
   requireDispatchSecret(c.req.header('authorization'));
   if (isPausedVercelCron(c.req.header('user-agent'))) return c.json(ok({ skipped: true, reason: 'VERCEL_CRON_PAUSED is true: the scheduled automations run on Cloudflare.' }));
   // meeting reminders (24 h, 1 h, 15 min, at the start; 20270208000100) are created first, so this run's delivery step sends them too
-  // (two database calls only: Google sync and e-mails stay with the dispatch, so the attendance reminders keep their request budget)
+  // (two database calls only: Google sync and meeting e-mails stay with the dispatch, so the attendance reminders keep their request budget;
+  // the candidate e-mails at the end of this run are at most 10, about 4 calls each, which needs the Workers Paid plan the CRM is set up for)
   const meetings = await runMeetingsDispatch({ budgetMs: 8_000, remindersOnly: true }).catch(e => {
     log('error', 'meeting reminders failed', c, { message: e instanceof Error ? e.message : 'error' });
     return { reminders: 0, error: 'FAILED' };
@@ -370,7 +371,13 @@ app.post('/internal/attendance/reminders', async c => {
   // meeting summaries to the Managing Director by WhatsApp (20270418000100): what the send after the save did not finish, and
   // the retries. One database call when nothing is due; never stops the reminders.
   const mdSummaries = await runMdSummaryMessages({ limit: 5, budgetMs: 6_000 }).catch(() => ({ error: 'FAILED' }));
-  return c.json(ok({ ...run, chatWaiting, meetings, demos, mdSummaries }));
+  // candidate e-mails that are waiting (at most 10): "we received your application" goes out within minutes, not at the next morning's
+  // dispatch. Last, so it never delays the reminders; nothing at all while CAREER_EMAIL_MODE is off; never stops the run.
+  const careerMail = await runCareerMailDispatch().catch(e => {
+    log('error', 'candidate e-mail run failed', c, { message: e instanceof Error ? e.message : 'error' });
+    return { error: 'FAILED' } as Record<string, unknown>;
+  });
+  return c.json(ok({ ...run, chatWaiting, meetings, demos, mdSummaries, careerMail }));
 });
 
 // Safety net + retries: call with "Authorization: Bearer <AUTOMATION_DISPATCH_SECRET>"
