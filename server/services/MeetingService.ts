@@ -11,7 +11,7 @@ import {
   meetingSummaryClarifySchema, meetingSummaryDraftSchema, meetingSummaryFlagSchema, meetingSummaryListQuerySchema, meetingSummaryOwnerSchema,
   meetingSummaryReplySchema, meetingSummarySubmitSchema
 } from '../../shared/validation.js';
-import { meetingSummaryMdSettingsSchema } from '../../shared/validation.js';
+import { googleConnectSchema, meetingSummaryMdSettingsSchema } from '../../shared/validation.js';
 import { mdSummaryMessagesQuietly } from '../meetings/mdSummaryMessages.js';
 import type { Actor } from '../auth/authenticate.js';
 import { assertSuperAdmin } from '../authz/policies.js';
@@ -207,13 +207,15 @@ export class MeetingService {
     return { configured: !!googleConfig(process.env, appUrl()), ...s };
   }
   /** The Google sign-in address for this employee (the browser goes there; Google comes back to /integrations/google/callback). */
-  googleConnect(actor: Actor): { url: string; cookie: string } {
+  googleConnect(actor: Actor, body?: unknown): { url: string; cookie: string } {
     const cfg = googleConfig(process.env, appUrl());
     if (!cfg) throw new AppError('SERVICE_UNAVAILABLE', 'Google Calendar is not set up on the server yet. Ask the administrator (see the Meetings guide).');
     // the sign-in is tied to this browser: it keeps a random value in a cookie that only Google's return address receives, and the
     // link carries the value's hash (server/meetings/google.ts, signState)
     const nonce = newBrowserNonce();
-    return { url: authorizeUrl(cfg, actor.id, actor.email, nonce), cookie: browserNonceCookie(nonce, cfg) };
+    // `notes`: a Business Associate also allows the CRM to fetch the Gemini notes of their demos
+    const { notes } = parse(googleConnectSchema, body ?? {});
+    return { url: authorizeUrl(cfg, actor.id, actor.email, nonce, notes), cookie: browserNonceCookie(nonce, cfg) };
   }
   async googleDisconnect(actor: Actor): Promise<GoogleCalendarStatus> {
     await disconnectGoogle(actor.id);

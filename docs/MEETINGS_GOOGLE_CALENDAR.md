@@ -72,6 +72,7 @@ E-mails follow the same switches as every other client e-mail (`AUTOMATION_MODE`
   - `calendar.events`: create, change and remove the events the CRM books.
   - `calendar.freebusy`: when the person is busy, never what their other events are.
   - the account's e-mail address.
+  - Business Associates who allow meeting notes also grant three Meet / Docs permissions (`DEMO_MEETING_NOTES.md`).
 - **Token storage:** the refresh token is encrypted (AES-256-GCM, `GOOGLE_TOKEN_KEY`) in `google_calendar_connections`. Only the server (service role) can read that table.
 - **Where events go:** the **organiser's** Google Calendar (`20270113000100`): the person who created the meeting, so Google e-mails the invitation, every change and the cancellation from their Gmail to everyone else, the host included. Meetings nobody created (BA demos, interviews, HR meetings, booking-link bookings) use the host's calendar. Every other participant is a guest, and a Google Meet link is added for "Google Meet" meetings.
   - A request for the CEO's time gets no event until it is approved. Then the event is created on the calendar of the one who asked, with the CEO as a guest. When the CEO moves or cancels it, that same event is updated or removed, and Google e-mails everyone again.

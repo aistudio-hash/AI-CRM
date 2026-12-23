@@ -9,6 +9,7 @@ import { errorMessage } from '../../../lib/api/client';
 import { toast } from '../../feedback/AppFeedback';
 import { dayText, istDateTime, periodText } from './format';
 import { PerfDailyTable } from './PerfRoleReport';
+import { DemoMeetingSummaries } from '../../reports/DemoMeetingSummaries';
 import { rangeOf, stepAnchor, todayIst, type PeriodMode } from './period';
 import { ui } from '../ui';
 
@@ -93,6 +94,7 @@ export const HrEmployeePerformance: React.FC = () => {
   const [employee, setEmployee] = useState('');
   const [jobRole, setJobRole] = useState<'' | PerfDesignation>('');
   const [department, setDepartment] = useState('');
+  const [team, setTeam] = useState('');
   const [options, setOptions] = useState<PerfOptions | null>(null);
   const [error, setError] = useState('');
   const [shown, setShown] = useState<{ key: string; report: PerfReport; daily?: PerfDaily } | null>(null);
@@ -105,6 +107,9 @@ export const HrEmployeePerformance: React.FC = () => {
   // every employee HR may see, whatever their job role or recorded activity; the job roles are always the three
   const people = useMemo(() => [...(options?.employees ?? [])].sort((a, b) => a.name.localeCompare(b.name)), [options]);
   const deptName = useMemo(() => new Map((options?.departments ?? []).map(d => [d.id, d.name])), [options]);
+  // (20270609000100) the department's teams, for the team-wise PDF; absent before that migration
+  const teams = useMemo(() => [...new Map(people.filter(e => e.departmentId === department && e.designation && e.teamId).map(e => [e.teamId!, e.teamName ?? 'Team'])).entries()].sort((a, b) => a[1].localeCompare(b[1])), [people, department]);
+  const teamId = teams.some(([id]) => id === team) ? team : '';
   const chosen = people.find(p => p.id === employee) ?? null;
   const chosenDept = chosen ? (chosen.departmentName ?? (chosen.departmentId ? deptName.get(chosen.departmentId) : null) ?? null) : null;
   // the job role the chosen employee is reported as; a role other than their recorded one is sent as reportAs (this report only)
@@ -139,6 +144,7 @@ export const HrEmployeePerformance: React.FC = () => {
     try {
       // each PDF names only what it needs: the others' filters never widen or narrow it
       const f: PerfFilter = scope === 'INDIVIDUAL' ? { from, to, profileId: employee, reportAs }
+        : scope === 'TEAM' ? { from, to, departmentId: department, teamId }
         : scope === 'DESIGNATION' ? { from, to, departmentId: department, designation: jobRole as PerfDesignation } : { from, to, departmentId: department };
       savePdf(await perfApi.pdf(scope, f, scope === 'INDIVIDUAL' && weeklyOne ? 'weekly' : undefined));
     } catch (e) { toast.error(errorMessage(e)); } finally { setBusy(null); }
@@ -217,6 +223,17 @@ export const HrEmployeePerformance: React.FC = () => {
         <button type="button" className={ui.btn.secondary} disabled={!!chosen || !department || !jobRole || !rangeOk || busy === 'DESIGNATION'} onClick={() => void download('DESIGNATION')} title={chosen ? 'For one employee, download the individual PDF' : jobRole ? undefined : 'Choose a job role'}>
           <FileDown className="h-4 w-4" aria-hidden /> {busy === 'DESIGNATION' ? 'Preparing…' : 'Download Designation-wise PDF'}
         </button>
+        {teams.length && !chosen ? (
+          <span className="inline-flex items-center gap-1">
+            <select className={ui.select} value={teamId} onChange={e => setTeam(e.target.value)} aria-label="Team for the team-wise PDF">
+              <option value="">Select team</option>
+              {teams.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            </select>
+            <button type="button" className={`${ui.btn.secondary} whitespace-nowrap`} disabled={!teamId || !rangeOk || busy === 'TEAM'} onClick={() => void download('TEAM')} title={teamId ? undefined : 'Choose a team'}>
+              <FileDown className="h-4 w-4" aria-hidden /> {busy === 'TEAM' ? 'Preparing…' : 'Download Team-wise PDF'}
+            </button>
+          </span>
+        ) : null}
         <button type="button" className={ui.btn.secondary} disabled={!department || !rangeOk || busy === 'DEPARTMENT'} onClick={() => void download('DEPARTMENT')}>
           <FileDown className="h-4 w-4" aria-hidden /> {busy === 'DEPARTMENT' ? 'Preparing…' : 'Download Complete Department PDF'}
         </button>
@@ -231,6 +248,14 @@ export const HrEmployeePerformance: React.FC = () => {
           <p className="text-xs text-slate-500">{periodText(report.from, report.to)} · generated {istDateTime(report.generatedAt)}</p>
           {daily && report.sections.length === 1 ? <PerfDailyTable d={daily} /> : report.sections.map(s => <SectionTable key={`${s.departmentId}|${s.designation}`} s={s} />)}
           {chosen && report.sections.length === 1 && PERF_CALL_SUMMARY_ROLES.includes(report.sections[0].designation) ? <CallSummary profileId={chosen.id} from={report.from} to={report.to} /> : null}
+          {report.demoMeetings === null ? <p className="text-xs text-amber-700" role="alert">The demo meetings could not be read. View the report again.</p> : null}
+          {report.demoMeetings ? (
+            <section className="space-y-1" aria-label="Demo Meeting Summary" data-testid="perf-demo-meetings">
+              <h3 className="text-sm font-bold text-slate-800">Demo Meeting Summary <span className="text-xs font-normal text-slate-500">· {report.demoMeetings.items.length} meeting{report.demoMeetings.items.length === 1 ? '' : 's'}</span></h3>
+              {report.demoMeetings.items.length ? <DemoMeetingSummaries items={report.demoMeetings.items} showAssociate /> : <p className="text-xs text-slate-500">No demo meetings in this period.</p>}
+              {report.demoMeetings.total > report.demoMeetings.items.length ? <p className="text-[11px] text-amber-700">Only the latest are listed. Choose a shorter period for the others.</p> : null}
+            </section>
+          ) : null}
           {once && hasBoth && !jobRole && !chosen ? (
             <p className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700" data-testid="perf-once">
               Department total, counted once: <b>{once.proposalsSent}</b> proposals sent · <b>{formatPerf('amount', once.amountProposed)}</b> proposed · <b>{formatPerf('amount', once.amountReceived)}</b> received (Accounts-verified).

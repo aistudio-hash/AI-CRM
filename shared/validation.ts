@@ -6414,12 +6414,13 @@ export const perfDailyQuerySchema = z.object({ from: isoDate, to: isoDate, profi
   .refine(v => (Date.parse(v.to) - Date.parse(v.from)) / 86_400_000 < PERF_DAILY_MAX_DAYS, { message: `Choose at most ${PERF_DAILY_MAX_DAYS} days.`, path: ['to'] });
 export type PerfDailyQuery = z.infer<typeof perfDailyQuerySchema>;
 /** A PDF: one employee, one designation of a department, or the complete department */
-export const perfPdfQuerySchema = z.object({ ...perfFields, /** 'weekly': one employee date by date on a single landscape page */ layout: z.literal('weekly').optional(), scope: z.enum(['INDIVIDUAL', 'DESIGNATION', 'DEPARTMENT'], { message: 'Choose individual, designation-wise or department.' }) }).strict()
+export const perfPdfQuerySchema = z.object({ ...perfFields, /** 'weekly': one employee date by date on a single landscape page */ layout: z.literal('weekly').optional(), teamId: uuidSchema.optional(), scope: z.enum(['INDIVIDUAL', 'DESIGNATION', 'TEAM', 'DEPARTMENT'], { message: 'Choose individual, designation-wise, team-wise or department.' }) }).strict()
   .refine(crocReportPeriodOk, { message: 'The start date is after the end date.', path: ['from'] })
   .refine(crocReportPeriodShort, { message: `Choose at most ${CROC_REPORT_MAX_DAYS} days.`, path: ['to'] })
   .refine(v => v.scope !== 'INDIVIDUAL' || !!v.profileId, { message: 'Choose the employee.', path: ['profileId'] })
   .refine(v => v.scope === 'INDIVIDUAL' || !!v.departmentId, { message: 'Choose the department.', path: ['departmentId'] })
   .refine(v => v.scope !== 'DESIGNATION' || !!v.designation, { message: 'Choose the designation.', path: ['designation'] })
+  .refine(v => v.scope !== 'TEAM' || !!v.teamId, { message: 'Choose the team.', path: ['teamId'] })
   .refine(v => !v.layout || (v.scope === 'INDIVIDUAL' && (Date.parse(v.to) - Date.parse(v.from)) / 86_400_000 < PERF_DAILY_MAX_DAYS), { message: 'The date-by-date layout is for one employee and at most 31 days.', path: ['layout'] });
 export type PerfPdfQuery = z.infer<typeof perfPdfQuerySchema>;
 
@@ -6638,3 +6639,17 @@ export const SALES_PIPELINE_REPORTS = ['conversion-employee', 'conversion-depart
 export const salesPipelineReportSchema = z.enum(SALES_PIPELINE_REPORTS, { errorMap: () => ({ message: 'Choose one of the reports in the list.' }) });
 // 'follow-ups' -> FOLLOW_UPS, 'lost-reasons' -> LOST: the names the database function knows
 export const salesPipelineReportCode = (report: (typeof SALES_PIPELINE_REPORTS)[number]): string => (report === 'lost-reasons' ? 'LOST' : report.toUpperCase().replace(/-/g, '_'));
+
+// ---- Demo meeting notes: Google Meet's Gemini notes of a Business Associate demo (migration 20270608000100; docs/DEMO_MEETING_NOTES.md) ----
+export const googleConnectSchema = z.object({ notes: z.boolean().default(false) }).strict();
+export const DEMO_NOTES_STATUSES = ['SCHEDULED', 'IN_PROGRESS', 'AWAITING_NOTES', 'SYNCED', 'NOTES_UNAVAILABLE', 'PERMISSION_REQUIRED', 'SYNC_FAILED'] as const;
+export const demoNotesQuerySchema = z.object({
+  status: z.enum(DEMO_NOTES_STATUSES).optional(), search: trimmed(100).optional(),
+  page: z.coerce.number().int().min(1).max(10_000).default(1), pageSize: z.coerce.number().int().min(1).max(50).default(20)
+}).strict();
+const demoNotePart = z.string().trim().max(8000, 'Write at most 8,000 characters.').optional();
+export const demoNotesContentSchema = z.object({ summary: demoNotePart, requirements: demoNotePart, discussion: demoNotePart, actionItems: demoNotePart, followUp: demoNotePart }).strict();
+export type DemoNotesContent = z.infer<typeof demoNotesContentSchema>;
+/** content null: back to the original notes */
+export const demoNotesSaveSchema = z.object({ content: demoNotesContentSchema.nullable() }).strict();
+export const demoNotesDraftQuerySchema = z.object({ date: isoDate.optional() }).strict();
