@@ -11551,3 +11551,51 @@ export type SalesPipelineReport =
   | SalesReportLost
   | SalesReportSources
   | SalesReportImports;
+
+// ---------------------------------------------------------------------------
+// Sales Motivation stage 3 (20270609000200): the employee's Notification Center. Everything is about the signed-in person.
+// ---------------------------------------------------------------------------
+export type SalesMotivationRole = 'TELECALLER' | 'BUSINESS_ASSOCIATE' | 'SALES_EXECUTIVE' | 'BUSINESS_PARTNER';
+export type SalesMotivationCategory = 'ACHIEVEMENT' | 'TARGET' | 'REMINDER';
+/** One metric of the person's progress: no target means the number is shown without a percentage. */
+export interface SalesMotivationProgressItem {
+  metric: string;
+  label: string;
+  period: 'TODAY' | 'MONTH';
+  current: number;
+  target: number | null;
+  percent: number | null;
+}
+/** What the Notification Center shows about the signed-in person. Not eligible (or the system off): only the first three fields. */
+export interface SalesMotivationMe {
+  eligible: boolean;
+  enabled: boolean;
+  role: SalesMotivationRole | null;
+  day?: string;
+  points?: { today: number; week: number; month: number; total: number };
+  unread?: { all: number; achievements: number; targets: number; reminders: number };
+  progress?: SalesMotivationProgressItem[];
+}
+export interface SalesMotivationNotice {
+  id: string;
+  kind: string;
+  category: SalesMotivationCategory | null;
+  metric: string | null;
+  title: string;
+  body: string;
+  points: number;
+  day: string | null;
+  quiet: boolean;
+  readAt: string | null;
+  createdAt: string;
+}
+export interface SalesMotivationPointRow {
+  id: string;
+  day: string;
+  points: number;
+  reason: string | null;
+  rule: string;
+  ruleName: string | null;
+  reversal: boolean;
+  createdAt: string;
+}

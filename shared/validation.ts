@@ -6591,3 +6591,18 @@ export const SALES_PIPELINE_REPORTS = ['conversion-employee', 'conversion-depart
 export const salesPipelineReportSchema = z.enum(SALES_PIPELINE_REPORTS, { errorMap: () => ({ message: 'Choose one of the reports in the list.' }) });
 // 'follow-ups' -> FOLLOW_UPS, 'lost-reasons' -> LOST: the names the database function knows
 export const salesPipelineReportCode = (report: (typeof SALES_PIPELINE_REPORTS)[number]): string => (report === 'lost-reasons' ? 'LOST' : report.toUpperCase().replace(/-/g, '_'));
+
+// ---------------------------------------------------------------------------
+// Sales Motivation stage 3 (20270609000200): the employee's own notices and points
+// ---------------------------------------------------------------------------
+export const SALES_MOTIVATION_FILTERS = ['ALL', 'UNREAD', 'ACHIEVEMENT', 'TARGET', 'REMINDER'] as const;
+export const salesMotivationNoticesQuerySchema = z
+  .object({
+    filter: z.preprocess(v => (typeof v === 'string' ? v.toUpperCase() : v), z.enum(SALES_MOTIVATION_FILTERS, { errorMap: () => ({ message: 'Choose All, Unread, Achievements, Targets or Reminders.' }) })).default('ALL'),
+    page: z.coerce.number().int().min(1).max(10000).default(1),
+    pageSize: z.coerce.number().int().min(1).max(50).default(10)
+  })
+  .strict();
+export const salesMotivationPointsQuerySchema = z
+  .object({ page: z.coerce.number().int().min(1).max(10000).default(1), pageSize: z.coerce.number().int().min(1).max(50).default(10) })
+  .strict();
