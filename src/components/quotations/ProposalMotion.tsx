@@ -196,7 +196,7 @@ export const Words: React.FC<{ text: string; delay?: number }> = ({ text, delay 
 export const CineTitle: React.FC<{ text: string; delay?: number }> = ({ text, delay = 0 }) => {
   const words = text.split(/\s+/).filter(Boolean);
   const letters = /^[\u0020-\u024F\u2010-\u203A]*$/.test(text);
-  const per = Math.min(48, 1000 / Math.max(1, text.length));
+  const per = Math.min(34, 620 / Math.max(1, text.length));
   let n = 0;
   return (<>
     <span className="sr-only">{text}</span>
@@ -248,9 +248,9 @@ export const Countdown: React.FC<{ until: string; onEnd?: () => void }> = ({ unt
   return (
     <div role="timer" aria-label={`${d} days ${h} hours ${m} minutes left`} className="flex gap-1.5" data-testid="offer-countdown">
       {([[d, 'days'], [h, 'hrs'], [m, 'min'], [s, 'sec']] as const).map(([v, label]) => (
-        <span key={label} className="min-w-[50px] rounded-xl bg-white/15 px-2 py-1.5 text-center backdrop-blur-sm">
-          <span className="block overflow-hidden text-xl font-extrabold leading-tight tabular-nums"><span key={v} className="pp-tick block">{String(v).padStart(2, '0')}</span></span>
-          <span className="block text-[10px] font-semibold uppercase tracking-wider opacity-80">{label}</span>
+        <span key={label} className="min-w-[46px] rounded-lg bg-white/15 px-1.5 py-1 text-center backdrop-blur-sm">
+          <span className="block overflow-hidden text-[17px] font-semibold leading-tight tabular-nums"><span key={v} className="pp-tick block">{String(v).padStart(2, '0')}</span></span>
+          <span className="block text-[11px] leading-tight opacity-80">{label}</span>
         </span>
       ))}
     </div>
@@ -307,7 +307,6 @@ export const STYLE = `
 .pp-shade-middle{background:radial-gradient(ellipse at 50% 46%,var(--pp-dark) 34%,transparent 96%);opacity:.66}
 .pp-shade-even{background:var(--pp-dark);opacity:.6}
 @media (min-width:768px){.pp-shade-side{background:linear-gradient(90deg,var(--pp-dark) 26%,transparent 74%),linear-gradient(180deg,var(--pp-dark) 7%,transparent 26%);opacity:.83}.pp-shade-even{background:linear-gradient(100deg,var(--pp-dark) 46%,transparent 100%);opacity:.76}}
-.pp-glance .pp-glass{background:rgba(0,0,0,.5);background:color-mix(in srgb,var(--pp-deep) 76%,transparent)}
 .pp-edge{position:relative}
 .pp-edge::before,.pp-halo::before{content:"";position:absolute;inset:-1.5px;border-radius:inherit;padding:2px;pointer-events:none;opacity:0;background:conic-gradient(from var(--pp-a),transparent 0 48%,var(--pp-accent) 70%,var(--pp-light) 82%,var(--pp-accent) 88%,transparent 97%);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
 .pp-halo::before{inset:0}
@@ -320,26 +319,34 @@ export const STYLE = `
 .pp-dg{display:inline-block;position:relative;overflow:hidden;overflow:clip;vertical-align:top}
 .pp-dg>span{display:inline-block;position:relative}
 .pp-num{padding:0 .1em;margin:0 -.1em;background:linear-gradient(transparent 58%,var(--pp-mark) 58%) no-repeat;background-size:100% 100%}
-.pp-hit,.pp-ringhit{position:absolute;inset:-1px;border-radius:inherit;pointer-events:none;opacity:0;box-shadow:0 0 0 2px var(--pp-accent),0 0 26px 3px var(--pp-accent)}
+.pp-ringhit{position:absolute;inset:-1px;border-radius:inherit;pointer-events:none;opacity:0;box-shadow:0 0 0 2px var(--pp-accent),0 0 26px 3px var(--pp-accent)}
 .pp-beam{opacity:0}
+.pp-rail{position:relative;overflow:hidden;margin:7px 0 0;border-radius:2px}
+.pp-rail::before{content:"";position:absolute;left:6px;top:7px;bottom:26px;width:1.5px;background:var(--pp-line)}
+.pp-rail::after{content:"";position:absolute;left:3px;top:0;width:8px;height:8px;border-radius:50%;background:var(--pp-accent)}
+.pp-rail>i{position:absolute;left:5.5px;top:7px;bottom:26px;width:2.5px;border-radius:2px;opacity:0;background:linear-gradient(transparent 66%,var(--pp-accent))}
+.pp-fold{display:grid;grid-template-rows:0fr;visibility:hidden}
+.pp-fold>div{overflow:hidden;min-height:0}
+.pp-fold-on{grid-template-rows:1fr;visibility:visible}
 .pp-god{position:absolute;inset:-75%;border-radius:50%;-webkit-mask-image:radial-gradient(closest-side,#000 20%,transparent 92%);mask-image:radial-gradient(closest-side,#000 20%,transparent 92%);opacity:.75}
 .pp-shock{position:absolute;inset:18%;border:3px solid;border-radius:50%;opacity:0}
 .pp-flashout{position:absolute;inset:0;z-index:20;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 30%,#fff,var(--pp-light) 45%,var(--pp-accent))}
 .pp-root :focus-visible{outline:3px solid var(--pp-ring);outline-offset:2px}
 .pp-root .pp-card{border-radius:var(--pp-r,18px)}
+.pp-root .pp-card :is(h3,h4),.pp-root .pp-card :is(h3,h4) *{font-family:var(--font-body)!important}
+.pp-root :is(h1,h2){text-wrap:balance}
+.pp-emblem{border-radius:50%;background:radial-gradient(closest-side,var(--pp-deep) 30%,transparent);background:radial-gradient(closest-side,color-mix(in srgb,var(--pp-deep) 58%,transparent) 20%,transparent)}
 .pp-root :is(button,a).rounded-xl,.pp-root .pp-glass.rounded-xl{border-radius:var(--pp-br,12px)}
 .pp-root .pp-card :is(.rounded-xl,.rounded-2xl):not(button,a){border-radius:var(--pp-ri,12px)}
-.pp-root[data-skin=luxe] .pp-card{outline:1px solid var(--pp-line);outline-offset:-6px}
+.pp-root .pp-card{box-shadow:0 1px 2px rgba(0,0,0,.03),0 12px 26px -22px rgba(0,0,0,.28)}
+.pp-root[data-skin=luxe] .pp-card{border-color:var(--pp-mark)!important}
 .pp-root[data-skin=luxe]{--pp-ease:cubic-bezier(.16,1,.3,1);--pp-dur:.9s;--pp-dur2:1.15s}
-.pp-root[data-skin=soft] .pp-card{box-shadow:0 1px 2px rgba(0,0,0,.03),0 20px 42px -24px var(--pp-accent)}
-.pp-root[data-skin=sweet] .pp-card{border-style:dashed;border-width:1.5px;border-color:var(--pp-line)!important}
+.pp-root[data-skin=soft] .pp-card{box-shadow:0 14px 30px -22px var(--pp-accent)}
+.pp-root[data-skin=sweet] .pp-card{border-color:var(--pp-mark)!important;box-shadow:0 14px 30px -22px var(--pp-accent)}
 .pp-root[data-skin=soft],.pp-root[data-skin=sweet]{--pp-ease:cubic-bezier(.34,1.5,.64,1);--pp-dur:.55s;--pp-dur2:.8s}
-.pp-root[data-skin=tech] .pp-card{box-shadow:0 0 0 1px var(--pp-line),0 20px 38px -22px var(--pp-accent)}
-.pp-root[data-skin=tech] .pp-kicker{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.14em}
+.pp-root[data-skin=tech] .pp-card{border-color:var(--pp-mark)!important;box-shadow:0 14px 30px -20px var(--pp-accent)}
 .pp-root[data-skin=tech]{--pp-ease:cubic-bezier(.7,0,.2,1);--pp-dur:.4s;--pp-dur2:.5s}
-.pp-root[data-skin=plate] .pp-card{border-width:1.5px;box-shadow:4px 4px 0 0 var(--pp-line)}
-.pp-hero-h{min-height:58vh;min-height:58svh}
-@media (min-width:768px){.pp-hero-h{min-height:460px}}
+.pp-root[data-skin=plate] .pp-card{box-shadow:2px 2px 0 0 var(--pp-mark)}
 .pp-sheet-h{max-height:92vh;max-height:92dvh}
 .pp-word{display:inline-block;overflow:hidden;vertical-align:top;max-width:100%;padding:0 .04em .14em;margin:0 -.04em -.14em}
 .pp-word-seen{display:inline-block;max-width:100%;overflow-wrap:anywhere}
@@ -348,7 +355,7 @@ export const STYLE = `
 .pp-magnet{position:relative;overflow:hidden}
 .pp-glass{background:rgba(255,255,255,.13);border:1px solid rgba(255,255,255,.24);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
 .pp-strike{position:absolute;left:-2px;right:-2px;top:52%;height:2px;border-radius:2px;background:currentColor;transform-origin:0 50%}
-.pp-gift{position:relative;display:inline-flex;align-items:center;justify-content:center;width:170px;height:160px}
+.pp-gift{position:relative;display:inline-flex;align-items:center;justify-content:center;width:136px;height:128px}
 .pp-gift svg{overflow:visible}
 .pp-gift-halo{position:absolute;inset:-14%;border-radius:50%}
 .pp-gift-rays{opacity:0;transform-origin:70px 62px}
@@ -372,13 +379,10 @@ export const STYLE = `
   .pp-in .pp-tile svg *{stroke-dashoffset:0;transition:stroke-dashoffset 1.3s .45s cubic-bezier(.5,0,.2,1)}
   .pp-tilt .pp-tile,.pp-tilt h3,.pp-tilt h4{transition:transform .35s cubic-bezier(.2,.8,.2,1)}
   .pp-tilt.pp-tilting .pp-tile{transform:translateZ(46px) scale(1.06)}.pp-tilt.pp-tilting :is(h3,h4){transform:translateZ(30px)}.pp-tilt.pp-tilting .pp-magnet{translate:0 0 24px}
-  .pp-in .pp-edge::before,.pp-in.pp-edge::before{opacity:1;animation:pp-orbit 5.5s linear infinite}
-  .pp-edge.pp-tilting::before{animation-duration:2s}
-  .pp-lift.pp-edge::before{animation-delay:-2s}
+  .pp-in .pp-edge::before,.pp-in.pp-edge::before{opacity:1;animation:pp-orbit 4s linear 2,pp-rest 1s 7s linear forwards}
+  .pp-in .pp-edge.pp-tilting::before{opacity:1;animation:pp-orbit 2s linear infinite}
   .pp-rv.pp-in .pp-tile{animation:pp-pop-in .55s .25s cubic-bezier(.2,.9,.3,1.4) both}
   .pp-stage{animation:pp-fade .45s ease-out}
-  .pp-reveal.pp-in .pp-rule,.pp-in>.pp-rule{transform:none}
-  .pp-rule{transform:scaleX(0);transform-origin:0 50%;transition:transform .8s .25s cubic-bezier(.2,.8,.2,1)}
   .pp-lift{transition:transform .25s cubic-bezier(.2,.8,.2,1),box-shadow .25s ease}
   .pp-lift:hover{transform:translateY(-4px);box-shadow:0 2px 4px rgba(0,0,0,.04),0 22px 40px -18px rgba(0,0,0,.28)}
   .pp-tilt{transition:transform .3s cubic-bezier(.2,.8,.2,1),box-shadow .3s ease;transform-style:preserve-3d;will-change:transform}
@@ -386,6 +390,23 @@ export const STYLE = `
   .pp-tilt.pp-tilting{box-shadow:0 2px 4px rgba(0,0,0,.05),0 26px 46px -20px rgba(0,0,0,.34)}
   .pp-tilt.pp-tilting::after{opacity:1}
   .pp-magnet{transition:transform .22s cubic-bezier(.2,.8,.2,1),background-color .2s ease,color .2s ease,box-shadow .2s ease}
+  .pp-rail>i{opacity:1;animation:pp-fall 3.2s cubic-bezier(.5,0,.25,1) infinite both}
+  .pp-fold{transition:grid-template-rows .38s cubic-bezier(.2,.8,.2,1),visibility .38s}
+  .pp-fold li{opacity:0;transform:translateY(8px);transition:opacity .3s ease,transform .4s cubic-bezier(.2,.8,.2,1)}
+  .pp-fold-on li{opacity:1;transform:none;transition-delay:.12s}.pp-fold-on li+li{transition-delay:.18s}.pp-fold-on li+li+li{transition-delay:.24s}
+  .pp-landed{animation:pp-land .6s .3s cubic-bezier(.16,1,.3,1) both}
+  .pp-em-l{stroke-dasharray:1;stroke-dashoffset:1;animation:pp-draw 1.1s cubic-bezier(.6,0,.2,1) forwards}
+  .pp-em-turn{animation:pp-turn 14s linear infinite}.pp-em-turnback{animation:pp-turn 9.6s linear infinite reverse}
+  .pp-em-sway{animation:pp-em-sway 5s ease-in-out infinite alternate}
+  .pp-em-rise{animation:pp-em-rise 3.4s ease-in-out infinite both}
+  .pp-em-glint{animation:pp-twinkle 2.8s 1.2s ease-in-out infinite both}
+  .pp-em-lamp{animation:pp-em-lamp 3.6s ease-in-out infinite alternate}
+  .pp-em-ripple{animation:pp-em-ripple 3.4s ease-in-out infinite both}
+  .pp-em-beat{animation:pp-em-beat 1.8s ease-in-out infinite}
+  .pp-em-lift{animation:pp-em-lift 3.2s cubic-bezier(.5,0,.3,1) infinite}
+  .pp-em-speed{animation:pp-em-speed 1.5s linear infinite}
+  .pp-em-seek{animation:pp-em-seek 7s cubic-bezier(.4,0,.2,1) infinite}
+  .pp-emblem{transform:translate3d(0,calc(var(--pp-sy,0) * -.08px),0)}
   .pp-magnet:active{transform:scale(.96)}
   .pp-ripple{position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:currentColor;opacity:.28;pointer-events:none;animation:pp-ripple .6s ease-out forwards}
   .pp-backdrop{animation:pp-fade .25s ease-out}
@@ -393,24 +414,19 @@ export const STYLE = `
   .pp-pop{animation:pp-pop .42s cubic-bezier(.2,.9,.3,1.4)}
   .pp-bump{animation:pp-pop .4s ease-out}
   .pp-go .pp-hero>*{animation:pp-up .7s cubic-bezier(.2,.8,.2,1) both}
-  .pp-go .pp-hero>*:nth-child(1){animation-name:pp-track-in}
   .pp-go .pp-hero>*:nth-child(3){animation-delay:.42s}.pp-go .pp-hero>*:nth-child(4){animation-delay:.52s}.pp-go .pp-hero>*:nth-child(5){animation-delay:.62s}
   .pp-go .pp-hero>h1{animation:none}
   .pp-word-seen{opacity:0}
   .pp-reveal.pp-in .pp-word-seen{animation:pp-rise .95s cubic-bezier(.16,1,.3,1) both}
   .pp-wiggle{transform-origin:50% 60%;animation:pp-wiggle 3.2s ease-in-out infinite}
-  .pp-go .pp-chip{animation:pp-pop-in .5s cubic-bezier(.2,.9,.3,1.4) both}
-  .pp-go .pp-glance{animation:pp-glance .9s .5s cubic-bezier(.2,.8,.2,1) both}
   .pp-topbar>*{animation:pp-down .6s cubic-bezier(.2,.8,.2,1) both}
-  .pp-float{animation:pp-float 7s ease-in-out infinite}
   .pp-wash{will-change:transform}
   .pp-wash-0{animation:pp-wash-a 21s ease-in-out infinite alternate}.pp-wash-1{animation:pp-wash-b 26s ease-in-out infinite alternate}.pp-wash-2{animation:pp-wash-c 31s ease-in-out infinite alternate}
   .pp-motif{animation:pp-slide 9s linear infinite}
   .pp-panel,.pp-fill{animation:pp-flowbg 7s ease-in-out infinite alternate}
   .pp-dg-in{animation:pp-dg .72s cubic-bezier(.2,1,.3,1) both}
   .pp-dg-in::before{content:attr(data-old);content:attr(data-old) / "";position:absolute;left:0;right:0;bottom:100%;text-align:center}
-  .pp-beam{stroke-dasharray:.34 1;opacity:1;animation:pp-beam 2.4s cubic-bezier(.5,0,.25,1) infinite}
-  .pp-hit{animation:pp-hit 2.4s ease-out infinite}
+  .pp-beam{stroke-dasharray:.34 1;opacity:1;animation:pp-beam 3.2s cubic-bezier(.5,0,.25,1) infinite both}
   .pp-ringhit{animation:pp-ringhit .95s .62s cubic-bezier(.16,1,.3,1) both}
   .pp-added{position:relative;overflow:hidden}
   .pp-added::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(105deg,transparent 30%,var(--pp-mark) 46%,var(--pp-light) 50%,var(--pp-mark) 54%,transparent 70%);transform:translateX(-100%);animation:pp-pass 1.1s .3s cubic-bezier(.4,0,.2,1) both}
@@ -421,7 +437,7 @@ export const STYLE = `
   .pp-slam{transform-origin:0 60%;animation:pp-slam .85s .15s cubic-bezier(.16,1,.3,1) both}
   .pp-ink{background-size:240% 100%;-webkit-background-clip:text;background-clip:text;color:transparent!important;animation:pp-flowbg 3.2s ease-in-out infinite alternate}
   .pp-shimmer{background:linear-gradient(110deg,#fff 36%,var(--pp-shine) 46%,var(--pp-shine2,var(--pp-shine)) 54%,#fff 64%);background-size:320% 100%;background-position:100% 0;-webkit-background-clip:text;background-clip:text;color:transparent;animation:pp-shine 5.5s cubic-bezier(.4,0,.3,1) infinite}
-  .pp-cine-ch{transform-origin:50% 100%;animation:pp-cine 1.05s cubic-bezier(.16,1,.3,1) both}
+  .pp-cine-ch{transform-origin:50% 100%;animation:pp-cine .85s cubic-bezier(.16,1,.3,1) both}
   .pp-flare{animation:pp-flare 1.5s .35s cubic-bezier(.4,0,.2,1) both}
   .pp-marquee{will-change:transform}
   .pp-logo{transition:transform .25s ease,box-shadow .25s ease}
@@ -432,9 +448,7 @@ export const STYLE = `
   .pp-halo{animation:pp-glow 2.6s ease-in-out infinite}
   .pp-halo::before{opacity:1;animation:pp-orbit 2.8s linear infinite}
   .pp-save{animation:pp-save 2.2s ease-in-out infinite}
-  .pp-runner{animation:pp-run 2.4s cubic-bezier(.5,0,.25,1) infinite}
   .pp-head{animation:pp-nudge 2.4s ease-in-out infinite}
-  .pp-chev{animation:pp-chev 2.4s ease-out infinite}.pp-chev-2{animation-delay:.12s}
   .pp-tick{animation:pp-tick .35s cubic-bezier(.2,.8,.2,1)}
   .pp-strike{transform:scaleX(0);animation:pp-grow .5s .35s cubic-bezier(.2,.8,.2,1) forwards}
   .pp-toast{animation:pp-toast 2.6s cubic-bezier(.2,.8,.2,1) both}
@@ -454,19 +468,17 @@ export const STYLE = `
   .pp-gift-open .pp-gift-rays{animation:pp-rays .75s ease-out forwards}
   .pp-gift-open .pp-gift-halo{animation:pp-flash .75s ease-out forwards}
 }
-/* a phone: the light goes round a card three times and rests; no blur, no depth to work out */
+/* a phone: no blur, no depth to work out */
 @media (max-width:767px) and (prefers-reduced-motion: no-preference){
-  .pp-in .pp-edge::before,.pp-in.pp-edge::before{animation:pp-orbit 4s linear 3,pp-rest 1s 11s linear forwards}
   .pp-cine-ch{animation-name:pp-cine-s}
   .pp-wash{width:150vmax;height:150vmax}
 }
-@media (prefers-reduced-motion: reduce){.pp-marquee{flex-wrap:wrap;justify-content:center;width:100%!important}.pp-logo{margin-bottom:.75rem}.pp-dupe{display:none}.pp-runner{display:none}}
+@media (prefers-reduced-motion: reduce){.pp-marquee{flex-wrap:wrap;justify-content:center;width:100%!important}.pp-logo{margin-bottom:.75rem}.pp-dupe{display:none}}
 @keyframes pp-shine{0%{background-position:100% 0}38%,100%{background-position:0 0}}
 @keyframes pp-rise{from{opacity:0;transform:translateY(115%) rotate(6deg)}30%{opacity:1}to{opacity:1;transform:none}}
 @keyframes pp-cine{from{opacity:0;filter:blur(14px);transform:translateY(.55em) rotateX(-82deg) scale(1.5)}55%{opacity:1}to{opacity:1;filter:none;transform:none}}
 @keyframes pp-cine-s{from{opacity:0;transform:translateY(.6em) rotateX(-82deg) scale(1.3)}55%{opacity:1}to{opacity:1;transform:none}}
 @keyframes pp-flare{0%{opacity:0;transform:translateX(-60%) scaleX(.3)}25%{opacity:1}75%{opacity:.9}100%{opacity:0;transform:translateX(190%) scaleX(1.2)}}
-@keyframes pp-float{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-12px) rotate(.5deg)}}
 @keyframes pp-wash-a{from{transform:translate3d(-6vmax,-4vmax,0)}to{transform:translate3d(34vmax,22vmax,0) scale(1.12)}}
 @keyframes pp-wash-b{from{transform:translate3d(8vmax,10vmax,0) scale(1.08)}to{transform:translate3d(-32vmax,-14vmax,0)}}
 @keyframes pp-wash-c{from{transform:translate3d(-14vmax,6vmax,0)}to{transform:translate3d(26vmax,-22vmax,0) scale(1.15)}}
@@ -476,11 +488,18 @@ export const STYLE = `
 @keyframes pp-rest{to{opacity:0}}
 @keyframes pp-dg{from{transform:translateY(100%)}to{transform:none}}
 @keyframes pp-beam{0%{stroke-dashoffset:.34}62%,100%{stroke-dashoffset:-1}}
-@keyframes pp-run{0%{transform:translateX(0);opacity:0}10%{opacity:1}56%{opacity:1}62%,100%{transform:translateX(var(--pp-run,34px));opacity:0}}
-@keyframes pp-chev{0%,42%{opacity:.35;transform:none}62%{opacity:1;transform:translateX(4px)}100%{opacity:.35;transform:none}}
-@keyframes pp-hit{0%,54%{opacity:0;transform:scale(1)}66%{opacity:.75}100%{opacity:0;transform:scale(1.035)}}
 @keyframes pp-ringhit{0%{opacity:0;transform:scale(.97)}25%{opacity:1}100%{opacity:0;transform:scale(1.07)}}
 @keyframes pp-pass{to{transform:translateX(100%)}}
+@keyframes pp-fall{0%{transform:translateY(-100%)}60%,100%{transform:translateY(100%)}}
+@keyframes pp-land{from{opacity:0;transform:translateY(-14px)}to{opacity:1;transform:none}}
+@keyframes pp-em-sway{from{transform:rotate(-4deg)}to{transform:rotate(5deg)}}
+@keyframes pp-em-rise{0%{opacity:0;transform:translateY(8px)}40%{opacity:1}100%{opacity:0;transform:translateY(-10px)}}
+@keyframes pp-em-lamp{0%,30%{opacity:.25}60%,100%{opacity:1}}
+@keyframes pp-em-ripple{0%,100%{opacity:.25;transform:translateY(-1px)}50%{opacity:1;transform:translateY(2px)}}
+@keyframes pp-em-beat{0%,40%,100%{transform:scale(1)}12%{transform:scale(1.06)}24%{transform:scale(1)}32%{transform:scale(1.035)}}
+@keyframes pp-em-lift{0%,100%{transform:translateY(0)}45%,55%{transform:translateY(-9px)}}
+@keyframes pp-em-speed{0%{opacity:0;transform:translateX(14px)}35%{opacity:.9}100%{opacity:0;transform:translateX(-12px)}}
+@keyframes pp-em-seek{0%,100%{transform:rotate(24deg)}30%{transform:rotate(-18deg)}45%{transform:rotate(42deg)}70%{transform:rotate(8deg)}}
 @keyframes pp-turn{to{transform:rotate(360deg)}}
 @keyframes pp-godopen{to{transform:rotate(60deg) scale(2.2);opacity:0}}
 @keyframes pp-shock{0%{opacity:1;transform:scale(.3)}100%{opacity:0;transform:scale(3.4)}}
@@ -496,8 +515,6 @@ export const STYLE = `
 @keyframes pp-pop{0%{transform:scale(1)}40%{transform:scale(1.14)}100%{transform:scale(1)}}
 @keyframes pp-pop-in{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
 @keyframes pp-nudge{0%,100%{transform:translateX(0)}50%{transform:translateX(3px)}}
-@keyframes pp-track-in{from{opacity:0;letter-spacing:.5em}to{opacity:.85;letter-spacing:.24em}}
-@keyframes pp-glance{from{opacity:0;transform:perspective(900px) rotateY(-24deg) translateX(40px)}to{opacity:1;transform:none}}
 @keyframes pp-ripple{to{transform:scale(24);opacity:0}}
 @keyframes pp-wiggle{0%,72%,100%{transform:rotate(0)}76%{transform:rotate(-16deg) scale(1.12)}82%{transform:rotate(13deg) scale(1.12)}88%{transform:rotate(-9deg)}94%{transform:rotate(5deg)}}
 @keyframes pp-tick{from{transform:translateY(-60%);opacity:0}to{transform:none;opacity:1}}

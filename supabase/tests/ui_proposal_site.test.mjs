@@ -327,6 +327,43 @@ try {
   check(await phone.getByTestId('quote-cart').getByText('AI Website').isVisible() && (await phone.getByTestId('quote-total').innerText()).includes('20,060'),
     'a service priced by the Business Associate is added to the quotation and the total updates (₹2,360 + ₹15,000 + GST)');
   await phone.close();
+
+  // the page stays compact: type sizes, the hero's height, nothing under anything else and nothing sideways, at each width a client may use
+  await Promise.all([[320, 640, 390], [375, 812, 350], [390, 844, 350], [430, 932, 350], [768, 1024, 330], [1280, 900, 330]].map(async ([w, h, heroMax]) => {
+    const p = await browser.newPage({ viewport: { width: w, height: h } });
+    await p.route('**/api/v1/public/proposals/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true,
+      data: snapshot({ business: { name: 'Shree Laxmi Narayan Jewellers & Diamond House', contactName: 'Ravi', category: 'Jewellery', city: 'Pune' }, associate: { name: 'Asha Patil', phone: '9820011111', email: 'a@example.com' },
+        offer: { pct: 8, until: new Date(Date.now() + 2 * 864e5).toISOString(), lines: [true] } }) }) }));
+    await p.goto(`${base}/?t=${'W'.repeat(40)}`);
+    await p.getByRole('heading', { level: 1 }).waitFor();
+    await p.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += 500) { scrollTo(0, y); await new Promise(r => setTimeout(r, 40)); } });
+    await p.waitForTimeout(900);
+    const m = await p.evaluate(() => {
+      const px = el => parseFloat(getComputedStyle(el).fontSize);
+      const box = el => el.getBoundingClientRect();
+      const over = [...document.querySelectorAll('main button, main a, [data-testid="cart-dock"] button')].filter(b => b.offsetParent && [...b.parentElement.children].some(x => {
+        if (x === b || getComputedStyle(x).position === 'absolute' || x.getAttribute('aria-hidden')) return false;
+        const range = document.createRange(); range.selectNodeContents(x); const a = range.getBoundingClientRect(), c = box(b);
+        return a.width > 0 && a.left < c.right - 1 && c.left < a.right - 1 && a.top < c.bottom - 1 && c.top < a.bottom - 1; })).map(b => b.textContent);
+      const small = [...document.querySelectorAll('main button, main a, [data-testid="cart-dock"] button')].filter(b => b.offsetParent && box(b).height < 43.5).map(b => b.textContent);
+      return { h1: px(document.querySelector('h1')), h2: [...document.querySelectorAll('h2')].map(px), hero: box(document.querySelector('header')).height,
+        names: [...document.querySelectorAll('main h1, header h1, header p')].filter(x => x.textContent.includes('Diamond House')).length,
+        side: document.documentElement.scrollWidth > innerWidth + 1 || [...document.querySelectorAll('#amuwa li, #solutions li, #pricing li:not(#brands *), #answer a, [data-testid="cart-dock"] *')].some(x => box(x).right > innerWidth + 1), over, small, last: box(document.querySelector('footer')).bottom <= box(document.querySelector('[data-testid="cart-dock"]')).top + 1 };
+    });
+    check(m.h1 >= 22 && m.h1 <= (w < 640 ? 26 : 34) && m.h2.every(x => x <= (w < 640 ? 22 : 24)), `the headings keep the compact type scale at ${w} px`, m);
+    check(m.hero <= heroMax, `the hero stays compact at ${w} px`, m.hero);
+    check(!m.side && m.over.length === 0, `nothing overlaps or scrolls sideways at ${w} px`, m.over);
+    check(m.small.length === 0, `every button is tall enough to touch at ${w} px`, m.small);
+    check(m.last, `the bar at the bottom covers nothing at the end of the page at ${w} px`);
+    if (w === 390) {
+      const growth = p.getByRole('button', { name: /Growth opportunities/ });
+      check(await growth.getAttribute('aria-expanded') === 'false', 'on a phone the research folds after its first card');
+      await growth.click(); await p.waitForTimeout(500);
+      check(await growth.getAttribute('aria-expanded') === 'true' && await p.locator('#pp-find-1 li').first().isVisible(), 'a tap opens the findings');
+      check(await p.getByTestId('pp-emblem').first().isVisible(), "the trade's emblem is drawn in the hero");
+    }
+    await p.close();
+  }));
 } finally {
   await browser.close();
   srv.close();
