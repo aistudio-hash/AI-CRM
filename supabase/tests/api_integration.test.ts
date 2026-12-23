@@ -19704,6 +19704,65 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 401, 'proposal API: the tracking list needs a session (401)', r);
 }
 
+// --- Negotiations (20270607000200): the client negotiates on the public link, the Business Associate answers in the CRM, the client accepts the new price on
+// the same link; duplicates, stale answers, price limits and other people are refused ---
+{
+  const one = async (sql: string, args: unknown[] = []) => (await db.query(sql, args)).rows[0];
+  const ba = await one(`select id, department_id, team_id from public.profiles where email = 'ba.one@amuwa.com'`);
+  const lead = (await one(`insert into public.customers (name, company, phone, department_id, team_id, owner_id, lifecycle_stage, lead_status, business_category)
+    values ('API Negotiator', 'Negotiate Traders', '+919811111188', $1, $2, $3, 'LEAD', 'NEW', 'Jewellery') returning id`, [ba.department_id, ba.team_id, ba.id])).id as string;
+  await db.query(`update public.catalog_packages set max_discount_pct = 20 where package_id = 'WP-API-A01'`);
+  let r = await api('ba1', 'POST', '/quotations', { customerId: lead, gstApplicable: true, validityDays: 15, paymentTerms: '100% advance', items: [{ packageId: 'WP-API-A01', serviceCode: 'WHATSAPP_API', quantity: 1, unitPrice: 2000, discountPct: 0, gstRate: 18 }] });
+  check(r.status < 300 && r.json.data.total === 2360, 'negotiation API: a quotation of Rs 2,360', r);
+  const qid = r.json.data.id as string;
+  await api('ba1', 'PATCH', `/quotations/${qid}/proposal`, {});
+  // the PDF is the finalise test's subject: here the quotation is finalised in the database
+  await db.query(`update public.ba_quotations set status = 'FINAL', finalized_at = now(), valid_until = current_date + 15 where id = $1`, [qid]);
+  r = await api('ba1', 'GET', `/quotations/${qid}/proposal`);
+  const pid = r.json.data.id as string;
+  r = await api('ba1', 'POST', `/proposals/${pid}/publish`, {});
+  check(r.status < 300 && r.json.data.version === 1, 'negotiation API: published', r);
+  const link = `/public/proposals/${r.json.data.token}`;
+  await db.query(`update public.quotation_proposals set offer_decided = true where id = $1`, [pid]);
+  r = await api(null, 'POST', `${link}/respond`, { version: 1, kind: 'CHANGES_REQUESTED' });
+  check(r.status === 422, 'negotiation API: an empty request is refused (422)', r);
+  r = await api(null, 'POST', `${link}/respond`, { version: 1, kind: 'CHANGES_REQUESTED', name: 'Ravi', expectedPrice: 2000 });
+  check(r.status === 200 && r.json.data.response === 'CHANGES_REQUESTED' && r.json.data.negotiation.status === 'NEW_REQUEST' && r.json.data.negotiation.messages.length === 1, 'negotiation API: a price alone is saved', r);
+  r = await api(null, 'POST', `${link}/respond`, { version: 1, kind: 'CHANGES_REQUESTED', name: 'Ravi', expectedPrice: 2000 });
+  check(r.status === 200 && r.json.data.negotiation.messages.length === 1, 'negotiation API: sent twice, saved once', r);
+  r = await api('ba1', 'GET', '/negotiations');
+  const n = r.json.data.items.find((x: any) => x.proposalId === pid);
+  check(r.status === 200 && r.json.data.pending >= 1 && n?.expectedAmount === 2000 && n.quoted === 2360 && n.lowest === 1888, 'negotiation API: the Business Associate sees it with the figures', r);
+  check((await one(`select count(*)::int as c from public.notifications where recipient_id = $1 and type = 'PROPOSAL_CHANGES_REQUESTED' and entity_id = $2`, [ba.id, qid])).c === 1, 'negotiation API: and is notified');
+  r = await api(null, 'GET', '/negotiations');
+  check(r.status === 401, 'negotiation API: the list needs a session (401)', r);
+  r = await api('ba2', 'GET', `/negotiations/${n.id}`);
+  check(r.status === 404, 'negotiation API: another Business Associate cannot read it (404)', r);
+  r = await api('ba2', 'POST', `/negotiations/${n.id}/respond`, { action: 'ACCEPT', seen: n.lastSeq });
+  check(r.status === 404, 'negotiation API: nor answer it (404)', r);
+  r = await api('ba1', 'POST', `/negotiations/${n.id}/review`, {});
+  check(r.status < 300 && r.json.data.status === 'UNDER_REVIEW' && r.json.data.items.length === 1, 'negotiation API: opened, it is under review', r);
+  r = await api('ba1', 'POST', `/negotiations/${n.id}/respond`, { action: 'COUNTER', amount: 1500, seen: n.lastSeq });
+  check(r.status === 403 && /1888/.test(r.json.error.message), 'negotiation API: below the approved limits is refused (403)', r);
+  r = await api('ba1', 'POST', `/negotiations/${n.id}/respond`, { action: 'COUNTER', amount: 2124, message: 'Our best price', seen: n.lastSeq, total: 1 });
+  check(r.status === 422, 'negotiation API: unknown fields are refused (422)', r);
+  r = await api('ba1', 'POST', `/negotiations/${n.id}/respond`, { action: 'COUNTER', amount: 2124, message: 'Our best price', seen: n.lastSeq });
+  check(r.status < 300 && r.json.data.status === 'COUNTER_SENT' && r.json.data.version === 2 && r.json.data.whatsapp.status === 'DRY_RUN', 'negotiation API: the counteroffer is sent and its WhatsApp prepared (dry run)', r);
+  r = await api('ba1', 'POST', `/negotiations/${n.id}/respond`, { action: 'COUNTER', amount: 2124, message: 'Our best price', seen: n.lastSeq });
+  check(r.status === 409, 'negotiation API: a second click is refused (409)', r);
+  r = await api(null, 'GET', link);
+  check(r.status === 200 && r.json.data.version === 2 && r.json.data.negotiated.total === 2124 && r.json.data.negotiation.messages[1].body === 'Our best price', 'negotiation API: the client sees the counteroffer on the same link', r);
+  r = await api(null, 'POST', `${link}/message`, { message: 'Does it include setup?' });
+  check(r.status === 200 && r.json.data.messages.length === 3, 'negotiation API: the client writes back', r);
+  r = await api(null, 'POST', `${link}/respond`, { version: 1, kind: 'ACCEPTED' });
+  check(r.status === 409, 'negotiation API: accepting the old version is refused (409)', r);
+  r = await api(null, 'POST', `${link}/respond`, { version: 2, kind: 'ACCEPTED', name: 'Ravi' });
+  check(r.status === 200 && r.json.data.response === 'ACCEPTED' && r.json.data.payableTotal === 2124 && r.json.data.negotiation.closed === true, 'negotiation API: the client accepts the counteroffer', r);
+  r = await api('ba1', 'GET', `/negotiations/${n.id}`);
+  check(r.json.data.closed === true && r.json.data.messages.map((m: any) => m.kind).join() === 'REQUEST,COUNTER,MESSAGE,CLIENT_ACCEPT' && r.json.data.versions.length === 2 && r.json.data.quotationTotal === 2360, 'negotiation API: the whole history is kept and the original quotation is unchanged', r);
+  await db.query(`update public.catalog_packages set max_discount_pct = null where package_id = 'WP-API-A01'`);
+}
+
 // --- HR: Sync All Employee Data and Daily Reports (20270509000100): HR asks for the read of every connected employee through the existing refresh (scope HR) and
 // reads the submitted Sales / Support daily reports; an employee and a head cannot; another department's HR sees nothing of M Pillar ---
 {

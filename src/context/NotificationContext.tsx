@@ -396,6 +396,9 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
   );
 };
 
+/** Changes when a notification of one of these types arrives, so a list about them can read again (constant outside the provider). */
+export const useNotificationSignal = (types: string[]): string => useContext(NotificationContext)?.notifications.find(n => types.includes(n.type))?.id ?? '';
+
 export const useNotifications = () => {
   const context = useContext(NotificationContext);
   if (!context) throw new Error('useNotifications must be used within NotificationProvider');

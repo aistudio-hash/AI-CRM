@@ -11171,6 +11171,9 @@ export interface PublicProposal {
   offers?: ProposalOffer[];
   /** the Business Associate's offer while it lasts (20270604000300; absent before it, null after its deadline): which quotation lines take it, in order */
   offer?: { pct: number; until: string; lines: boolean[] } | null;
+  /** the price agreed for this version (20270607000200): a counteroffer or an accepted request; it replaces the offer. `addons` are included in it */
+  negotiated?: { total: number; was: number; saving: number; taxable: number; tax: number; kind: 'COUNTER' | 'ACCEPT'; addons: { service: string; plan: string | null; price: number; gst: number }[] } | null;
+  negotiation?: PublicNegotiation | null;
   expired: false;
   response: ProposalResponse;
   respondedAt: string | null;
@@ -11223,7 +11226,35 @@ export interface PublicProposalExpired {
   theme: ProposalTheme | null;
   associate: PublicProposal['associate'];
 }
-export interface PublicProposalAnswer { response: ProposalResponse; version: number; respondedAt: string }
+export interface PublicProposalAnswer { response: ProposalResponse; version: number; respondedAt: string; negotiation?: PublicNegotiation | null }
+// ---- Negotiations (migration 20270607000200) ----
+export type NegotiationStatus = 'NEW_REQUEST' | 'UNDER_REVIEW' | 'COUNTER_SENT' | 'ACCEPTED' | 'DECLINED';
+export interface NegotiationMessage {
+  seq: number; side: 'CLIENT' | 'ASSOCIATE'; kind: 'REQUEST' | 'MESSAGE' | 'COUNTER' | 'ACCEPT' | 'DECLINE' | 'REVISION' | 'CLIENT_ACCEPT';
+  amount: number | null; body: string | null; version: number; at: string; author: string | null;
+}
+/** The conversation as the client sees it. */
+export interface PublicNegotiation { status: NegotiationStatus; closed: boolean; expectedAmount: number | null; agreedAmount: number | null; messages: NegotiationMessage[] }
+export interface Negotiation {
+  id: string; proposalId: string; quotationId: string | null; quotationNo: string; version: number; token: string;
+  status: NegotiationStatus;
+  /** the client accepted the proposal */
+  closed: boolean; expired: boolean; expiresAt: string;
+  expectedAmount: number | null; agreedAmount: number | null; message: string | null;
+  addons: { service: string; plan: string | null; price: number; gst: number }[];
+  client: { name: string; company: string | null; phone: string | null } | null;
+  requestedAt: string; updatedAt: string; isMine: boolean; lastSeq: number;
+  /** the quotation; with the services the client added (`quoted`); what the client can pay today; the lowest total the approved limits allow */
+  quotationTotal: number; quoted: number; payable: number; lowest: number;
+  offerPct: number | null; offerUntil: string | null; negotiated: number | null;
+}
+export interface NegotiationDetail extends Negotiation {
+  messages: NegotiationMessage[];
+  items: { name: string; plan: string | null; quantity: number; unitPrice: number; discountPct: number; total: number }[];
+  versions: { version: number; revision: number; total: number; agreed: boolean; publishedAt: string }[];
+  whatsapp: { status: string; detail: string | null; recipient: string | null; updatedAt: string } | null;
+}
+export interface NegotiationList { total: number; pending: number; items: Negotiation[] }
 import type { PerfDesignation } from './performanceMetrics.js';
 // ---- Employee Performance reports (migration 20270507000100) ----
 export interface PerfEmployee {

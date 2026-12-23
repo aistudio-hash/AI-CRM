@@ -23,6 +23,8 @@ export interface OfferSheetProps {
   gstText: string; gst: boolean;
   total: number; saving: number; payable: number;
   offer: { pct: number; until: string } | null;
+  /** the saving is a price agreed in a negotiation, not the percentage offer */
+  agreed?: boolean;
   untilText: string; validText: string;
   ba: string; answered: boolean; canAnswer: boolean;
   onClose: () => void; onAccept: () => void; onNegotiate: () => void; onExpire: () => void;
@@ -72,8 +74,8 @@ const Details: React.FC<OfferSheetProps & { live: boolean; fresh: boolean; close
         <Scene theme={t} shade="even" />
         <button ref={p.closeRef} type="button" onClick={p.onClose} className="absolute right-3 top-3 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full bg-white/15" aria-label="Close"><X className="h-5 w-5" /></button>
         <div className="relative">
-          <p className="pr-12 text-[11px] font-bold uppercase tracking-[0.22em] opacity-90">{p.offer ? 'Your exclusive business offer' : `${p.discountTotal > 0 ? 'Approved offer' : 'Your proposal'} · ${p.quotationNo}`}</p>
-          <h2 id="final-offer-title" className="mt-1 text-[28px] leading-tight" style={p.font}>{p.offer ? <CineTitle text={`Unlock ${p.offer.pct}% Savings`} delay={fresh ? 260 : 60} /> : 'Your offer'}</h2>
+          <p className="pr-12 text-[11px] font-bold uppercase tracking-[0.22em] opacity-90">{p.offer ? 'Your exclusive business offer' : `${p.agreed ? 'Your revised offer' : p.discountTotal > 0 ? 'Approved offer' : 'Your proposal'} · ${p.quotationNo}`}</p>
+          <h2 id="final-offer-title" className="mt-1 text-[28px] leading-tight" style={p.font}>{p.offer ? <CineTitle text={`Unlock ${p.offer.pct}% Savings`} delay={fresh ? 260 : 60} /> : p.agreed ? 'Your negotiated price' : 'Your offer'}</h2>
           <p className="mt-1 text-sm opacity-90">{p.offer ? `Accept on or before ${p.untilText} to unlock your exclusive offer.` : 'Your smarter business starts here.'}</p>
           {p.offer && <div className="mt-3"><Countdown until={p.offer.until} onEnd={p.onExpire} /></div>}
         </div>
@@ -86,6 +88,7 @@ const Details: React.FC<OfferSheetProps & { live: boolean; fresh: boolean; close
               <dt>{p.saving > 0 ? 'Original quotation' : 'Total'}</dt>
               <dd className="relative whitespace-nowrap tabular-nums" style={p.saving > 0 ? { color: t.muted } : undefined}>{money(p.total)}{p.saving > 0 && <i className="pp-strike" aria-hidden="true" />}</dd>
             </div>
+            {p.saving > 0 && p.agreed && <div className="pp-row flex justify-between gap-3 font-bold" style={{ color: t.primary, animationDelay: '.45s' }}><dt>Negotiated discount{p.gst ? ' incl. GST' : ''}</dt><dd className="whitespace-nowrap tabular-nums">− {money(p.saving)}</dd></div>}
             {p.saving > 0 && p.offer && <div className="pp-row flex justify-between gap-3 font-bold" style={{ color: t.primary, animationDelay: '.45s' }}><dt>Special discount ({p.offer.pct}%){p.gst ? ' incl. GST' : ''}</dt><dd className="whitespace-nowrap tabular-nums">− {money(p.saving)}</dd></div>}
           </dl>
           {p.offer && p.saving === 0 && <p className="mt-2 text-xs" style={{ color: t.muted }}>The {p.offer.pct}% offer applies to eligible services only; none of the selected services is eligible.</p>}
