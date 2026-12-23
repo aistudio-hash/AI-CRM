@@ -233,7 +233,7 @@ Read only, through `sales_pipeline_report`; the lead reports use the same row so
 | CEO-wise pipeline | yes | no (`restricted`) | no | no | no |
 | Google Sheets import history | every import | own department's imports | no (`restricted`) | no (`restricted`) | no |
 
-### Sales Motivation settings (migration 20270607000100, docs/SALES_MOTIVATION.md)
+### Sales Motivation settings (migration 20270608000100, docs/SALES_MOTIVATION.md)
 
 Stage 1 has no screen: only database functions. Points and notices are written by the server only.
 

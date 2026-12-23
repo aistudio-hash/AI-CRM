@@ -1,5 +1,5 @@
 -- =============================================================================
--- Sales Motivation stage 1 (migration 20270607000100): the foundation. Synthetic departments only:
+-- Sales Motivation stage 1 (migration 20270608000100): the foundation. Synthetic departments only:
 --   sm-a: Sales team "Sales One" (tl Team Lead; tc Telecaller, ba Business Associate, ex Sales Executive, bp Business Partner, infl Influencer, vs Visit Sales,
 --         sus a suspended Telecaller), a Support team (sup); Department Head dh
 --   sm-c: a General team (hr)
@@ -11,8 +11,8 @@ reset role;
 select set_config('request.jwt.claims', '', false);
 create temp table smstart as select clock_timestamp() as t;   -- the audit log cannot be cleaned: count only what this run wrote
 grant select on smstart to authenticated;
-\i supabase/migrations/20270607000100_sales_motivation_foundation.sql
-\i supabase/migrations/20270607000100_sales_motivation_foundation.sql
+\i supabase/migrations/20270608000100_sales_motivation_foundation.sql
+\i supabase/migrations/20270608000100_sales_motivation_foundation.sql
 
 delete from sales_motivation_points where profile_id in (select id from profiles where email like 'smt.%@example.com');
 delete from sales_motivation_events where profile_id in (select id from profiles where email like 'smt.%@example.com');

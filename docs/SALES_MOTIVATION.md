@@ -3,7 +3,7 @@
 Status marks: **verified** (seen running in the test named), **decision**, **known limit**. Design and the decisions taken: [SALES_MOTIVATION_ARCHITECTURE.md](SALES_MOTIVATION_ARCHITECTURE.md).
 Stages: **1 foundation (this)**, 2 facts and rules, 3 employee Notification Center, 4 Super Admin settings and leaderboard, 5 scheduled summaries and push.
 
-## Stage 1: the foundation (migration `20270607000100_sales_motivation_foundation.sql`, database only)
+## Stage 1: the foundation (migration `20270608000100_sales_motivation_foundation.sql`, database only)
 
 Nothing a user can see changes. No trigger, no cron and no screen use these tables yet, and the system is **switched off** (`sales_motivation_settings.enabled = false`).
 Safe to run twice; run by the owner in the Supabase SQL editor; it does not depend on `20270606000100`.
