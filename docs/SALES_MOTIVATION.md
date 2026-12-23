@@ -32,7 +32,7 @@ a suspended account; the Managing Director.
 * `sm_emit(profile, kind, category, metric, day, dedupe_key, title, body, points, link, at)`: records the event, then writes the person's notice unless held back:
   **quiet hours** (reminders and targets), the **daily cap** (everything except an achievement that earned points) or the **cooldown** (same kind and metric within the cooldown, not for
   achievements). Quiet hours, the day and the cooldown run on the India clock whatever the session time zone. An achievement at night reaches the bell with `data.quiet = true`, so
-  stage 5 sends no push for it.
+  stage 5 sends no push for it (the push is queued by `sm_emit` itself, and never in the quiet hours).
 * **The trap this avoids:** `private.notify` / `notify_once` silently drop a notice whose recipient is the signed-in user. A motivation notice is about the person's own action, so
   `sm_emit` inserts the `notifications` row itself (type `SM_<KIND>`, no actor). Test 142 shows `private.notify` sending nothing and `sm_emit` sending the notice for the same person.
 
@@ -155,7 +155,7 @@ read (own only, one and all, ordinary notifications untouched), progress against
 * The section is part of the shared Notification Center page: there is no separate menu entry. A person who opens another page does not see motivation numbers except through the bell.
 * "Customers won" and revenue use `customers.stage_changed_at` in the month (the same rule as the stage 2 revenue notice): a customer who moves from onboarding to customer later in the
   month moves with it. A Business Partner has no progress yet.
-* The Super Admin settings screen and the leaderboard are stage 4; summaries and push are stage 5.
+* The Super Admin settings screen and the leaderboard are stage 4; summaries and push are stage 5 (below).
 
 ## Stage 4: the Super Admin settings and the leaderboard (migration `20270613000100_sales_motivation_admin.sql`, API, two screens)
 
@@ -206,5 +206,51 @@ paging, overview, person points, deliveries, nothing written. The API block in `
 
 * The milestone percentages (50, 80, 100) are not configurable yet; the settings show the points, limits and targets.
 * Target % counts calendar days (no holiday or leave adjustment). A Business Partner is not evaluated.
-* "Notice delivery" is the in-app notice only; push delivery status arrives with the scheduled summaries (stage 5).
+* "Notice delivery" showed the in-app notice only; stage 5 adds the push outcome of each notice.
 * The leaderboard ranks by points in the period; ties share the order of the names.
+
+## Stage 5: push, the daily reminder and the weekly and monthly summaries (migration `20270614000100_sales_motivation_summaries.sql`, the Worker run, two settings)
+
+### What people get
+
+* **Push** for every motivation notice that reaches the bell, to the person's active devices (the 10 newest), unless push is switched off or the notice is written in the quiet hours (then
+  it is in the app only). A notice held back by the daily limit or the cooldown is not pushed. A reminder or a target notice is valid for 3 hours, an achievement for 24; after that the
+  push service is not asked any more. Tapping the push opens the CRM (there is no deep link to the Notification Center yet).
+* **Daily reminder** at the reminder time (default 17:30 India time, always outside the quiet hours; the run accepts it up to 3 hours later), once a day, only to a person who still has
+  something open: a Telecaller below the call target (and what reaching it earns) or with Crocodial follow-ups pending; a Business Associate or Sales Executive below the demo target or
+  with pitch follow-ups pending. Nothing is sent to somebody on target with nothing pending.
+* **Weekly summary** on Monday from 09:30 for the week before (Monday to Sunday): calls or demos, points earned, and the share of the target. **Monthly summary** on the 1st from 09:30
+  for the month before, with customers won and the revenue against the monthly target for a Business Associate or Sales Executive. Nothing is sent to a person who did nothing in the period.
+* Summaries are achievements with no points; a reminder is a Reminder. They follow the same rules as every other notice (daily limit, cooldown, recipients: Telecaller, Business
+  Associate, Sales Executive; never Support, Technical, Accounts, HR, a Team Lead or a Department Head). A summary never shows a personal rank. E-mail stays off.
+
+### Settings (Managing Director)
+
+`reminderTime` (HH:MM, refused when it falls inside the quiet hours, and the quiet hours cannot be changed over it) and `summariesEnabled` (the switch of the reminder and both summaries;
+the system switch and the push switch still apply). Both are on the Sales motivation settings screen.
+
+### The database
+
+* `sales_motivation_schedule_run(p_now)` (service role only): three bounded batches (about 300 people each), skips with `DISABLED`, `SUMMARIES_OFF` or `QUIET_HOURS`. `sales_motivation_schedule_log`
+  (job, period, person, outcome NOTICE / NOTHING_DUE / FAILED) makes a second run in the same day, week or month write nothing, and a person who failed is logged and the rest go on.
+* `sm_emit` now also queues the push (`notification_deliveries`, kind `SALES_MOTIVATION`, tag `sm-<event id>`); `sm_summary_rows` is the set-based number builder (test 146 checks it equals the
+  leaderboard's numbers for the same people).
+* `sales_motivation_deliveries` carries `push: { devices, delivered, waiting, failed }` for each notice, read through the tag. The Managing Director's "Notice delivery" list shows it.
+
+### The Worker
+
+The existing 5-minute run (`POST /internal/attendance/reminders`) calls the scheduled run after the call and follow-up check, then sends up to 30 queued pushes within 7 seconds (the
+delivery step of the attendance reminders ran earlier in the same call). Before the migration is run the new part reports `MIGRATION_NOT_RUN` and nothing else changes.
+
+### Tests
+
+`supabase/tests/sales_motivation_summaries_test.sql` (146, 64 checks): off / summaries off / quiet hours / outside the window, reminder text per role and nobody when nothing is due, push per
+device and in no excluded case, delivery counts, weekly and monthly texts with the leaderboard's numbers, repeats and late runs, the daily limit, settings validation, who may run it. The API
+block in `api_integration.test.ts` and the browser test `ui_sales_motivation_admin.test.mjs` (102 checks).
+
+### Known limits (stage 5)
+
+* The push opens the CRM, not the Notification Center. A notice written by a trigger (a demo, a conversion) is pushed at the next 5-minute run, so up to 5 minutes late.
+* The milestone percentages and the weekly / monthly send time (09:30) are not configurable. A person who joins mid-period gets a summary for the part they worked.
+* The reminder uses the time the run is called: if the Worker run is down for more than 3 hours after the reminder time, that day's reminder is skipped.
+* E-mail is still off; a Business Partner is still not evaluated.

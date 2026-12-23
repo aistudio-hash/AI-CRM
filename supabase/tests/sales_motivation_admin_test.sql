@@ -33,6 +33,8 @@ delete from departments where slug like 'sd-%';
 update sales_motivation_settings set enabled = true;
 -- (test data of other tests: removed, not ended, so no end date precedes a start date)
 delete from sales_motivation_targets where effective_to is null;
+-- (points that earlier tests of this suite left for their own people, such as the engine test's: ranks are counted over everybody the Managing Director sees)
+delete from sales_motivation_points where profile_id not in (select id from profiles where email like 'smd.%@example.com');
 insert into departments (slug, name) values ('sd-a', 'SMD Alpha'), ('sd-b', 'SMD Beta');
 insert into teams (department_id, name, division) select d.id, t.n, t.dv::team_division from departments d
   join (values ('sd-a', 'Sales One', 'SALES'), ('sd-a', 'Sales Two', 'SALES'), ('sd-a', 'Support', 'SUPPORT'), ('sd-b', 'Sales Beta', 'SALES')) t(s, n, dv) on t.s = d.slug;

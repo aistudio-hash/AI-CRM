@@ -11614,6 +11614,9 @@ export interface SalesMotivationSettings {
   pushEnabled: boolean;
   emailEnabled: boolean;
   successfulCallSeconds: number;
+  /** Stage 5 (absent before its migration is run): when the daily reminder goes out, and the switch of the reminder and the summaries. */
+  reminderTime?: string;
+  summariesEnabled?: boolean;
   updatedAt: string;
 }
 export interface SalesMotivationTarget {
@@ -11700,6 +11703,8 @@ export interface SalesMotivationDelivery {
   reason: 'QUIET_HOURS' | 'DAILY_CAP' | 'COOLDOWN' | null;
   occurredAt: string;
   readAt: string | null;
+  /** Stage 5 (absent before its migration is run): what happened to the push of this notice, counted over the person's devices. */
+  push?: { devices: number; delivered: number; waiting: number; failed: number };
 }
 export interface SalesMotivationDeliveries {
   from: string;

@@ -6648,7 +6648,10 @@ export const salesMotivationSettingsSchema = z
     cooldownMinutes: z.number().int().min(0).max(1440),
     pushEnabled: z.boolean(),
     emailEnabled: z.literal(false, { errorMap: () => ({ message: 'Email notifications are not available yet.' }) }),
-    successfulCallSeconds: z.number().int().min(5).max(3600)
+    successfulCallSeconds: z.number().int().min(5).max(3600),
+    // stage 5: the daily reminder time and the switch of the reminder and the weekly and monthly summaries
+    reminderTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a time like 17:30.'),
+    summariesEnabled: z.boolean()
   })
   .partial()
   .strict()
