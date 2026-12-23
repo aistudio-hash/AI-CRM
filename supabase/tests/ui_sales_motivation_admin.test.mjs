@@ -172,6 +172,7 @@ try {
     // the points history
     await page.getByRole('button', { name: 'Points history of Emp 1', exact: true }).click();
     await page.getByTestId('board-history').waitFor();
+    await page.waitForFunction(() => !/Loading points history/.test(document.querySelector('[data-testid="board-history"]')?.textContent ?? ''));
     const hist = await page.getByTestId('board-history').innerText();
     check(/Reversed: The demo was cancelled/.test(hist) && /-5/.test(hist) && /\+30/.test(hist), `${label}: an employee's points history, with a reversal`, hist);
     await page.getByRole('button', { name: 'Points history of Emp 1', exact: true }).click();
