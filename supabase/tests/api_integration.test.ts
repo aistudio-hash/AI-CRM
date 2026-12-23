@@ -20613,7 +20613,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     r = await api(who, 'GET', '/sales-motivation/deliveries');
     check(r.status === 403, `sales motivation admin: ${who} cannot open the delivery status (403)`, r);
   }
-  r = await api('sa', 'GET', '/sales-motivation/leaderboard?period=CUSTOM&from=2027-01-01&to=2027-01-10&role=telecaller&page=1&pageSize=5');
+  const smDay = (back: number) => new Date(Date.now() - back * 86400000).toISOString().slice(0, 10);   // relative to today: a fixed range ends up in the future on an earlier date
+  r = await api('sa', 'GET', `/sales-motivation/leaderboard?period=CUSTOM&from=${smDay(10)}&to=${smDay(1)}&role=telecaller&page=1&pageSize=5`);
   check(r.status === 200 && r.json.data.period === 'CUSTOM' && r.json.data.items.every((i: any) => i.role === 'TELECALLER') && r.json.data.items.length <= 5, 'sales motivation admin: a custom range, a role (any case) and a page size', r);
   check(r.json.data.items.every((i: any) => !('email' in i) && !('phone' in i) && !('salary' in i)), 'sales motivation admin: a leaderboard row carries no private detail', r);
   r = await api('sa', 'GET', '/sales-motivation/leaderboard?period=YEAR');
