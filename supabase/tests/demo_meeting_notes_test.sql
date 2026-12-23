@@ -1,12 +1,12 @@
--- Demo meeting notes (20270607000100): the sync's states, one row per demo however often it is synced, the original kept apart from the edits, the
+-- Demo meeting notes (20270607000200): the sync's states, one row per demo however often it is synced, the original kept apart from the edits, the
 -- daily report's facts, the summaries of a submitted report and of Employee Performance, and who may read or change what.
 -- Uses the people of employee_performance_test.sql (runs right after it).
 \set ON_ERROR_STOP 1
 \set QUIET 1
 \echo '--- Demo meeting notes'
 reset role;
-\i supabase/migrations/20270607000100_demo_meeting_notes.sql
-\i supabase/migrations/20270607000100_demo_meeting_notes.sql
+\i supabase/migrations/20270607000200_demo_meeting_notes.sql
+\i supabase/migrations/20270607000200_demo_meeting_notes.sql
 
 -- fixtures: five demos of the Associate on two clients (triggers off: no real booking, mail or message)
 set session_replication_role = replica;
@@ -157,6 +157,15 @@ set session_replication_role = replica;
 update public.meetings set meet_link = 'https://meet.google.com/eee-eeee-eee' where source_id = pg_temp.demo('DN next');
 set session_replication_role = origin;
 select test.check((select count(*) = 1 from jsonb_array_elements(public.demo_notes_claim(20)) j where j ->> 'kind' = 'CONFIGURE' and j ->> 'meetingCode' = 'eee-eeee-eee'), 'automatic notes are switched on again for the new link');
+
+\echo '   a demo the client moves to a later time (the same link)'
+select public.demo_notes_configured((pg_temp.n('DN next')).id, 'eee-eeee-eee', true);
+set session_replication_role = replica;
+update public.ba_demos set starts_at = starts_at + interval '2 days', ends_at = ends_at + interval '2 days', status = 'RESCHEDULED' where title = 'DN next';
+update public.meetings m set starts_at = d.starts_at, ends_at = d.ends_at from public.ba_demos d where d.id = m.source_id and d.title = 'DN next';
+set session_replication_role = origin;
+select test.check(public.demo_notes_claim(20) = '[]'::jsonb and (pg_temp.n('DN next')).next_check_at = (select starts_at from public.ba_demos where title = 'DN next') and (pg_temp.n('DN next')).auto_notes = 'ON',
+  'it is looked up at its new time, and automatic notes stay on');
 
 set session_replication_role = replica;
 delete from public.work_reports where title = 'DN report';

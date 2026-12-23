@@ -35,8 +35,9 @@ that already has a recording there keeps that bucket (each row records its own).
 | Recruiter / HR | `recruiter_voice_test_audio(id)` | `GET /recruiter/voice-tests/:id/url` (a link that lasts two minutes) |
 
 ## Notices
-- The candidate gets the careers events `CAREER_VOICE_TEST_REQUESTED` and `CAREER_VOICE_TEST_SUBMITTED` (shown in the portal's updates). They are
-  **not e-mailed**: the shared `private.career_event` decides which kinds are mailed and was left unchanged.
+- The candidate gets the careers events `CAREER_VOICE_TEST_REQUESTED` and `CAREER_VOICE_TEST_SUBMITTED` (shown in the portal's updates). Since
+  migration `20270606000200` both are also **e-mailed** ("You have a voice test to record", "We have received your voice recording"; words in
+  `server/automations/careerDispatcher.ts`), within about 5 minutes. The result is never sent to the candidate, in the portal or by e-mail.
 - HR is told through the CRM notifications (`RECRUITER_VOICE_TEST_SUBMITTED`) when the recording arrives: the Recruiter responsible for the
   vacancy, or HR leadership when there is none.
 
@@ -46,7 +47,7 @@ ask (write the prompt), cancel a waiting test, listen to the recording, record p
 the section says voice tests are not available, with a Retry, and the rest of the tab works as before.
 
 ## Not in this change
-- No e-mail or WhatsApp to the candidate about the voice test.
+- No WhatsApp to the candidate about the voice test, and no message about its result.
 - No video. No automatic scoring: a person listens.
 - No list of all waiting voice tests across candidates (HR opens the candidate; the notification links to the application).
 - Recordings are never deleted; there is no retention period yet.

@@ -1216,7 +1216,7 @@ export const businessAssociateController = {
 };
 
 /** The demo pipeline (20270316000100): booking a Business Associate's demo from a lead, BA products and capacity, demo settings. */
-/** Gemini's meeting notes of the Business Associates' demos (20270607000100) */
+/** Gemini's meeting notes of the Business Associates' demos (20270607000200) */
 export const demoNotesController = {
   list: (async ctx => ok(await svc(ctx).demoNotes.list(ctx.req.query))) as Handler,
   get: (async ctx => ok(await svc(ctx).demoNotes.get(ctx.params.id))) as Handler,

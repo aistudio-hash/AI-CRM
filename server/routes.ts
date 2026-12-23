@@ -1341,7 +1341,7 @@ export const routes: RouteDef[] = [
   { method: 'DELETE', path: '/demo-pipeline/availability/blocks/:id', handler: demoPipe.deleteBlock, options: S },
   { method: 'GET', path: '/demo-pipeline/board', handler: demoPipe.board },
   { method: 'GET', path: '/demo-pipeline/contacts/:id/crocodial', handler: demoPipe.contactCrocodial },
-  // Gemini's meeting notes of the demos (20270607000100); the fixed paths come before :id
+  // Gemini's meeting notes of the demos (20270607000200); the fixed paths come before :id
   { method: 'GET', path: '/demo-notes', handler: demoNotes.list },
   { method: 'GET', path: '/demo-notes/daily-draft', handler: demoNotes.dailyDraft },
   { method: 'GET', path: '/demo-notes/report/:id', handler: demoNotes.forReport },

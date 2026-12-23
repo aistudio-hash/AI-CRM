@@ -2,7 +2,7 @@ import type { BaDailyFacts, DemoMeeting, DemoMeetingDetail, DemoMeetingList, Dem
 import type { DemoNotesContent } from '../../../shared/validation';
 import { api } from './client';
 
-/** Gemini's meeting notes of the Business Associates' demos (20270607000100). Who may read or change them is decided by the database. */
+/** Gemini's meeting notes of the Business Associates' demos (20270607000200). Who may read or change them is decided by the database. */
 export const demoNotesApi = {
   list: (q: { status?: DemoNotesStatus; search?: string; page?: number; pageSize?: number } = {}) => api.get<DemoMeetingList>('/demo-notes', { ...q }),
   get: (demoId: string) => api.get<DemoMeetingDetail>(`/demo-notes/${demoId}`),

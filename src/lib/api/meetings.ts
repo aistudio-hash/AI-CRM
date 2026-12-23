@@ -1,6 +1,6 @@
 import type {
   CeoOfficeStatus, CeoPresence, CeoPresenceExit, ClientMeetingInput, ClientMeetingResult, MeetingMail, CeoRequestList, CeoRequestSection, GoogleCalendarStatus, Meeting, MeetingAvailabilityWindow, MeetingBookingLink, MeetingBusyBlock, MeetingDetail, MeetingDirectoryEntry,
-  MeetingSettings, PublicBookingPage, PublicBookingResult, PublicBookingView,
+  MeetingSettings, PublicBookingPage, PublicBookingResult, PublicBookingView, PublicDemoSlots, PublicDemoView,
   MeetingActionStatus, MeetingReportActionList, MeetingReportList, MeetingReportsOverview, MeetingSummaryContent, MeetingSummaryList, MeetingSummaryTab,
   MeetingSummaryView, MyMeetingAction
 } from '../../../shared/contracts';
@@ -135,6 +135,11 @@ async function publicCall<T>(method: 'GET' | 'POST', path: string, body?: unknow
   return json.data as T;
 }
 
+export const publicDemoApi = {
+  view: (token: string) => publicCall<PublicDemoView>('GET', `/public/demos/${encodeURIComponent(token)}`),
+  slots: (token: string, day?: string) => publicCall<PublicDemoSlots>('GET', `/public/demos/${encodeURIComponent(token)}/slots${day ? `?day=${day}` : ''}`),
+  reschedule: (token: string, startsAt: string) => publicCall<PublicDemoView>('POST', `/public/demos/${encodeURIComponent(token)}/reschedule`, { startsAt })
+};
 export const publicBookingApi = {
   page: (slug: string) => publicCall<PublicBookingPage>('GET', `/public/booking/${encodeURIComponent(slug)}`),
   book: (slug: string, b: { startsAt: string; name: string; email: string; phone?: string; notes?: string; website?: string }) =>

@@ -3319,6 +3319,9 @@ export const publicBookingSchema = z.object({
   website: z.string().max(200).optional()
 }).strict();
 export const publicBookingCancelSchema = z.object({ reason: optionalText(1000) }).strict();
+// the client's own demo (/book/demo/<token>, docs/DEMO_WHATSAPP.md)
+export const publicDemoSlotsQuerySchema = z.object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose a date.').refine(v => !Number.isNaN(Date.parse(v)), 'Choose a date.').optional() }).strict();
+export const publicDemoRescheduleSchema = z.object({ startsAt: isoInstant }).strict();
 export const bookingSlugSchema = z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9-]{2,62}[a-z0-9]$/, 'Unknown booking link.');
 // --- Candidate Portal abuse protection (docs/ABUSE_PROTECTION.md) ------------------------------------------------------------------------
 // POST /api/v1/candidate-auth/guard: the portal asks before a sign-in, a reset link or an application. The Turnstile token travels in the
@@ -6471,7 +6474,7 @@ export const careerVoiceUploadSchema = z.object({ size_bytes: z.number().int().m
 export const recruiterVoiceRequestSchema = z.object({ prompt: trimmed(1000).min(10, 'Write what the candidate should say (at least 10 characters).') }).strict();
 export const recruiterVoiceReviewSchema = z.object({ action: z.enum(['PASSED', 'FAILED', 'CANCEL']), note: trimmed(1000).optional() }).strict();
 
-// ---- Demo meeting notes: Google Meet's Gemini notes of a Business Associate demo (migration 20270607000100; docs/DEMO_MEETING_NOTES.md) ----
+// ---- Demo meeting notes: Google Meet's Gemini notes of a Business Associate demo (migration 20270607000200; docs/DEMO_MEETING_NOTES.md) ----
 export const googleConnectSchema = z.object({ notes: z.boolean().default(false) }).strict();
 export const DEMO_NOTES_STATUSES = ['SCHEDULED', 'IN_PROGRESS', 'AWAITING_NOTES', 'SYNCED', 'NOTES_UNAVAILABLE', 'PERMISSION_REQUIRED', 'SYNC_FAILED'] as const;
 export const demoNotesQuerySchema = z.object({

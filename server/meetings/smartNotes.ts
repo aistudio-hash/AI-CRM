@@ -6,7 +6,7 @@ import { googleApiError, googleCall, googleConfig, GoogleApiError, GoogleAuthLos
 import { lost, missingFunction, TokenCache } from './worker.js';
 
 /**
- * Gemini's meeting notes ("smart notes") of the Business Associates' demos (docs/DEMO_MEETING_NOTES.md; migration 20270607000100).
+ * Gemini's meeting notes ("smart notes") of the Business Associates' demos (docs/DEMO_MEETING_NOTES.md; migration 20270607000200).
  *
  *   1. CONFIGURE  before the demo: automatic note-taking is switched on for its Google Meet (only the notes: recording and transcription are
  *                 left as the organiser has them);

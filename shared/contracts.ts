@@ -6482,6 +6482,24 @@ export interface PublicBookingResult {
   manageUrl: string | null;
 }
 
+/** A client's own demo behind their private link (/book/demo/<token>). blockedReason: why it cannot be moved online now. */
+export interface PublicDemoView {
+  clientName: string;
+  company: string | null;
+  service: string | null;
+  baName: string | null;
+  startsAt: string;
+  endsAt: string;
+  timezone: string;
+  status: string;
+  meetLink: string | null;
+  blockedReason: string | null;
+  /** The last date offered, in `timezone`. */
+  lastDay: string;
+}
+/** Free start times on `day` (without a day asked: the first day that has any; null when none has). */
+export interface PublicDemoSlots { day: string | null; slots: string[] }
+
 export interface PublicBookingView {
   id: string;
   reference: string;
@@ -11224,14 +11242,14 @@ export interface PerfReport {
   caller: { id: string; name: string }; hasData: boolean; sections: PerfSection[];
   /** per department: proposals and money counted ONCE even when credited to both a Business Associate and a Sales Executive */
   departments: { departmentId: string; departmentName: string; once: { proposalsSent: number; amountProposed: number; amountReceived: number } }[];
-  /** the Business Associates' demo meetings (20270607000100): absent before that migration, null when they could not be read */
+  /** the Business Associates' demo meetings (20270607000200): absent before that migration, null when they could not be read */
   demoMeetings?: PerfDemoMeetings | null;
   /** set when the report was narrowed to one team (the team-wise PDF) */
   teamName?: string;
 }
 export interface PerfOptions {
   departments: { id: string; name: string }[];
-  /** the team: absent before migration 20270607000100 */
+  /** the team: absent before migration 20270607000200 */
   employees: { id: string; name: string; departmentId: string; designation: PerfDesignation; teamId?: string; teamName?: string }[];
 }
 
@@ -11303,7 +11321,7 @@ export interface CandidateVoiceUpload {
   upload?: { url: string; headers: Record<string, string> };
 }
 
-// ---- Demo meeting notes (migration 20270607000100; docs/DEMO_MEETING_NOTES.md) ----
+// ---- Demo meeting notes (migration 20270607000200; docs/DEMO_MEETING_NOTES.md) ----
 export type DemoNotesStatus = 'SCHEDULED' | 'IN_PROGRESS' | 'AWAITING_NOTES' | 'SYNCED' | 'NOTES_UNAVAILABLE' | 'PERMISSION_REQUIRED' | 'SYNC_FAILED';
 export interface DemoMeeting {
   demoId: string; contactId: string; leadId: string; clientName: string | null; businessName: string | null; service: string | null;
