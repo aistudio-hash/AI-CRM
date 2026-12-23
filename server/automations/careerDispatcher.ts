@@ -87,8 +87,20 @@ export async function runCareerAutomation() {
   const talent = await db.rpc('career_talent_match_run');
   if (talent.error && talent.error.code !== 'PGRST202')
     throw new Error('Talent pool matching failed.');
+  return runCareerMailDispatch();
+}
+
+/**
+ * Sends the candidate e-mails that are waiting (at most 10 a run: career_mail_claim). Called by the twice-daily run above and, since
+ * 23 Dec 2026, by the 5-minute run too (/internal/attendance/reminders), so that "we received your application" arrives within minutes
+ * instead of at the next morning's run. Does nothing, with no database call, while CAREER_EMAIL_MODE is off; one call when nothing waits.
+ * Two runs at once cannot send the same e-mail twice: the claim locks the rows it takes (for update skip locked).
+ */
+export async function runCareerMailDispatch() {
   const mode = process.env.CAREER_EMAIL_MODE ?? 'off';
   if (mode === 'off') return { mode };
+  if (!hasServiceClient()) return { mode, skipped: 'Database is not configured.' };
+  const db = getServiceClient();
   const settings = senderSettings('careers', automationSettings());
   if (mode === 'live' && !liveChannels(settings).includes('EMAIL'))
     return { mode, skipped: 'Email provider is not configured.' };

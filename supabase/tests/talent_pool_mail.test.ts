@@ -2,7 +2,7 @@
  * Talent pool e-mails (no database): what a new-role alert says, and that every other candidate message keeps its general wording.
  * The matching and the limits are tested in career_talent_pool_test.sql. Run: npm run test:unit
  */
-import { careerMailContent, careerMailHeldBack } from '../../server/automations/careerDispatcher.js';
+import { careerMailContent, careerMailHeldBack, runCareerMailDispatch } from '../../server/automations/careerDispatcher.js';
 
 let passed = 0;
 function check(cond: unknown, label: string, extra?: unknown) {
@@ -35,4 +35,10 @@ for (const job of [{ id: 'm4', recipient: 'a@b.co' }, { id: 'm5', recipient: 'a@
 check(careerMailHeldBack(true, false) === true, 'live CRM with a testers list: candidate e-mails are held back');
 check(careerMailHeldBack(true, true) === false, 'test site with a testers list: candidate e-mails can be tested');
 check(careerMailHeldBack(false, false) === false && careerMailHeldBack(false, true) === false, 'no testers list: nothing is held back');
+// The 5-minute run calls the e-mail step: while candidate e-mails are off it does nothing at all (no database is even configured here)
+delete process.env.CAREER_EMAIL_MODE;
+check(JSON.stringify(await runCareerMailDispatch()) === JSON.stringify({ mode: 'off' }), 'with CAREER_EMAIL_MODE unset the e-mail step does nothing');
+process.env.CAREER_EMAIL_MODE = 'off';
+check(JSON.stringify(await runCareerMailDispatch()) === JSON.stringify({ mode: 'off' }), 'and the same when it is set to off');
+delete process.env.CAREER_EMAIL_MODE;
 console.log(`=== ${passed} checks passed ===\n=== TALENT POOL MAIL TESTS PASSED ===`);

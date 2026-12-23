@@ -86,3 +86,10 @@ not exist in its list branch since it was first written, so PostgreSQL answered 
 "This feature needs a database update that has not been applied yet" (503), so the whole dashboard failed for every candidate, with or without a verified e-mail,
 and the message pointed at the wrong cause. The migration corrects only that list branch (the upload branch and the grants are unchanged) and is safe to run twice.
 `supabase/tests/careers_test.sql` now lists documents for a candidate with none, with one, and for another candidate.
+
+## Waiting candidate e-mails go out every 5 minutes (23 Dec 2026)
+
+`runCareerMailDispatch` (`server/automations/careerDispatcher.ts`) sends the waiting candidate e-mails, at most 10 a run. The twice-daily
+dispatch still calls it, and now the 5-minute run (`/internal/attendance/reminders`) does too, last, so it never delays the attendance
+reminders. While `CAREER_EMAIL_MODE` is off it makes no database call. Two runs at once cannot take the same e-mail (`career_mail_claim` locks
+the rows it takes). A failed send is not retried automatically, as before.
