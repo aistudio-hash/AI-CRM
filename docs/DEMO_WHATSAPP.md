@@ -6,10 +6,10 @@ when the demo moves (time, Business Associate or link) and a short one when it i
 
 ## When a message goes
 
-| Event | Message | Template (default name) |
+| Event | Message | Template |
 | --- | --- | --- |
-| An online demo is scheduled and its Meet link exists | BOOKED | `demo_confirmation_ba` |
-| The time or the link changes after the client was told (a new BA gives a new Meet link) | RESCHEDULED | `amuwa_demo_rescheduled` |
+| An online demo is scheduled and its Meet link exists | BOOKED | `booking_system` |
+| The time or the link changes after the client was told (a new BA gives a new Meet link) | RESCHEDULED | `booking_system` |
 | The demo is cancelled after the client was told | CANCELLED | `amuwa_demo_cancelled` |
 
 * **Never before the link.** A demo booked while the BA's Google is not connected waits; the message goes once the link exists.
@@ -28,33 +28,27 @@ when the demo moves (time, Business Associate or link) and a short one when it i
 * **E-mail is independent.** The CRM e-mails the client too when the lead has an address (`docs/MEETINGS_GOOGLE_CALENDAR.md`). Without an
   address (the lead's, else the BA contact's) the screens show "E-mail not available", never "failed", and nothing is blocked.
 
-## The templates submitted to Meta (Utility, English)
+## The templates (Utility)
 
-`demo_confirmation_ba` (approved wording, 11 Dec 2026). `{{1}}` client name, `{{2}}` date, `{{3}}` time, `{{4}}` Business Associate, `{{5}}` Meet link:
+`booking_system`, language `ca` (approved 23 Dec 2026), for a booked **and** a moved demo. Its own text is only the greeting and the last
+paragraph, so the CRM sends the other lines, labels included, as **nine** variables (`demoWhatsAppParameters`):
 
-```
-Hello {{1}},
-Greetings from Amuwa Corporation!
-Your personalized business demonstration has been successfully scheduled.
-📅 Date: {{2}}
-🕒 Time: {{3}}
-👤 Business Associate: {{4}}
-🔗 Meeting Link: {{5}}
-During this session, we will discuss your business requirements, digital growth opportunities and personalized solutions designed to enhance your business operations.
-We look forward to connecting with you!
-For any queries or rescheduling requests, please feel free to contact us.
-Best Regards,
-{{4}}
-Business Associate
-Amuwa Corporation
-```
+| Variable | Sent |
+| --- | --- |
+| `{{1}}` | the client's name (after "Hello") |
+| `{{2}}` | Your business demo with Amuwa Corporation is confirmed. (moved: "has been rescheduled.") |
+| `{{3}}` | 📅 Date: 15 Dec 2026 |
+| `{{4}}` | 🕒 Time: 03:00 PM |
+| `{{5}}` | 👤 Business Associate: Priya |
+| `{{6}}` | 🔗 Meeting Link: https://meet.google.com/abc-defg-hij |
+| `{{7}}` | We look forward to discussing your business requirements and suitable solutions. |
+| `{{8}}`, `{{9}}` | Regards, / Team Amuwa |
 
-`amuwa_demo_rescheduled`, same variables: `Hi {{1}}, your demo has been moved to {{2}} at {{3}} with {{4}}. Join here: {{5}}`
+A template with another number of variables (the earlier `demo_confirmation_ba`, five) is refused by WhatsApp. The database's first settings
+still name the earlier templates: change them in the settings.
 
 `amuwa_demo_cancelled`, `{{1}}` client name, `{{2}}` date and time they were told, `{{3}}` Business Associate:
 `Hi {{1}}, your demo on {{2}} with {{3}} has been cancelled.`
-
-Meta sample values: `Ravi`, `15 Dec 2026`, `03:00 PM`, `Priya`, `https://meet.google.com/abc-defg-hij`.
 
 ## Settings and going live
 
@@ -62,11 +56,15 @@ Super Admin (Automations › Demo WhatsApp) and Sales Department Head (Settings 
 approved**. Changing a template's name or language withdraws its approval. In live mode a message whose template is not approved yet waits
 (it is looked at again every 15 minutes) and never holds up the others.
 
-Server: `AUTOMATION_MODE_DEMO_WHATSAPP` = `off` | `dry_run` (default) | `live` (falls back to `AUTOMATION_MODE`). Live also needs Wabastore
-(`WABASTORE_WEBHOOK_URL`, `WABASTORE_API_KEY`) and an approved template; `AUTOMATION_TEST_RECIPIENTS` still limits who receives it.
+Server: `AUTOMATION_MODE_DEMO_WHATSAPP` = `off` | `dry_run` (default) | `live` (falls back to `AUTOMATION_MODE`). Live also needs the WhatsApp API
+(below) and an approved template; `AUTOMATION_TEST_RECIPIENTS` still limits who receives it.
 
-To go live: Meta approves the three templates → the owner runs the migration → switch on and tick "approved" for each → set
-`AUTOMATION_MODE_DEMO_WHATSAPP=live`. Until then every message is a test run (logged, not sent).
+**To move to the API and `booking_system`, in this order** (nothing is lost: messages wait until the last step):
+
+1. In the settings give "Demo booked" and "Demo moved" the name `booking_system` and the language `ca`, and save. This withdraws their
+   approval, so the messages wait. Leave "Demo cancelled" unticked until its own template is approved in WhatsApp.
+2. Deploy, and set the Worker secret `WhatsApp_Access_Token`.
+3. Tick "approved" for "Demo booked" and "Demo moved" and save. Book an online demo for your own number and check it arrives.
 
 ## API
 
@@ -89,47 +87,21 @@ not for every row of the list.
 `supabase/tests/demo_whatsapp_test.sql` (database), `demo_whatsapp.test.ts` (sender), the "demo WhatsApp" block of `api_integration.test.ts`,
 `ui_demo_whatsapp.test.mjs` (screens).
 
-## Sending through the WhatsApp automation webhook (`WHATSAPP_WEBHOOK_URL`)
+## Sending through the WhatsApp API
 
-When the server has `WHATSAPP_WEBHOOK_URL` (https; set as a Worker secret, never in code), each demo message is **POSTed as JSON to that
-webhook** instead of Wabastore, and the automation behind it sends the WhatsApp. Never both: one message per booking.
+Demo messages go **only** through the WhatsApp API (the owner's decision, 23 Dec 2026): `POST <WHATSAPP_API_URL>/<WHATSAPP_PHONE_NUMBER_ID>/messages`
+with the Worker secret `WhatsApp_Access_Token`. The two variables are in `wrangler.jsonc`. No webhook (`business`, `WHATSAPP_WEBHOOK_URL`) and
+not Wabastore's own webhook is used for demos any more, set or not; the onboarding, invoice and other messages still use theirs.
 
-* **Trigger:** the same as above. A booking (Telecaller or Sales Executive, `POST /demo-pipeline/leads/:id/book`, or a BA's own booking) writes
-  `ba_demos`; the trigger `ba_demos_whatsapp` (and `meetings_demo_whatsapp` when Google writes the Meet link on the BA's calendar) queues the
-  message in `demo_whatsapp_dispatches`; `runDemoWhatsApp` (right after the request, and the 5-minute dispatch) claims it with
-  `demo_whatsapp_claim` and `WebhookDemoSender.send` posts `demoWebhookPayload(job)` (`server/demos/whatsapp.ts`).
-* **Headers:** `Content-Type: application/json`, `Idempotency-Key: demo-whatsapp:<message id>` (the same on every attempt).
-* **Body:** the WhatsApp Automation Builder keys the onboarding and paid-invoice messages already send (`name`, `email`, `phone`,
-  `department`, `website`, `whatsapp_number`, `number`, `status`, `source`, `automation`, `event_key`, `stage_code`), so the builder routes it
-  on **`stage_code` = `DEMO_BOOKED` / `DEMO_RESCHEDULED` / `DEMO_CANCELLED`**; then the demo as flat fields for the template; then the same
-  grouped, with ids and exact times. Built by `demoWebhookPayload` (`server/demos/whatsapp.ts`):
-
-```json
-{
-  "name": "client name", "email": "or empty", "phone": "91XXXXXXXXXX", "department": "department name", "website": "",
-  "whatsapp_number": "91XXXXXXXXXX", "number": "XXXXXXXXXX", "status": "Demo Booked", "stage_code": "DEMO_BOOKED",
-  "source": "WHATSAPP_SOURCE (default Google Sheets)", "automation": "Demo Booking", "event_key": "demo-whatsapp:<message id>",
-  "company": "", "demo_date": "15 Dec 2026", "demo_time": "03:00 PM", "demo_end_time": "03:45 PM", "demo_timezone": "Asia/Kolkata",
-  "meet_link": "https://meet.google.com/... (empty when cancelled)", "ba_name": "", "requested_by": "",
-  "request_source": "TELECALLER | SALES_EXECUTIVE | BUSINESS_ASSOCIATE | OTHER", "service": "",
-  "template_name": "demo_confirmation_ba", "template_language": "en", "template_parameters": ["name", "date", "time", "BA", "link"],
-  "event": "demo.booked", "eventId": "<message id>", "idempotencyKey": "demo-whatsapp:<message id>", "attempt": 1, "sentAt": "<ISO>",
-  "customer": { "name": "", "company": "", "phone": "+91XXXXXXXXXX", "email": null },
-  "appointment": { "demoId": "", "status": "SCHEDULED", "mode": "ONLINE", "service": "", "serviceName": "", "startsAt": "<ISO>", "endsAt": "<ISO>",
-                   "timezone": "Asia/Kolkata", "date": "15 Dec 2026", "time": "03:00 PM", "endTime": "03:45 PM", "meetLink": "..." },
-  "businessAssociate": { "id": "", "name": "" },
-  "requestedBy": { "id": "", "name": "", "role": "TELECALLER" },
-  "requestSource": "TELECALLER",
-  "departmentInfo": { "id": "", "name": "" }
-}
-```
-
-* **Answer:** 2xx is ACCEPTED; 408, 429, 5xx, a timeout (10 s) or no answer is tried again (+10, +30 minutes, then FAILED, and the BA and the
-  Telecaller are told); any other 4xx is FAILED. The reply body is never stored. The booking is never affected.
-* **Safety:** the same as Wabastore: switched on in the settings with the template marked approved, `AUTOMATION_MODE_DEMO_WHATSAPP=live`, and
-  `AUTOMATION_TEST_RECIPIENTS` (only those numbers are posted while it is set; staging posts nothing else).
-* **Tests:** `demo_whatsapp.test.ts` (the payload, the headers, each answer, the test-recipient rule, the webhook winning over Wabastore).
-
+* **Not set up:** nothing is claimed. The messages wait, the settings page and the Worker's log say what is missing. A message still waiting
+  when its demo starts is SKIPPED.
+* **Trigger:** a booking writes `ba_demos`; the trigger `ba_demos_whatsapp` (and `meetings_demo_whatsapp` when Google writes the Meet link)
+  queues the message in `demo_whatsapp_dispatches`; `runDemoWhatsApp` (right after the request, and the 5-minute dispatch) claims and sends it.
+* **Answer:** only a message id is ACCEPTED, because this API also answers HTTP 200 with an error. Too many requests, 5xx or no connection is
+  tried again; anything else is FAILED with WhatsApp's reason. A request that times out (15 s) is FAILED ("may have been sent") and never
+  repeated: the API has no idempotency key. "Accepted" is not "delivered".
+* **Safety:** switched on in the settings, the template marked approved, `AUTOMATION_MODE_DEMO_WHATSAPP=live`; `AUTOMATION_TEST_RECIPIENTS`
+  limits who receives it, except on the test site.
 
 ## Today's demos: Start Demo & Join (20270501000600)
 
@@ -165,12 +137,12 @@ configuration and the data of that environment first. Read-only checks (Supabase
 | 3 | The BA has connected Google, and the Worker has `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_TOKEN_KEY` | `select status from google_calendar_connections where profile_id = '<the BA>';` must be CONNECTED. Without it the meeting is `NOT_CONNECTED` and has no link |
 | 4 | The demo is **online**, scheduled, in the future, and the meeting has its link | `select google_sync_status, google_sync_error, meet_link is not null from meetings where source_type = 'ba_demo' and source_id = '<the demo>';` |
 | 5 | The client has a valid Indian mobile number | the dispatch row is SKIPPED with `NO_VALID_NUMBER` |
-| 6 | The Worker: `WHATSAPP_WEBHOOK_URL` is set (https; a Worker secret), the mode is live (`AUTOMATION_MODE_DEMO_WHATSAPP` or `AUTOMATION_MODE`), and on the test site `AUTOMATION_TEST_RECIPIENTS` lists the number (an empty list sends nothing to any phone) | Super Admin › Automations › Demo WhatsApp shows the server's mode and sender in words (`demoWhatsAppDelivery`) |
+| 6 | The Worker: `WhatsApp_Access_Token` is set (a Worker secret), the mode is live (`AUTOMATION_MODE_DEMO_WHATSAPP` or `AUTOMATION_MODE`), and on the test site `AUTOMATION_TEST_RECIPIENTS` lists the number (an empty list sends nothing to any phone) | Super Admin › Automations › Demo WhatsApp shows the server's mode and sender in words (`demoWhatsAppDelivery`) |
 | 7 | Something runs the sender: right after a booking (the API route kicks the Google sync, then the WhatsApp run) and the daily dispatch (09:00 and 10:30 IST). The 5-minute cron runs reminders only | `select status, kind, attempts, response_code, detail, created_at from demo_whatsapp_dispatches order by created_at desc limit 10;` |
 
 What the dispatch's `status` says: no row = gates 1 to 4 (the message was never queued); `PENDING` = waiting for a run (gate 7) or for an approved
-template (gate 2); `DRY_RUN` = the mode is not live (gate 6); `SKIPPED` + `detail` = the reason; `RETRY` / `FAILED` + `response_code` = the webhook's
-answer; `ACCEPTED` = the automation took it (the delivery to the phone is then the automation's / Meta's).
+template (gate 2); `DRY_RUN` = the mode is not live (gate 6); `SKIPPED` + `detail` = the reason; `RETRY` / `FAILED` + `response_code` = the WhatsApp API's
+answer; `ACCEPTED` = WhatsApp took it (the delivery to the phone is then Meta's).
 
 **Worker logs** (Cloudflare → the Worker → Logs; JSON lines, never a full number, name or Meet link):
 

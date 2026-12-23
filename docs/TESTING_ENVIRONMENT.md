@@ -68,7 +68,7 @@ pull request into `staging`), merge that, and release the rest. The fixed versio
 On the test site (`CRM_ENVIRONMENT=staging`), every sender that reaches a person checks the testers' list `AUTOMATION_TEST_RECIPIENTS`
 (the code is in `server/security/stagingGuard.ts`):
 
-**Exception, the owner's decision (Dec 2026):** the demo confirmation WhatsApp (`server/demos/whatsapp.ts`, posted to the `business` webhook)
+**Exception, the owner's decision (Dec 2026):** the demo confirmation WhatsApp (`server/demos/whatsapp.ts`, sent through the WhatsApp API)
 does **not** check this list on the test site. Every demo booked, moved or cancelled there messages the client's real number, as on the live CRM.
 
 | What | On the test site |

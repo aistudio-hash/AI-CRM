@@ -107,8 +107,8 @@ try {
     });
     await page.getByRole('heading', { name: 'Demo WhatsApp' }).waitFor();
     check('settings: the three templates are listed', await page.getByLabel(/Template name/).count() === 3 && await page.locator('#dwa-booked').inputValue() === 'demo_confirmation_ba');
-    await page.getByText('Template submitted to Meta (demo_confirmation_ba)').click();
-    check('settings: the approved booking text is shown', (await page.locator('#root').innerText()).includes('Your personalized business demonstration has been successfully scheduled.'));
+    await page.getByText('Template submitted to Meta (booking_system)').first().click();
+    check('settings: the approved booking text is shown', (await page.locator('#root').innerText()).includes('Your business demo with Amuwa Corporation is confirmed.'));
     await page.getByLabel('Send demo messages to clients on WhatsApp').check();
     await page.getByRole('button', { name: 'Save settings' }).click();
     await page.getByText('Settings saved.').waitFor();
