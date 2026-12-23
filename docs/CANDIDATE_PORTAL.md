@@ -93,3 +93,13 @@ and the message pointed at the wrong cause. The migration corrects only that lis
 dispatch still calls it, and now the 5-minute run (`/internal/attendance/reminders`) does too, last, so it never delays the attendance
 reminders. While `CAREER_EMAIL_MODE` is off it makes no database call. Two runs at once cannot take the same e-mail (`career_mail_claim` locks
 the rows it takes; it takes them by id, which is random, so not oldest first). A failed send is not retried automatically, as before.
+
+## Candidate e-mails say what happened (23 Dec 2026)
+
+Asked in the hiring meeting: a candidate should be told what happened, not only that "there is an update". `careerMailContent`
+(`server/automations/careerDispatcher.ts`) now has its own words for each career event that is e-mailed: application received, online test sent,
+status changed, interview booked or changed, document asked for or reviewed, offer updated, training set up, training test ready, placement
+approved. Each says what happened and what to do, links to the right page of the careers website when `CAREERS_SITE_URL` is set (otherwise it
+asks to sign in), is signed "HR Recruitment Team, Amuwa Corporation" and says it was sent automatically. No name, result, score, reason or date
+is put in any message: those are read in the portal after signing in. An event without its own words keeps the general note; the talent pool
+alert is unchanged. Code only: no migration, the mail job already carries the event kind. Tests: `supabase/tests/talent_pool_mail.test.ts`.
