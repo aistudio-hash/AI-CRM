@@ -8,6 +8,7 @@ import { errorMessage } from '../../../lib/api/client';
 import { toast } from '../../feedback/AppFeedback';
 import { dayText, istDateTime, periodText } from './format';
 import { rangeOf, stepAnchor, todayIst, type PeriodMode } from './period';
+import { DemoMeetingSummaries } from '../../reports/DemoMeetingSummaries';
 import { ui } from '../ui';
 
 /**
@@ -56,6 +57,7 @@ export const HrEmployeePerformance: React.FC = () => {
   const [department, setDepartment] = useState('');
   const [designation, setDesignation] = useState<'' | PerfDesignation>('');
   const [employee, setEmployee] = useState('');
+  const [team, setTeam] = useState('');
   const [options, setOptions] = useState<PerfOptions | null>(null);
   const [error, setError] = useState('');
   const [shown, setShown] = useState<{ key: string; report: PerfReport } | null>(null);
@@ -69,6 +71,8 @@ export const HrEmployeePerformance: React.FC = () => {
   const inDept = useMemo(() => (options?.employees ?? []).filter(e => e.departmentId === department), [options, department]);
   const designations = useMemo(() => PERF_DESIGNATIONS.filter(d => inDept.some(e => e.designation === d)), [inDept]);
   const people = useMemo(() => inDept.filter(e => !designation || e.designation === designation).sort((a, b) => a.name.localeCompare(b.name)), [inDept, designation]);
+  // (20270607000100) the department's teams, for the team-wise PDF; absent before that migration
+  const teams = useMemo(() => [...new Map(inDept.filter(e => e.teamId).map(e => [e.teamId!, e.teamName ?? 'Team'])).entries()].sort((a, b) => a[1].localeCompare(b[1])), [inDept]);
   const chosen = people.find(p => p.id === employee) ?? null;
 
   const filter: PerfFilter = useMemo(() => ({ from, to, departmentId: department || undefined, designation: designation || undefined, profileId: employee || undefined }), [from, to, department, designation, employee]);
@@ -86,6 +90,7 @@ export const HrEmployeePerformance: React.FC = () => {
     try {
       // each PDF names only what it needs: the others' filters never widen or narrow it
       const f: PerfFilter = scope === 'INDIVIDUAL' ? { from, to, profileId: employee }
+        : scope === 'TEAM' ? { from, to, departmentId: department, teamId: team }
         : scope === 'DESIGNATION' ? { from, to, departmentId: department, designation: designation as PerfDesignation } : { from, to, departmentId: department };
       savePdf(await perfApi.pdf(scope, f));
     } catch (e) { toast.error(errorMessage(e)); } finally { setBusy(null); }
@@ -126,7 +131,7 @@ export const HrEmployeePerformance: React.FC = () => {
 
       <div className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-white p-3 sm:grid-cols-3" role="search" aria-label="Filter employees">
         <label className="text-[11px] font-semibold text-slate-500">Department
-          <select className={`${ui.select} mt-0.5`} value={department} onChange={e => { setDepartment(e.target.value); setDesignation(''); setEmployee(''); }}>
+          <select className={`${ui.select} mt-0.5`} value={department} onChange={e => { setDepartment(e.target.value); setDesignation(''); setEmployee(''); setTeam(''); }}>
             <option value="">Select department</option>
             {(options?.departments ?? []).map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
           </select>
@@ -153,6 +158,17 @@ export const HrEmployeePerformance: React.FC = () => {
         <button type="button" className={ui.btn.secondary} disabled={!department || !designation || !rangeOk || busy === 'DESIGNATION'} onClick={() => void download('DESIGNATION')} title={designation ? undefined : 'Choose a designation'}>
           <FileDown className="h-4 w-4" aria-hidden /> {busy === 'DESIGNATION' ? 'Preparing…' : 'Download Designation-wise PDF'}
         </button>
+        {teams.length ? (
+          <span className="inline-flex items-center gap-1">
+            <select className={ui.select} value={team} onChange={e => setTeam(e.target.value)} aria-label="Team for the team-wise PDF">
+              <option value="">Select team</option>
+              {teams.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            </select>
+            <button type="button" className={`${ui.btn.secondary} whitespace-nowrap`} disabled={!team || !rangeOk || busy === 'TEAM'} onClick={() => void download('TEAM')} title={team ? undefined : 'Choose a team'}>
+              <FileDown className="h-4 w-4" aria-hidden /> {busy === 'TEAM' ? 'Preparing…' : 'Download Team-wise PDF'}
+            </button>
+          </span>
+        ) : null}
         <button type="button" className={ui.btn.secondary} disabled={!department || !rangeOk || busy === 'DEPARTMENT'} onClick={() => void download('DEPARTMENT')}>
           <FileDown className="h-4 w-4" aria-hidden /> {busy === 'DEPARTMENT' ? 'Preparing…' : 'Download Complete Department PDF'}
         </button>
@@ -165,6 +181,14 @@ export const HrEmployeePerformance: React.FC = () => {
         <div className="space-y-4" data-testid="perf-report">
           <p className="text-xs text-slate-500">{periodText(report.from, report.to)} · generated {istDateTime(report.generatedAt)}</p>
           {report.sections.map(s => <SectionTable key={`${s.departmentId}|${s.designation}`} s={s} />)}
+          {report.demoMeetings === null ? <p className="text-xs text-amber-700" role="alert">The demo meetings could not be read. View the report again.</p> : null}
+          {report.demoMeetings ? (
+            <section className="space-y-1" aria-label="Demo Meeting Summary" data-testid="perf-demo-meetings">
+              <h3 className="text-sm font-bold text-slate-800">Demo Meeting Summary <span className="text-xs font-normal text-slate-500">· {report.demoMeetings.items.length} meeting{report.demoMeetings.items.length === 1 ? '' : 's'}</span></h3>
+              {report.demoMeetings.items.length ? <DemoMeetingSummaries items={report.demoMeetings.items} showAssociate /> : <p className="text-xs text-slate-500">No demo meetings in this period.</p>}
+              {report.demoMeetings.total > report.demoMeetings.items.length ? <p className="text-[11px] text-amber-700">Only the latest are listed. Choose a shorter period for the others.</p> : null}
+            </section>
+          ) : null}
           {once && hasBoth && !designation && !employee ? (
             <p className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700" data-testid="perf-once">
               Department total, counted once: <b>{once.proposalsSent}</b> proposals sent · <b>{formatPerf('amount', once.amountProposed)}</b> proposed · <b>{formatPerf('amount', once.amountReceived)}</b> received (Accounts-verified).

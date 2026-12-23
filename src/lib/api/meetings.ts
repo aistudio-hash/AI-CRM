@@ -67,7 +67,7 @@ export const meetingsApi = {
   saveBookingLink: (b: BookingLinkInput) => api.post<MeetingBookingLink>('/meetings/settings/booking-links', b),
   setDelegates: (delegateIds: string[]) => api.post<MeetingSettings>('/meetings/settings/delegates', { delegateIds }),
   google: () => api.get<GoogleCalendarStatus>('/meetings/google'),
-  googleConnect: () => api.post<{ url: string }>('/meetings/google/connect'),
+  googleConnect: (notes = false) => api.post<{ url: string }>('/meetings/google/connect', notes ? { notes: true } : undefined),
   googleDisconnect: () => api.delete<GoogleCalendarStatus>('/meetings/google'),
 
   // post-meeting summaries and the CEO's Meeting Decisions (20270124000200)

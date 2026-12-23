@@ -44,7 +44,7 @@ interface Connection {
 }
 
 /** Access tokens of this run, per employee (a run is short; Google's tokens live an hour). */
-class TokenCache {
+export class TokenCache {
   private readonly tokens = new Map<string, string>();
   constructor(private readonly db: SupabaseClient, private readonly cfg: GoogleConfig) {}
 
@@ -69,7 +69,7 @@ class TokenCache {
 const syncTrace = (m: Pick<ClaimedMeeting, 'id' | 'sourceType'>, f: Record<string, unknown>) =>
   console.log(JSON.stringify({ level: 'info', msg: 'meeting google sync', meeting: m.id, source: m.sourceType ?? null, ...f }));
 
-async function lost(db: SupabaseClient, profileId: string, err: Error) {
+export async function lost(db: SupabaseClient, profileId: string, err: Error) {
   await db.rpc('mtg_connection_broken', { p_profile: profileId, p_error: err.message.slice(0, 500) });
 }
 

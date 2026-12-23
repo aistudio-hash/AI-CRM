@@ -1,8 +1,11 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Save, Send } from 'lucide-react';
+import { RefreshCw, Save, Send } from 'lucide-react';
 import { type ReportKind } from '../../../shared/reportFields';
 import type { ReportTaskOption, WorkReportDetail } from '../../../shared/contracts';
 import { reportSaveSchema, reportSubmitProblems } from '../../../shared/validation';
+import { composeBaDailyReport } from '../../../shared/baDailyReport';
+import { demoNotesApi } from '../../lib/api/demoNotes';
+import { confirmAction } from '../feedback/AppFeedback';
 import { ReportWordFields, reportWordsWithinLimits, type ReportWordValues } from '../common/ReportWordFields';
 import { ApiError } from '../../lib/api/client';
 import { workReportsApi, type WorkReportForm } from '../../lib/api/workReports';
@@ -45,9 +48,11 @@ export const DailyReportForm: React.FC<{
   /** (20270401000100) everyone the submitted report becomes visible to (Team Lead, Department Head, Operations Head) */
   visibleTo?: string[];
   initial?: WorkReportDetail | null;
+  /** (20270607000100) the author is a Business Associate: the form starts from their records of the day */
+  businessAssociate?: boolean;
   onDone: (r: WorkReportDetail, submitted: boolean) => void;
   onCancel?: () => void;
-}> = ({ kind, reportsTo, visibleTo = [], initial, onDone, onCancel }) => {
+}> = ({ kind, reportsTo, visibleTo = [], initial, businessAssociate = false, onDone, onCancel }) => {
   const uid = useId();
   const [title, setTitle] = useState(initial?.title ?? `Daily report - ${dateLabel(todayIso())}`);
   const [text, setText] = useState<ReportWordValues>({
@@ -71,6 +76,33 @@ export const DailyReportForm: React.FC<{
   const actionsRef = useRef<HTMLDivElement>(null);
   const textRef = useRef(text);
   textRef.current = text;
+  const dateRef = useRef(reportDate);
+  dateRef.current = reportDate;
+
+  // (20270607000100) a Business Associate's report starts from their own records of the day (demos with their meeting notes, quotations, follow-ups);
+  // they review and edit it, nothing is sent by itself. What they typed, and a saved draft, are never replaced unasked
+  const isBa = kind === 'MEMBER' && businessAssociate;
+  const [noDraftOn, setNoDraftOn] = useState<string | null>(null);
+  const [filling, setFilling] = useState(false);
+  const filled = useRef({ workCompleted: '', pendingWork: '' });
+  const fillFromRecords = useCallback(async (date: string, asked: boolean) => {
+    const untouched = () => textRef.current.workCompleted === filled.current.workCompleted && textRef.current.pendingWork === filled.current.pendingWork;
+    if (!asked && !untouched()) return;
+    if (asked && !untouched() && (textRef.current.workCompleted.trim() || textRef.current.pendingWork.trim())
+      && !(await confirmAction({ title: 'Replace what you wrote?', description: 'Work Completed and Work Pending are written again from your demos, quotations and follow-ups of this date.', confirmLabel: 'Replace' }))) return;
+    setFilling(true);
+    try {
+      const facts = await demoNotesApi.dailyDraft(date);
+      if (dateRef.current !== date || (!asked && !untouched())) return;
+      const next = facts ? composeBaDailyReport(facts) : { workCompleted: '', pendingWork: '' };
+      if (asked && !next.workCompleted && !next.pendingWork) { setNote('There are no demos, quotations or follow-ups recorded for this date.'); return; }
+      filled.current = next;
+      setText(x => ({ ...x, ...next }));
+      setErrors(x => ({ ...x, workCompleted: '', pendingWork: '' }));
+      setNote(next.workCompleted || next.pendingWork ? 'Filled in from your demos, quotations and follow-ups. Review and edit it before you submit.' : '');
+    } catch (e) { if (asked) setProblem(errText(e)); /* unasked: the report can always be written by hand */ } finally { setFilling(false); }
+  }, []);
+  useEffect(() => { if (isBa && noDraftOn === reportDate && !savedId && !initial) void fillFromRecords(reportDate, false); }, [isBa, noDraftOn, reportDate, savedId, initial, fillFromRecords]);
 
   // (20270319000100) the person's own draft for this date (saved earlier, or left by a submission that was refused) is opened, so the report goes on
   // from it instead of being refused as a second report for the same date; only while nothing was typed in this form
@@ -79,9 +111,12 @@ export const DailyReportForm: React.FC<{
     let stale = false;
     workReportsApi.mine('DRAFT').then(list => {
       const draft = list.find(r => r.reportDate === reportDate);
-      if (!draft || stale) return;
+      if (stale) return;
+      if (!draft) { setNoDraftOn(reportDate); return; }
       return workReportsApi.get(draft.id).then(r => {
-        if (stale || Object.values(textRef.current).some(v => v.trim())) return;
+        // text the form itself filled in for another date does not count as typed
+        const own = textRef.current.remarks.trim() || textRef.current.workCompleted !== filled.current.workCompleted || textRef.current.pendingWork !== filled.current.pendingWork;
+        if (stale || own) return;
         setSavedId(r.id);
         setTitle(r.title);
         setText({ workCompleted: r.content?.workCompleted ?? '', pendingWork: r.content?.pendingWork ?? '', remarks: r.content?.remarks ?? '' });
@@ -270,6 +305,14 @@ export const DailyReportForm: React.FC<{
           </div>
         )}
 
+        {isBa ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-900" data-testid="ba-report-fill">
+            <span>Your demos of this date, their meeting notes, quotations and follow-ups are written in for you. The complete meeting summaries are shown to your reviewers beside the report.</span>
+            <button type="button" className={btn.secondary} disabled={filling || !!busy} onClick={() => void fillFromRecords(reportDate, true)}>
+              <RefreshCw className={`w-3.5 h-3.5 ${filling ? 'animate-spin' : ''}`} aria-hidden="true" /> {filling ? 'Filling in...' : 'Fill in again'}
+            </button>
+          </div>
+        ) : null}
         <ReportWordFields idPrefix={`${uid}-w`} values={text} errors={errors} disabled={!!busy} inputClassName={inputCls} showMinimum={attempted}
           heading="Your report" description="Summarise what you completed. Work Pending and the Additional Note are optional."
           onChange={(k, v) => { setText(x => ({ ...x, [k]: v })); setErrors(x => ({ ...x, [k]: '' })); }} />
