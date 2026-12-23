@@ -1,7 +1,7 @@
 # Sales Motivation & Performance Notifications
 
 Status marks: **verified** (seen running in the test named), **decision**, **known limit**. Design and the decisions taken: [SALES_MOTIVATION_ARCHITECTURE.md](SALES_MOTIVATION_ARCHITECTURE.md).
-Stages: **1 foundation (this)**, 2 facts and rules, 3 employee Notification Center, 4 Super Admin settings and leaderboard, 5 scheduled summaries and push.
+Stages: 1 foundation, **2 facts and rules (below)**, 3 employee Notification Center, 4 Super Admin settings and leaderboard, 5 scheduled summaries and push.
 
 ## Stage 1: the foundation (migration `20270608000100_sales_motivation_foundation.sql`, database only)
 
@@ -55,6 +55,57 @@ and rule field; target history; award limits, duplicates and reversals; the appe
 
 ### Known limits
 
-* Nothing earns points or sends a notice yet: stage 2 adds the facts (calls, demos, follow-ups, conversions), the triggers and the 5-minute evaluation.
+* (Stage 1 alone earned nothing: stage 2 adds the facts, the triggers and the 5-minute evaluation.)
 * `occurred_at` on an event is the time the activity is credited to (the caller's `at`), `created_at` is when it was recorded.
 * Not run: the live database or `test:worker`.
+
+## Stage 2: facts and rules (migration `20270609000100_sales_motivation_engine.sql`, plus one line in the Worker's 5-minute run)
+
+Needs the stage 1 migration. Still **switched off** until the Super Admin turns `enabled` on: while off, every function returns at once and writes nothing (verified, test 143
+section 1: a demo and a hand-over while off earn nothing and write no notice). Safe to run twice; no data is changed or deleted; no table is added.
+
+### Where each number comes from (decisions taken in the architecture report; everything is read from the table that owns it)
+
+| What | Source | Rule |
+| --- | --- | --- |
+| Telecaller calls | `crocodial_ext_calls` through the approved Crocodial mapping (the attribution `private.tc_calls` uses, on the India day) | outgoing calls; "successful" = connected and at least `successful_call_seconds` (default 60). Incoming, unmapped and withdrawn (`missing_since`) calls never count |
+| Telecaller call target | `telecaller_targets` (`private.tc_target_for`) | no target (or no call yet) = no progress notice, never a made-up number |
+| Valid demo (Business Associate, Sales Executive) | `ba_demos` | `COMPLETED`, the authorised person attended, and not a no-show; the same rule the incentives use. Counted on the India day the demo started |
+| Qualified lead (Telecaller) | `ba_contacts` | a lead handed over to a Business Associate with the Telecaller recorded on it |
+| Conversion | `customers.lifecycle_stage` LEAD/POTENTIAL to ONBOARDING/CUSTOMER, only when Sales acquired the lead (`acquisition_division`, fixed when the lead is created) | credited to the owner **and** to the Telecaller on the hand-over; once per person and lead |
+| Follow-ups, Telecaller | `crocodial_ext_followups` planned for the day and marked done | all planned for today are done |
+| Follow-ups, Business Associate and Sales Executive | `lead_pitch_history.follow_up_at` today on the person's open leads | answered by a later pitch entry with a real note (at least 10 characters) |
+| Monthly revenue | `deal_amount` of the leads the person owns that became customers this month, against a `REVENUE` target of the role | one notice at 50%, 80% and 100% |
+
+### When it runs
+
+* **At the moment it happens** (AFTER triggers, never block the action; a failure writes `SM_ERROR` to the audit log, as the incentives do): a demo (`ba_demos`), a hand-over
+  (`ba_contacts`) and a conversion (`customers.lifecycle_stage`). A demo that stops being valid (cancelled afterwards, unattended, no-show) **reverses** its points, and the 5-demos
+  bonus when fewer than five valid demos remain; when it becomes valid again the points come back once.
+* **Every 5 minutes** (`public.sales_motivation_run`, `service_role` only, called from `/internal/attendance/reminders`, behind the switch): the call milestones of the
+  Telecallers whose calls were synchronised in the last 20 minutes (50%, 80%, the target with its points, each block of extra calls), and the "all follow-ups done" check of
+  everyone who has follow-ups planned today. Bounded: at most 500 Telecallers and 1,000 people per run and a time budget, so a late run catches up on the next.
+  Calls arrive with the Crocodial sync, so call notices are as fresh as the last sync, not real time (known limit of the source).
+* Every award and notice carries a dedupe key with the person and the India day, so running the job again, twice, or late changes nothing (verified).
+
+### The ledger refinement
+
+`sm_award` now counts an activity as awarded only while its newest award is **not reversed**; a new award after a reversal is stored under `<key>#<n>` so the ledger keeps every
+step and the unique key still prevents a double award. `sm_reverse` reverses the newest standing award of the key.
+
+### Tests: `supabase/tests/sales_motivation_engine_test.sql` (143, 53 checks) and an API check
+
+Off-switch; qualified lead, with no Telecaller and with a Support employee; scheduled, cancelled, unattended and no-show demos earn nothing; a valid demo, saving it again, reversal and
+re-award, no-show and clearing it; four and five demos and the bonus, and its removal; a Support employee earns nothing; conversion of an owner and a Telecaller, a later stage
+change, a Support-acquired lead, a Sales Executive; revenue notice only with a target; calls (incoming, unmapped, withdrawn and not-connected ones), 50%, 80%, the target, extra calls,
+replays of the job; follow-ups for both sources (two letters is not a note); the runner refused to a signed-in Super Admin and to nobody; off-switch again. The API check proves the
+5-minute run reports `DISABLED` when off, evaluates when on and still returns the attendance counts.
+
+### Known limits (stage 2)
+
+* Quotations are not evaluated yet: the architecture report left open what "sent" means (`ba_quotations` FINAL, or a published `quotation_proposals`); decided with the owner before it is added.
+* A Sales Executive has no demo table of their own: a demo they hold in `ba_demos` as `assigned_to` counts; if Sales Executives record demos elsewhere, that source is added later.
+* Business Partner is still not evaluated (its workflow does not exist yet).
+* Only a person's own activity earns points: nothing is awarded to a Team Lead or Department Head.
+* The employee Notification Center, the Super Admin screen, the leaderboard, the daily/weekly/monthly summaries and push are stages 3 to 5.
+* Not run: the live database.
