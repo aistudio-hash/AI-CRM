@@ -245,3 +245,6 @@ Stage 1 has no screen: only database functions. Points and notices are written b
 | See own points, progress and motivation notices (Notification Center section, migration 20270609000200) | no | no | no | yes, own only: the same four Sales roles, while the system is on | no |
 | Mark own motivation notices read | no | no | no | yes, own only | no |
 | Ask for another person's points or notices | no function or route takes a person's id | | | | |
+| Open the Sales Motivation settings screen (migration 20270613000100) | yes | no (403) | no (403) | no | no |
+| See the leaderboard, overview, notice delivery and any employee's points history | yes: everybody in Sales | yes: their own department, only if it covers Sales | yes: their own team | no (403) | no (403) |
+| An employee outside the caller's scope | n/a | `NOT_FOUND` | `NOT_FOUND` | | |

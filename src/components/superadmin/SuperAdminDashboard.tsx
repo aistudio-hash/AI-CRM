@@ -19,6 +19,8 @@ import { useOpenReportsRequest } from '../reports/reportEvents';
 import { BusinessReports } from '../reports/BusinessReports';
 import { DepartmentIncome } from '../reports/DepartmentIncome';
 import { IncentiveSetup } from '../income/IncentiveSetup';
+import { SalesMotivationSettings } from '../sales-motivation/SalesMotivationSettings';
+import { SalesMotivationBoard } from '../sales-motivation/SalesMotivationBoard';
 import { TopPerformersPage } from '../top-performers/TopPerformersPage';
 import { ghostBtn, primaryBtn } from '../tasks/head/headParts';
 import { CompanyOverview } from './CompanyOverview';
@@ -134,6 +136,8 @@ export const SuperAdminDashboard: React.FC = () => {
       {page === 'support-mapping' && <SupportMapping />}
       {page === 'employee-transfer' && <EmployeeTransfer />}
       {page === 'sales-automation' && <SalesAutomationIntegrations />}
+      {page === 'sales-motivation' && <SalesMotivationSettings />}
+      {page === 'sales-motivation-board' && <SalesMotivationBoard />}
       {page === 'team' && <TeamMemberManagement initialTab={teamTab.tab} openRequest={teamTab.n} />}
       {page === 'income' && <DepartmentIncome />}
       {page === 'demo-setup' && <DemoSetupPage manage />}

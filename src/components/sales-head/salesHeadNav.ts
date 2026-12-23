@@ -49,7 +49,7 @@ export function salesHeadMenu(o: SalesHeadNavOptions): RoleMenu<SalesHeadPage> {
     { label: 'Team', workspaces: [
       { id: 'team-tasks', badge: o.pendingUpdates || undefined, tabs: [tab('assign-task', 'Assign'), tab('tasks', 'Daily tasks'), tab('work-updates', 'Work updates')] },
       { id: 'team', tabs: [tab('team', 'Members and access'), tab('telecallers', 'Telecallers'), tab('telecaller-performance', 'Telecaller performance'),
-        tab('business-associates', 'Business Associates'), tab('performance', 'Team performance'), tab('top-performers', 'Rankings'), tab('employee-reviews', 'Internship reviews')] }
+        tab('business-associates', 'Business Associates'), tab('performance', 'Team performance'), tab('top-performers', 'Rankings'), tab('motivation-board', 'Motivation leaderboard'), tab('employee-reviews', 'Internship reviews')] }
     ] },
     { label: 'Reports', workspaces: [{ id: 'reports', label: 'Reports and income', badge: o.reportsBadge || undefined,
       tabs: [tab('reports', 'Sales reports'), tab('work-reports', 'Daily reports'), tab('income', 'Department income'), tab('incentive-setup', 'Incentive setup')] }] },

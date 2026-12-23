@@ -6606,3 +6606,74 @@ export const salesMotivationNoticesQuerySchema = z
 export const salesMotivationPointsQuerySchema = z
   .object({ page: z.coerce.number().int().min(1).max(10000).default(1), pageSize: z.coerce.number().int().min(1).max(50).default(10) })
   .strict();
+
+// ---------------------------------------------------------------------------
+// Sales Motivation stage 4 (20270613000100): settings (Super Admin) and the leaderboard (Super Admin, Department Head, Team Lead).
+// Nothing here carries an employee's name for a filter: a department and a Sales role only; the database decides who may see whom.
+// ---------------------------------------------------------------------------
+export const SALES_MOTIVATION_ROLES = ['TELECALLER', 'BUSINESS_ASSOCIATE', 'SALES_EXECUTIVE', 'BUSINESS_PARTNER'] as const;
+export const SALES_MOTIVATION_METRICS = ['CALLS', 'CONNECTED_CALLS', 'LEADS_GENERATED', 'DEMOS_COMPLETED', 'CUSTOMER_MEETINGS', 'FOLLOW_UPS', 'QUOTATIONS', 'CONVERSIONS', 'REVENUE'] as const;
+const smUpper = (v: unknown) => (typeof v === 'string' ? v.trim().toUpperCase() : v);
+const smDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2027-06-12.');
+const smPage = { page: z.coerce.number().int().min(1).max(10000).default(1) };
+export const salesMotivationBoardQuerySchema = z
+  .object({
+    period: z.preprocess(smUpper, z.enum(['TODAY', 'WEEK', 'MONTH', 'CUSTOM'], { errorMap: () => ({ message: 'Choose Today, This week, This month or a custom range.' }) })).default('TODAY'),
+    from: smDay.optional(),
+    to: smDay.optional(),
+    departmentId: z.string().uuid('Choose a department from the list.').optional(),
+    role: z.preprocess(v => (v === '' ? undefined : smUpper(v)), z.enum(SALES_MOTIVATION_ROLES, { errorMap: () => ({ message: 'Choose a Sales role from the list.' }) }).optional()),
+    ...smPage,
+    pageSize: z.coerce.number().int().min(1).max(50).default(20)
+  })
+  .strict();
+export const salesMotivationOverviewQuerySchema = salesMotivationBoardQuerySchema.omit({ page: true, pageSize: true }).extend({ period: salesMotivationBoardQuerySchema.shape.period.default('MONTH') }).strict();
+export const salesMotivationPersonPointsQuerySchema = z.object({ ...smPage, pageSize: z.coerce.number().int().min(1).max(50).default(20) }).strict();
+export const salesMotivationDeliveriesQuerySchema = z
+  .object({
+    from: smDay.optional(),
+    to: smDay.optional(),
+    status: z.preprocess(smUpper, z.enum(['ALL', 'SENT', 'SUPPRESSED', 'UNREAD'], { errorMap: () => ({ message: 'Choose All, Sent, Held back or Unread.' }) })).default('ALL'),
+    ...smPage,
+    pageSize: z.coerce.number().int().min(1).max(50).default(20)
+  })
+  .strict();
+/** The settings the Super Admin may change (the database checks the ranges again; e-mail cannot be switched on yet). */
+export const salesMotivationSettingsSchema = z
+  .object({
+    enabled: z.boolean(),
+    quietStart: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a time like 21:00.'),
+    quietEnd: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a time like 09:00.'),
+    dailyCap: z.number().int().min(1).max(20),
+    cooldownMinutes: z.number().int().min(0).max(1440),
+    pushEnabled: z.boolean(),
+    emailEnabled: z.literal(false, { errorMap: () => ({ message: 'Email notifications are not available yet.' }) }),
+    successfulCallSeconds: z.number().int().min(5).max(3600)
+  })
+  .partial()
+  .strict()
+  .refine(v => Object.keys(v).length > 0, 'Send the settings to change.');
+export const salesMotivationTargetSchema = z
+  .object({
+    salesRole: z.enum(SALES_MOTIVATION_ROLES),
+    metric: z.enum(SALES_MOTIVATION_METRICS),
+    dailyValue: z.number().positive().max(100000000).nullable().optional(),
+    monthlyValue: z.number().positive().max(100000000).nullable().optional()
+  })
+  .strict()
+  .refine(v => v.dailyValue != null || v.monthlyValue != null, 'Enter a daily target, a monthly target, or both.');
+export const salesMotivationTargetEndSchema = z.object({ salesRole: z.enum(SALES_MOTIVATION_ROLES), metric: z.enum(SALES_MOTIVATION_METRICS) }).strict();
+export const salesMotivationRuleSchema = z
+  .object({
+    name: z.string().trim().min(2).max(120),
+    points: z.number().int().min(0).max(1000),
+    threshold: z.number().int().min(0).max(1000),
+    maxAwardsPerDay: z.number().int().min(1).max(100),
+    active: z.boolean(),
+    salesRoles: z.array(z.enum(SALES_MOTIVATION_ROLES)).min(1, 'A rule needs at least one Sales role.').max(4),
+    description: z.string().trim().max(500).nullable()
+  })
+  .partial()
+  .strict()
+  .refine(v => Object.keys(v).length > 0, 'Send the changes to make.');
+export const salesMotivationRuleCodeSchema = z.string().regex(/^[A-Z][A-Z0-9_]{2,47}$/, 'That is not a points rule code.');
