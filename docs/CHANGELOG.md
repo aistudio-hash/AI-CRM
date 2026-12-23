@@ -17,6 +17,10 @@ Management, attendance, notifications and mobile-first UI upgrade (Tasks 01-08).
 changed, and nothing existing was removed. It is therefore a **minor** release.
 
 ### Added
+* **Sales Motivation, stage 3: the employee Notification Center** (docs/SALES_MOTIVATION.md). Migration `20270609000200_sales_motivation_center.sql` (read functions for the
+  signed-in person only), `/api/v1/sales-motivation/me/...` and a "Sales motivation" section on the Notification Center page of a Telecaller, Business Associate or Sales Executive:
+  points (today, week, month, total), progress against targets, notices with the Achievements / Targets / Reminders filters, mark read, points history. Hidden for everybody else
+  and while the system is off. Test 144, a browser test and API checks.
 * **Sales Motivation, stage 2: facts and rules** (docs/SALES_MOTIVATION.md). Migration `20270609000100_sales_motivation_engine.sql`: points and notices for valid demos, qualified
   leads, conversions, Telecaller call milestones, all-follow-ups-done and monthly revenue, from the tables that own each fact; triggers at the moment a demo, hand-over or
   conversion happens, reversal when a demo stops being valid, and `sales_motivation_run` called from the existing 5-minute run. Off until the Super Admin switches it on; nothing

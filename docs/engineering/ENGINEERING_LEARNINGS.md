@@ -524,3 +524,10 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
   the foundation) restores the older function body, so each test file must `\i` every migration it needs, in order.
 * **Pattern: one scheduled hook per feature on the existing 5-minute run,** `.catch`ed so a failure never stops the attendance reminders, answering `skipped` when the migration is not run
   (`isMissingFunction`) or the feature is off, and bounded by a time budget and a row limit so a late run catches up on the next one.
+* **Pattern: a self-service read API that cannot name another person.** The four employee functions of Sales Motivation take no profile id and read `auth.uid()` only; the test lists
+  `pg_proc.proargnames` and fails if one ever gains a `profile` / `user` / `employee` argument, and the API's strict query schema makes `employee=x` a 422. Cheaper to prove than a refusal per role.
+* **Pattern: add a section to the shared Notification Center instead of a menu entry in every dashboard.** One component that renders `null` for the people it is not for (not eligible, system off,
+  migration not run: the API answers "not eligible", never an error) needed no change in the Telecaller, Business Associate or member navigation.
+* **Trap: a browser test reads a button's visible text, not its `aria-label`.** The unread dot is only in the label; read the label with `getAttribute('aria-label')`. And an `en-IN` number reads `1,25,000`.
+* **Trap: `numeric` columns come back from PostgreSQL JSON as `6.00`.** `(j->>'target')::int` fails on it; cast to `numeric` in tests, and expect numbers (not strings) in the API shape.
+* **Trap: a hook dependency on a new array each render loops forever.** A test stub of `useNotifications` must return a module-level constant for `notifications`, or `useEffect(load, [notifications])` re-runs on every render.

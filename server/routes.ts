@@ -69,6 +69,7 @@ import {
   workflowController as workflow,
   meController as me,
   notificationsController as notifications,
+  salesMotivationController as salesMotivation,
   emailController as email,
   organizationController as org,
   pipelineController as pipeline,
@@ -332,6 +333,12 @@ export const routes: RouteDef[] = [
   // (20270604000100) the pipeline overview and the stage board; the database applies the caller's scope
   { method: 'GET', path: '/pipeline/board/overview', handler: pipeline.boardOverview },
   { method: 'GET', path: '/pipeline/board/leads', handler: pipeline.boardLeads },
+  // (20270609000200) Sales Motivation: the signed-in employee's own notices, points and progress (no route takes a person's id)
+  { method: 'GET', path: '/sales-motivation/me', handler: salesMotivation.me },
+  { method: 'GET', path: '/sales-motivation/me/notices', handler: salesMotivation.notices },
+  { method: 'POST', path: '/sales-motivation/me/notices/read-all', handler: salesMotivation.markAllRead },
+  { method: 'PATCH', path: '/sales-motivation/me/notices/:id/read', handler: salesMotivation.markRead },
+  { method: 'GET', path: '/sales-motivation/me/points', handler: salesMotivation.points },
   // (20270606000100) the reports of the pipeline: conversion, services, packages, follow-ups, lost reasons, sources, Sheets imports
   { method: 'GET', path: '/pipeline/reports/:report', handler: pipeline.salesReport },
   { method: 'POST', path: '/pipeline/customers/:id/pitches', handler: pipeline.addLeadPitch },
