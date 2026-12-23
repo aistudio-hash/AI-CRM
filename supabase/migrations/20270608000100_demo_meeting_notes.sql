@@ -19,9 +19,16 @@
 -- Business Associate edits them or asks for a new sync. A submitted daily report shows the summaries to the people who may read that report; HR
 -- and management see them in Employee Performance under its own rule (private.perf_visible). Never the client, never a public proposal page.
 --
+-- Run it after 20270607000200 (Negotiations): it stops with a message, changing nothing, when that one was not run.
 -- Safe to run twice. Adds one table, one index and functions; replaces perf_options (two added keys). Deletes nothing.
 -- Way back: the code works without it; `drop table public.demo_meeting_notes` loses only the stored copies (the Google documents stay).
 -- =============================================================================
+
+do $$ begin
+  if to_regclass('public.quotation_negotiations') is null then
+    raise exception 'Run 20270607000200_quotation_negotiations.sql first, then this file again.';
+  end if;
+end $$;
 
 create table if not exists public.demo_meeting_notes (
   id uuid primary key default gen_random_uuid(),
@@ -473,9 +480,11 @@ begin
       'followUps', coalesce((select jsonb_agg(jsonb_build_object('client', coalesce(l.company, l.name), 'date', c.next_follow_up) order by c.next_follow_up)
                           from public.ba_contacts c join public.customers l on l.id = c.lead_id
                           where c.assigned_to = me and c.next_follow_up > v_day and c.next_follow_up <= v_day + 7), '[]'::jsonb),
-      'negotiations', coalesce((select jsonb_agg(coalesce(l.company, l.name) order by p.response_at desc) from public.quotation_proposals p
+      -- a conversation the client opened that is neither agreed nor declined (20270607000200)
+      'negotiations', coalesce((select jsonb_agg(coalesce(l.company, l.name) order by g.requested_at desc) from public.quotation_negotiations g
+                          join public.quotation_proposals p on p.id = g.proposal_id
                           left join public.ba_contacts c on c.id = p.contact_id left join public.customers l on l.id = coalesce(p.customer_id, c.lead_id)
-                          where p.owner_id = me and p.response = 'CHANGES_REQUESTED' and p.response_at >= v_end - interval '30 days'), '[]'::jsonb)));
+                          where p.owner_id = me and g.closed_at is null and g.status in ('NEW_REQUEST', 'UNDER_REVIEW', 'COUNTER_SENT')), '[]'::jsonb)));
 end $$;
 revoke all on function public.demo_notes_daily_draft(date) from public, anon;
 grant execute on function public.demo_notes_daily_draft(date) to authenticated;

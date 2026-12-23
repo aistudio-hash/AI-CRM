@@ -9,7 +9,7 @@ export class PerformanceReportRepository {
   private async rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T> { return unwrap(await this.db.rpc(fn, args)) as T; }
   access() { return this.rpc<{ hr: boolean }>('perf_access'); }
   options() { return this.rpc<PerfOptions>('perf_options'); }
-  /** (20270607000200) the demo meetings of the same people: the database applies the same rule again */
+  /** (20270608000100) the demo meetings of the same people: the database applies the same rule again */
   demoMeetings(q: PerfReportQuery) {
     return this.rpc<PerfDemoMeetings>('perf_demo_meetings', { p_from: q.from, p_to: q.to, p_department: q.departmentId ?? null, p_designation: q.designation ?? null, p_profile: q.profileId ?? null });
   }

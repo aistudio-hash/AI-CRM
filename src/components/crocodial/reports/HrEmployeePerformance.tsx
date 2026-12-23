@@ -71,7 +71,7 @@ export const HrEmployeePerformance: React.FC = () => {
   const inDept = useMemo(() => (options?.employees ?? []).filter(e => e.departmentId === department), [options, department]);
   const designations = useMemo(() => PERF_DESIGNATIONS.filter(d => inDept.some(e => e.designation === d)), [inDept]);
   const people = useMemo(() => inDept.filter(e => !designation || e.designation === designation).sort((a, b) => a.name.localeCompare(b.name)), [inDept, designation]);
-  // (20270607000200) the department's teams, for the team-wise PDF; absent before that migration
+  // (20270608000100) the department's teams, for the team-wise PDF; absent before that migration
   const teams = useMemo(() => [...new Map(inDept.filter(e => e.teamId).map(e => [e.teamId!, e.teamName ?? 'Team'])).entries()].sort((a, b) => a[1].localeCompare(b[1])), [inDept]);
   const chosen = people.find(p => p.id === employee) ?? null;
 

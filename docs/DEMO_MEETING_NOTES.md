@@ -3,7 +3,7 @@
 After a Business Associate's demo, the CRM fetches the notes Gemini wrote in Google Meet, stores them, and uses them in the client's history, the
 daily report and HR's Employee Performance. No n8n, no paid AI, no meeting bot: the CRM reads the Google document as it is.
 
-Migration: `supabase/migrations/20270607000200_demo_meeting_notes.sql` (safe to run twice). Before it is run everything works as before; the Meeting
+Migration: `supabase/migrations/20270608000100_demo_meeting_notes.sql` (safe to run twice). Before it is run everything works as before; the Meeting
 notes tab says that a database update is needed.
 
 ## How it works

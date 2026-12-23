@@ -1341,7 +1341,7 @@ export const routes: RouteDef[] = [
   { method: 'DELETE', path: '/demo-pipeline/availability/blocks/:id', handler: demoPipe.deleteBlock, options: S },
   { method: 'GET', path: '/demo-pipeline/board', handler: demoPipe.board },
   { method: 'GET', path: '/demo-pipeline/contacts/:id/crocodial', handler: demoPipe.contactCrocodial },
-  // Gemini's meeting notes of the demos (20270607000200); the fixed paths come before :id
+  // Gemini's meeting notes of the demos (20270608000100); the fixed paths come before :id
   { method: 'GET', path: '/demo-notes', handler: demoNotes.list },
   { method: 'GET', path: '/demo-notes/daily-draft', handler: demoNotes.dailyDraft },
   { method: 'GET', path: '/demo-notes/report/:id', handler: demoNotes.forReport },
@@ -1378,6 +1378,10 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/proposals/:id/publish', handler: proposals.publish },
   { method: 'POST', path: '/proposals/:id/shared', handler: proposals.shared },
   { method: 'POST', path: '/proposals/:id/whatsapp', handler: proposals.whatsapp, options: S },
+  { method: 'GET', path: '/negotiations', handler: proposals.negotiations },
+  { method: 'GET', path: '/negotiations/:id', handler: proposals.negotiation },
+  { method: 'POST', path: '/negotiations/:id/review', handler: proposals.reviewNegotiation },
+  { method: 'POST', path: '/negotiations/:id/respond', handler: proposals.respondNegotiation, options: S },
   { method: 'GET', path: '/quotations/:id/proposal', handler: proposals.forQuotation },
   { method: 'PATCH', path: '/quotations/:id/proposal', handler: proposals.prepare },
   { method: 'POST', path: '/quotations/:id/proposal/theme', handler: proposals.theme, options: S },

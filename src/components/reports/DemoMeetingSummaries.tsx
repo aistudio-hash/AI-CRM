@@ -7,7 +7,7 @@ const Part: React.FC<{ label: string; text: string | null }> = ({ label, text })
   <div><h5 className="text-[11px] font-semibold text-slate-500">{label}</h5><p className="whitespace-pre-line break-words text-slate-800">{text}</p></div>
 ) : null;
 
-/** Demo Meeting Summary, client by client: beside a submitted daily report and in HR's Employee Performance (20270607000200). Reading only. */
+/** Demo Meeting Summary, client by client: beside a submitted daily report and in HR's Employee Performance (20270608000100). Reading only. */
 export const DemoMeetingSummaries: React.FC<{ items: DemoMeeting[]; showAssociate?: boolean }> = ({ items, showAssociate }) => (
   <ul className="space-y-2" data-testid="demo-meeting-summaries">
     {items.map(m => (

@@ -48,7 +48,7 @@ export const DailyReportForm: React.FC<{
   /** (20270401000100) everyone the submitted report becomes visible to (Team Lead, Department Head, Operations Head) */
   visibleTo?: string[];
   initial?: WorkReportDetail | null;
-  /** (20270607000200) the author is a Business Associate: the form starts from their records of the day */
+  /** (20270608000100) the author is a Business Associate: the form starts from their records of the day */
   businessAssociate?: boolean;
   onDone: (r: WorkReportDetail, submitted: boolean) => void;
   onCancel?: () => void;
@@ -79,7 +79,7 @@ export const DailyReportForm: React.FC<{
   const dateRef = useRef(reportDate);
   dateRef.current = reportDate;
 
-  // (20270607000200) a Business Associate's report starts from their own records of the day (demos with their meeting notes, quotations, follow-ups);
+  // (20270608000100) a Business Associate's report starts from their own records of the day (demos with their meeting notes, quotations, follow-ups);
   // they review and edit it, nothing is sent by itself. What they typed, and a saved draft, are never replaced unasked
   const isBa = kind === 'MEMBER' && businessAssociate;
   const [noDraftOn, setNoDraftOn] = useState<string | null>(null);

@@ -125,6 +125,10 @@ const job = (over: Partial<ProposalWhatsAppJob> = {}): ProposalWhatsAppJob => ({
   check(String(p.proposal_url).endsWith(`/proposal/${'A'.repeat(32)}`) && String(p.message).includes(String(p.proposal_url)), 'the message carries the proposal link, not a PDF');
   check(p.customer_name === 'Ravi Kumar' && p.business_name === 'Ruby Jewellers' && p.associate_name === 'Priya' && p.stage_code === 'QUOTATION_PROPOSAL', 'customer, business and Business Associate are in the message');
   check(String(p.message).startsWith('Hello Ravi,'), 'the client is greeted by first name');
+  // the answers to a negotiation (20270607000200): same event and link, their own words and amount
+  const answer = (event: 'ACCEPT' | 'COUNTER' | 'DECLINE') => proposalWebhookPayload(job({ event, amount: event === 'DECLINE' ? null : 2124 }));
+  check(/revised offer of Rs\.2,124\.00/.test(String(answer('COUNTER').message)) && /requested price of Rs\.2,124\.00/.test(String(answer('ACCEPT').message)) && /replied to your request/.test(String(answer('DECLINE').message))
+    && (['ACCEPT', 'COUNTER', 'DECLINE'] as const).every(e => String(answer(e).message).includes(String(p.proposal_url)) && answer(e).stage_code === 'QUOTATION_PROPOSAL') && p.negotiation_event === '', 'a negotiation answer tells the client the amount and the same link');
 }
 await (async () => {
   const prev = process.env.AUTOMATION_TEST_RECIPIENTS;

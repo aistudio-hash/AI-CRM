@@ -149,7 +149,7 @@ const facts = (o: Partial<BaDailyFacts> = {}): BaDailyFacts => ({ date: '2026-12
 {
   const r = composeBaDailyReport(facts({ demos: [demo(1)], quotationsSent: ['Beta'], followUpsDone: ['Gamma'], quotationsToPrepare: ['Business 1'], followUps: [{ client: 'Beta', date: '2026-12-26' }], outcomeToRecord: ['Delta'], negotiations: ['Zed'] }));
   check(r.workCompleted === 'Completed 1 demo (CRM).\nBusiness 1 (32 min): They want an online menu. Requirements: Online orders\nQuotations sent: 1 (Beta).\nFollow-ups completed: 1 (Gamma).', 'Work Completed: demos, each client with their requirements, quotations, follow-ups', r.workCompleted);
-  check(r.pendingWork === 'Demo outcome to record: Delta.\nQuotations to prepare: Business 1.\nClient requirements open: Business 1.\nNegotiation open (changes requested): Zed.\nFollow-ups scheduled: Beta on 26 Dec.\nNext steps, Business 1: Send the quotation; Call on Friday', 'Work Pending: what is open, then the next steps', r.pendingWork);
+  check(r.pendingWork === 'Demo outcome to record: Delta.\nQuotations to prepare: Business 1.\nClient requirements open: Business 1.\nNegotiations open: Zed.\nFollow-ups scheduled: Beta on 26 Dec.\nNext steps, Business 1: Send the quotation; Call on Friday', 'Work Pending: what is open, then the next steps', r.pendingWork);
   const words = Array.from({ length: 400 }, (_, i) => `word${i}`).join(' ');
   for (const n of [1, 3, 8, 30]) {
     const big = composeBaDailyReport(facts({ demos: Array.from({ length: n }, (_, i) => demo(i, { summary: words, requirements: words, actionItems: words })), quotationsPrepared: Array(9).fill('A very long business name indeed'), followUpsDone: ['X'], quotationsToPrepare: Array.from({ length: 9 }, (_, i) => `Shop number ${i}`) }));

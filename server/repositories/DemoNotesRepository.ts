@@ -3,7 +3,7 @@ import type { BaDailyFacts, DemoMeeting, DemoMeetingDetail, DemoMeetingList } fr
 import type { DemoNotesContent } from '../../shared/validation.js';
 import { unwrap } from './base.js';
 
-/** Demo meeting notes (20270607000200): every call is one database function that reads the caller from the login and decides what they may see. */
+/** Demo meeting notes (20270608000100): every call is one database function that reads the caller from the login and decides what they may see. */
 export class DemoNotesRepository {
   constructor(private readonly db: SupabaseClient) {}
   private async rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T> { return unwrap(await this.db.rpc(fn, args)) as T; }

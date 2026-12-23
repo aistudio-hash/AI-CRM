@@ -19,7 +19,7 @@ export type BaSection =
   | 'demos-to-schedule' | 'demos-done' | 'crocodial-calls' | 'crocodial-leads'
   // demo allocation and availability (migration 20270419000100)
   | 'demo-board' | 'availability' | 'crocodial-assigned'
-  // Gemini's meeting notes of their demos (migration 20270607000200)
+  // Gemini's meeting notes of their demos (migration 20270608000100)
   | 'meeting-notes'
   // Appointo V1: a Sales Executive's appointments for the leads they added
   | 'appointments'

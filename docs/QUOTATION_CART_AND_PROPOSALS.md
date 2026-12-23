@@ -476,3 +476,30 @@ library was added: WebGL, canvas 2D, CSS and the Web Animations API.
   final place; the offer opens straight to its figures. Everything works without any of the motion.
 * Tests: `supabase/tests/ui_proposal_site.test.mjs` (nothing over the page, the scene drawn, the confirmation, the wrapped offer and its
   figures, the live countdown, reduced motion, nothing fixed to the screen in the preview).
+
+## Negotiations (20270607000200)
+
+One conversation per proposal (`quotation_negotiations`, `quotation_negotiation_messages`; nothing in it is changed or deleted).
+
+* **Client** (`/proposal/<token>`): Negotiate asks for the total they expect (GST included) and / or what to change; a price alone is enough. The success
+  line shows only after the server saved it. The page then shows the conversation, a box to write back, and any revised price. It reads again when the
+  client returns to the tab. Routes: `POST /public/proposals/:token/respond` and `/message`.
+* **Statuses**: New request, Under review (the owner opened it), Counteroffer sent, Accepted (the requested price approved; "Accepted by client" once the
+  client accepts the proposal), Declined. The client may negotiate again: same conversation, New request again.
+* **Business Associate** (Quotations: All, Drafts, Published, **Negotiations** with the number waiting, Accepted; `NegotiationsPanel.tsx`): accept, send a
+  counteroffer, decline with a reason, write, edit the quotation, contact the client, open the proposal. Routes: `GET /negotiations`, `GET /negotiations/:id`,
+  `POST /negotiations/:id/review`, `POST /negotiations/:id/respond`. Only the owner answers; whoever sees the quotation may read.
+* **Prices**: an accepted or counter price publishes a new version on the same link whose snapshot carries `negotiated` (total, what it was, saving, its GST).
+  The quotation's own lines and total are not changed; the agreed amount is on the version, on the response (`payable_total`) and in the quotation's outcome
+  note. It replaces the percentage offer (never both). It cannot be below the total with every line at its approved discount limit
+  (`private.proposal_item_cap`); a lower price goes through Edit quotation and its usual approval. Publishing the same quotation again keeps the agreed price;
+  publishing a revision replaces it and is recorded in the conversation.
+* **Safety**: the client's answer locks the proposal, the same request twice is one; the Business Associate's answer names the last message seen, so a double
+  click or an answer to something older is refused (409). A client's page showing an older version cannot accept.
+* **Notifications**: the owner's bell at once (request, message, acceptance; a click opens the negotiation); the client's WhatsApp for an acceptance, a
+  counteroffer and a refusal, through the proposal WhatsApp queue (`stage_code` QUOTATION_PROPOSAL, `negotiation_event`, `revised_amount`, `message`). A plain
+  message sends no WhatsApp. On staging only `AUTOMATION_TEST_RECIPIENTS` are sent to.
+* No research runs: a new version copies the previous snapshot.
+* Trap (verified, scratch database): PostgreSQL creates a PL/pgSQL function without checking that its columns exist. Where `20270528000100` was never run,
+  `proposal_public_answer` was created all the same and failed only for a negotiation with a price (`42703`, shown as "Something went wrong"). The
+  negotiation migration repeats those `add column if not exists`.

@@ -69,7 +69,7 @@ export function composeBaDailyReport(f: BaDailyFacts): { workCompleted: string; 
     f.quotationsToPrepare.length ? `Quotations to prepare: ${names(f.quotationsToPrepare)}.` : '',
     f.quotationsToSend.length ? `Quotations to send: ${names(f.quotationsToSend)}.` : '',
     open.length ? `Client requirements open: ${names(open)}.` : '',
-    f.negotiations.length ? `Negotiation open (changes requested): ${names(f.negotiations)}.` : '',
+    f.negotiations.length ? `Negotiations open: ${names(f.negotiations)}.` : '',
     f.followUps.length ? `Follow-ups scheduled: ${names(f.followUps.map(x => `${x.client} on ${day(x.date)}`))}.` : ''
   ].filter(Boolean), pendMax);
   const actions = share(f.demos.filter(d => d.actionItems).map(d => ({ head: `Next steps, ${client(d)}`, body: flat(d.actionItems) })), pendMax - pending.reduce((n, l) => n + countWords(l), 0));

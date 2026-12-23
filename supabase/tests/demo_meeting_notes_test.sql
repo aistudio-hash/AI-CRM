@@ -1,15 +1,18 @@
--- Demo meeting notes (20270607000200): the sync's states, one row per demo however often it is synced, the original kept apart from the edits, the
+-- Demo meeting notes (20270608000100): the sync's states, one row per demo however often it is synced, the original kept apart from the edits, the
 -- daily report's facts, the summaries of a submitted report and of Employee Performance, and who may read or change what.
 -- Uses the people of employee_performance_test.sql (runs right after it).
 \set ON_ERROR_STOP 1
 \set QUIET 1
 \echo '--- Demo meeting notes'
 reset role;
-\i supabase/migrations/20270607000200_demo_meeting_notes.sql
-\i supabase/migrations/20270607000200_demo_meeting_notes.sql
+\i supabase/migrations/20270608000100_demo_meeting_notes.sql
+\i supabase/migrations/20270608000100_demo_meeting_notes.sql
 
 -- fixtures: five demos of the Associate on two clients (triggers off: no real booking, mail or message)
 set session_replication_role = replica;
+delete from public.quotation_negotiations where quotation_no = 'DN-Q1';
+delete from public.quotation_proposals where quotation_no = 'DN-Q1';
+delete from public.ba_quotations where quotation_no = 'DN-Q1';
 delete from public.demo_meeting_notes;
 delete from public.ba_contact_events where note like 'Demo meeting notes%';
 delete from public.google_calendar_connections where profile_id = test.id('pf_ba');
@@ -107,6 +110,22 @@ select test.login('pf_ba');
 create temp table draft as select public.demo_notes_daily_draft((select (starts_at at time zone 'Asia/Kolkata')::date from public.ba_demos where title = 'DN held')) as v;
 select test.check((select count(*) = 1 from draft, jsonb_array_elements(v -> 'demos') d where d ->> 'businessName' = 'DN Foods' and d ->> 'summary' = 'My words'), 'the day''s completed demo once, with the notes as edited, after three syncs');
 select test.check((select v -> 'quotationsToPrepare' ? 'DN Foods' and exists (select 1 from jsonb_array_elements(v -> 'followUps') f where f ->> 'client' = 'DN Foods') from draft), 'a client without a quotation and the follow-up date are pending');
+select test.check((select not (v -> 'negotiations' ? 'DN Foods') from draft), 'no negotiation, none listed');
+reset role;
+set session_replication_role = replica;
+insert into public.ba_quotations (quotation_no, contact_id, customer_id, status, items, total, owner_id, created_by) select 'DN-Q1', c.id, c.lead_id, 'SENT', '[]'::jsonb, 10, test.id('pf_ba'), test.id('pf_ba')
+  from public.ba_contacts c join public.customers l on l.id = c.lead_id where l.name = 'DN One';
+insert into public.quotation_proposals (quotation_no, quotation_id, customer_id, owner_id, token) select 'DN-Q1', q.id, q.customer_id, q.owner_id, repeat('d', 43) from public.ba_quotations q where q.quotation_no = 'DN-Q1';
+insert into public.quotation_negotiations (proposal_id, quotation_no, status, requested_version) select id, quotation_no, 'COUNTER_SENT', 1 from public.quotation_proposals where quotation_no = 'DN-Q1';
+set session_replication_role = origin;
+set role authenticated;
+select test.login('pf_ba');
+select test.check(public.demo_notes_daily_draft() -> 'negotiations' ? 'DN Foods', 'a counteroffer waiting for the client is an open negotiation');
+reset role;
+update public.quotation_negotiations set status = 'DECLINED' where quotation_no = 'DN-Q1';
+set role authenticated;
+select test.login('pf_ba');
+select test.check(not public.demo_notes_daily_draft() -> 'negotiations' ? 'DN Foods', 'a declined one is not');
 select test.login('pf_tc');
 select test.check(public.demo_notes_daily_draft() is null, 'nobody but a Business Associate has such a draft');
 
@@ -168,6 +187,9 @@ select test.check(public.demo_notes_claim(20) = '[]'::jsonb and (pg_temp.n('DN n
   'it is looked up at its new time, and automatic notes stay on');
 
 set session_replication_role = replica;
+delete from public.quotation_negotiations where quotation_no = 'DN-Q1';
+delete from public.quotation_proposals where quotation_no = 'DN-Q1';
+delete from public.ba_quotations where quotation_no = 'DN-Q1';
 delete from public.work_reports where title = 'DN report';
 delete from public.demo_meeting_notes;
 delete from public.google_calendar_connections where profile_id = test.id('pf_ba');
