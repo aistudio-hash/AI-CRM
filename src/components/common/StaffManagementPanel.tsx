@@ -19,6 +19,7 @@ import { OffboardingDialog } from '../scope/OffboardingDialog';
 import { DeleteCrmButton, DeleteCrmDialog } from '../hr/crmProfiles/DeleteCrmDialog';
 import { DeletedCrmProfiles } from '../hr/crmProfiles/DeletedCrmProfiles';
 import { CRM_PROFILE_DELETED_EVENT, useCrmDeleteAccess } from '../../lib/crmDeleteAccess';
+import { staffJobRoleText } from '../../lib/auth/jobRoles';
 import { ChangePlacementDialog, useTeamLeads } from './ChangePlacementDialog';
 import { ReassignmentQueuePanel } from '../scope/ReassignmentQueuePanel';
 import { buildHeadAssignment, type AssignableDepartment, type AssignableTeam, type HeadFunction } from '../../lib/scope/headAssignment';
@@ -1149,7 +1150,7 @@ export const StaffManagementPanel: React.FC<StaffManagementPanelProps> = ({ depa
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map(m => { const act = manage && canActOn(profile, m); return (
+                  {rows.map(m => { const act = manage && canActOn(profile, m); const jobRole = staffJobRoleText(m, teams); return (
                     <tr key={m.id} className="border-b border-slate-50 align-top">
                       <td className="py-2.5 pr-3">
                         <div className="font-semibold text-slate-900">{m.fullName}</div>
@@ -1158,6 +1159,7 @@ export const StaffManagementPanel: React.FC<StaffManagementPanelProps> = ({ depa
                       <td className="py-2.5 pr-3 text-slate-700">
                         {staffRoleLabel(m)}
                         {m.role === 'DEPARTMENT_HEAD' && m.headDivision && <div className="text-slate-400">{HEAD_DIVISION_LABELS[m.headDivision]}{isOperationsHead(m) ? ' (Operations)' : ''}</div>}
+                        {m.role === 'DEPARTMENT_HEAD' && jobRole && <div className="text-slate-400">{jobRole}</div>}
                         {m.role === 'DEPARTMENT_HEAD' && (accessOf.get(m.id)?.length ?? 0) > 0 && (
                           <div className="mt-0.5 text-[11px] text-indigo-700" data-testid={`head-access-${m.id}`}>
                             Home: {m.department?.name || '-'} · Works in: {accessOf.get(m.id)!.map(a => `${a.department}${a.division ? ` (${HEAD_DIVISION_LABELS[a.division]})` : ''}`).join(', ')}
@@ -1200,7 +1202,7 @@ export const StaffManagementPanel: React.FC<StaffManagementPanelProps> = ({ depa
                             Edit Access
                           </button>
                         )}
-                        {m.team && <div className="text-slate-400">{m.team.name}{m.salesSubRole ? ` · ${SALES_SUB_ROLE_LABELS[m.salesSubRole]}` : m.role === 'TEAM_MEMBER' && m.team.division === 'SALES' && !isTechnicalConsultant(m) ? ` · ${SALES_EXECUTIVE_LABEL}` : ''}</div>}
+                        {m.team && <div className="text-slate-400">{m.team.name}{m.salesSubRole ? ` · ${SALES_SUB_ROLE_LABELS[m.salesSubRole]}` : m.role === 'TEAM_MEMBER' && m.team.division === 'SALES' && !isTechnicalConsultant(m) ? ` · ${SALES_EXECUTIVE_LABEL}` : jobRole ? ` · ${jobRole}` : ''}</div>}
                         {act && canSetSalesRole && m.role === 'TEAM_MEMBER' && m.team?.division === 'SALES' && m.status === 'ACTIVE' && (
                           <label className="mt-1 block text-[11px] font-semibold text-blue-600">
                             <span className="sr-only">Sales role of {m.fullName}</span>
@@ -1372,7 +1374,8 @@ export const StaffManagementPanel: React.FC<StaffManagementPanelProps> = ({ depa
       )}
       {(profile?.role === 'SUPER_ADMIN' || profile?.role === 'DEPARTMENT_HEAD') && view !== 'members' && !lockedRole && <ReassignmentQueuePanel />}
       {placementFor && (
-        <ChangePlacementDialog member={placementFor} teams={teams} departmentId={departmentId} onClose={() => setPlacementFor(null)} onChanged={() => { void loadMembers(); }} />
+        // the reloaded person while the dialog is still open (their position was saved, their job role refused): saving again sends only what is left
+        <ChangePlacementDialog member={rows.find(m => m.id === placementFor.id) ?? placementFor} teams={teams} departmentId={departmentId} onClose={() => setPlacementFor(null)} onChanged={() => { void loadMembers(); void loadHeadAccess(); }} />
       )}
       {offboardFor && <OffboardingDialog member={offboardFor} onClose={() => { setOffboardFor(null); void loadMembers(); }} />}
       {deleteCrmFor && <DeleteCrmDialog person={{ id: deleteCrmFor.id, name: deleteCrmFor.fullName }} onClose={() => setDeleteCrmFor(null)} />}

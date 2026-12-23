@@ -3,7 +3,9 @@
 import type { Actor } from '../../server/auth/authenticate';
 import { ProfileRepository } from '../../server/repositories/ProfileRepository';
 import { UserService } from '../../server/services/UserService';
+import type { Profile, Role, TeamDivision } from '../../shared/contracts';
 import { staffJobRoleSchema } from '../../shared/validation';
+import { JOB_ROLE_LABELS, currentJobRole, headSide, jobRoleChoices, jobRoleFor, staffJobRoleText } from '../../src/lib/auth/jobRoles';
 
 let passed = 0;
 function check(ok: unknown, label: string, extra?: unknown) {
@@ -107,5 +109,49 @@ check(!staffJobRoleSchema.safeParse({ role: null, department: 'x' }).success, 'u
   const error = await thrown(() => new UserService(repository, {} as never).setJobRole({ id: 'me', role: 'DEPARTMENT_HEAD' } as Actor, id, { role: 'TELECALLER' }));
   check(error?.code === 'FORBIDDEN' && called.length === 0, 'the Managing Director\'s own account is never changed', { error, called });
 }
+
+// --- the Job role box of Change role / team: what each position offers, and what it opens on
+const offered = (role: Role, side: TeamDivision | null) => jobRoleChoices(role, side).map(j => JOB_ROLE_LABELS[j]).join(', ');
+check(offered('TEAM_MEMBER', 'SALES') === 'Sales Executive, Telecaller, Business Associate, Influencer, Visit Sales, Business Partner', 'a Team Member of a Sales team: Sales Executive and the five Sales roles', offered('TEAM_MEMBER', 'SALES'));
+for (const role of ['TEAM_HEAD', 'DEPARTMENT_HEAD'] as const) {
+  check(offered(role, 'SALES') === 'Not assigned, Business Associate, Telecaller, Sales Executive', `a Sales ${role === 'TEAM_HEAD' ? 'Team Lead' : 'Department Head'}: the three job roles, or none`, offered(role, 'SALES'));
+}
+check(offered('TEAM_MEMBER', 'SUPPORT') === 'Support Team Member, Technical Consultant, Meta Verifier', 'a Team Member of a Support team: a regular member or one of the two Support positions', offered('TEAM_MEMBER', 'SUPPORT'));
+check([['TEAM_HEAD', 'SUPPORT'], ['DEPARTMENT_HEAD', 'SUPPORT'], ['TEAM_MEMBER', 'GENERAL'], ['TEAM_HEAD', 'GENERAL'], ['TEAM_MEMBER', null], ['DEPARTMENT_HEAD', null], ['SUPER_ADMIN', 'SALES']]
+  .every(([role, side]) => offered(role as Role, side as TeamDivision | null) === ''), 'nobody else has a job role: Support Team Leads and heads, other teams, no team yet');
+
+const both = [{ division: 'SALES' }, { division: 'SUPPORT' }] as { division: TeamDivision }[], general = [{ division: 'GENERAL' }] as { division: TeamDivision }[];
+check(headSide({ headDivision: 'SALES' }, general) === 'SALES' && headSide({ headDivision: 'SUPPORT' }, both) === 'SUPPORT', 'a Department Head works on the side they are labelled with');
+check(headSide({ headDivision: null }, both) === 'SALES' && headSide({ headDivision: null }, general) === null, 'with no side set they count as Sales where there is a Sales team');
+check(headSide({ headDivision: 'SALES', isOperationsHead: true }, both) === null, 'a CEO has no side');
+
+const staff = (role: Role, division: TeamDivision | null, more: Partial<Profile> = {}) => ({ role, status: 'ACTIVE', team: division && { id: 't', name: division, division }, jobRole: null, ...more }) as Profile;
+const now = (p: Profile, teams = both) => { const j = currentJobRole(p, teams); return j && JOB_ROLE_LABELS[j]; };
+check(now(staff('TEAM_MEMBER', 'SALES')) === 'Sales Executive' && now(staff('TEAM_MEMBER', 'SALES', { salesSubRole: 'INFLUENCER' })) === 'Influencer', 'a Sales Team Member works as their Sales role');
+check(now(staff('TEAM_MEMBER', 'SUPPORT')) === 'Support Team Member' && now(staff('TEAM_MEMBER', 'SUPPORT', { isMetaVerifier: true })) === 'Meta Verifier'
+  && now(staff('TEAM_MEMBER', 'SUPPORT', { isTechnicalConsultant: true })) === 'Technical Consultant', 'a Support Team Member as their position');
+check(now(staff('TEAM_HEAD', 'SALES')) === 'Not assigned' && now(staff('TEAM_HEAD', 'SALES', { jobRole: 'TELECALLER' })) === 'Telecaller', 'a Sales Team Lead as their job role');
+check(now(staff('DEPARTMENT_HEAD', null, { jobRole: 'BUSINESS_ASSOCIATE' })) === 'Business Associate' && now(staff('DEPARTMENT_HEAD', null, { headDivision: 'SALES' }), general) === 'Not assigned', 'so does a Department Head, who has no team');
+check([staff('TEAM_HEAD', 'SUPPORT'), staff('TEAM_MEMBER', 'GENERAL'), staff('DEPARTMENT_HEAD', null, { headDivision: 'SUPPORT' }), staff('DEPARTMENT_HEAD', null, { isOperationsHead: true })].every(p => now(p) === null)
+  && now(staff('DEPARTMENT_HEAD', null), general) === null, 'the others have none');
+const older = (p: Profile) => { const { jobRole: _, ...rest } = p; return rest as Profile; };
+check(now(older(staff('TEAM_HEAD', 'SALES'))) === null && now(older(staff('TEAM_MEMBER', 'SALES'))) === 'Sales Executive', 'a database without job roles: Team Members still have their Sales role, a Team Lead has nothing');
+
+const opensOn = (p: Profile, role: Role, side: TeamDivision | null, picked: Parameters<typeof jobRoleFor>[1] = null) => { const j = jobRoleFor(jobRoleChoices(role, side), picked, currentJobRole(p, both)); return j && JOB_ROLE_LABELS[j]; };
+const associate = staff('TEAM_MEMBER', 'SALES', { salesSubRole: 'BUSINESS_ASSOCIATE' });
+check(opensOn(associate, 'TEAM_HEAD', 'SALES') === 'Business Associate' && opensOn(associate, 'DEPARTMENT_HEAD', 'SALES') === 'Business Associate', 'a promotion keeps the job role');
+check(opensOn(staff('TEAM_MEMBER', 'SALES', { salesSubRole: 'INFLUENCER' }), 'TEAM_HEAD', 'SALES') === 'Not assigned', 'an Influencer made Team Lead: Not assigned, since Team Leads cannot be one');
+check(opensOn(staff('TEAM_HEAD', 'SALES', { jobRole: 'BUSINESS_ASSOCIATE' }), 'TEAM_MEMBER', 'SALES') === 'Business Associate', 'a Team Lead made Team Member keeps it as well');
+check(opensOn(staff('TEAM_HEAD', 'SALES'), 'TEAM_MEMBER', 'SALES') === 'Sales Executive' && opensOn(associate, 'TEAM_MEMBER', 'SUPPORT') === 'Support Team Member', 'where nothing can be kept, the first choice of the position');
+check(opensOn(associate, 'TEAM_MEMBER', 'SALES', 'TELECALLER') === 'Telecaller' && opensOn(associate, 'TEAM_MEMBER', 'SUPPORT', 'TELECALLER') === 'Support Team Member'
+  && opensOn(associate, 'TEAM_HEAD', 'SALES', 'META_VERIFIER') === 'Business Associate', 'what was picked counts wherever the position offers it, and nothing invalid is ever chosen');
+check(opensOn(associate, 'TEAM_HEAD', 'SUPPORT', 'TELECALLER') === null, 'no box, no job role');
+
+// --- the staff list
+check(staffJobRoleText(staff('TEAM_HEAD', 'SALES', { jobRole: 'BUSINESS_ASSOCIATE' }), both) === 'Business Associate' && staffJobRoleText(staff('DEPARTMENT_HEAD', null), both) === 'Job role not assigned', 'the staff list shows the job role of a Sales Team Lead or Department Head, or that there is none');
+check([staff('TEAM_MEMBER', 'SALES'), staff('TEAM_HEAD', 'SUPPORT'), staff('DEPARTMENT_HEAD', null, { headDivision: 'SUPPORT' }), older(staff('TEAM_HEAD', 'SALES'))].every(p => staffJobRoleText(p, both) === null),
+  'nothing for a Team Member (the list has their Sales role already), Support, or a database without job roles');
+check(staffJobRoleText(staff('TEAM_HEAD', 'SALES', { status: 'SUSPENDED' }), both) === null && staffJobRoleText(staff('TEAM_HEAD', 'SALES', { status: 'SUSPENDED', jobRole: 'TELECALLER' }), both) === 'Telecaller',
+  'a suspended person is not called "not assigned": only active people can be given one');
 
 console.log(`=== JOB ROLE CHOICE CHECKS PASSED (${passed}) ===`);
