@@ -144,7 +144,7 @@ Each entry: **Problem** / **Where** / **Cause** / **What did not work** (if anyt
 * **Trap (verified, 2026-12): a rule that takes the side from the team forgets the Department Heads.** They have no team, so `job_role_of` answered "none" for every
   head, even with a job role stored: the value was written, audited and never shown. Test a rule about people with a head, a head with no side set, and a CEO.
 * **Trap: two columns for one idea lose the value at the border.** A Team Member's job role is `sales_sub_role` and a Team Lead's is `job_role`; the promotion cleared
-  the first and filled neither. A `before update` trigger (`profiles_job_role`, `20270608000100`) carries it on every path, instead of each function that promotes.
+  the first and filled neither. A `before update` trigger (`profiles_job_role`, `20270609000100`) carries it on every path, instead of each function that promotes.
 * **Trap: a second request that repeats what the database does by itself.** The dialog first sent the job role after every promotion. Between the deployment and the
   migration that second request fails, so every promotion of a Sales Team Member would have ended in an error. Send only what the person changed.
 * **Trap: a rule about who may be GIVEN a value also stops it from being taken away.** Values written by SQL, or left by a transfer, then stay on people whom no

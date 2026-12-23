@@ -19,7 +19,7 @@ always be changed or taken away; what a move takes away is in the audit log.
 ## Global Constraints
 
 - Branch `claude/serene-maxwell-28kon2` from `origin/main`; the pull request goes into `main` (the owner asked for that), then the same change into `staging`.
-- Migration name `20270608000100_job_role_choice.sql`; before committing, check it is later than every migration on `main`, `staging` and the open pull requests.
+- Migration name `20270609000100_job_role_choice.sql`; before committing, check it is later than every migration on `main`, `staging` and the open pull requests.
 - The migration changes no data, is safe to run twice and pasted as one script; the code works before it is run, and it works with today's code.
 - Job roles of a Sales Team Lead / Department Head: `BUSINESS_ASSOCIATE`, `TELECALLER`, `SALES_EXECUTIVE`, or none ("Not assigned").
 - Who may set one: the Managing Director, or a CEO who oversees the department. Refusals are `FORBIDDEN:` / `NOT_FOUND:` / `CONFLICT:` / `VALIDATION_ERROR:`.
@@ -40,7 +40,7 @@ always be changed or taken away; what a move takes away is in the audit log.
 ### Task 1: The database
 
 **Files:**
-- Create: `supabase/migrations/20270608000100_job_role_choice.sql`
+- Create: `supabase/migrations/20270609000100_job_role_choice.sql`
 - Create: `supabase/tests/job_role_choice_test.sql`; add its line to `supabase/tests/run.sh` after `sales_job_roles_test.sql`
 
 **Interfaces:**

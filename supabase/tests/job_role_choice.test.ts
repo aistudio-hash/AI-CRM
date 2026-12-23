@@ -1,4 +1,4 @@
-// The Sales job role of a Team Lead or Department Head (profiles.job_role, 20270602000100 and 20270608000100): the staff lists read it, also from a
+// The Sales job role of a Team Lead or Department Head (profiles.job_role, 20270602000100 and 20270609000100): the staff lists read it, also from a
 // database that does not have the column yet, and only the Managing Director or a CEO may set it. The database's rules are in job_role_choice_test.sql.
 import type { Actor } from '../../server/auth/authenticate';
 import { ProfileRepository } from '../../server/repositories/ProfileRepository';

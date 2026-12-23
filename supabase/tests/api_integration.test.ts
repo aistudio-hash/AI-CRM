@@ -20465,7 +20465,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 }
 
 // ---------------------------------------------------------------------------
-// Change role / team: the Sales job role of a Team Lead or Department Head (migration 20270608000100)
+// Change role / team: the Sales job role of a Team Lead or Department Head (migration 20270609000100)
 // ---------------------------------------------------------------------------
 {
   const add = async (key: string, role: string, teamId: string) => {
