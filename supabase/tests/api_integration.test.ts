@@ -20042,6 +20042,30 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   await new Promise<void>(resolve=>fake.server.close(()=>resolve()));
 }
 
+// Candidate e-mails on the 5-minute run (23 Dec 2026): the waiting ones are taken by /internal/attendance/reminders too, at most 10 a run; nothing while off.
+{
+  const keep = { secret: process.env.AUTOMATION_DISPATCH_SECRET, mode: process.env.CAREER_EMAIL_MODE };
+  process.env.AUTOMATION_DISPATCH_SECRET = 'dispatch-secret-0123456789';
+  const tick = () => fetch(`${base}/internal/attendance/reminders`, { method: 'POST', headers: { authorization: 'Bearer dispatch-secret-0123456789' } }).then(async x => ({ status: x.status, json: await x.json() }));
+  const count = async (status: string) => Number((await db.query('select count(*)::int as n from career_mail_jobs where status = $1', [status])).rows[0].n);
+  const waiting = await count('PENDING');
+  check(waiting >= 1, 'candidate e-mails every 5 minutes: fixture, at least one candidate e-mail is waiting', waiting);
+  delete process.env.CAREER_EMAIL_MODE;
+  let r = await tick();
+  check(r.status === 200 && r.json.data.careerMail.mode === 'off' && (await count('PENDING')) === waiting, 'candidate e-mails every 5 minutes: while off the run takes nothing', r.json.data.careerMail);
+  process.env.CAREER_EMAIL_MODE = 'dry_run';
+  const dry = await count('DRY_RUN');
+  r = await tick();
+  const took = Math.min(waiting, 10);
+  check(r.status === 200 && r.json.data.careerMail.mode === 'dry_run' && r.json.data.careerMail.prepared === took, 'candidate e-mails every 5 minutes: the run takes the waiting ones, at most 10', r.json.data.careerMail);
+  check((await count('PENDING')) === waiting - took && (await count('DRY_RUN')) === dry + took, 'candidate e-mails every 5 minutes: each is taken once (dry run: prepared, not sent)');
+  r = await tick();
+  check(r.status === 200 && r.json.data.careerMail.prepared === Math.min(waiting - took, 10), 'candidate e-mails every 5 minutes: the next run takes only what is still waiting', r.json.data.careerMail);
+  check((await fetch(`${base}/internal/attendance/reminders`, { method: 'POST' })).status === 401, 'candidate e-mails every 5 minutes: the run still needs its secret');
+  if (keep.mode === undefined) delete process.env.CAREER_EMAIL_MODE; else process.env.CAREER_EMAIL_MODE = keep.mode;
+  if (keep.secret === undefined) delete process.env.AUTOMATION_DISPATCH_SECRET; else process.env.AUTOMATION_DISPATCH_SECRET = keep.secret;
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();
