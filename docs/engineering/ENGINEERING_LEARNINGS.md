@@ -431,7 +431,16 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
   radius from the running time, `arc()` threw on the negative radius and the loop never scheduled its next frame, so that industry's scene stayed
   blank. Clamp the step (`Math.max(0, …)`), in `src/components/quotations/proposalFx.ts`.
 
-### L-43 A PL/pgSQL function creates without its columns, so a skipped migration fails only on one path (verified, scratch database)
+### L-43 One WebGL surface for a page full of animated scenes, and when not to wait for a shader (verified in Chromium with software rendering; not measured on a phone)
+* **Pattern.** A browser allows few WebGL contexts and drops the oldest. The client proposal has up to four scenes, so `proposalShaders.ts` keeps one
+  hidden surface; each scene paints its picture there and copies it onto its own 2D canvas in the same task (`drawImage`), then draws particles over it.
+  The drawing buffer is only guaranteed until the task ends, so never keep the returned canvas for later.
+* **Trap: asking for `LINK_STATUS` blocks** the main thread until the driver has compiled the shader. Ask `COMPLETION_STATUS_KHR`
+  (`KHR_parallel_shader_compile`) first and show the CSS gradient until it is ready.
+* **Trap: over-bright colour turns green.** Adding light to gold clips red first, then green, so highlights go lemon. Scale the colour back into range and
+  mix the excess towards white (end of `TAIL`).
+
+### L-44 A PL/pgSQL function creates without its columns, so a skipped migration fails only on one path (verified, scratch database)
 * The body of a PL/pgSQL function is not checked against the tables when it is created. On a database where `20270528000100` had not been run, the later
   `proposal_public_answer` is created without a complaint; plain answers work (another function), and a negotiation with a price fails at run time with
   `42703 column ... does not exist`, shown to the client as "Something went wrong". A migration whose functions depend on an earlier one's columns

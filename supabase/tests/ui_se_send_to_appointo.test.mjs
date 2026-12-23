@@ -53,6 +53,7 @@ try {
   await btn.click();
   await page.getByText('Assign Business Associate').first().waitFor();
   const sec = page.getByTestId('business-details');
+  await sec.waitFor({ timeout: 10000 }).catch(() => undefined); // it is drawn just after the title: a busy machine could look too early
   check(await sec.isVisible(), 'it opens the same booking form as the Telecaller, with Business details');
   check((await sec.innerText()).includes('Ravi Kumar') && (await sec.innerText()).includes('9866600009'), 'customer name and number are fetched');
   check(await sec.getByLabel('Business name').inputValue() === '' && await sec.getByLabel('Business name').isEditable(), 'business name is editable and never the customer name');
