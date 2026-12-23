@@ -32,6 +32,7 @@ const demo = (n, business, syncStatus, o = {}) => ({ demoId: id(n), contactId: `
   edited: false, documentUrl: null, syncStatus, syncNote: null, lastSyncAt: null, nextCheckAt: null, autoNotes: null, ...o });
 const NOTES = { source: 'GEMINI', actualStart: iso(-3), actualEnd: iso(-2.5), durationSeconds: 1920, summary: 'They want an online menu for two outlets.', requirements: '• Online orders', discussion: '• Pricing', actionItems: '• Send the quotation', followUp: '• Call on Friday',
   documentUrl: 'https://docs.google.com/document/d/abc/edit' };
+const PERSON = { profileId: 'b1', name: 'Bina Associate', designation: 'BUSINESS_ASSOCIATE', departmentId: id(8), departmentName: 'Wabastore', teamName: 'Team One', metrics: { leads: 5 } };
 let state, calls;
 const reset = () => {
   calls = [];
@@ -59,8 +60,10 @@ const srv = createServer(async (req, res) => {
     if (p === '/work-reports/my-tasks') return send(res, []);
     if (state.draft && p === `/work-reports/${state.draft.id}`) return send(res, state.draft);
     if (p.startsWith('/work-reports/hierarchy/reports/')) return send(res, { id: 'r', kind: 'MEMBER', title: 'R', reportDate: '2026-12-22', content: { workCompleted: 'Gave one demo.' }, employee: { id: 'b1', name: 'Bina Associate', level: 'MEMBER', department: 'Wabastore' }, tasks: [], reviewed: false, canReview: false, previous: [], visibleTo: [] });
-    if (p === '/employee-performance/options') return send(res, { departments: [{ id: id(8), name: 'Wabastore' }], employees: [{ id: 'b1', name: 'Bina Associate', departmentId: id(8), designation: 'BUSINESS_ASSOCIATE', teamId: id(9), teamName: 'Team One' }] });
-    if (p === '/employee-performance/report') return send(res, { from: q.from, to: q.to, timezone: 'Asia/Kolkata', generatedAt: iso(0), filters: {}, caller: { id: 'h', name: 'H' }, hasData: true, sections: [], departments: [], demoMeetings: { total: 1, items: [state.demos[0]] } });
+    if (p === '/employee-performance/options') return send(res, { departments: [{ id: id(8), name: 'Wabastore' }, { id: id(7), name: 'Reseller' }], employees: [{ id: 'b1', name: 'Bina Associate', departmentId: id(8), designation: 'BUSINESS_ASSOCIATE', teamId: id(9), teamName: 'Team One' },
+      { id: 'b2', name: 'Omar Other', departmentId: id(7), designation: 'BUSINESS_ASSOCIATE', teamId: id(6), teamName: 'Team Two' }] });
+    if (p === '/employee-performance/report') return send(res, { from: q.from, to: q.to, timezone: 'Asia/Kolkata', generatedAt: iso(0), filters: {}, caller: { id: 'h', name: 'H' }, hasData: true, sections: q.profileId ? [{ departmentId: id(8), departmentName: 'Wabastore', designation: 'BUSINESS_ASSOCIATE', employeeCount: 1, employees: [PERSON], totals: PERSON.metrics, unavailable: {} }] : [], departments: [], demoMeetings: { total: 1, items: [state.demos[0]] } });
+    if (p === '/employee-performance/daily') return send(res, { from: q.from, to: q.to, timezone: 'Asia/Kolkata', generatedAt: iso(0), caller: { id: 'h', name: 'H' }, hasData: true, employee: PERSON, days: [{ date: q.from, metrics: { leads: 2 } }, { date: q.to, metrics: { leads: 3 } }] });
     if (p === '/employee-performance/pdf') return send(res, { fileName: `${q.scope}.pdf`, contentBase64: Buffer.from('%PDF-1.4').toString('base64') });
     return send(res, 'no fake', 404);
   }
@@ -179,6 +182,22 @@ try {
     const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download Team-wise PDF' }).click()]);
     const q = calls.filter(c => c.p === '/employee-performance/pdf').at(-1).q;
     check(dl.suggestedFilename() === 'TEAM.pdf' && q.teamId === id(9) && q.departmentId === id(8), `${label}: and names the department and the team`, q);
+    // the team belongs to its department: another department, chosen itself or with an employee, starts without one
+    const teamBox = page.getByRole('combobox', { name: 'Team for the team-wise PDF' });
+    await page.getByRole('combobox', { name: 'Department', exact: true }).selectOption({ label: 'Reseller' });
+    await page.getByRole('combobox', { name: 'Department', exact: true }).selectOption({ label: 'Wabastore' });
+    check(await teamBox.inputValue() === '', `${label}: another department takes the chosen team away`, await teamBox.inputValue());
+    await teamBox.selectOption({ label: 'Team One' });
+    await page.getByRole('combobox', { name: 'Employee Name' }).selectOption('b2');
+    check((await teamBox.locator('option').allInnerTexts()).join() === 'Select team,Team Two' && await teamBox.inputValue() === '', `${label}: so does an employee of another department`, await teamBox.locator('option').allInnerTexts());
+    // one Business Associate, Weekly: the days, and under them the demo meetings
+    await page.getByRole('combobox', { name: 'Employee Name' }).selectOption('b1');
+    await page.getByTestId('perf-view').click();
+    await page.getByTestId('perf-daily').waitFor();
+    check(await page.getByTestId('perf-daily-row').count() === 2 && (await page.getByTestId('perf-demo-meetings').innerText()).includes('DN Foods'), `${label}: the Weekly report of one Business Associate has the days and their demo meetings`);
+    await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download Individual PDF' }).click()]);
+    const ofOne = calls.filter(c => c.p === '/employee-performance/pdf').at(-1).q;
+    check(ofOne.layout === 'weekly' && ofOne.profileId === 'b1' && !ofOne.teamId && !ofOne.departmentId, `${label}: its PDF is the weekly one, of that person only`, ofOne);
     check(errors.length === 0, `${label}: no script errors`, errors);
     await page.close();
   }

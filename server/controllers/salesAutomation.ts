@@ -9,5 +9,6 @@ export const salesAutomationController = {
   create: (async ctx => ({ status: 201, data: await svc(ctx).create(ctx.req.body) })) as Handler,
   update: (async ctx => ({ data: await svc(ctx).update(ctx.params, ctx.req.body) })) as Handler,
   rotateKey: (async ctx => ({ data: await svc(ctx).rotateKey(ctx.params) })) as Handler,
+  setLeadUpload: (async ctx => ({ data: await svc(ctx).setLeadUpload(ctx.params, ctx.req.body) })) as Handler,
   audit: (async ctx => ({ data: await svc(ctx).audit(ctx.params, ctx.req.query) })) as Handler
 };

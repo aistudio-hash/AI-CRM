@@ -13895,6 +13895,30 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 200 && r.json.data.rmId === rcmId, 'recharges API: the customer context', r);
   r = await api('rcm', 'GET', `/support/recharge-customers/${crypto.randomUUID()}`);
   check(r.status === 404, 'recharges API: an unknown customer is not found', r);
+  // the Relationship Manager may be chosen (20270524000100): only from the Support members of the department, checked by the database
+  r = await api('rcm', 'GET', '/support/recharge-rm-choices');
+  check(r.status === 200 && Array.isArray(r.json.data) && r.json.data.some((x: any) => x.id === rcmId && x.name) && r.json.data.some((x: any) => x.id === rcm2Id), 'recharges API: the Support members who may be credited are listed', r);
+  r = await api('a', 'GET', '/support/recharge-rm-choices');
+  check(r.status === 403, 'recharges API: a Sales member cannot read the list of Relationship Managers', r);
+  const salesId = (await db.query(`select id from public.profiles where email = 'a@amuwa.com'`)).rows[0].id as string;
+  r = await api('rcm', 'GET', '/support/recharge-rm-choices');
+  check(r.status === 200 && !r.json.data.some((x: any) => x.id === salesId), 'recharges API: a Sales member is not offered', r);
+  // the handler is chosen from the customer's department, with designation (20270525000100)
+  r = await api('rcm', 'GET', `/support/recharge-rm-choices?customer=${c1}`);
+  check(r.status === 200 && Array.isArray(r.json.data) && r.json.data.some((x: any) => x.id === rcmId && typeof x.designation === 'string' && x.designation.length > 0) && !r.json.data.some((x: any) => x.id === salesId), 'recharges API: the handlers of the customer\'s department are listed with their designation', r);
+  r = await api('rcm', 'GET', '/support/recharge-rm-choices?customer=not-an-id');
+  check(r.status === 422, 'recharges API: a customer that is not an id is refused when listing the handlers', r);
+  r = await api('rcm', 'GET', `/support/recharge-rm-choices?customer=${crypto.randomUUID()}`);
+  check(r.status === 404, 'recharges API: the handlers of an unknown customer are not listed', r);
+  r = await api('rcm', 'GET', `/support/recharge-report?assignedRm=${crypto.randomUUID()}`);
+  check(r.status === 200 && Array.isArray(r.json.data) && r.json.data.length === 0, 'recharges API: the report can be filtered by the customer\'s own Relationship Manager', r);
+  r = await api('rcm', 'GET', '/support/recharge-report?assignedRm=not-an-id');
+  check(r.status === 422, 'recharges API: a report filter that is not an id is refused', r);
+  const fchoice = await shot('rcm', 'choice.png');
+  r = await api('rcm', 'POST', '/support/recharges', { ...form(c1), screenshotId: fchoice, rmId: salesId });
+  check(r.status === 422, 'recharges API: a Sales member cannot be chosen as the Relationship Manager', r);
+  r = await api('rcm', 'POST', '/support/recharges', { ...form(c1), screenshotId: fchoice, rmId: 'not-an-id' });
+  check(r.status === 422, 'recharges API: a choice that is not an id is refused', r);
 
   const f1 = await shot('rcm');
   r = await api('rcm', 'POST', '/support/recharges', { ...form(c1), screenshotId: null });
@@ -13911,7 +13935,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 422, 'recharges API: a negative amount is refused', r);
   r = await api('rcm', 'POST', '/support/recharges', { ...form(c1, { rechargeDate: '2999-01-01' }), screenshotId: f1 });
   check(r.status === 422, 'recharges API: a date in the future is refused', r);
-  for (const k of ['rmId', 'departmentId', 'paymentStatus', 'createdBy']) {
+  for (const k of ['departmentId', 'paymentStatus', 'createdBy']) {
     r = await api('rcm', 'POST', '/support/recharges', { ...form(c1, { [k]: rcm2Id }), screenshotId: f1 });
     check(r.status === 422, `recharges API: "${k}" in the request is not accepted`, r);
   }
@@ -20320,6 +20344,549 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     globalThis.fetch = realFetch;
     for (const [k, v] of Object.entries(before)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
   }
+}
+
+// Sales leads bulk upload from Google Sheets (20270527000100; docs/SALES_LEADS_SHEETS_UPLOAD.md): POST /sales-automation/leads/bulk
+{
+  const sakj = async (key: string | null, method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
+    const res = await fetch(base + '/sales-automation' + path, {
+      method,
+      headers: { ...(key ? { authorization: `Bearer ${key}` } : {}), ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...headers },
+      body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body)
+    });
+    const text = await res.text();
+    let json: any = null;
+    try { json = JSON.parse(text); } catch { /* a CSV */ }
+    return { status: res.status, json, text, headers: res.headers };
+  };
+  // the keys: one that may upload, one that is read only
+  let r = await api('sa', 'POST', '/sales-automation/integrations', { name: 'Sheets upload', departmentIds: [wab.id] });
+  const UP: string = r.json.data.key;
+  const upId: string = r.json.data.integration.id;
+  r = await api('sa', 'POST', '/sales-automation/integrations', { name: 'Sheets read only', departmentIds: [wab.id] });
+  const RO: string = r.json.data.key;
+  const ONE = (rows: unknown[], batch = 'slb-api-batch-01') => ({ batch_id: batch, file_name: 'Test sheet', leads: rows });
+  const goodRow = { row: 2, customer_name: 'SLB Api One', business_name: 'SLB Api Co One', mobile: '+91 98765 41101', email: 'slb.one@example.com', city: 'Pune' };
+
+  let a = await sakj(UP, 'POST', '/leads/bulk', ONE([goodRow]));
+  check(a.status === 403 && a.json.error.code === 'FORBIDDEN' && /may not upload leads/.test(a.json.error.message), 'bulk upload: a key the Managing Director has not allowed cannot upload (403)', a.json);
+  a = await sakj(UP, 'POST', '/leads/bulk/validate', ONE([goodRow]));
+  check(a.status === 403, 'bulk upload: nor preview (403)', a.json);
+  a = await sakj(UP, 'GET', '/leads/bulk');
+  check(a.status === 403, 'bulk upload: nor read the import history (403)', a.json);
+
+  r = await api('dh', 'PATCH', `/sales-automation/integrations/${upId}/lead-upload`, { allow: true });
+  check(r.status === 403, 'bulk upload: a Department Head cannot switch lead upload on (403)', r);
+  r = await api('sa', 'PATCH', `/sales-automation/integrations/${upId}/lead-upload`, { allow: 'yes' });
+  check(r.status === 422, 'bulk upload: allow must be true or false (422)', r);
+  r = await api('sa', 'PATCH', `/sales-automation/integrations/${upId}/lead-upload`, { allow: true, extra: 1 });
+  check(r.status === 422, 'bulk upload: an unknown field is refused (422)', r);
+  r = await api('sa', 'PATCH', `/sales-automation/integrations/${upId}/lead-upload`, { allow: true });
+  check(r.status === 200 && r.json.data.allow_lead_upload === true, 'bulk upload: the Managing Director switches it on for one key', r);
+  r = await api('sa', 'GET', '/sales-automation/integrations');
+  check(r.json.data.find((i: any) => i.id === upId).allow_lead_upload === true && r.json.data.find((i: any) => i.name === 'Sheets read only').allow_lead_upload === false, 'bulk upload: the other key is still read only');
+
+  // the request shape
+  a = await sakj(null, 'POST', '/leads/bulk', ONE([goodRow]));
+  check(a.status === 401, 'bulk upload: no key → 401', a.json);
+  a = await sakj(UP, 'POST', '/leads/bulk', 'not json', { 'content-type': 'application/json' });
+  check(a.status === 422 && /JSON/.test(a.json.error.message), 'bulk upload: a body that is not JSON → 422', a.json);
+  a = await sakj(UP, 'POST', '/leads/bulk', '{"batch_id":"slb-api-batch-xx"}', { 'content-type': 'text/plain' });
+  check(a.status === 422 && /application\/json/.test(a.json.error.message), 'bulk upload: another content type → 422', a.json);
+  a = await sakj(UP, 'POST', '/leads/bulk', { leads: [goodRow] });
+  check(a.status === 422, 'bulk upload: no batch_id → 422', a.json);
+  a = await sakj(UP, 'POST', '/leads/bulk', ONE([]));
+  check(a.status === 422, 'bulk upload: no leads → 422', a.json);
+  a = await sakj(UP, 'POST', '/leads/bulk', ONE(Array.from({ length: 501 }, (_, i) => ({ row: i + 1 }))));
+  check(a.status === 422, 'bulk upload: more than 500 leads → 422', a.json);
+  a = await sakj(UP, 'POST', '/leads/bulk', ONE([{ ...goodRow, owner_id: memberA }]));
+  check(a.status === 422, 'bulk upload: an owner id cannot be sent (422)', a.json);
+  a = await sakj(UP, 'POST', '/leads/bulk', ONE([goodRow, { ...goodRow }]));
+  check(a.status === 422, 'bulk upload: a row number twice → 422', a.json);
+  a = await sakj(RO, 'POST', '/leads/bulk', ONE([goodRow]));
+  check(a.status === 403, 'bulk upload: the read-only key still cannot upload (403)', a.json);
+
+  // the fixture: who exists in Wabastore
+  const { rows: [m] } = await db.query(`select p.email from public.profiles p where p.id = $1`, [memberA]);
+  const { rows: [tl] } = await db.query(`select p.email from public.profiles p where p.id = $1`, [salesTeamLeadId]);
+  const { rows: [elsewhere] } = await db.query(`select p.email from public.profiles p where p.role = 'TEAM_MEMBER' and p.status = 'ACTIVE' and p.department_id is distinct from $1 limit 1`, [wab.id]);
+  // a lead already in the CRM, made here so the check does not depend on what other suites left behind
+  await db.query(`insert into public.customers (owner_id, name, company, phone, lifecycle_stage) values ($1, 'Existing Fixture Lead', 'Existing Fixture Co', '9876541199', 'LEAD')`, [memberA]);
+  const existing = { phone: '9876541199' };
+
+  // the preview saves nothing
+  const rows = [
+    { ...goodRow, assigned_employee_email: m.email, website: 'www.slbone.example.com', notes: 'wants a demo', business_address: '1 Main Road', whatsapp: '98765 41102', business_category: 'Retail', lead_source: 'Google Sheet' },
+    { row: 3, customer_name: 'SLB Api Two', business_name: 'SLB Api Co Two', mobile: '9876541103' },
+    { row: 4, customer_name: 'SLB Api Three', business_name: 'SLB Api Co Three', mobile: '9876541104', assigned_employee_email: tl.email, interested_services: 'AI_CRM; Starter Package' },
+    { row: 5, customer_name: 'SLB Api Dup', business_name: 'SLB Dup Co', mobile: existing.phone },
+    { row: 6, customer_name: 'SLB Api Bad Phone', business_name: 'SLB Api Co', mobile: '12345' },
+    { row: 7, customer_name: 'SLB Api Bad Mail', business_name: 'SLB Api Co', mobile: '9876541105', email: 'not-an-email' },
+    { row: 8, customer_name: 'SLB Api Elsewhere', business_name: 'SLB Api Co', mobile: '9876541106', assigned_employee_email: elsewhere?.email ?? 'someone.else@elsewhere.example.com' },
+    { row: 9, customer_name: 'SLB Api Wrong Dept', business_name: 'SLB Api Co', mobile: '9876541107', department: 'Some Other Department' },
+    { row: 10, customer_name: 'SLB Api Nobody', business_name: 'SLB Api Co', mobile: '9876541108', assigned_employee_email: 'nobody@nowhere.example.com' },
+    { row: 11, customer_name: '', business_name: 'SLB Api Co', mobile: '9876541109' }
+  ];
+  a = await sakj(UP, 'POST', '/leads/bulk/validate', { leads: rows });
+  const st = (res: any, row: number) => res.json.data.results.find((x: any) => x.row === row)?.status;
+  check(a.status === 200 && a.json.data.dry_run === true && st(a, 2) === 'READY' && st(a, 3) === 'READY' && st(a, 4) === 'READY', 'bulk upload: the preview says which rows are ready', a.json);
+  check(st(a, 5) === 'DUPLICATE', 'bulk upload: a mobile already in the CRM is a duplicate in the preview', a.json.data.results);
+  check(st(a, 6) === 'INVALID' && st(a, 7) === 'INVALID' && st(a, 8) === 'INVALID' && st(a, 9) === 'INVALID' && st(a, 10) === 'INVALID' && st(a, 11) === 'INVALID', 'bulk upload: bad mobile, bad e-mail, an employee of another department, another department, an unknown employee and a missing name are INVALID', a.json.data.results);
+  const { rows: [none] } = await db.query(`select count(*)::int n from public.customers where name like 'SLB Api%'`);
+  const { rows: [noimp] } = await db.query(`select count(*)::int n from public.lead_upload_batches where integration_id = $1`, [upId]);
+  check(none.n === 0 && noimp.n === 0, 'bulk upload: the preview saved no lead and no import');
+
+  // the upload: partial success
+  a = await sakj(UP, 'POST', '/leads/bulk', ONE(rows));
+  check(a.status === 200 && a.json.success === true && a.json.data.replayed === false && a.json.data.summary.created === 3, 'bulk upload: the good rows are created, the others are reported (partial success)', a.json);
+  check(st(a, 2) === 'CREATED' && st(a, 3) === 'CREATED' && st(a, 4) === 'CREATED' && st(a, 6) === 'INVALID' && st(a, 9) === 'INVALID', 'bulk upload: every row has its own result', a.json.data.results);
+  check(a.json.data.results.filter((x: any) => x.status === 'CREATED').every((x: any) => /^[0-9a-f-]{36}$/.test(x.lead_id) && /^CUS-/.test(x.lead_code)), 'bulk upload: a created row returns the lead id and code');
+  check(/10-digit|mobile/i.test(a.json.data.results.find((x: any) => x.row === 6).message) && /mail/i.test(a.json.data.results.find((x: any) => x.row === 7).message), 'bulk upload: the messages say what is wrong');
+  check(/Assigned Employee/.test(a.json.data.results.find((x: any) => x.row === 8).message) && /Assigned Employee/.test(a.json.data.results.find((x: any) => x.row === 10).message), 'bulk upload: an employee outside the department or unknown is refused, not replaced');
+  check(/may not upload leads into this department/.test(a.json.data.results.find((x: any) => x.row === 9).message), 'bulk upload: another department is refused (cross-department)');
+  const first = a.json;
+  const { rows: made } = await db.query(
+    `select c.name, c.owner_id, c.department_id, c.team_id, c.phone, c.whatsapp, c.address, c.notes, c.lead_source, c.business_category, c.acquisition_department_id,
+            (select count(*) from public.customer_services s where s.customer_id = c.id)::int services, (select p.email from public.profiles p where p.id = c.owner_id) owner_email
+       from public.customers c where c.name like 'SLB Api%' order by c.name`);
+  const one = made.find((x: any) => x.name === 'SLB Api One'), two = made.find((x: any) => x.name === 'SLB Api Two'), three = made.find((x: any) => x.name === 'SLB Api Three');
+  check(made.length === 3, 'bulk upload: only the valid rows became leads', made.map((x: any) => x.name));
+  check(one.owner_email === m.email && one.department_id === wab.id && one.phone === '9876541101' && one.whatsapp === '9876541102' && one.address === '1 Main Road'
+        && /wants a demo/.test(one.notes) && /Website: www\.slbone\.example\.com/.test(one.notes) && one.lead_source === 'Google Sheet' && one.business_category === 'Retail', 'bulk upload: the lead is owned by the assigned employee, in the department, with its fields (mobile as 10 digits)', one);
+  check(two.owner_id !== memberA && two.department_id === wab.id && two.owner_id !== null && two.lead_source === 'Other', 'bulk upload: no Assigned Employee → the Department Head keeps it; no source → Other', two);
+  check(three.owner_email === tl.email && three.services === 2, 'bulk upload: a Team Lead can be assigned; interested services are saved', three);
+  check(made.every((x: any) => x.acquisition_department_id === x.department_id), 'bulk upload: revenue attribution is fixed as for any lead');
+
+  // retry
+  a = await sakj(UP, 'POST', '/leads/bulk', ONE(rows));
+  check(a.status === 200 && a.json.data.replayed === true && a.json.data.summary.created === 3 && JSON.stringify(a.json.data.results.map((x: any) => x.lead_id)) === JSON.stringify(first.data.results.map((x: any) => x.lead_id)), 'bulk upload: a retry of the same batch returns the first answer', a.json.data.summary);
+  const { rows: [after] } = await db.query(`select count(*)::int n from public.customers where name like 'SLB Api%'`);
+  check(after.n === 3, 'bulk upload: and creates no second lead');
+  a = await sakj(UP, 'POST', '/leads/bulk', ONE([{ ...goodRow, customer_name: 'SLB Api Changed' }]));
+  check(a.status === 409 && a.json.error.code === 'CONFLICT', 'bulk upload: the same batch_id with other rows → 409', a.json);
+  a = await sakj(UP, 'POST', '/leads/bulk', ONE(rows, 'slb-api-batch-02'));
+  check(a.status === 200 && a.json.data.replayed === false && a.json.data.summary.created === 0 && st(a, 2) === 'DUPLICATE', 'bulk upload: the same people under a new batch_id are duplicates, not new leads', a.json.data.summary);
+
+  // the read feed sees the uploaded leads, with their owner
+  a = await sakj(RO, 'GET', '/leads?search=SLB%20Api%20One');
+  check(a.status === 200 && a.json.data.length === 1 && a.json.data[0].ownership.employee_name !== undefined, 'bulk upload: the read feed lists the uploaded lead', a.json);
+
+  // history and failed rows
+  a = await sakj(UP, 'GET', '/leads/bulk');
+  check(a.status === 200 && a.json.pagination.total >= 3 && a.json.data.every((i: any) => i.source === 'GOOGLE_SHEETS' && /^[0-9a-f-]{36}$/.test(i.import_id)), 'bulk upload: the import history lists this key\'s imports', a.json);
+  const imp = a.json.data.find((i: any) => i.batch_id === 'slb-api-batch-01' && i.department_id === wab.id);
+  a = await sakj(UP, 'GET', `/leads/bulk/${imp.import_id}`);
+  check(a.status === 200 && a.json.data.created === 3 && a.json.data.rows.length >= 9 && a.json.data.rows.filter((x: any) => x.status === 'CREATED').every((x: any) => x.assignment?.owner_id && x.assignment.department_head_id && x.assignment.integration_name === 'Sheets upload'), 'bulk upload: one import with every row and, for a created lead, who owns it and under whom', a.json.data.rows?.[0]);
+  a = await sakj(UP, 'GET', `/leads/bulk/${imp.import_id}?format=csv`);
+  check(a.status === 200 && /text\/csv/.test(a.headers.get('content-type') ?? '') && /attachment/.test(a.headers.get('content-disposition') ?? '') && a.text.includes('SLB Api Bad Phone') && !a.text.includes('SLB Api One'), 'bulk upload: the failed rows download as a CSV (not the created ones)', a.text.slice(0, 300));
+  a = await sakj(RO, 'GET', `/leads/bulk/${imp.import_id}`);
+  check(a.status === 403, 'bulk upload: a read-only key cannot open an import (403)', a.json);
+  a = await sakj(UP, 'GET', '/leads/bulk/not-a-uuid');
+  check(a.status === 422, 'bulk upload: a bad import id → 422', a.json);
+  r = await api('sa', 'POST', '/sales-automation/integrations', { name: 'Sheets other', departmentIds: [wab.id] });
+  const OTHER: string = r.json.data.key;
+  await api('sa', 'PATCH', `/sales-automation/integrations/${r.json.data.integration.id}/lead-upload`, { allow: true });
+  a = await sakj(OTHER, 'GET', `/leads/bulk/${imp.import_id}`);
+  check(a.status === 404, 'bulk upload: another upload key cannot open this key\'s import (404)', a.json);
+  a = await sakj(UP, 'GET', '/leads/bulk?limit=1000');
+  check(a.status === 422, 'bulk upload: the history page size is limited', a.json);
+
+  // the audit holds counts, never the rows
+  r = await api('sa', 'GET', `/sales-automation/integrations/${upId}/audit?limit=200`);
+  check(r.status === 200 && r.json.data.some((x: any) => x.action === 'LEADS_UPLOADED') && r.json.data.some((x: any) => x.action === 'LEADS_VALIDATED') && r.json.data.some((x: any) => x.action === 'LEAD_UPLOAD_ENABLED')
+        && !JSON.stringify(r.json.data).includes('SLB Api') && !JSON.stringify(r.json.data).includes(UP), 'bulk upload: the audit shows the uploads and the switch, but no lead data and no key');
+
+  // switched off again: refused at once
+  r = await api('sa', 'PATCH', `/sales-automation/integrations/${upId}/lead-upload`, { allow: false });
+  a = await sakj(UP, 'POST', '/leads/bulk', ONE([{ ...goodRow, customer_name: 'SLB Api Off', mobile: '9876541190' }], 'slb-api-batch-03'));
+  check(r.status === 200 && a.status === 403, 'bulk upload: switched off, the key is refused at once (403)', a.json);
+}
+
+// Sales pipeline Phase 2 (20270528000100; docs/SALES_SERVICE_INTEREST_PITCH.md): packages, what a lead is interested in, the pitch history
+{
+  // a lead of member A with two services
+  let r = await api('a', 'POST', '/pipeline/leads', { name: 'SPI Api Lead', company: 'SPI Api Co', phone: '+91 98765 43310', leadSource: 'Instagram', services: ['AI_CRM', 'STARTER_PACKAGE'] });
+  check(r.status === 201, 'interest and pitch: a lead with two services is made', r);
+  const leadId: string = r.json.data.id;
+  const base1 = `/pipeline/customers/${leadId}`;
+
+  // packages: the Managing Director manages, everybody signed in reads
+  r = await api('sa', 'POST', '/pipeline/service-packages', { serviceCode: 'AI_CRM', name: 'SPI Api Basic', defaultPrice: 4999, billingFrequency: 'MONTHLY' });
+  check(r.status === 201 && r.json.data.some((p: any) => p.name === 'SPI Api Basic' && p.defaultPrice === 4999), 'packages: the Managing Director adds one', r);
+  const pkg = r.json.data.find((p: any) => p.name === 'SPI Api Basic');
+  r = await api('dh', 'POST', '/pipeline/service-packages', { serviceCode: 'AI_CRM', name: 'SPI Api Nope' });
+  check(r.status === 403, 'packages: a Department Head cannot add one (403)', r);
+  r = await api('sa', 'POST', '/pipeline/service-packages', { name: 'SPI Api No Service' });
+  check(r.status === 422, 'packages: the service is required (422)', r);
+  r = await api('sa', 'POST', '/pipeline/service-packages', { serviceCode: 'AI_CRM', name: 'SPI Api Basic' });
+  check(r.status === 409, 'packages: the same name twice for a service (409)', r);
+  r = await api('sa', 'POST', '/pipeline/service-packages', { serviceCode: 'AI_CRM', name: 'SPI Api Paise', defaultPrice: 10.5 });
+  check(r.status === 422, 'packages: a price with paise (422)', r);
+  r = await api('sa', 'POST', '/pipeline/service-packages', { serviceCode: 'AI_CRM', name: 'SPI Api Extra', owner: 'x' });
+  check(r.status === 422, 'packages: an unknown field (422)', r);
+  r = await api('a', 'GET', '/pipeline/service-packages');
+  check(r.status === 200 && r.json.data.some((p: any) => p.id === pkg.id), 'packages: a member lists them', r);
+  r = await api('sa', 'PATCH', `/pipeline/service-packages/${pkg.id}`, { isActive: false });
+  r = await api('a', 'GET', '/pipeline/service-packages?includeInactive=true');
+  check(r.status === 200 && !r.json.data.some((p: any) => p.id === pkg.id), 'packages: an inactive one is hidden from a member, even when asked for', r);
+  r = await api('sa', 'PATCH', `/pipeline/service-packages/${pkg.id}`, { isActive: true });
+  check(r.status === 200 && r.json.data.find((p: any) => p.id === pkg.id).isActive === true, 'packages: and the Managing Director turns it back on', r);
+
+  // interests
+  r = await api('a', 'GET', `${base1}/interests`);
+  check(r.status === 200 && r.json.data.length === 2 && r.json.data.every((i: any) => i.status === 'INTERESTED' && i.statusFrom === 'LEAD_FORM'), 'interest: a new lead lists its services as Interested', r);
+  r = await api('a', 'PATCH', `${base1}/interests/AI_CRM`, { status: 'QUOTED', packageId: pkg.id, remarks: 'wants a demo' });
+  const crm = r.json?.data?.find((i: any) => i.serviceCode === 'AI_CRM');
+  check(r.status === 200 && crm.status === 'QUOTED' && crm.packageName === 'SPI Api Basic' && crm.price === 4999 && crm.billingFrequency === 'MONTHLY' && crm.updatedBy?.fullName, 'interest: Quoted with a package fills the price and the billing frequency', r);
+  r = await api('a', 'PATCH', `${base1}/interests/AI_CRM`, { price: 3500, quantity: 2 });
+  check(r.status === 200 && r.json.data.find((i: any) => i.serviceCode === 'AI_CRM').price === 3500 && r.json.data.find((i: any) => i.serviceCode === 'AI_CRM').remarks === 'wants a demo', 'interest: a later save changes only what is sent', r);
+  r = await api('a', 'PATCH', `${base1}/interests/AI_CRM`, { status: 'PURCHASED' });
+  check(r.status === 422, 'interest: Sales cannot set Purchased (422)', r);
+  r = await api('a', 'PATCH', `${base1}/interests/AI_CRM`, { status: 'ACTIVATED' });
+  check(r.status === 422, 'interest: nor Activated (422)', r);
+  r = await api('a', 'PATCH', `${base1}/interests/AI_CRM`, {});
+  check(r.status === 422, 'interest: an empty save (422)', r);
+  r = await api('a', 'PATCH', `${base1}/interests/AI_CRM`, { price: 10.5 });
+  check(r.status === 422, 'interest: a price with paise (422)', r);
+  r = await api('a', 'PATCH', `${base1}/interests/AI_CRM`, { price: '3500' });
+  check(r.status === 422, 'interest: a price sent as text (422)', r);
+  r = await api('a', 'PATCH', `${base1}/interests/AI_CRM`, { quantity: 0 });
+  check(r.status === 422, 'interest: a quantity of zero (422)', r);
+  r = await api('a', 'PATCH', `${base1}/interests/AI_CRM`, { ownerId: memberA });
+  check(r.status === 422, 'interest: an owner cannot be sent (422)', r);
+  r = await api('a', 'PATCH', `${base1}/interests/ai_crm`, { remarks: 'x' });
+  check(r.status === 422, 'interest: a service code in the wrong form (422)', r);
+  r = await api('a', 'PATCH', `${base1}/interests/GBP_SETUP`, { remarks: 'x' });
+  check(r.status === 422 && /not on the lead/.test(r.json.error.message), 'interest: a service the lead does not have (422)', r);
+  r = await api('a', 'PATCH', `${base1}/interests/AI_CRM`, { packageId: '00000000-0000-4000-8000-000000000000' });
+  check(r.status === 422, 'interest: a package that does not exist (422)', r);
+  r = await api('a', 'PATCH', `/pipeline/customers/not-a-uuid/interests/AI_CRM`, { remarks: 'x' });
+  check(r.status === 422, 'interest: a bad customer id (422)', r);
+
+  // who may see and change them
+  r = await api('th', 'GET', `${base1}/interests`);
+  check(r.status === 200, 'interest: the Team Lead of the owner reads them', r);
+  r = await api('dh', 'PATCH', `${base1}/interests/STARTER_PACKAGE`, { packageName: 'Custom starter' });
+  check(r.status === 200 && r.json.data.find((i: any) => i.serviceCode === 'STARTER_PACKAGE').packageName === 'Custom starter', 'interest: the Department Head may note one', r);
+  for (const who of ['b', 'accm', 'tc']) {
+    r = await api(who, 'GET', `${base1}/interests`);
+    check(r.status === 404, `interest: ${who} is not on the lead: not found (404)`, r);
+    r = await api(who, 'PATCH', `${base1}/interests/AI_CRM`, { remarks: 'hijack' });
+    check(r.status === 404, `interest: ${who} cannot change them (404)`, r);
+    r = await api(who, 'GET', `${base1}/pitches`);
+    check(r.status === 404, `pitches: ${who} cannot read them (404)`, r);
+    r = await api(who, 'POST', `${base1}/pitches`, { nextAction: 'x' });
+    check(r.status === 404, `pitches: ${who} cannot add one (404)`, r);
+  }
+  r = await api('cl1', 'GET', `${base1}/interests`);
+  check(r.status === 401 || r.status === 403 || r.status === 404, 'interest: a client cannot read them', r);
+  r = await api(null, 'GET', `${base1}/interests`);
+  check(r.status === 401, 'interest: no sign-in (401)', r);
+
+  // the pitch history
+  const soon = new Date(Date.now() + 3 * 86400_000).toISOString();
+  r = await api('a', 'POST', `${base1}/pitches`, { serviceCode: 'AI_CRM', packageName: 'SPI Api Basic', customerResponse: 'Likes it, will ask the partner', interestLevel: 'WARM', nextAction: 'Call on Monday', followUpAt: soon, quotationStatus: 'SENT', demoStatus: 'TO_BE_SCHEDULED', pitchedAt: new Date(Date.now() - 2 * 86400_000).toISOString() });
+  check(r.status === 201 && r.json.data.length === 1 && r.json.data[0].interestLevel === 'WARM' && r.json.data[0].serviceName === 'AI CRM' && r.json.data[0].author?.fullName, 'pitches: a pitch is recorded with the author', r);
+  r = await api('a', 'POST', `${base1}/pitches`, { nextAction: 'Send the brochure' });
+  check(r.status === 201 && r.json.data.length === 2 && r.json.data[0].nextAction === 'Send the brochure' && r.json.data[0].quotationStatus === 'NOT_SENT' && r.json.data[0].demoStatus === 'NOT_REQUIRED', 'pitches: the newest is first and the statuses default', r);
+  r = await api('a', 'POST', `${base1}/pitches`, {});
+  check(r.status === 422, 'pitches: a pitch needs a response or a next action (422)', r);
+  r = await api('a', 'POST', `${base1}/pitches`, { nextAction: 'x', interestLevel: 'BOILING' });
+  check(r.status === 422, 'pitches: an interest level outside the list (422)', r);
+  r = await api('a', 'POST', `${base1}/pitches`, { nextAction: 'x', pitchedAt: 'yesterday' });
+  check(r.status === 422, 'pitches: a date that is not a date (422)', r);
+  r = await api('a', 'POST', `${base1}/pitches`, { nextAction: 'x', pitchedAt: new Date(Date.now() + 3 * 86400_000).toISOString() });
+  check(r.status === 422 && /future/.test(r.json.error.message), 'pitches: a pitch in the future (422)', r);
+  r = await api('a', 'POST', `${base1}/pitches`, { nextAction: 'x', followUpAt: new Date(Date.now() - 3 * 86400_000).toISOString() });
+  check(r.status === 422, 'pitches: a follow-up in the past (422)', r);
+  r = await api('a', 'POST', `${base1}/pitches`, { nextAction: 'x', createdBy: memberA });
+  check(r.status === 422, 'pitches: the author cannot be sent (422)', r);
+  r = await api('a', 'POST', `${base1}/pitches`, { nextAction: 'x'.repeat(501) });
+  check(r.status === 422, 'pitches: a next action that is too long (422)', r);
+  r = await api('dh', 'GET', `${base1}/pitches`);
+  check(r.status === 200 && r.json.data.length === 2, 'pitches: the Department Head reads them', r);
+  const { rows: [fu] } = await db.query(`select next_follow_up_at from public.customers where id = $1`, [leadId]);
+  check(fu.next_follow_up_at && Math.abs(new Date(fu.next_follow_up_at).getTime() - new Date(soon).getTime()) < 60_000, 'pitches: a follow-up in a pitch becomes the lead\'s follow-up date');
+  r = await api('a', 'PATCH', `${base1}/pitches/${r.json.data[0].id}`, { nextAction: 'edited' });
+  check(r.status === 404, 'pitches: there is no way to edit one (404)', r);
+  const { rows: [acts] } = await db.query(`select count(*)::int n from public.customer_activities where customer_id = $1 and type in ('INTEREST_SAVED', 'PITCH_RECORDED')`, [leadId]);
+  check(acts.n === 5, 'the lead\'s activity shows the three saved interests and the two pitches', acts);
+  const { rows: [svcs] } = await db.query(`select count(*)::int n from public.customer_services where customer_id = $1`, [leadId]);
+  check(svcs.n === 2, 'the lead\'s own list of services is not changed', svcs);
+
+  // after the conversion the status follows Accounts and Support
+  await db.query(`update public.customers set lifecycle_stage = 'ONBOARDING' where id = $1`, [leadId]);
+  r = await api('a', 'GET', `${base1}/interests`);
+  check(r.status === 200 && r.json.data.every((i: any) => i.status === 'PURCHASED' && i.statusFrom === 'ACCOUNTS'), 'interest: once converted its services read as Purchased', r);
+  r = await api('a', 'PATCH', `${base1}/interests/AI_CRM`, { status: 'INTERESTED' });
+  check(r.status === 409, 'interest: and Sales can no longer change the status (409)', r);
+  r = await api('a', 'POST', `${base1}/pitches`, { nextAction: 'x' });
+  check(r.status === 409, 'pitches: nor add a pitch (409)', r);
+  await db.query(`delete from public.customers where id = $1`, [leadId]);
+  await db.query(`delete from public.service_packages where name like 'SPI Api %'`);
+}
+
+// Sales pipeline Phase 3 (20270529000100; docs/SALES_STAGE_HISTORY.md): the sales stage, its history, lost reasons
+{
+  let r = await api('a', 'POST', '/pipeline/leads', { name: 'SSH Api Lead', company: 'SSH Api Co', phone: '+91 98765 43320', leadSource: 'Instagram', services: ['AI_CRM'] });
+  check(r.status === 201, 'stage: a lead is made', r);
+  const leadId: string = r.json.data.id;
+  const base3 = `/pipeline/customers/${leadId}/stage`;
+
+  r = await api('a', 'GET', base3);
+  check(r.status === 200 && r.json.data.stage === 'ASSIGNED' && r.json.data.canChange === true && r.json.data.history.length === 1
+    && r.json.data.history[0].fromStage === null && r.json.data.lostReasons.length >= 8 && !r.json.data.next.includes('WON') && r.json.data.next.includes('LOST'), 'stage: a new lead of a member is Assigned, with one history row and the lost reasons', r);
+
+  r = await api('a', 'POST', base3, { stage: 'CONTACTED', note: 'called, will call back' });
+  check(r.status === 200 && r.json.data.stage === 'CONTACTED' && r.json.data.history[0].toStage === 'CONTACTED' && r.json.data.history[0].note === 'called, will call back'
+    && r.json.data.history[0].source === 'SALES', 'stage: Contacted is saved, and the answer carries the new history', r);
+  r = await api('a', 'POST', base3, { stage: 'CONTACTED' });
+  check(r.status === 422, 'stage: the same stage again (422)', r);
+  r = await api('a', 'POST', base3, { stage: 'WON' });
+  check(r.status === 422, 'stage: Won cannot be set (422)', r);
+  r = await api('a', 'POST', base3, { stage: 'FLYING' });
+  check(r.status === 422, 'stage: an unknown stage (422)', r);
+  r = await api('a', 'POST', base3, { stage: 'INTERESTED', owner: 'x' });
+  check(r.status === 422, 'stage: an unknown field (422)', r);
+  r = await api('a', 'POST', base3, { stage: 'LOST' });
+  check(r.status === 422, 'stage: lost needs a reason (422)', r);
+  r = await api('a', 'POST', base3, { stage: 'LOST', reasonCode: 'OTHER' });
+  check(r.status === 422, 'stage: Other needs a note (422)', r);
+
+  // who may see it
+  r = await api('b', 'GET', base3);
+  check(r.status === 404, 'stage: another member cannot read it (404)', r);
+  r = await api('b', 'POST', base3, { stage: 'INTERESTED' });
+  check(r.status === 404, 'stage: nor change it (404)', r);
+  r = await api('th', 'GET', base3);
+  check(r.status === 200, 'stage: the Team Lead reads it', r);
+  r = await api('dh', 'POST', base3, { stage: 'INTERESTED' });
+  check(r.status === 200 && r.json.data.stage === 'INTERESTED', 'stage: the Department Head changes it', r);
+  r = await api('cl1', 'GET', base3);
+  check(r.status >= 400 && r.status < 500, 'stage: a client has no access', r);
+
+  // lost and reopened
+  r = await api('a', 'POST', base3, { stage: 'LOST', reasonCode: 'NOT_NOW', note: 'budget next year' });
+  check(r.status === 200 && r.json.data.stage === 'LOST' && r.json.data.lifecycleStage === 'LOST' && r.json.data.history[0].reasonLabel && !r.json.data.next.includes('LOST'), 'stage: lost with a reason', r);
+  r = await api('a', 'POST', base3, { stage: 'CONTACTED' });
+  check(r.status === 422, 'stage: reopening needs a note (422)', r);
+  r = await api('a', 'POST', base3, { stage: 'CONTACTED', note: 'they called back' });
+  check(r.status === 200 && r.json.data.stage === 'CONTACTED' && r.json.data.lifecycleStage === 'LEAD', 'stage: reopened as a lead', r);
+  check(r.json.data.history.length === 5, 'stage: the history has every step (made, Contacted, Interested, Lost, reopened)', r.json.data.history.length);
+
+  // the lead form status edit is recorded as an automatic change
+  r = await api('a', 'PATCH', `/pipeline/leads/${leadId}`, { leadStatus: 'INTERESTED' });
+  r = await api('a', 'GET', base3);
+  check(r.status === 200 && r.json.data.stage === 'INTERESTED' && r.json.data.history[0].source === 'AUTO', 'stage: a status edit on the lead form is in the history as automatic', r);
+
+  // Accounts has the lead: nothing changes
+  await db.query(`update public.customers set payment_workflow = 'PENDING_PAYMENT_CONFIRMATION' where id = $1`, [leadId]);
+  r = await api('a', 'POST', base3, { stage: 'CONTACTED' });
+  check(r.status === 409, 'stage: with Accounts for payment confirmation (409)', r);
+  await db.query(`update public.customers set payment_workflow = 'NONE' where id = $1`, [leadId]);
+
+  r = await api('a', 'GET', `/pipeline/customers/not-a-uuid/stage`);
+  check(r.status === 422, 'stage: a bad id (422)', r);
+
+  // converted: Won, no change
+  await db.query(`update public.customers set lifecycle_stage = 'ONBOARDING' where id = $1`, [leadId]);
+  r = await api('a', 'GET', base3);
+  check(r.status === 200 && r.json.data.stage === 'WON' && r.json.data.canChange === false && r.json.data.next.length === 0, 'stage: once converted it reads as Won and cannot change', r);
+  r = await api('a', 'POST', base3, { stage: 'CONTACTED' });
+  check(r.status === 409, 'stage: and a change is refused (409)', r);
+  await db.query(`delete from public.customers where id = $1`, [leadId]);
+}
+
+// Sales pipeline Phase 4a (20270604000100; docs/SALES_PIPELINE_BOARD.md): the pipeline overview and the stage board
+{
+  const mk = async (who: string, name: string, phone: string, source: string, services: string[]) => {
+    const r = await api(who, 'POST', '/pipeline/leads', { name, company: `${name} Co`, phone, leadSource: source, services });
+    check(r.status === 201, `board: lead ${name} is made`, r);
+    return r.json.data.id as string;
+  };
+  const b1 = await mk('a', 'SPB Api One', '+91 98765 43330', 'Instagram', ['AI_CRM']);
+  const b2 = await mk('a', 'SPB Api Two', '+91 98765 43331', 'Referral', ['AI_CRM', 'STARTER_PACKAGE']);
+  const b3 = await mk('a', 'SPB Api Three', '+91 98765 43332', 'Instagram', ['STARTER_PACKAGE']);
+  await mk('b', 'SPB Api Four', '+91 98765 43333', 'Instagram', ['AI_CRM']);
+  let r = await api('a', 'POST', `/pipeline/customers/${b2}/stage`, { stage: 'CONTACTED' });
+  r = await api('a', 'POST', `/pipeline/customers/${b3}/stage`, { stage: 'LOST', reasonCode: 'NOT_NOW' });
+  check(r.status === 200, 'board: a lead is marked lost', r);
+  const own = `source=Instagram`;
+
+  // the member sees only their own leads, with the counts per stage
+  r = await api('a', 'GET', '/pipeline/board/overview');
+  check(r.status === 200 && typeof r.json.data.total === 'number' && r.json.data.stages.LOST >= 1 && r.json.data.stages.CONTACTED >= 1
+    && Array.isArray(r.json.data.byEmployee) && r.json.data.byEmployee.length === 1 && Array.isArray(r.json.data.byDepartment), 'board: a member reads the overview of their own leads (one employee row)', r);
+  const memberTotal: number = r.json.data.total;
+  check(memberTotal === Object.values(r.json.data.stages as Record<string, number>).reduce((x, y) => x + y, 0), 'board: the stage counts add up to the total');
+  r = await api('b', 'GET', '/pipeline/board/overview');
+  check(r.status === 200 && r.json.data.total < memberTotal + 1 && r.json.data.byEmployee.length === 1, 'board: another member sees their own, not member A\'s', r);
+  r = await api('dh', 'GET', '/pipeline/board/overview');
+  check(r.status === 200 && r.json.data.total >= memberTotal && r.json.data.byEmployee.length >= 2, 'board: the Department Head sees the department (several employees)', r);
+  r = await api('sa', 'GET', '/pipeline/board/overview');
+  check(r.status === 200 && r.json.data.total >= memberTotal && r.json.data.byDepartment.length >= 1, 'board: the Managing Director sees every department', r);
+
+  // the list
+  r = await api('a', 'GET', `/pipeline/board/leads?stage=LOST&${own}`);
+  check(r.status === 200 && r.json.data.items.some((i: any) => i.name === 'SPB Api Three' && i.stage === 'LOST') && r.json.data.items.every((i: any) => i.stage === 'LOST'), 'board: a stage column holds only its leads', r);
+  r = await api('a', 'GET', '/pipeline/board/leads?serviceCode=STARTER_PACKAGE&pageSize=1');
+  check(r.status === 200 && r.json.data.items.length === 1 && r.json.data.total >= 2 && r.json.data.pageSize === 1, 'board: a filter by service, a page of one', r);
+  r = await api('a', 'GET', '/pipeline/board/leads?saleStatus=OPEN&source=Instagram');
+  check(r.status === 200 && r.json.data.items.every((i: any) => i.source === 'Instagram' && i.stage !== 'LOST' && i.stage !== 'WON'), 'board: open leads from one source', r);
+  r = await api('b', 'GET', `/pipeline/board/leads?source=Instagram`);
+  check(r.status === 200 && !r.json.data.items.some((i: any) => i.name === 'SPB Api One'), 'board: another member does not get member A\'s leads', r);
+
+  // validation
+  r = await api('a', 'GET', '/pipeline/board/overview?stage=FLYING');
+  check(r.status === 422, 'board: an unknown stage (422)', r);
+  r = await api('a', 'GET', '/pipeline/board/overview?ownerId=not-a-uuid');
+  check(r.status === 422, 'board: a bad employee id (422)', r);
+  r = await api('a', 'GET', '/pipeline/board/overview?createdFrom=yesterday');
+  check(r.status === 422, 'board: a bad date (422)', r);
+  r = await api('a', 'GET', '/pipeline/board/leads?pageSize=1000');
+  check(r.status === 422, 'board: a page of 1000 (422)', r);
+  r = await api('a', 'GET', '/pipeline/board/leads?owner=x');
+  check(r.status === 422, 'board: an unknown filter (422)', r);
+  r = await api('cl1', 'GET', '/pipeline/board/overview');
+  check(r.status >= 400 && r.status < 500, 'board: a client has no access', r);
+  r = await api('accm', 'GET', '/pipeline/board/overview');
+  check(r.status === 200 && r.json.data.total === 0, 'board: an Accounts member sees no lead', r);
+
+  await db.query(`delete from public.customers where name like 'SPB Api %'`);
+}
+
+// Sales pipeline Phase 4b (20270606000100; docs/SALES_PIPELINE_REPORTS.md): the reports
+{
+  const mk = async (who: string, name: string, phone: string, source: string, services: string[]) => {
+    const r = await api(who, 'POST', '/pipeline/leads', { name, company: `${name} Co`, phone, leadSource: source, services });
+    check(r.status === 201, `reports: lead ${name} is made`, r);
+    return r.json.data.id as string;
+  };
+  const r1 = await mk('a', 'SPR Api One', '+91 98765 43340', 'Instagram', ['AI_CRM']);
+  const r2 = await mk('a', 'SPR Api Two', '+91 98765 43341', 'Referral', ['AI_CRM', 'STARTER_PACKAGE']);
+  const r3 = await mk('a', 'SPR Api Three', '+91 98765 43342', 'Instagram', ['STARTER_PACKAGE']);
+  await mk('b', 'SPR Api Four', '+91 98765 43343', 'Instagram', ['AI_CRM']);
+  let r = await api('a', 'PATCH', `/pipeline/customers/${r2}/interests/AI_CRM`, { status: 'QUOTED', price: 1234 });
+  check(r.status === 200, 'reports: an interest is quoted', r);
+  r = await api('a', 'POST', `/pipeline/customers/${r1}/pitches`, { nextAction: 'Call back', followUpAt: new Date(Date.now() + 3 * 86400000).toISOString() });
+  check(r.status === 201 || r.status === 200, 'reports: a pitch with a follow-up date', r);
+  r = await api('a', 'POST', `/pipeline/customers/${r3}/stage`, { stage: 'LOST', reasonCode: 'PRICE_TOO_HIGH' });
+  check(r.status === 200, 'reports: a lead is lost with a reason', r);
+  const rep = async (who: string | null, name: string, q = '') => api(who, 'GET', `/pipeline/reports/${name}${q}`);
+  const num = (x: any) => Number(x);
+
+  // every report answers a member, with the shape the screen reads
+  const names = ['conversion-employee', 'conversion-department', 'services', 'packages', 'follow-ups', 'lost-reasons', 'sources'];
+  for (const n of names) {
+    r = await rep('a', n);
+    check(r.status === 200 && r.json.data.restricted === false && Array.isArray(r.json.data.rows), `reports: a member reads ${n}`, r);
+  }
+  const ov = (await api('a', 'GET', '/pipeline/board/overview')).json.data;
+  r = await rep('a', 'conversion-employee');
+  check(r.json.data.report === 'CONVERSION_EMPLOYEE' && r.json.data.rows.length === 1 && num(r.json.data.totals.total) === ov.total
+    && num(r.json.data.totals.lost) === (ov.stages.LOST ?? 0) && num(r.json.data.totals.won) === (ov.stages.WON ?? 0), 'reports: the conversion totals are the board\'s counts', r);
+  r = await rep('a', 'sources');
+  check(r.json.data.rows.reduce((x: number, y: any) => x + num(y.total), 0) === ov.total && r.json.data.rows.some((x: any) => x.source === 'Instagram') && r.json.data.rows.some((x: any) => x.source === 'Referral'),
+    'reports: the lead sources add up to the board\'s total', r);
+  r = await rep('a', 'services');
+  const crm = r.json.data.rows.find((x: any) => x.serviceCode === 'AI_CRM');
+  check(crm && num(crm.leads) >= 2 && num(crm.quoted) >= 1 && r.json.data.rows.some((x: any) => x.serviceCode === 'STARTER_PACKAGE' && num(x.leads) >= 2), 'reports: service-wise interest counts the form services and the quoted one', r);
+  r = await rep('a', 'packages');
+  check(r.json.data.rows.some((x: any) => x.serviceCode === 'AI_CRM' && num(x.quotedValue) >= 1234), 'reports: package-wise lists the quoted value of an interest with no package', r);
+  r = await rep('a', 'lost-reasons');
+  check(r.json.data.rows.some((x: any) => x.code === 'PRICE_TOO_HIGH' && num(x.count) >= 1 && x.label === 'Price is too high') && num(r.json.data.total) === (ov.stages.LOST ?? 0), 'reports: lost reasons name the reason and add up to the lost leads', r);
+  r = await rep('a', 'follow-ups');
+  check(num(r.json.data.totals.planned) >= 1 && num(r.json.data.totals.upcoming) >= 1, 'reports: a follow-up date written in a pitch is planned and upcoming', r);
+  r = await rep('a', 'sources', '?source=Instagram');
+  check(r.status === 200 && r.json.data.rows.length === 1 && r.json.data.rows[0].source === 'Instagram', 'reports: the board\'s filters apply', r);
+
+  // who sees what
+  r = await rep('a', 'conversion-ceo');
+  check(r.status === 200 && r.json.data.restricted === true && r.json.data.rows.length === 0, 'reports: the CEO view is restricted for a member', r);
+  r = await rep('dh', 'conversion-ceo');
+  check(r.status === 200 && r.json.data.restricted === true, 'reports: and for a Department Head', r);
+  r = await rep('sa', 'conversion-ceo');
+  check(r.status === 200 && r.json.data.restricted === false && Array.isArray(r.json.data.rows), 'reports: the Managing Director reads it', r);
+  r = await rep('dh', 'conversion-employee');
+  check(r.status === 200 && r.json.data.rows.length >= 2, 'reports: the Department Head sees several employees', r);
+  r = await rep('b', 'conversion-employee');
+  check(r.status === 200 && r.json.data.rows.length === 1 && num(r.json.data.totals.total) < ov.total + 1 && !JSON.stringify(r.json.data).includes('SPR Api One'), 'reports: another member sees their own leads only', r);
+  r = await rep('a', 'imports');
+  check(r.status === 200 && r.json.data.restricted === true && r.json.data.rows.length === 0, 'reports: the Sheets import history is not for a member', r);
+  r = await rep('dh', 'imports');
+  check(r.status === 200 && r.json.data.restricted === false && Array.isArray(r.json.data.rows) && typeof r.json.data.totals.imports === 'number', 'reports: it is for a Department Head', r);
+  r = await rep('sa', 'imports');
+  check(r.status === 200 && r.json.data.restricted === false, 'reports: and for the Managing Director', r);
+  r = await rep('accm', 'conversion-employee');
+  check(r.status === 200 && num(r.json.data.totals.total) === 0, 'reports: an Accounts member sees no lead', r);
+  r = await rep('cl1', 'sources');
+  check(r.status >= 400 && r.status < 500, 'reports: a client has no access', r);
+  r = await rep(null, 'sources');
+  check(r.status === 401, 'reports: not for visitors', r);
+
+  // validation
+  r = await rep('a', 'nope');
+  check(r.status === 422, 'reports: an unknown report (422)', r);
+  r = await rep('a', 'sources', '?stage=FLYING');
+  check(r.status === 422, 'reports: an unknown stage filter (422)', r);
+  r = await rep('a', 'sources', '?createdFrom=yesterday');
+  check(r.status === 422, 'reports: a bad date (422)', r);
+  r = await rep('a', 'sources', '?owner=x');
+  check(r.status === 422, 'reports: an unknown filter (422)', r);
+
+  await db.query(`delete from public.customers where name like 'SPR Api %'`);
+}
+
+// ---------------------------------------------------------------------------
+// Change role / team: the Sales job role of a Team Lead or Department Head (migration 20270609000100)
+// ---------------------------------------------------------------------------
+{
+  const add = async (key: string, role: string, teamId: string) => {
+    const made = await api('sa', 'POST', '/users', { email: `jobrole.${key}@amuwa.com`, fullName: `Job Role ${key}`, password: 'Sup3rSecret!', role, teamId });
+    check(made.status === 201, `job role API: a ${key} to work with`, made);
+    return made.json.data.id as string;
+  };
+  const lead = await add('lead', 'TEAM_HEAD', sales.id);
+  const supportLead = await add('support.lead', 'TEAM_HEAD', support.id);
+  const member = await add('member', 'TEAM_MEMBER', sales.id);
+  const listed = async (id: string) => ((await api('sa', 'GET', '/users?pageSize=100&search=jobrole.')).json.data.items as { id: string; jobRole?: string | null }[]).find(u => u.id === id);
+  check((await listed(lead))?.jobRole === null && (await listed(member))?.jobRole === null, 'job role API: the staff list has the job role; nobody new has one');
+
+  r = await api('sa', 'POST', `/users/${lead}/job-role`, { role: 'BUSINESS_ASSOCIATE' });
+  check(r.status === 200 && r.json.data.id === lead && r.json.data.jobRole === 'BUSINESS_ASSOCIATE' && r.json.data.changed === true, 'job role API: the Managing Director makes a Sales Team Lead a Business Associate', r);
+  check((await listed(lead))?.jobRole === 'BUSINESS_ASSOCIATE', 'job role API: and the staff list shows it');
+  r = await api('sa', 'POST', `/users/${lead}/job-role`, { role: 'BUSINESS_ASSOCIATE' });
+  check(r.status === 200 && r.json.data.changed === false, 'job role API: a second click changes nothing', r);
+  const audits = (await db.query(`select actor_id, metadata from audit_logs where action = 'SALES_SUB_ROLE_SET' and entity_id = $1`, [lead])).rows;
+  check(audits.length === 1 && audits[0].actor_id === sa.id && audits[0].metadata.jobRole === 'BUSINESS_ASSOCIATE' && audits[0].metadata.previousJobRole === null, 'job role API: one audit record, with who and the job role before and after', audits);
+  check(Number((await db.query(`select count(*) from notifications where recipient_id = $1 and type = 'USER_JOB_ROLE_CHANGED'`, [lead])).rows[0].count) === 1, 'job role API: the person is told once');
+
+  for (const [who, status, label] of [['dh', 403, 'not a Department Head, even of that department'], ['a', 403, 'nor a Team Member'], [null, 401, 'nor a signed-out caller']] as const) {
+    r = await api(who, 'POST', `/users/${lead}/job-role`, { role: 'TELECALLER' });
+    check(r.status === status, `job role API: ${label}`, r);
+  }
+  for (const [id, body, words, label] of [
+    [member, { role: 'TELECALLER' }, /Sales role/, 'a Team Member has a Sales role instead'],
+    [supportLead, { role: 'TELECALLER' }, /Only Sales people/, 'a Support Team Lead has none'],
+    [lead, { role: 'INFLUENCER' }, /Choose Business Associate/, 'only the three job roles'],
+    [lead, {}, /./, 'an empty request changes nothing']
+  ] as const) {
+    r = await api('sa', 'POST', `/users/${id}/job-role`, body);
+    check(r.status === 422 && words.test(r.json.error.message), `job role API: ${label}`, r);
+  }
+  check((await listed(lead))?.jobRole === 'BUSINESS_ASSOCIATE', 'job role API: none of the refusals changed it');
+  r = await api('sa', 'POST', `/users/${lead}/job-role`, { role: null, note: ' Left the Sales team ' });
+  check(r.status === 200 && r.json.data.changed === true && (await listed(lead))?.jobRole === null, 'job role API: back to "Not assigned"', r);
+  const notes = (await db.query(`select metadata ->> 'note' as note from audit_logs where action = 'SALES_SUB_ROLE_SET' and entity_id = $1 order by created_at`, [lead])).rows;
+  check(notes.length === 2 && notes[0].note === null && notes[1].note === 'Left the Sales team', 'job role API: the note is in the audit record', notes);
+
+  // Make Team Lead (another screen and another database function than Change role / team) keeps it too
+  r = await api('sa', 'POST', `/users/${member}/sales-sub-role`, { role: 'BUSINESS_ASSOCIATE' });
+  check(r.status === 200 && r.json.data.salesSubRole === 'BUSINESS_ASSOCIATE', 'job role API: a Business Associate', r);
+  r = await api('dh', 'PATCH', `/users/${member}`, { role: 'TEAM_HEAD', teamId: sales.id });
+  check(r.status === 200 && r.json.data.role === 'TEAM_HEAD' && (await listed(member))?.jobRole === 'BUSINESS_ASSOCIATE', 'job role API: made Team Lead, still a Business Associate', r);
+  r = await api('sa', 'GET', `/users/department-heads?departmentId=${wab.id}`);
+  check(r.status === 200 && r.json.data.length > 0 && r.json.data.every((h: { profile: { jobRole?: string | null } }) => h.profile.jobRole === null), 'job role API: the Department Heads of a department come with their job role (none here)', r);
 }
 
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);

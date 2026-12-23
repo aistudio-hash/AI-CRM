@@ -124,6 +124,7 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/users/:id/department-access/apply', handler: users.applyDepartmentAccess, options: S },
   { method: 'POST', path: '/users/:id/sales-sub-role', handler: users.setSalesSubRole, options: S },
   { method: 'POST', path: '/users/:id/placement', handler: users.changePlacement, options: S },
+  { method: 'POST', path: '/users/:id/job-role', handler: users.setJobRole, options: S },
   { method: 'DELETE', path: '/users/:id', handler: users.remove, options: S },
 
   { method: 'POST', path: '/employee-requests', handler: employees.submit, options: S },
@@ -320,6 +321,22 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/pipeline/customers/:id/conversations', handler: pipeline.conversations },
   { method: 'POST', path: '/pipeline/customers/:id/conversations', handler: pipeline.addConversation },
   { method: 'PATCH', path: '/pipeline/conversations/:id', handler: pipeline.updateConversation },
+  // (20270528000100) the packages of a service, what a lead is interested in, the pitch history; the database decides who may read and write
+  { method: 'GET', path: '/pipeline/service-packages', handler: pipeline.servicePackages },
+  { method: 'POST', path: '/pipeline/service-packages', handler: pipeline.createServicePackage, options: S },
+  { method: 'PATCH', path: '/pipeline/service-packages/:id', handler: pipeline.updateServicePackage, options: S },
+  { method: 'GET', path: '/pipeline/customers/:id/interests', handler: pipeline.leadInterests },
+  { method: 'PATCH', path: '/pipeline/customers/:id/interests/:serviceCode', handler: pipeline.saveLeadInterest },
+  // (20270529000100) the sales stage, its history, the lost reasons
+  { method: 'GET', path: '/pipeline/customers/:id/stage', handler: pipeline.leadStage },
+  { method: 'POST', path: '/pipeline/customers/:id/stage', handler: pipeline.setLeadStage, options: S },
+  { method: 'GET', path: '/pipeline/customers/:id/pitches', handler: pipeline.leadPitches },
+  // (20270604000100) the pipeline overview and the stage board; the database applies the caller's scope
+  { method: 'GET', path: '/pipeline/board/overview', handler: pipeline.boardOverview },
+  { method: 'GET', path: '/pipeline/board/leads', handler: pipeline.boardLeads },
+  // (20270606000100) the reports of the pipeline: conversion, services, packages, follow-ups, lost reasons, sources, Sheets imports
+  { method: 'GET', path: '/pipeline/reports/:report', handler: pipeline.salesReport },
+  { method: 'POST', path: '/pipeline/customers/:id/pitches', handler: pipeline.addLeadPitch },
   { method: 'POST', path: '/pipeline/customers/:id/send-to-accounts', handler: pipeline.sendToAccounts, options: S },
   { method: 'GET', path: '/pipeline/customers/:id/payment-overview', handler: pipeline.paymentOverview },
   // The proof (screenshot / PDF) of the customer's payment: Sales adds it before sending, Accounts sees it and can add its own
@@ -735,12 +752,14 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/employee-performance/access', handler: perfReports.access },
   { method: 'GET', path: '/employee-performance/options', handler: perfReports.options },
   { method: 'GET', path: '/employee-performance/report', handler: perfReports.report },
+  { method: 'GET', path: '/employee-performance/daily', handler: perfReports.daily },
   { method: 'GET', path: '/employee-performance/pdf', handler: perfReports.pdf, options: S },
   // HR's direct access to the Crocodial activity (20270503000100)
   { method: 'GET', path: '/crocodial/hr/activity', handler: crocReports.hrActivity },
   { method: 'GET', path: '/crocodial/hr/options', handler: crocReports.hrOptions },
   { method: 'GET', path: '/crocodial/hr/pdf', handler: crocReports.hrPdf, options: S },
   { method: 'GET', path: '/crocodial/hr/employee', handler: crocReports.hrEmployee },
+  { method: 'GET', path: '/crocodial/hr/employee/daily', handler: crocReports.hrEmployeeDaily },
   { method: 'GET', path: '/crocodial/hr/employee/pdf', handler: crocReports.hrEmployeePdf, options: S },
   { method: 'GET', path: '/sales/lead-whatsapp/settings', handler: leadWhatsApp.settings },
   { method: 'POST', path: '/sales/lead-whatsapp/settings', handler: leadWhatsApp.setSettings, options: S },
@@ -907,6 +926,9 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/support/recharge-customers', handler: recharges.customers },
   { method: 'GET', path: '/support/recharge-customers/:id', handler: recharges.customerContext },
   { method: 'GET', path: '/support/recharge-performance', handler: recharges.performance },
+  { method: 'GET', path: '/support/recharge-report', handler: recharges.report },
+  { method: 'GET', path: '/support/recharge-report-filters', handler: recharges.reportFilters },
+  { method: 'GET', path: '/support/recharge-rm-choices', handler: recharges.rmChoices },
   { method: 'GET', path: '/support/recharges/:id', handler: recharges.get },
   { method: 'POST', path: '/support/recharges/:id/update', handler: recharges.update, options: S },
   { method: 'POST', path: '/support/recharges/:id/verify', handler: recharges.verify, options: S },
@@ -1504,5 +1526,6 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/sales-automation/integrations', handler: salesAutomation.create, options: S },
   { method: 'PATCH', path: '/sales-automation/integrations/:id', handler: salesAutomation.update, options: S },
   { method: 'POST', path: '/sales-automation/integrations/:id/rotate-key', handler: salesAutomation.rotateKey, options: S },
+  { method: 'PATCH', path: '/sales-automation/integrations/:id/lead-upload', handler: salesAutomation.setLeadUpload, options: S },
   { method: 'GET', path: '/sales-automation/integrations/:id/audit', handler: salesAutomation.audit }
 ];

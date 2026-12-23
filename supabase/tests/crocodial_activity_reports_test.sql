@@ -18,6 +18,13 @@ reset role;
 -- HR's direct access (20270503000100) moves the report builder into a shared core: the heads' answers below must not change
 \i supabase/migrations/20270503000100_crocodial_hr_activity.sql
 \i supabase/migrations/20270503000100_crocodial_hr_activity.sql
+-- the job role (20270602000100) goes on top of the older definitions re-applied above
+\i supabase/migrations/20270602000100_sales_job_roles.sql
+\i supabase/migrations/20270602000100_sales_job_roles.sql
+\i supabase/migrations/20270609000100_job_role_choice.sql
+-- Support's "Customers Approached" (20270603000100) on top of that
+\i supabase/migrations/20270603000100_crocodial_support_customers_approached.sql
+\i supabase/migrations/20270603000100_crocodial_support_customers_approached.sql
 
 delete from crocodial_connections where credential_ref like 'CROCODIAL_TOKEN_RRTEST%';
 delete from croc_activity_reports;
@@ -479,6 +486,60 @@ select test.check(not has_table_privilege('authenticated', 'public.croc_activity
   'nobody reads the reports table directly');
 select test.check(not has_function_privilege('anon', 'public.croc_report_build(date, date, uuid, text, text, uuid)', 'execute')
   and not has_function_privilege('anon', 'public.croc_report_submit(date, date, uuid, text, text, uuid, text, uuid, text, jsonb)', 'execute'), 'signed-out visitors cannot run the report functions');
+
+-- Support: Customers Approached (20270603000100) ---------------------------------------------------------------------------------------------------------
+\echo '   Support: customers approached'
+-- before any Crocodial lead of the account is linked to the CRM the figure is not available: null (N/A on the screen), never 0
+select test.check((select p -> 'calls' -> 'customersApproached' = 'null'::jsonb and s -> 'totals' -> 'customersApproached' = 'null'::jsonb
+                     from rq, jsonb_array_elements(v -> 'sections') s, jsonb_array_elements(s -> 'people') p
+                    where k = 'hr_all' and s ->> 'division' = 'SUPPORT' and p ->> 'name' = 'RR Deepa'), 'Customers Approached is N/A (null), not 0, while no lead is linked to the CRM');
+-- a second Support employee, added with no configuration of the report: only the usual Crocodial mapping
+do $$ begin
+  if not exists (select 1 from test.users where name = 'rr_p2') then
+    perform test.create_auth_user('rr_p2', 'rr.p2@amuwa.com', '{"full_name":"RR Farah"}', jsonb_build_object('provisioned_by', test.id('sa'), 'provisioned_role', 'TEAM_MEMBER', 'provisioned_team_id', test.team('mpillar', 'Support')));
+  end if;
+end $$;
+update profiles set status = 'ACTIVE' where id = test.id('rr_p2');
+insert into crocodial_employee_mappings (connection_id, external_employee_id, external_name, profile_id, department_id, division, status, approved_at, effective_from) values
+  ((select id from rr where k = 'c1'), 501, 'farah', test.id('rr_p2'), test.dept('mpillar'), 'SUPPORT', 'APPROVED', now() - interval '60 days', now() - interval '60 days');
+-- four CRM customers; Crocodial leads 21 and 23 are the same customer A, 22 is B, 25 is C, 24 is D (reached only by a missed call), 26 is linked to nobody
+create temp table rr_cust as select row_number() over (order by id) as n, id from (select id from customers order by id limit 4) c;
+select test.check((select count(*) = 4 from rr_cust), 'the suite has four customers to link');
+insert into crocodial_crm_lead_links (connection_id, external_lead_id, customer_id, status)
+select (select id from rr where k = 'c1'), l, (select id from rr_cust where n = c), 'LINKED' from (values (21, 1), (23, 1), (22, 2), (25, 3), (24, 4)) x(l, c);
+insert into crocodial_crm_lead_links (connection_id, external_lead_id, customer_id, status) values ((select id from rr where k = 'c1'), 26, null, 'PENDING_LINK');
+insert into crocodial_ext_calls (connection_id, external_id, called_by_ext, lead_ext, call_type, call_at, duration_seconds, connected, phone_number) values
+  -- Deepa (already: lead 21 outgoing, lead 22 outgoing): calls customer A again and takes a call from C
+  ((select id from rr where k = 'c1'), 16, 500, 21, 'outgoing', now() - interval '2 days', 45, true, '+919811111111'),
+  ((select id from rr where k = 'c1'), 17, 500, 25, 'incoming', now() - interval '1 day', 30, true, '+919812121212'),
+  -- Farah: A twice (through two different Crocodial leads), D only by a missed call, and a lead linked to nobody
+  ((select id from rr where k = 'c1'), 18, 501, 21, 'outgoing', now() - interval '1 day', 50, true, '+919811111111'),
+  ((select id from rr where k = 'c1'), 19, 501, 23, 'incoming', now() - interval '1 day', 25, true, '+919813131313'),
+  ((select id from rr where k = 'c1'), 20, 501, 24, 'missed', now() - interval '1 day', 0, false, '+919814141414'),
+  ((select id from rr where k = 'c1'), 21, 501, 26, 'outgoing', now() - interval '1 day', 0, false, '+919815151515');
+set role authenticated;
+select test.login('hr_head');
+insert into rq select 'sup_all', public.croc_hr_activity((select d - 6 from today), (select d from today), test.dept('mpillar'), 'SUPPORT');
+insert into rq select 'sup_p1', public.croc_hr_employee_activity(test.id('rr_p1'), (select d - 6 from today), (select d from today));
+insert into rq select 'sup_p2', public.croc_hr_employee_activity(test.id('rr_p2'), (select d - 6 from today), (select d from today));
+insert into rq select 'sup_p2_day', public.croc_hr_employee_activity(test.id('rr_p2'), ((now() - interval '1 day') at time zone 'Asia/Kolkata')::date, ((now() - interval '1 day') at time zone 'Asia/Kolkata')::date);
+insert into rq select 'sup_sales', public.croc_hr_activity((select d - 6 from today), (select d from today), test.dept('mpillar'), 'SALES');
+select test.login('rr_dhr');
+select test.must_fail(format($$select public.croc_hr_employee_activity(%L, current_date - 6, current_date)$$, test.id('rr_p2')), 'a Department HR of another department cannot open the new Support employee', 'NOT_FOUND');
+reset role;
+select test.check((select string_agg(p ->> 'name', ',' order by p ->> 'name') = 'RR Deepa,RR Farah' from rq, jsonb_array_elements(v -> 'sections' -> 0 -> 'people') p where k = 'sup_all'),
+  'a newly mapped Support employee is in HR''s Support report with no configuration');
+select test.check((select (v -> 'person' -> 'calls' ->> 'customersApproached')::int = 3 and (v -> 'person' -> 'calls' ->> 'uniqueNumbers')::int = 2 from rq where k = 'sup_p1'),
+  'Deepa: customers A, B and C once each (A called twice), kept apart from unique numbers (2)');
+select test.check((select (v -> 'person' -> 'calls' ->> 'customersApproached')::int = 1 and (v -> 'person' -> 'calls' ->> 'incoming')::int = 1 and (v -> 'person' -> 'calls' ->> 'missed')::int = 1
+                          and (v -> 'person' -> 'calls' ->> 'made')::int = 2 from rq where k = 'sup_p2'),
+  'Farah: customer A once though reached through two leads; a missed call and an unlinked lead are not customers approached');
+select test.check((select (v -> 'sections' -> 0 -> 'totals' ->> 'customersApproached')::int = 3 from rq where k = 'sup_all'), 'the department total counts customer A once across the two employees (3, not 4)');
+select test.check((select (v -> 'person' -> 'calls' ->> 'customersApproached')::int = 1 from rq where k = 'sup_p2_day'), 'one date''s figure (the weekly report reads each date this way)');
+select test.check((select bool_and(p -> 'calls' ->> 'customersApproached' = '0') from rq, jsonb_array_elements(v -> 'sections' -> 0 -> 'people') p where k = 'sup_sales' and (p ->> 'available')::boolean),
+  'once the account links leads, an employee who approached no linked customer has a real 0');
+select test.check((select v -> 'sections' -> 0 ->> 'dataHash' = s ->> 'dataHash' from rq, (select s from rq, jsonb_array_elements(v -> 'sections') s where k = 'hr_all' and s ->> 'division' = 'SALES' and s ->> 'departmentName' = 'M Pillar Corporation') x
+                    where k = 'sup_sales'), 'the data hash does not move with the new figure (a report already sent is still recognised)');
 
 -- clean up what this file created (the people stay, as in the other suites) --------------------------------------------------------------------------
 delete from croc_activity_reports;

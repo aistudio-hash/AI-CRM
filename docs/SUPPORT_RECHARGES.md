@@ -18,7 +18,27 @@ Payment received / Payment not received / Rejected → the Accountant generates 
   on the recharge (`rm_id`, `rm_team_id`). Nothing in a request names an RM, a department or an owner; the person recording is not the RM unless it is their own customer.
 * A trigger refuses any later change of the customer, the RM, the recorder, the kind or the department. A later change of the customer's RM does not move recharges already made; new
   recharges go to the new RM.
-* A customer with no Relationship Manager cannot take a recharge (`CONFLICT`, "ask your Team Lead to assign one").
+* A customer with no Relationship Manager cannot take a recharge unless the recorder chooses one (below) (`CONFLICT` otherwise).
+* **The recorder may choose who is credited** (migration `20270524000100_recharge_choose_rm.sql`). The form's "Credit this recharge to (Relationship Manager)" list starts on the customer's own RM; the recorder may pick another
+  active Support member of their own department (a Team Member, a Team Lead or the Department Head). `recharge_rm_choices()` lists them (Support roles only) and `recharge_create` accepts an optional `rmId`, checked by
+  `private.recharge_rm_ok` (active, same department, Support team or Department Head). Anyone else, or an unknown id, is refused (`VALIDATION_ERROR`). The choice is for **this recharge only**: the customer's own
+  assignment, tickets and onboarding do not change. It is frozen with the recharge by the same trigger, written to the audit log (`rm_chosen_by_recorder`, `customer_rm_id`) and the timeline, and the amount is credited to the
+  chosen person in the RM-wise report. Editing a recharge cannot change its RM. Before the migration is run the form shows no list and the customer's own RM is used, as before.
+* **Recharge Handled By / Relationship Manager** (migration `20270525000100_recharge_handled_by.sql`). The choice above becomes a **required** field, "Recharge Handled By / Relationship Manager":
+  * It lists the eligible employees of **the customer's department** (`recharge_rm_choices(p_customer)`; the recorder's own department when no customer is given), each with name, designation (HR designation,
+    else position, else Department Head / Team Lead / Team Member) and team. The recorder can search by name. It starts on the customer's own RM (no blank option) and always shows who is selected and that the
+    customer's own RM is unchanged. The browser sends `rmId` only when it differs from the customer's RM.
+  * **Stored apart:** `rm_id` / `rm_name` stay "who handled it and is credited"; the new `assigned_rm_id` / `assigned_rm_name` keep the customer's own RM at the moment of recording. A trigger fills them on insert and
+    freezes `assigned_rm_id`, so a later change of the customer's RM changes nothing in history. Existing recharges were backfilled with `assigned_rm_id = rm_id`. The customer's department is the existing snapshot
+    `customer_department_id`; the recorder is `created_by`.
+  * **Authorization is in the database** (`private.recharge_rm_ok`): the handler must be active, in the customer's department and in Support (Team Member, Team Lead or Department Head). Another department, Sales or a
+    revoked person is refused (`VALIDATION_ERROR`). There is no cross-department path: it would need its own authorized process, which does not exist yet (open question for the owner).
+  * **Reports:** the amount counts for the handler only, once (the customer's own RM gets none unless they handled it). `recharge_rm_report` has a new optional filter `p_assigned_rm` (the customer's own RM) and a
+    column "For colleagues' customers" (`coveredAmount` / `coveredCount`: confirmed money the person handled for a customer whose own RM is someone else; a part of the confirmed total, never added to it).
+    Nothing here touches a wallet, salary or incentive.
+  * **Accounts and Support** see, on every recharge, the customer, the customer's department, the customer's own RM and the handler (`assignedRmName`, `customerDepartmentName` in the recharge).
+  * **Before the migration is run** the form and the report behave as after `20270524000100`: the list is the recorder's department and nothing is shown about the customer's own RM.
+  * The migrations must be run in order: `20270522000100`, `20270524000100`, `20270525000100`. Re-running the older `20270524000100` after this one would re-create the zero-argument `recharge_rm_choices()`; run it first.
 * The customer's name, e-mail, phone, billing address and last known GST number are filled in from the record (Support does not type them); Accounts can correct them.
 
 ## Performance (RM tracking)
@@ -27,6 +47,31 @@ Payment received / Payment not received / Rejected → the Accountant generates 
 and count shown apart. **Only recharges whose payment Accounts confirmed are counted.** The figures are computed from the rows on every read, so verifying twice, editing or re-opening can never
 count a recharge twice. Nothing in the incentive, Wallet or payout rules was changed: there is no recharge incentive rule in the CRM, so no incentive is created; attribution and reporting only.
 Who sees whose figures: an RM their own, a Team Lead the team's, a Support Department Head the department's, Accounts and the Super Admin all.
+
+## The RM report with its buckets and filters (migration `20270522000100_recharge_rm_report.sql`)
+
+`recharge_rm_report(from, to, rm, kind, customer, department, status)` (API `GET /support/recharge-report`, filter choices `GET /support/recharge-report-filters`)
+is what the **RM performance** screen reads. `recharge_rm_performance` stays as it was, and the screen falls back to it (with the new filters switched off, and
+says so) until the migration is run. Every recharge is in exactly one bucket, worked out from the rows on each read (there are no counters):
+
+| Bucket | Meaning |
+| --- | --- |
+| Pending | `payment_status` = Pending verification |
+| Verified | Payment received, no invoice yet |
+| Completed | Payment received and the invoice is generated (sent or not) |
+| Rejected | Rejected by Accounts |
+| Not received | Payment not received |
+
+The **confirmed total** per RM (and the Panel and Message amounts and counts) is Verified + Completed only. It is the amount plus the GST, counted once (the
+report also shows the amount and the GST apart). Pending, Rejected and Not received are shown apart and never added to it. Nothing here credits the RM's wallet or
+counts as an incentive or salary. A later change of a customer's RM does not move earlier recharges (`rm_id` is frozen), so history stays with the RM it was made
+for. The customer filter is the customer, the department filter is the customer's department. Visibility is the same as everywhere else in Recharges (an RM
+their own, a Team Lead the team's, the Support head the department's, Accounts and the Super Admin all). *Decision:* "Verified" and "Completed" are kept apart by
+the invoice, because Accounts' workflow has no separate Completed step. *Known limit:* for recharges made before the migration the department is the customer's department
+at the time the migration is run (it fills the snapshot once); a recharge with no customer has none.
+
+The migration also stores, when a recharge is made, the customer's department (`customer_department_id`) and the RM's name (`rm_name`), and adds indexes for the
+RM, customer, department and payment status.
 
 ## GST and Non-GST
 

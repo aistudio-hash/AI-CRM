@@ -42,9 +42,17 @@ export const SalesRoleListPage: React.FC<{ role: SalesRole; onOpen: (id: string)
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
 
-  // typing waits a moment before asking the server
+  // typing waits a moment before asking the server. The page goes back to 1 only when the words really changed: on opening, this timer fires with
+  // the same (empty) search and used to throw away a "Next page" clicked in the first 300 ms.
+  const appliedTerm = useRef('');
   useEffect(() => {
-    const t = setTimeout(() => { setTerm(search.trim()); setPage(1); }, 300);
+    const t = setTimeout(() => {
+      const next = search.trim();
+      if (next === appliedTerm.current) return;
+      appliedTerm.current = next;
+      setTerm(next);
+      setPage(1);
+    }, 300);
     return () => clearTimeout(t);
   }, [search]);
 
