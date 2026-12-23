@@ -20696,6 +20696,9 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   } finally {
     globalThis.fetch = realFetch;
     for (const [k, v] of Object.entries(before)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  }
+}
+
 // ---- Sales Motivation engine: the 5-minute run (20270609000100)
 {
   const secretBefore = process.env.AUTOMATION_DISPATCH_SECRET;
