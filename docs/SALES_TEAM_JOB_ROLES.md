@@ -32,7 +32,7 @@ Team Members → a person → **Change role / team** has a **Job role** box next
 | --- | --- | --- |
 | Team Member of a Sales team | Sales Executive, Telecaller, Business Associate, Influencer, Visit Sales, Business Partner | the Sales role (`sales_sub_role`, `staff_change_placement`): it decides their dashboard and hand-overs, as before |
 | Team Lead of a Sales team; Department Head on the Sales side, or with no side set in a department that does Sales work (a Sales team, or one team for Sales and Support together: International, Reseller) | Not assigned, Business Associate, Telecaller, Sales Executive | `profiles.job_role`, `POST /users/:id/job-role` → `public.staff_set_job_role` |
-| Department Head who has a job role already, whatever teams the department has | the same list, so what HR's reports show can be changed or taken away | the same |
+| Department Head who has a job role already, whatever teams the department has | the same list, so what HR's reports show can be changed or taken away (in the Design Studios only taken away) | the same |
 | Team Member of a Support team | Support Team Member, Technical Consultant, Meta Verifier | the two Support flags ([META_VERIFIER_DEPARTMENTS.md](META_VERIFIER_DEPARTMENTS.md)) |
 | Everyone else (Support Team Leads and heads, CEOs, HR, Accounts, General teams, whoever leads in Amuwa Design Studio or AI Design Studio) | no box | |
 

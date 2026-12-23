@@ -33,7 +33,7 @@ Note         [                        ]
 | --- | --- |
 | Team Member of a Sales team | Sales Executive, Telecaller, Business Associate, Influencer, Visit Sales, Business Partner (the old "Sales role" box, same meaning) |
 | Team Lead of a Sales team; Department Head on the Sales side, or with no side set in a department that does Sales work: it has a Sales team, or one team for Sales and Support together (International, Reseller) **(my call for those two)** | Not assigned, Business Associate, Telecaller, Sales Executive |
-| Department Head who has a job role already, whatever teams the department has | the same list: HR's reports show it, so it must be possible to change it or take it away |
+| Department Head who has a job role already, whatever teams the department has | the same list: HR's reports show it, so it must be possible to change it or take it away (in the Design Studios only to take it away) |
 | Team Member of a Support team | Support Team Member, Technical Consultant, Meta Verifier (the last two move here from "New role") |
 | Anyone else (Support Team Leads and heads, HR, Accounts, General teams, whoever leads in the Design Studios) | no box |
 

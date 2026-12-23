@@ -266,6 +266,10 @@ select test.login('sa');
 select staff_change_placement(test.id('jrc_tc'), 'DEPARTMENT_HEAD', test.jrc_dept('designstudio'), null, null, test.id('jrc_l1'));
 select test.check(exists (select 1 from teams where department_id = test.dept('designstudio') and division = 'SALES') and test.jrc_job('jrc_tc') is null, 'a Telecaller who becomes its head leaves the job role behind');
 select test.must_fail($$select staff_set_job_role(test.id('jrc_tc'), 'BUSINESS_ASSOCIATE')$$, 'and cannot be given one', 'Design Studio has no Sales roles');
+update profiles set job_role = 'BUSINESS_ASSOCIATE' where id = test.id('jrc_tc');
+select test.must_fail($$select staff_set_job_role(test.id('jrc_tc'), 'TELECALLER')$$, 'nor another one, when SQL gave them one', 'Design Studio has no Sales roles');
+select staff_set_job_role(test.id('jrc_tc'), null);
+select test.check(test.jrc_job('jrc_tc') is null, 'but it can be taken away');
 -- somebody left in the old Sales team from before that rule
 update profiles set status = 'REVOKED' where id = test.id('jrc_tc');
 alter table profiles disable trigger profiles_designstudio_roles;

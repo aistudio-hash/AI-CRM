@@ -45,13 +45,15 @@ export function headSide(p: Pick<Profile, 'headDivision' | 'isOperationsHead'>, 
 
 /**
  * What a form offers this person for a position. Only Team Members have a job role on a database without profiles.job_role, and nobody who leads in the
- * Design Studios has one. A Department Head who has one keeps the choice in a department without Sales too: HR's lists show it, so it must be possible to
- * correct it.
+ * Design Studios is given one. A Department Head who has one already (SQL can give one to any head) sees it wherever they work: HR's lists show it, so it
+ * must be possible to correct it, or in the Design Studios to take it away.
  */
 export function offeredJobRoles(p: Profile, role: Role, side: TeamDivision | null | undefined): JobRole[] {
   if (role === 'TEAM_MEMBER') return jobRoleChoices(role, side);
-  if (p.jobRole === undefined || hasNoSalesSupport(p.department?.slug)) return [];
-  return jobRoleChoices(role, role === 'DEPARTMENT_HEAD' && p.role === role && p.jobRole && !side ? 'SALES' : side);
+  if (p.jobRole === undefined) return [];
+  const has = role === 'DEPARTMENT_HEAD' && p.role === role ? p.jobRole : null;
+  if (hasNoSalesSupport(p.department?.slug)) return has ? ['NOT_ASSIGNED', has] : [];
+  return jobRoleChoices(role, has && !side ? 'SALES' : side);
 }
 
 /** What a person works as now; null when their position has no job role, or the database has no job roles for it yet. */

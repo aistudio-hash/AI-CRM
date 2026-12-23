@@ -160,6 +160,9 @@ const abroadHead = staff('DEPARTMENT_HEAD', null, placedIn(abroad)), studioHead 
 check(now(abroadHead, abroad) === 'Not assigned' && mayBe(abroadHead, headSide(abroadHead, abroad)) === LEAD_JOB_ROLES, 'the head of International or Reseller can have a job role: their one team does Sales too');
 check(now(studioHead, studio) === null && mayBe(studioHead, headSide(studioHead, studio)) === '' && now(studioHead, alpha) === null, 'the head of Amuwa Design Studio cannot, in no department\'s list');
 check(now(staff('TEAM_HEAD', 'SALES', placedIn(studio)), studio) === null, 'nor can a Team Lead left in its old Sales team');
+const wasGiven = { ...studioHead, jobRole: 'BUSINESS_ASSOCIATE' as const };
+check(now(wasGiven, studio) === 'Business Associate' && staffJobRoleText(wasGiven, studio) === 'Business Associate' && mayBe(wasGiven, null) === 'Not assigned, Business Associate',
+  'one that was given to its head by SQL is shown and can be taken away, not exchanged');
 check(now({ ...officeHead, jobRole: 'BUSINESS_ASSOCIATE' }, office) === 'Business Associate' && mayBe({ ...officeHead, jobRole: 'BUSINESS_ASSOCIATE' }, null) === LEAD_JOB_ROLES,
   'a head who has one shows it and can change it or lose it, whatever teams the department has');
 check(mayBe({ ...officeHead, jobRole: 'BUSINESS_ASSOCIATE' }, 'GENERAL', 'TEAM_HEAD') === '' && mayBe({ ...officeHead, jobRole: 'BUSINESS_ASSOCIATE' }, null, 'TEAM_HEAD') === ''
