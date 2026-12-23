@@ -1,6 +1,6 @@
 import { partnerRequestSchema } from '../../shared/validation.js';
 import { automationSettings, liveChannels, senderSettings } from '../automations/config.js';
-import { careerMailHeldBack, greeting } from '../automations/careerDispatcher.js';
+import { careerMailHeldBack, careersReplyTo, greeting, noReplyNote } from '../automations/careerDispatcher.js';
 import { sendEmail } from '../automations/providers.js';
 import { getServiceClient } from '../db/supabase.js';
 import { AppError } from '../http/errors.js';
@@ -47,11 +47,12 @@ export function partnerRequestMail(name: string, step: PartnerMailStep = 'RECEIV
   const lines = [greeting(name).replace('Dear candidate,', 'Hello,'), ...STEPS[step].lines];
   const sign = ['Regards,', 'Amuwa Corporation'];
   const auto = 'This e-mail was sent automatically about your partner request to Amuwa Corporation.';
+  const note = noReplyNote();
   // nothing typed by the visitor is in here except a first name that is plain letters (greeting), so there is nothing to escape
   return {
     subject: `${STEPS[step].subject} – Amuwa Corporation`,
-    text: [...lines, sign.join('\n'), auto].join('\n\n'),
-    html: `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;color:#1f2a44;max-width:560px">${lines.map(l => `<p>${l}</p>`).join('')}<p>${sign.join('<br>')}</p><p style="color:#667085;font-size:13px">${auto}</p></div>`
+    text: [...lines, sign.join('\n'), `${auto} ${note.text}`].join('\n\n'),
+    html: `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;color:#1f2a44;max-width:560px">${lines.map(l => `<p>${l}</p>`).join('')}<p>${sign.join('<br>')}</p><p style="color:#667085;font-size:13px">${auto} ${note.html}</p></div>`
   };
 }
 
@@ -66,7 +67,7 @@ export async function partnerRequestMailQuietly(r: { id: string; name: string; e
     if (!r.email || process.env.CAREER_EMAIL_MODE !== 'live') return;
     const s = senderSettings('careers', automationSettings());
     if (!liveChannels(s).includes('EMAIL') || careerMailHeldBack(!!s.testRecipients, isStaging())) return;
-    const out = await sendEmail({ ...s, mode: 'live', email: { ...s.email, cc: [], bcc: [] } }, { email: r.email, name: 'Partner' }, partnerRequestMail(r.name, step), undefined,
+    const out = await sendEmail({ ...s, mode: 'live', email: { ...s.email, cc: [], bcc: [], replyTo: careersReplyTo(s) } }, { email: r.email, name: 'Partner' }, partnerRequestMail(r.name, step), undefined,
       { category: 'RECRUITMENT', application: 'CANDIDATE_PORTAL', template: `partner-request-${step.toLowerCase()}`, idempotencyKey: `partner-request:${r.id}:${step}` });
     if (!out.ok) console.error(JSON.stringify({ level: 'error', msg: 'partner e-mail not sent', request: r.id, step, category: out.errorCategory }));
   } catch (e) {
