@@ -86,12 +86,12 @@ export const DEMO_META_TEMPLATES: { key: 'booked' | 'rescheduled' | 'cancelled';
       'We look forward to connecting with you!', 'For any queries or rescheduling requests, please feel free to contact us.',
       'Best Regards,', '{{4}}', 'Business Associate', 'Amuwa Corporation'
     ],
-    variables: '{{1}} client name · {{2}} date · {{3}} time · {{4}} Business Associate · {{5}} Meet link'
+    variables: '{{1}} client name · {{2}} date · {{3}} time · {{4}} Business Associate · {{5}} Meet link · {{6}} reschedule link'
   },
   {
     key: 'rescheduled', label: 'Demo moved', name: 'amuwa_demo_rescheduled',
     body: ['Hi {{1}}, your demo has been moved to {{2}} at {{3}} with {{4}}. Join here: {{5}}'],
-    variables: '{{1}} client name · {{2}} date · {{3}} time · {{4}} Business Associate · {{5}} Meet link'
+    variables: '{{1}} client name · {{2}} date · {{3}} time · {{4}} Business Associate · {{5}} Meet link · {{6}} reschedule link'
   },
   {
     key: 'cancelled', label: 'Demo cancelled', name: 'amuwa_demo_cancelled',
