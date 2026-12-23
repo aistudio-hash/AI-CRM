@@ -6530,5 +6530,15 @@ export type DemoNotesContent = z.infer<typeof demoNotesContentSchema>;
 export const demoNotesSaveSchema = z.object({ content: demoNotesContentSchema.nullable() }).strict();
 export const demoNotesDraftQuerySchema = z.object({ date: isoDate.optional() }).strict();
 export const baDemoReportQuerySchema = z.object({ from: isoDate, to: isoDate }).strict().refine(v => v.to >= v.from, { path: ['to'], message: 'The end date is before the start date.' });
-export const perfDemoReportsQuerySchema = z.object({ from: isoDate, to: isoDate, departmentId: uuidSchema.optional(), profileId: uuidSchema.optional() }).strict()
-  .refine(v => v.to >= v.from, { path: ['to'], message: 'The end date is before the start date.' });
+// Business Associate demo reports for HR (20270612000100)
+export const DEMO_REPORT_GROUPS = ['ASSOCIATE', 'DATE', 'CLIENT', 'TEAM', 'DEPARTMENT'] as const;
+export type DemoReportGroup = (typeof DEMO_REPORT_GROUPS)[number];
+const demoReportsFields = {
+  from: isoDate, to: isoDate, departmentId: uuidSchema.optional(), associateId: uuidSchema.optional(), client: z.string().trim().max(100).optional()
+};
+const demoReportsPeriod = { path: ['to'], message: 'Choose a period of at most 93 days that does not end before it starts.' };
+const demoReportsPeriodOk = (v: { from: string; to: string }) => v.to >= v.from && (Date.parse(v.to) - Date.parse(v.from)) / 86_400_000 <= 92;
+export const demoReportsQuerySchema = z.object({ ...demoReportsFields, limit: z.coerce.number().int().min(1).max(100).default(50), offset: z.coerce.number().int().min(0).max(100_000).default(0) })
+  .strict().refine(demoReportsPeriodOk, demoReportsPeriod);
+export type DemoReportsQuery = z.infer<typeof demoReportsQuerySchema>;
+export const demoReportsPdfQuerySchema = z.object({ ...demoReportsFields, group: z.enum(DEMO_REPORT_GROUPS) }).strict().refine(demoReportsPeriodOk, demoReportsPeriod);

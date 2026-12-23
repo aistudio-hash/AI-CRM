@@ -11400,10 +11400,14 @@ export interface ReportDemo extends DemoMeeting {
   noShow?: 'CLIENT' | 'BA' | null;
   /** the report was sent before these notes existed */
   notesAddedLater?: boolean;
+  /** (20270612000100) the day in India, when it really began, and whether it took place: recorded as Completed, or Google's record shows the meeting */
+  day?: string; heldAt?: string; conducted?: boolean;
 }
 export interface BaDemoReportSummary {
   demosScheduled: number; demosConducted: number; durationSeconds: number; demosMissed: number;
   proposalsSent: number; amountProposed: number; amountReceived: number; followUps: number;
+  /** (20270612000100) absent in reports stored before; null = Crocodial could not be read for this person, never 0 */
+  connectedCalls?: number | null; leads?: number | null; callSeconds?: number | null;
 }
 export interface BaDemoReport {
   reportId: string | null; from: string; to: string; status: string | null; submittedAt: string | null; reviewComment: string | null;
@@ -11413,6 +11417,16 @@ export interface BaDemoReport {
   /** null only before the migration is run */
   summary: BaDemoReportSummary | null; demos: ReportDemo[];
   /** the caller's own report only */
-  google?: DemoMeetingList['google']; canSend?: boolean;
+  google?: DemoMeetingList['google'];
 }
-export interface PerfDemoReports { total: number; items: BaDemoReport[] }
+/** The figures of one or more Business Associates. With a client filter only the demo figures are there. */
+export type BaDemoFigures = Pick<BaDemoReportSummary, 'demosScheduled' | 'demosConducted' | 'durationSeconds' | 'demosMissed'> & Partial<BaDemoReportSummary>;
+export interface BaDemoAssociate {
+  id: string; name: string; departmentId: string; departmentName: string; teamId: string | null; teamName: string | null; summary: BaDemoFigures;
+}
+/** HR > Business Associate Demo Reports (20270612000100): always the records as they are now; nothing has to be submitted. */
+export interface BaDemoReports {
+  from: string; to: string; generatedAt: string; caller: string | null; clientOnly: boolean;
+  total: number; offset: number; limit: number; totals: Partial<BaDemoFigures>; /** how many of the people have no Crocodial figures */ withoutCalls: number;
+  associates: BaDemoAssociate[]; items: ReportDemo[];
+}
