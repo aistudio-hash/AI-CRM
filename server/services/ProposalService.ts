@@ -1,6 +1,6 @@
-import type { CatalogImportResult, CatalogList, CatalogPackage, ProposalDetail, ProposalList, ProposalOfferSettings, ProposalRecommendation, ProposalSummary, ProposalTheme, PublicProposal, ProposalWhatsAppRequest } from '../../shared/contracts.js';
+import type { CatalogImportResult, CatalogList, CatalogPackage, NegotiationDetail, NegotiationList, ProposalDetail, ProposalList, ProposalOfferSettings, ProposalRecommendation, ProposalSummary, ProposalTheme, PublicProposal, ProposalWhatsAppRequest } from '../../shared/contracts.js';
 import {
-  catalogImportSchema, catalogPackageIdSchema, catalogPriceSchema, proposalListQuerySchema, proposalOfferSchema, proposalPrepareSchema, proposalRecommendationsSchema, proposalThemeRequestSchema, proposalWhatsAppSchema, uuidSchema
+  catalogImportSchema, catalogPackageIdSchema, catalogPriceSchema, negotiationListQuerySchema, negotiationRespondSchema, proposalListQuerySchema, proposalOfferSchema, proposalPrepareSchema, proposalRecommendationsSchema, proposalThemeRequestSchema, proposalWhatsAppSchema, uuidSchema
 } from '../../shared/validation.js';
 import { baAiSettings, callAiJson } from '../ba/ai.js';
 import { parse } from '../http/validate.js';
@@ -91,6 +91,23 @@ export class ProposalService {
   async approveInsights(id: unknown): Promise<ProposalDetail> { const p = await this.repo.approveInsights(parse(uuidSchema, id)); return this.detail(p.id); }
   async publish(id: unknown): Promise<ProposalDetail> { const p = await this.repo.publish(parse(uuidSchema, id)); return this.detail(p.id); }
   async markShared(id: unknown): Promise<ProposalSummary> { return this.repo.markShared(parse(uuidSchema, id)); }
+
+  /** Negotiations (20270607000200): the database checks the owner, the pricing limits, the expiry and that nothing newer was said. */
+  negotiations(query: unknown): Promise<NegotiationList> {
+    const q = parse(negotiationListQuerySchema, query ?? {});
+    return this.repo.negotiations(q.mine === 'true', q.status ?? null, (q.page - 1) * q.pageSize, q.pageSize);
+  }
+  negotiation(id: unknown): Promise<NegotiationDetail> { return this.repo.negotiation(parse(uuidSchema, id)); }
+  reviewNegotiation(id: unknown): Promise<NegotiationDetail> { return this.repo.reviewNegotiation(parse(uuidSchema, id)); }
+  /** Saves the answer, then sends the client's WhatsApp at once (the scheduled run retries it); a WhatsApp problem never undoes the answer. */
+  async respondNegotiation(id: unknown, body: unknown): Promise<NegotiationDetail> {
+    const nid = parse(uuidSchema, id);
+    const b = parse(negotiationRespondSchema, body);
+    const n = await this.repo.respondNegotiation(nid, b.action, b.action === 'COUNTER' ? b.amount ?? null : null, b.message || null, b.seen);
+    if (b.action === 'MESSAGE' || n.whatsapp?.status !== 'PENDING') return n;
+    await this.sendNow(nid).catch(() => undefined);
+    return this.repo.negotiation(nid).catch(() => n);
+  }
 
   /** Queues the message (one per version and number) and tries it at once; the scheduled run retries a busy provider. */
   async whatsapp(id: unknown, body: unknown): Promise<ProposalWhatsAppRequest> {
