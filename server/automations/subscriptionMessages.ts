@@ -3,7 +3,7 @@ import { getServiceClient, hasServiceClient } from '../db/supabase.js';
 import { automationSettings, clientEmailSettings, COMPANY, liveChannels } from './config.js';
 import { sendEmail } from './providers.js';
 import { toText, type RenderedEmail } from './templates.js';
-import { guardPhone, skipNonTester } from '../security/stagingGuard.js';
+import { guardPhone, skipNonTester, skipNonTesterPhone } from '../security/stagingGuard.js';
 
 /**
  * Subscription expiry reminders by e-mail and WhatsApp (7, 3 and 1 day before a service expires), next to the reminder calls.
@@ -108,8 +108,6 @@ export function renderReminderWhatsApp(msg: ReminderMessage): string {
   return fillTemplate(msg.template.body, placeholderValues(msg)).trim();
 }
 
-const ten = (v: string) => v.replace(/\D/g, '').slice(-10);
-
 /** The e-mail sender: the configured provider (SMTP, Resend or Brevo), with the staging allow-list. */
 export function emailMessageSender(): ReminderMessageSender | null {
   // renewal reminders go to clients: the client-facing sender when it is set
@@ -182,7 +180,7 @@ export class WabastoreClient {
     const tests = automationSettings().testRecipients;
     const staging = guardPhone(to, tests);
     if (!staging.allowed) return { outcome: 'SKIPPED', detail: staging.detail };
-    if (tests && !tests.phones.has(ten(to))) return { outcome: 'SKIPPED', detail: 'Not sent: this number is not in AUTOMATION_TEST_RECIPIENTS.' };
+    if (skipNonTesterPhone(tests, to)) return { outcome: 'SKIPPED', detail: 'Not sent: this number is not in AUTOMATION_TEST_RECIPIENTS.' };
 
     const headers: Record<string, string> = { 'content-type': 'application/json', accept: 'application/json' };
     if (this.cfg.apiKey) headers.authorization = `Bearer ${this.cfg.apiKey}`;

@@ -91,6 +91,25 @@ webhook answer **503**, and nothing is written) when:
 The 503 message says which one. Note that `CRM_ENVIRONMENT` must be exactly `staging` (it comes from `wrangler.jsonc`); a misspelt value would behave
 like production.
 
+### 2.1 Opening WhatsApp on the test site (optional, off by default)
+
+By default a WhatsApp message on the test site goes only to a number on `AUTOMATION_TEST_RECIPIENTS`; any other number is recorded as
+**Skipped: "Staging: not a test recipient"**. If the owner wants the test site to send WhatsApp to **any** number (for example to see the
+real paid-invoice message arrive), set one Worker variable on `ai-crm-staging`:
+
+| Variable | Value |
+| --- | --- |
+| `STAGING_WHATSAPP_OPEN` | `true` (exactly; anything else, or unset, keeps WhatsApp closed) |
+
+- **What it opens:** WhatsApp messages only: paid and other invoices, proposals, the careers welcome, subscription reminders and the
+  Client Onboarding WhatsApp. A number must still be a valid 10-digit mobile number.
+- **What it does not open:** AI calls (BolifyAI), the Google Sheet automations and e-mail. They keep the tester rules.
+- **Only on staging:** it has no effect on the live Worker.
+- **The risk:** the test site's data is made up, but when someone enters a real customer's number there, a real person gets the message.
+  Turn it on for a test, then delete the variable (or set it to anything else) and save. Failed or skipped messages can be sent again from the
+  invoice's **Send again** button once the switch is on.
+- The code is `whatsappOpen()` in `server/security/stagingGuard.ts`; the tests are in `supabase/tests/staging_guard.test.ts`.
+
 ## 3. One-time setup (owner, about 1–2 hours)
 
 Do these in order. Keep every key in a password manager, never in chat or the repository.

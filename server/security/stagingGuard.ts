@@ -2,7 +2,7 @@
  * The staging guard (docs/TESTING_ENVIRONMENT.md). On the test environment (CRM_ENVIRONMENT=staging):
  *  - an e-mail reaches its recipient only when they are on AUTOMATION_TEST_RECIPIENTS; any other e-mail is redirected to the shared test
  *    inbox STAGING_CATCH_ALL_EMAIL, with the original recipient in the subject, or not sent when there is no test inbox;
- *  - a WhatsApp message or a call reaches only a number on the list;
+ *  - a WhatsApp message or a call reaches only a number on the list (unless the owner opens WhatsApp with STAGING_WHATSAPP_OPEN=true: below);
  *  - the CRM refuses to run when it is pointed at the production database (PRODUCTION_SUPABASE_HOST).
  * Outside staging every function here lets everything through, so production behaves exactly as before.
  * It fails closed: an empty list sends nothing to any phone.
@@ -35,11 +35,33 @@ export function guardEmail(to: string, subject: string, tests: { emails: Set<str
   return { action: 'REDIRECT', to: catchAll, subject: `[TEST → ${address}] ${subject}` };
 }
 
+/** The owner's opt-in (STAGING_WHATSAPP_OPEN=true on the test Worker): the test site sends WhatsApp messages to any valid 10-digit mobile number, not
+ *  only to the testers. OFF unless set to exactly "true" (never fail open on a typo), and only on staging. It opens WhatsApp ONLY: AI calls, the Google
+ *  Sheet automations and e-mail keep their own tester rules. With test data this can message real customers: use it deliberately. */
+export function whatsappOpen(env?: Env): boolean {
+  const e = envOf(env);
+  return isStaging(e) && (e.STAGING_WHATSAPP_OPEN ?? '').trim().toLowerCase() === 'true';
+}
+
+/** A WhatsApp number (guardPhone is used by the WhatsApp senders only). */
 export function guardPhone(phone: unknown, tests: { phones: Set<string> } | null, env?: Env): PhoneDecision {
   if (!isStaging(envOf(env))) return { allowed: true };
   const n = tenDigits(phone);
   if (n.length === 10 && tests?.phones.has(n)) return { allowed: true };
+  if (n.length === 10 && whatsappOpen(env)) return { allowed: true };
   return { allowed: false, detail: STAGING_NOT_RECIPIENT };
+}
+
+/** The old per-feature test mode for a WhatsApp number ("only the test recipients"): true when the sender should skip this number itself. On staging
+ *  never: guardPhone decides there (testers only, or any number when WhatsApp is open). */
+export function skipNonTesterPhone(tests: { phones: Set<string> } | null, phone: unknown, env?: Env): boolean {
+  if (!tests || isStaging(envOf(env))) return false;
+  return !tests.phones.has(tenDigits(phone));
+}
+
+/** WhatsApp message to the numbers of a customer (the onboarding webhook): every number given must be listed, or WhatsApp must be open. */
+export function guardWhatsAppPhones(phones: unknown[], tests: { phones: Set<string> } | null, env?: Env): PhoneDecision {
+  return guardPhones(phones, tests, env, true);
 }
 
 const hostOf = (url: string | undefined) => {
@@ -57,11 +79,16 @@ export function productionDatabaseRefusal(env?: Env): string | null {
 }
 
 /** Several numbers for one message (a contact phone and a WhatsApp number): every number given must be listed. */
-export function guardPhones(phones: unknown[], tests: { phones: Set<string> } | null, env?: Env): PhoneDecision {
+export function guardPhones(phones: unknown[], tests: { phones: Set<string> } | null, env?: Env, whatsapp = false): PhoneDecision {
   if (!isStaging(envOf(env))) return { allowed: true };
   const given = phones.filter(p => tenDigits(p).length > 0);
   if (!given.length) return { allowed: false, detail: STAGING_NOT_RECIPIENT };
-  for (const p of given) { const d = guardPhone(p, tests, env); if (!d.allowed) return d; }
+  // a call or a sheet is checked against the tester list only (WhatsApp being open does not open them)
+  for (const p of given) {
+    const n = tenDigits(p);
+    const ok = n.length === 10 && (!!tests?.phones.has(n) || (whatsapp && whatsappOpen(env)));
+    if (!ok) return { allowed: false, detail: STAGING_NOT_RECIPIENT };
+  }
   return { allowed: true };
 }
 
