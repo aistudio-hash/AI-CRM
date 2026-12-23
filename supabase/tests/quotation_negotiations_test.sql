@@ -11,6 +11,12 @@ reset role;
 \i supabase/migrations/20270606000100_quotation_negotiations.sql
 set session_replication_role = replica;
 delete from quotation_proposals where customer_id in (select id from customers where name = 'QN Lead');
+-- with triggers off nothing cascades: the rows of deleted proposals go too
+delete from proposal_whatsapp_dispatches w where not exists (select 1 from quotation_proposals p where p.id = w.proposal_id);
+delete from quotation_proposal_versions v where not exists (select 1 from quotation_proposals p where p.id = v.proposal_id);
+delete from quotation_proposal_responses r where not exists (select 1 from quotation_proposals p where p.id = r.proposal_id);
+delete from quotation_negotiations n where not exists (select 1 from quotation_proposals p where p.id = n.proposal_id);
+delete from quotation_negotiation_messages m where not exists (select 1 from quotation_negotiations n where n.id = m.negotiation_id);
 delete from ba_quotations where customer_id in (select id from customers where name = 'QN Lead');
 delete from customers where name = 'QN Lead';
 set session_replication_role = origin;
