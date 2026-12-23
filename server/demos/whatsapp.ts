@@ -310,14 +310,13 @@ export function whatsAppApi(env: NodeJS.ProcessEnv = process.env): WhatsAppApi |
 const META_RETRY = new Set([1, 2, 4, 80007, 130429, 131000, 131016, 131056, 133004]);
 
 /**
- * Sends the approved template through the WhatsApp API. Only a message id counts as accepted: this API also answers HTTP 200 with an error.
+ * Sends an approved template through the WhatsApp API (the demo messages, and the careers welcome: server/careers/welcomeWhatsapp.ts). Only a
+ * message id counts as accepted: this API also answers HTTP 200 with an error.
  * It has no idempotency key, so a request that timed out may have been sent and is not tried again (the BA and the Telecaller are told).
  */
-export class WhatsAppApiDemoSender implements DemoWhatsAppSender {
+export class WhatsAppApiSender {
   constructor(private readonly api: WhatsAppApi, private readonly doFetch: WebhookFetch = (u, i) => fetch(u, i), private readonly timeoutMs = 15_000) {}
-  async send(job: DemoWhatsAppJob): Promise<MessageOutcome> {
-    const refused = refusal(job);
-    if (refused) return refused;
+  protected async sendTemplate(to: string, name: string | null, language: string, parameters: string[]): Promise<MessageOutcome> {
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), this.timeoutMs);
     try {
@@ -325,11 +324,11 @@ export class WhatsAppApiDemoSender implements DemoWhatsAppSender {
         method: 'POST',
         headers: { 'content-type': 'application/json', accept: 'application/json', authorization: `Bearer ${this.api.token}` },
         body: JSON.stringify({
-          messaging_product: 'whatsapp', recipient_type: 'individual', to: job.to.slice(1), type: 'template',
+          messaging_product: 'whatsapp', recipient_type: 'individual', to: to.slice(1), type: 'template',
           template: {
-            name: job.template.name, language: { code: job.template.language },
+            name, language: { code: language },
             // WhatsApp refuses a parameter with a line break or a run of spaces
-            components: [{ type: 'body', parameters: sixParameters(job).map(v => ({ type: 'text', text: v.replace(/\s+/g, ' ') })) }]
+            components: [{ type: 'body', parameters: parameters.map(v => ({ type: 'text', text: v.replace(/\s+/g, ' ') })) }]
           }
         }),
         signal: ctl.signal
@@ -359,6 +358,12 @@ export class WhatsAppApiDemoSender implements DemoWhatsAppSender {
 
 export interface DemoWhatsAppSender {
   send(job: DemoWhatsAppJob): Promise<MessageOutcome>;
+}
+
+export class WhatsAppApiDemoSender extends WhatsAppApiSender implements DemoWhatsAppSender {
+  async send(job: DemoWhatsAppJob): Promise<MessageOutcome> {
+    return refusal(job) ?? this.sendTemplate(job.to, job.template.name, job.template.language, sixParameters(job));
+  }
 }
 
 export class WabastoreDemoSender implements DemoWhatsAppSender {
