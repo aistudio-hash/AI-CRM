@@ -29,5 +29,7 @@ export const supabase = fake;
 
 export const NotificationBell: React.FC = () => <span data-testid="bell" />;
 export const LeaveCenter: React.FC = () => null;
+// the Notification Center page needs the live notification provider: the navigation tests only check that it is the page shown
+export const NotificationsPage: React.FC = () => <div data-testid="notifications-page">Notification Center</div>;
 // the app-level notification context (the Support dashboards read the unread count from it)
 export const useNotifications = () => ({ notifications: [], unreadCount: 0, markAsRead: async () => undefined, markAllAsRead: async () => undefined, loading: false });

@@ -250,7 +250,19 @@ block in `api_integration.test.ts` and the browser test `ui_sales_motivation_adm
 
 ### Known limits (stage 5)
 
-* The push opens the CRM, not the Notification Center. A notice written by a trigger (a demo, a conversion) is pushed at the next 5-minute run, so up to 5 minutes late.
+* A notice written by a trigger (a demo, a conversion) is pushed at the next 5-minute run, so up to 5 minutes late.
 * The milestone percentages and the weekly / monthly send time (09:30) are not configurable. A person who joins mid-period gets a summary for the part they worked.
 * The reminder uses the time the run is called: if the Worker run is down for more than 3 hours after the reminder time, that day's reminder is skipped.
 * E-mail is still off; a Business Partner is still not evaluated.
+
+## Stage 6: a tapped push opens the Notification Center (no migration; service worker and two dashboards)
+
+* `public/sw.js` gives every push whose tag is `sm-<event id>` (the tag stage 5 sets, also used to read the delivery status) the address `/?open=notifications`, whatever address the server
+  sent. Tapped with the CRM closed, it opens the CRM on that address; tapped with the CRM open, it posts `open-notification-center` to the window.
+* `src/components/notifications/notificationCenterEvents.ts` reads the address (once, at the first render, before the layout cleans it) and the message. The **Telecaller** dashboard and the
+  **Business Associate / Sales Executive** dashboard (the only places a motivation notice goes) open their Notification Center page, which holds the Sales motivation section.
+* **Why by tag and not by the push address:** nothing in the database changes, so there is no migration to run, and pushes already queued by stage 5 (address `/`) open the right page too.
+  A device that still has the old service worker opens the CRM home (or Attendance, when it is already open) until its worker updates on the next page load.
+* Tests: `supabase/tests/sales_motivation_push_open.test.ts` (12 checks: the address, the message, the worker in a sandbox, other pushes unchanged), and checks in `ui_tc_navigation.test.mjs`
+  and `ui_ba_navigation.test.mjs` (address and message, Telecaller, Business Associate and Sales Executive).
+* Known limit: the page opens on the Notification Center, not on the one notice that was tapped.
