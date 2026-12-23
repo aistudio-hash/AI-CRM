@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { automationSettings } from '../automations/config.js';
 import type { MessageOutcome } from '../automations/subscriptionMessages.js';
 import { getServiceClient, hasServiceClient } from '../db/supabase.js';
-import { guardPhone } from '../security/stagingGuard.js';
+import { guardPhone, skipNonTesterPhone } from '../security/stagingGuard.js';
 
 /**
  * The careers welcome WhatsApp (docs/CAREERS_WELCOME_WHATSAPP.md): every new candidate gets one pre-approved message on the mobile number given at sign-up
@@ -67,7 +67,7 @@ export class CareerWelcomeSender {
     const s = automationSettings();
     const staging = guardPhone(job.to, s.testRecipients);
     if (!staging.allowed) return { outcome: 'SKIPPED', detail: staging.detail };
-    if (s.testRecipients && !s.testRecipients.phones.has(job.to.slice(-10))) return { outcome: 'SKIPPED', detail: 'Not sent: this number is not in AUTOMATION_TEST_RECIPIENTS.' };
+    if (skipNonTesterPhone(s.testRecipients, job.to)) return { outcome: 'SKIPPED', detail: 'Not sent: this number is not in AUTOMATION_TEST_RECIPIENTS.' };
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), this.timeoutMs);
     try {

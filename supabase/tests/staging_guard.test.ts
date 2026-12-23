@@ -3,7 +3,7 @@
  * (everyone else's go to the shared test inbox), WhatsApp messages and calls reach only listed numbers, and staging refuses to run against
  * the production database. Outside staging nothing changes.
  */
-import { isStaging, guardEmail, guardPhone, guardPhones, productionDatabaseRefusal, STAGING_NOT_RECIPIENT } from '../../server/security/stagingGuard.js';
+import { isStaging, guardEmail, guardPhone, guardPhones, guardWhatsAppPhones, whatsappOpen, skipNonTesterPhone, productionDatabaseRefusal, STAGING_NOT_RECIPIENT } from '../../server/security/stagingGuard.js';
 
 let passed = 0;
 function check(ok: unknown, label: string, extra?: unknown) {
@@ -44,5 +44,26 @@ check(productionDatabaseRefusal(db) === 'Staging is pointed at the production da
 check(productionDatabaseRefusal({ ...db, SUPABASE_URL: 'https://staging1.supabase.co' }) === null, 'staging on its own database runs');
 check(productionDatabaseRefusal({ ...db, CRM_ENVIRONMENT: 'production' }) === null, 'production is never refused');
 check(productionDatabaseRefusal({ ...db, SUPABASE_URL: '', VITE_SUPABASE_URL: 'https://abc.supabase.co' }) !== null, 'the browser-side URL fallback is checked too');
+
+
+// ---- STAGING_WHATSAPP_OPEN: the owner's opt-in to send WhatsApp to any number on the test site (off by default; WhatsApp only)
+{
+  const st = { CRM_ENVIRONMENT: 'staging' };
+  const open = { ...st, STAGING_WHATSAPP_OPEN: 'true' };
+  const testers = { phones: new Set(['9876543210']) };
+  check(whatsappOpen(st) === false && whatsappOpen({ ...st, STAGING_WHATSAPP_OPEN: 'yes' }) === false && whatsappOpen({ ...st, STAGING_WHATSAPP_OPEN: '' }) === false, 'WhatsApp is closed unless the switch is exactly "true" (a typo never opens it)');
+  check(whatsappOpen({ CRM_ENVIRONMENT: 'production', STAGING_WHATSAPP_OPEN: 'true' }) === false, 'the switch means nothing outside staging');
+  check(whatsappOpen({ ...open, STAGING_WHATSAPP_OPEN: ' TRUE ' }) === true, 'spaces and capitals still open it when the owner meant "true"');
+  check(guardPhone('9123456789', testers, st).allowed === false, 'closed: a number that is not a tester is refused');
+  check(guardPhone('+91 91234 56789', testers, open).allowed === true, 'open: any valid mobile number is allowed (country code and spaces ignored)');
+  check(guardPhone('12345', testers, open).allowed === false && guardPhone('', null, open).allowed === false, 'open: a number that is not 10 digits is still refused');
+  check(guardPhone('9123456789', null, open).allowed === true, 'open: even with no tester list');
+  check(guardWhatsAppPhones(['9123456789', '9988776655'], null, open).allowed === true && guardWhatsAppPhones(['9123456789'], null, st).allowed === false, 'the onboarding WhatsApp follows the switch');
+  check(guardPhones(['9123456789'], testers, open).allowed === false, 'AI calls and sheets are NOT opened by it (guardPhones stays testers-only)');
+  check(guardPhones(['9876543210'], testers, open).allowed === true, '... testers are still allowed there');
+  check(skipNonTesterPhone(testers, '9123456789', st) === false && skipNonTesterPhone(testers, '9123456789', open) === false, 'on staging the old per-feature check never skips (guardPhone decides)');
+  check(skipNonTesterPhone(testers, '9123456789', prod) === true && skipNonTesterPhone(testers, '9876543210', prod) === false && skipNonTesterPhone(null, '9123456789', prod) === false,
+    'outside staging the old test mode is unchanged: only the listed numbers when a list is set');
+}
 
 console.log(`=== ${passed} STAGING GUARD CHECKS PASSED ===`);

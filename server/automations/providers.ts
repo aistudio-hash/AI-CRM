@@ -6,7 +6,7 @@ import { signRequest } from '../storage/sigv4.js';
 import type { RenderedEmail } from './templates.js';
 import { classifyResend, classifySes, classifySmtp, classifyThrown, type Classified } from '../email/classify.js';
 import { providerRoute, PROVIDER_LABEL, type ProviderName } from '../email/routing.js';
-import { guardEmail, guardPhones, stagingCopies } from '../security/stagingGuard.js';
+import { guardEmail, guardWhatsAppPhones, stagingCopies } from '../security/stagingGuard.js';
 import { defaultLedger, LedgerRefusal, SENSITIVE_CATEGORIES, type BeginAnswer, type EmailApplication, type EmailCategory, type EmailContext,
   type EmailPriority, type FinishRequest, type Ledger } from '../email/ledger.js';
 
@@ -572,7 +572,7 @@ export interface WhatsAppPayload {
 }
 
 export async function postWhatsApp(s: AutomationSettings, payload: WhatsAppPayload): Promise<SendResult> {
-  const staging = guardPhones([payload.phone, payload.whatsapp_number], s.testRecipients);
+  const staging = guardWhatsAppPhones([payload.phone, payload.whatsapp_number], s.testRecipients);
   if (!staging.allowed) return { ok: false, retry: false, code: null, ref: null, detail: staging.detail };
   if (!s.whatsapp.webhookUrl) return { ok: false, retry: false, code: null, ref: null, detail: 'The WhatsApp webhook is not configured.' };
   try {
