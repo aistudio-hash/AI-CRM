@@ -15,7 +15,7 @@ It used to open the visitor's own e-mail app; now it saves the request in the CR
 `private.is_hr_leadership()`: HR Assistants, the HR Department Head and the Super Admin. HR Recruiters, other departments, clients and candidates are refused.
 
 ## Rollout
-Run `supabase/migrations/20270606000300_partner_requests.sql`. Before it is run the form asks the visitor to call instead, and the CRM page says the
+Run `supabase/migrations/20270608000200_partner_requests.sql`. Before it is run the form asks the visitor to call instead, and the CRM page says the
 database update is missing. No new environment variable is needed.
 
 ## Not in this change

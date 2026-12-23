@@ -61,7 +61,7 @@ const ReportsWorkspace: React.FC = () => {
   const [formKey, setFormKey] = useState(0);
   const [banner, setBanner] = useState('');
   // (20270328000100) Weekly Reports: the Department Head of Amuwa Design Studio (the database decides; every call is checked again)
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const dsw = useDswAccess(user?.id);
 
   const loadCtx = useCallback(() => {
@@ -146,7 +146,7 @@ const ReportsWorkspace: React.FC = () => {
 
       {tab === formTab && kind ? (
         <div className="space-y-4">
-          <DailyReportForm key={`${kind}-${formKey}`} kind={kind} reportsTo={reportsTo} visibleTo={(ctx.visibleTo ?? []).map(v => v.name)} initial={editing} onDone={onFormDone} onCancel={editing ? () => { setEditing(null); setFormKey(k => k + 1); } : undefined} />
+          <DailyReportForm key={`${kind}-${formKey}`} kind={kind} reportsTo={reportsTo} visibleTo={(ctx.visibleTo ?? []).map(v => v.name)} initial={editing} businessAssociate={profile?.salesSubRole === 'BUSINESS_ASSOCIATE'} onDone={onFormDone} onCancel={editing ? () => { setEditing(null); setFormKey(k => k + 1); } : undefined} />
           {ctx.level !== 'MEMBER' ? <MyReports reportsTo={reportsTo} reloadKey={refresh} onOpen={ctx.level === 'TEAM_LEAD' ? openOwn : openReport} onEdit={startEdit} kind={kind} /> : null}
         </div>
       ) : null}

@@ -1,3 +1,4 @@
+import { NegotiationsPanel, QuotationTabs, useNegotiations, type QuotationTab } from '../quotations/NegotiationsPanel';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, CheckCircle2, Download, Eye, FilePlus2, FileText, Globe2, Pencil, Plus, Save, Send, ShieldCheck, Sparkles, Trash2, XCircle } from 'lucide-react';
 import type { BaQuotationRow, CatalogPackage, QuotationDetail, ServicePrice } from '../../../shared/contracts';
@@ -88,26 +89,31 @@ function estimate(f: Form, catalog?: Map<string, CatalogPackage>) {
   return { per, subtotal: sub / 100, discount: disc / 100, taxable: taxable / 100, tax: tax / 100, total: (taxable + tax) / 100 };
 }
 
-export const QuotationPage: React.FC<{ go: BaNavigate; initialContactId?: string; initialQuotationId?: string }> = ({ go, initialContactId, initialQuotationId }) => {
+export const QuotationPage: React.FC<{ go: BaNavigate; initialContactId?: string; initialQuotationId?: string; negotiationFor?: string }> = ({ go, initialContactId, initialQuotationId, negotiationFor }) => {
   const [view, setView] = useState<{ kind: 'list' } | { kind: 'edit'; id: string | null; contactId: string | null }>(
     initialQuotationId ? { kind: 'edit', id: initialQuotationId, contactId: null } : initialContactId ? { kind: 'edit', id: null, contactId: initialContactId } : { kind: 'list' }
   );
   if (view.kind === 'edit') return <QuotationEditor source={baQuotationSource} id={view.id} contactId={view.contactId} onResearch={id => go('research', { contactId: id })} onClose={() => setView({ kind: 'list' })} onOpen={id => setView({ kind: 'edit', id, contactId: null })} />;
-  return <QuotationList onNew={() => setView({ kind: 'edit', id: null, contactId: null })} onOpen={id => setView({ kind: 'edit', id, contactId: null })} />;
+  return <QuotationList negotiationFor={negotiationFor} onNew={() => setView({ kind: 'edit', id: null, contactId: null })} onOpen={id => setView({ kind: 'edit', id, contactId: null })} />;
 };
 
-const QuotationList: React.FC<{ onNew: () => void; onOpen: (id: string) => void }> = ({ onNew, onOpen }) => {
-  const [rows, setRows] = useState<BaQuotationRow[] | null>(null);
+const QuotationList: React.FC<{ negotiationFor?: string; onNew: () => void; onOpen: (id: string) => void }> = ({ negotiationFor, onNew, onOpen }) => {
+  const [tab, setTab] = useState<QuotationTab>(negotiationFor ? 'negotiations' : 'all');
+  const { data: negotiations, load: recount } = useNegotiations(true);
+  const [all, setRows] = useState<BaQuotationRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const rows = all && (tab === 'all' ? all : all.filter(q => q.status === tab));
   const load = useCallback(() => { setError(null); businessAssociateApi.quotations().then(setRows, err => (setError(errorMessage(err)), setRows([]))); }, []);
   useEffect(load, [load]);
   const download = async (id: string) => { const m = await openFile(() => businessAssociateApi.quotationFile(id, 'download')); if (m) setError(m); };
   return (
     <div className="space-y-5">
       <PageTitle title="Quotation" subtitle="Build client quotations from the price list, then share them as a personalised web proposal." actions={<button type="button" className={tcBtn.primary} onClick={onNew}><Plus className="w-4 h-4" aria-hidden="true" /> New quotation</button>} />
+      <QuotationTabs tab={tab} pending={negotiations?.pending ?? 0} onSelect={setTab} />
+      {tab === 'negotiations' ? <NegotiationsPanel mine openFor={negotiationFor} onEdit={onOpen} onChanged={recount} /> : <>
       {error && <ErrorBanner message={error} onRetry={load} />}
       <Card>
-        {rows === null ? <Spinner label="Loading quotations…" /> : rows.length === 0 ? (
+        {rows === null ? <Spinner label="Loading quotations…" /> : rows.length === 0 && tab !== 'all' ? <EmptyState title="Nothing here yet">No quotation has this status.</EmptyState> : rows.length === 0 ? (
           <EmptyState title="No quotation yet">Open one of your contacts and create the first quotation.<div className="mt-4"><button type="button" className={tcBtn.primary} onClick={onNew}><Plus className="w-4 h-4" aria-hidden="true" /> New quotation</button></div></EmptyState>
         ) : (
           <div className="overflow-x-auto">
@@ -136,6 +142,7 @@ const QuotationList: React.FC<{ onNew: () => void; onOpen: (id: string) => void 
           </div>
         )}
       </Card>
+      </>}
     </div>
   );
 };

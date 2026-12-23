@@ -1,5 +1,5 @@
 -- =============================================================================
--- Business partner requests from the careers website (migration 20270606000300): only the server adds one, a double click is one request, HR is told,
+-- Business partner requests from the careers website (migration 20270608000200): only the server adds one, a double click is one request, HR is told,
 -- HR Assistants / HR head / Super Admin work the list, everyone else is refused.
 -- Runs after recruiter_workflow_test.sql (same database): reuses rr_rec1 (HR Recruiter), rr_asst (HR Assistant), tm_a (another department).
 -- =============================================================================
@@ -7,8 +7,8 @@
 \set QUIET 1
 \echo '--- Partner requests: the website asks, HR calls back, nobody else sees them'
 reset role;
-\i supabase/migrations/20270606000300_partner_requests.sql
-\i supabase/migrations/20270606000300_partner_requests.sql
+\i supabase/migrations/20270608000200_partner_requests.sql
+\i supabase/migrations/20270608000200_partner_requests.sql
 begin;
 create temp table pr (k text primary key, v jsonb) on commit drop;
 grant all on pr to authenticated, service_role;

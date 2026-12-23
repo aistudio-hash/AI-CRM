@@ -300,7 +300,7 @@ export const meetingsController = {
   saveBookingLink: (async ctx => ok(await svc(ctx).meetings.saveBookingLink(ctx.req.body))) as Handler,
   setDelegates: (async ctx => ok(await svc(ctx).meetings.setDelegates(ctx.req.body))) as Handler,
   googleStatus: (async ctx => ok(await svc(ctx).meetings.googleStatus())) as Handler,
-  googleConnect: (async ctx => { const { url, cookie } = svc(ctx).meetings.googleConnect(ctx.actor); return { ...ok({ url }), setCookie: cookie }; }) as Handler,
+  googleConnect: (async ctx => { const { url, cookie } = svc(ctx).meetings.googleConnect(ctx.actor, ctx.req.body); return { ...ok({ url }), setCookie: cookie }; }) as Handler,
   googleDisconnect: (async ctx => ok(await svc(ctx).meetings.googleDisconnect(ctx.actor))) as Handler,
   // post-meeting summaries and the CEO's Meeting Decisions (20270124000200)
   summary: (async ctx => ok(await svc(ctx).meetings.summary(ctx.params.id))) as Handler,
@@ -1216,6 +1216,16 @@ export const businessAssociateController = {
 };
 
 /** The demo pipeline (20270316000100): booking a Business Associate's demo from a lead, BA products and capacity, demo settings. */
+/** Gemini's meeting notes of the Business Associates' demos (20270608000100) */
+export const demoNotesController = {
+  list: (async ctx => ok(await svc(ctx).demoNotes.list(ctx.req.query))) as Handler,
+  get: (async ctx => ok(await svc(ctx).demoNotes.get(ctx.params.id))) as Handler,
+  save: (async ctx => ok(await svc(ctx).demoNotes.save(ctx.params.id, ctx.req.body))) as Handler,
+  sync: (async ctx => ok(await svc(ctx).demoNotes.sync(ctx.params.id))) as Handler,
+  dailyDraft: (async ctx => ok(await svc(ctx).demoNotes.dailyDraft(ctx.req.query))) as Handler,
+  forReport: (async ctx => ok(await svc(ctx).demoNotes.forReport(ctx.params.id))) as Handler
+};
+
 export const demoPipelineController = {
   // 20270419000100: allocation history, My Availability, the BA's demo board, duplicates
   allocation: (async ctx => ok(await svc(ctx).demoPipeline.allocation(ctx.params.id))) as Handler,
@@ -1289,6 +1299,10 @@ export const proposalController = {
   setRecommendations: (async ctx => ok(await svc(ctx).proposals.setRecommendations(ctx.params.id, ctx.req.body))) as Handler,
   offer: (async ctx => ok(await svc(ctx).proposals.offer(ctx.params.id))) as Handler,
   setOffer: (async ctx => ok(await svc(ctx).proposals.setOffer(ctx.params.id, ctx.req.body))) as Handler,
+  negotiations: (async ctx => ok(await svc(ctx).proposals.negotiations(ctx.req.query))) as Handler,
+  negotiation: (async ctx => ok(await svc(ctx).proposals.negotiation(ctx.params.id))) as Handler,
+  reviewNegotiation: (async ctx => ok(await svc(ctx).proposals.reviewNegotiation(ctx.params.id))) as Handler,
+  respondNegotiation: (async ctx => ok(await svc(ctx).proposals.respondNegotiation(ctx.params.id, ctx.req.body))) as Handler,
   publish: (async ctx => ok(await svc(ctx).proposals.publish(ctx.params.id))) as Handler,
   shared: (async ctx => ok(await svc(ctx).proposals.markShared(ctx.params.id))) as Handler,
   whatsapp: (async ctx => ok(await svc(ctx).proposals.whatsapp(ctx.params.id, ctx.req.body))) as Handler

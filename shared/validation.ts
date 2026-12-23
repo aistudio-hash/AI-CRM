@@ -3001,7 +3001,7 @@ export const candidateRegisterSchema = z
   .strict();
 export type CandidateRegisterInput = z.infer<typeof candidateRegisterSchema>;
 
-// --- Business partner requests from the careers website (migration 20270606000300) ---------------------------------------------------------
+// --- Business partner requests from the careers website (migration 20270608000200) ---------------------------------------------------------
 export const PARTNER_WHO = ['AGENCY', 'BUSINESS_OWNER', 'NETWORK', 'OTHER'] as const;
 export const PARTNER_WAYS = ['REFER', 'SELL_SETUP', 'NOT_SURE'] as const;
 export const PARTNER_STATUSES = ['NEW', 'CALLED', 'AGREED', 'CLOSED'] as const;
@@ -3341,6 +3341,9 @@ export const publicBookingSchema = z.object({
   website: z.string().max(200).optional()
 }).strict();
 export const publicBookingCancelSchema = z.object({ reason: optionalText(1000) }).strict();
+// the client's own demo (/book/demo/<token>, docs/DEMO_WHATSAPP.md)
+export const publicDemoSlotsQuerySchema = z.object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose a date.').refine(v => !Number.isNaN(Date.parse(v)), 'Choose a date.').optional() }).strict();
+export const publicDemoRescheduleSchema = z.object({ startsAt: isoInstant }).strict();
 export const bookingSlugSchema = z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9-]{2,62}[a-z0-9]$/, 'Unknown booking link.');
 // --- Candidate Portal abuse protection (docs/ABUSE_PROTECTION.md) ------------------------------------------------------------------------
 // POST /api/v1/candidate-auth/guard: the portal asks before a sign-in, a reset link or an application. The Turnstile token travels in the
@@ -6344,7 +6347,27 @@ export const proposalRespondSchema = z
     website: z.string().max(200).optional()
   })
   .strict()
-  .refine(r => r.kind === 'ACCEPTED' || (r.note ?? '').length >= 3, { message: 'Tell us what you would like changed.', path: ['note'] });
+  .refine(r => r.kind === 'ACCEPTED' || r.expectedPrice !== undefined || (r.note ?? '').length >= 3, { message: 'Tell us the price you expect or what you would like changed.', path: ['note'] });
+// ---- Negotiations (migration 20270607000200) ----
+export const proposalMessageSchema = z.object({ message: z.string().trim().min(2, 'Write a message.').max(2000), website: z.string().max(200).optional() }).strict();
+export const negotiationListQuerySchema = z.object({
+  mine: z.enum(['true', 'false']).default('true'),
+  status: z.enum(['NEW_REQUEST', 'UNDER_REVIEW', 'COUNTER_SENT', 'ACCEPTED', 'DECLINED']).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20)
+});
+export const negotiationRespondSchema = z
+  .object({
+    action: z.enum(['ACCEPT', 'COUNTER', 'DECLINE', 'MESSAGE']),
+    /** the revised total, GST included (a counteroffer) */
+    amount: z.coerce.number().positive('Enter the revised total in rupees.').max(1000000000).optional(),
+    message: z.string().trim().max(2000).optional(),
+    /** the last message the Business Associate saw: an answer to something older, or a second click, is refused */
+    seen: z.coerce.number().int().min(1)
+  })
+  .strict()
+  .refine(r => r.action !== 'COUNTER' || r.amount !== undefined, { message: 'Enter the revised total in rupees.', path: ['amount'] })
+  .refine(r => (r.action !== 'DECLINE' && r.action !== 'MESSAGE') || (r.message ?? '').length >= 3, { message: 'Write a message to the client.', path: ['message'] });
 // ---- Recommended services the Business Associate prices (migration 20270602000100) ----
 export const proposalRecommendationsSchema = z
   .object({
@@ -6377,12 +6400,13 @@ export const perfReportQuerySchema = z.object(perfFields).strict()
   .refine(crocReportPeriodShort, { message: `Choose at most ${CROC_REPORT_MAX_DAYS} days.`, path: ['to'] });
 export type PerfReportQuery = z.infer<typeof perfReportQuerySchema>;
 /** A PDF: one employee, one designation of a department, or the complete department */
-export const perfPdfQuerySchema = z.object({ ...perfFields, scope: z.enum(['INDIVIDUAL', 'DESIGNATION', 'DEPARTMENT'], { message: 'Choose individual, designation-wise or department.' }) }).strict()
+export const perfPdfQuerySchema = z.object({ ...perfFields, teamId: uuidSchema.optional(), scope: z.enum(['INDIVIDUAL', 'DESIGNATION', 'TEAM', 'DEPARTMENT'], { message: 'Choose individual, designation-wise, team-wise or department.' }) }).strict()
   .refine(crocReportPeriodOk, { message: 'The start date is after the end date.', path: ['from'] })
   .refine(crocReportPeriodShort, { message: `Choose at most ${CROC_REPORT_MAX_DAYS} days.`, path: ['to'] })
   .refine(v => v.scope !== 'INDIVIDUAL' || !!v.profileId, { message: 'Choose the employee.', path: ['profileId'] })
   .refine(v => v.scope === 'INDIVIDUAL' || !!v.departmentId, { message: 'Choose the department.', path: ['departmentId'] })
-  .refine(v => v.scope !== 'DESIGNATION' || !!v.designation, { message: 'Choose the designation.', path: ['designation'] });
+  .refine(v => v.scope !== 'DESIGNATION' || !!v.designation, { message: 'Choose the designation.', path: ['designation'] })
+  .refine(v => v.scope !== 'TEAM' || !!v.teamId, { message: 'Choose the team.', path: ['teamId'] });
 export type PerfPdfQuery = z.infer<typeof perfPdfQuerySchema>;
 
 // ---- HR > Daily Reports (migration 20270509000100) ----
@@ -6491,3 +6515,17 @@ export const CAREER_VOICE_MAX_BYTES = 3145728;
 export const careerVoiceUploadSchema = z.object({ size_bytes: z.number().int().min(1).max(CAREER_VOICE_MAX_BYTES) }).strict();
 export const recruiterVoiceRequestSchema = z.object({ prompt: trimmed(1000).min(10, 'Write what the candidate should say (at least 10 characters).') }).strict();
 export const recruiterVoiceReviewSchema = z.object({ action: z.enum(['PASSED', 'FAILED', 'CANCEL']), note: trimmed(1000).optional() }).strict();
+
+// ---- Demo meeting notes: Google Meet's Gemini notes of a Business Associate demo (migration 20270608000100; docs/DEMO_MEETING_NOTES.md) ----
+export const googleConnectSchema = z.object({ notes: z.boolean().default(false) }).strict();
+export const DEMO_NOTES_STATUSES = ['SCHEDULED', 'IN_PROGRESS', 'AWAITING_NOTES', 'SYNCED', 'NOTES_UNAVAILABLE', 'PERMISSION_REQUIRED', 'SYNC_FAILED'] as const;
+export const demoNotesQuerySchema = z.object({
+  status: z.enum(DEMO_NOTES_STATUSES).optional(), search: trimmed(100).optional(),
+  page: z.coerce.number().int().min(1).max(10_000).default(1), pageSize: z.coerce.number().int().min(1).max(50).default(20)
+}).strict();
+const demoNotePart = z.string().trim().max(8000, 'Write at most 8,000 characters.').optional();
+export const demoNotesContentSchema = z.object({ summary: demoNotePart, requirements: demoNotePart, discussion: demoNotePart, actionItems: demoNotePart, followUp: demoNotePart }).strict();
+export type DemoNotesContent = z.infer<typeof demoNotesContentSchema>;
+/** content null: back to the original notes */
+export const demoNotesSaveSchema = z.object({ content: demoNotesContentSchema.nullable() }).strict();
+export const demoNotesDraftQuerySchema = z.object({ date: isoDate.optional() }).strict();

@@ -49,6 +49,25 @@ Business Associate
 Amuwa Corporation
 ```
 
+**The six-variable confirmation (23 Dec 2026).** The webhook gets the five above plus `{{6}}`, the client's own reschedule link (also
+`reschedule_link`), for `DEMO_BOOKED` **and** `DEMO_RESCHEDULED`. It is never posted with five: without a link the message is FAILED with the
+reason and the BA and the Telecaller are told. Wabastore (no webhook set) still gets five. For the same wording after a move, give "Demo
+moved" the same template name in the settings and tick it approved.
+
+## The client's reschedule page (`/book/demo/<demo id>.<signature>`)
+
+Migration `20270607000100`; `server/demos/reschedule.ts`; `DemoPage` in `src/components/meetings/PublicBooking.tsx`. No login.
+
+* **The link** is unique to the demo and signed (HMAC, `MEETING_LINK_SECRET`, else `GOOGLE_TOKEN_KEY`; its own key, so a meeting link never opens
+  a demo). Changing that secret ends every link sent before. It starts with `APP_URL`.
+* **What it can do:** show the demo and move it to a free time of its **own** Business Associate (working hours, leave, holidays, other demos
+  and meetings, daily limit, Google Calendar), checked again inside the BA's locks. Not once the demo started, ended, was cancelled, or is in person.
+* **It moves the same `ba_demos` row**, so there is never a second appointment. The existing triggers do the rest: meeting and Google event,
+  the BA's and Telecaller's screens and notices, the client's e-mail, one new WhatsApp message.
+* The database functions (`demo_public_get / _slots / _reschedule`) are for the service role only.
+* **Until the migration is run the live webhook messages wait** (the Worker logs `demo whatsapp not sent` with the reason), so no client gets
+  a link that does not open. Run it before, or right after, the code is deployed.
+
 `amuwa_demo_rescheduled`, same variables: `Hi {{1}}, your demo has been moved to {{2}} at {{3}} with {{4}}. Join here: {{5}}`
 
 `amuwa_demo_cancelled`, `{{1}}` client name, `{{2}}` date and time they were told, `{{3}}` Business Associate:
@@ -86,10 +105,21 @@ not for every row of the list.
 
 ## Tests
 
-`supabase/tests/demo_whatsapp_test.sql` (database), `demo_whatsapp.test.ts` (sender), the "demo WhatsApp" block of `api_integration.test.ts`,
+`supabase/tests/demo_whatsapp_test.sql` and `demo_client_reschedule_test.sql` (database), `ui_meetings.test.mjs` (the client's page), `demo_whatsapp.test.ts` (sender), the "demo WhatsApp" block of `api_integration.test.ts`,
 `ui_demo_whatsapp.test.mjs` (screens).
 
 ## Sending through the WhatsApp automation webhook (`WHATSAPP_WEBHOOK_URL`)
+
+**Straight through the WhatsApp API (23 Dec 2026, the owner's choice).** With the secret `WhatsApp_Access_Token` and the variables
+`WHATSAPP_API_URL` and `WHATSAPP_PHONE_NUMBER_ID` (in `wrangler.jsonc` for staging) the message is sent as a WhatsApp template to
+`<WHATSAPP_API_URL>/<phone number id>/messages`, and **no webhook gets it**. The template is the one named in the settings; its name and language must
+match WhatsApp exactly. Six body variables for booked and moved, three for cancelled. Verified against the API on 23 Dec 2026: the version (`v19.0`)
+must be in the address, and an error can come with **HTTP 200**, so only a message id counts as accepted. There is no idempotency key: a request
+that times out is FAILED ("may have been sent") and never repeated. "Accepted" is not "delivered".
+
+**Own secret for demos (`APPOINTO_WHATSAPP_WEBHOOK_URL`).** `WHATSAPP_WEBHOOK_URL` is shared with the onboarding and invoice messages, so the demo
+confirmations use the Worker secret `APPOINTO_WHATSAPP_WEBHOOK_URL` when it is set (https), before `business` and `WHATSAPP_WEBHOOK_URL`. One
+webhook only: a booking is never posted to two.
 
 When the server has `WHATSAPP_WEBHOOK_URL` (https; set as a Worker secret, never in code), each demo message is **POSTed as JSON to that
 webhook** instead of Wabastore, and the automation behind it sends the WhatsApp. Never both: one message per booking.
@@ -112,7 +142,8 @@ webhook** instead of Wabastore, and the automation behind it sends the WhatsApp.
   "company": "", "demo_date": "15 Dec 2026", "demo_time": "03:00 PM", "demo_end_time": "03:45 PM", "demo_timezone": "Asia/Kolkata",
   "meet_link": "https://meet.google.com/... (empty when cancelled)", "ba_name": "", "requested_by": "",
   "request_source": "TELECALLER | SALES_EXECUTIVE | BUSINESS_ASSOCIATE | OTHER", "service": "",
-  "template_name": "demo_confirmation_ba", "template_language": "en", "template_parameters": ["name", "date", "time", "BA", "link"],
+  "template_name": "demo_confirmation_ba", "template_language": "en", "template_parameters": ["name", "date", "time", "BA", "link", "reschedule link"],
+  "reschedule_link": "https://<APP_URL>/book/demo/<demo id>.<signature>",
   "event": "demo.booked", "eventId": "<message id>", "idempotencyKey": "demo-whatsapp:<message id>", "attempt": 1, "sentAt": "<ISO>",
   "customer": { "name": "", "company": "", "phone": "+91XXXXXXXXXX", "email": null },
   "appointment": { "demoId": "", "status": "SCHEDULED", "mode": "ONLINE", "service": "", "serviceName": "", "startsAt": "<ISO>", "endsAt": "<ISO>",
@@ -165,8 +196,9 @@ configuration and the data of that environment first. Read-only checks (Supabase
 | 3 | The BA has connected Google, and the Worker has `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_TOKEN_KEY` | `select status from google_calendar_connections where profile_id = '<the BA>';` must be CONNECTED. Without it the meeting is `NOT_CONNECTED` and has no link |
 | 4 | The demo is **online**, scheduled, in the future, and the meeting has its link | `select google_sync_status, google_sync_error, meet_link is not null from meetings where source_type = 'ba_demo' and source_id = '<the demo>';` |
 | 5 | The client has a valid Indian mobile number | the dispatch row is SKIPPED with `NO_VALID_NUMBER` |
-| 6 | The Worker: `WHATSAPP_WEBHOOK_URL` is set (https; a Worker secret), the mode is live (`AUTOMATION_MODE_DEMO_WHATSAPP` or `AUTOMATION_MODE`), and on the test site `AUTOMATION_TEST_RECIPIENTS` lists the number (an empty list sends nothing to any phone) | Super Admin › Automations › Demo WhatsApp shows the server's mode and sender in words (`demoWhatsAppDelivery`) |
-| 7 | Something runs the sender: right after a booking (the API route kicks the Google sync, then the WhatsApp run) and the daily dispatch (09:00 and 10:30 IST). The 5-minute cron runs reminders only | `select status, kind, attempts, response_code, detail, created_at from demo_whatsapp_dispatches order by created_at desc limit 10;` |
+| 6 | Migration `20270607000100` is run and the Worker has `MEETING_LINK_SECRET` (or `GOOGLE_TOKEN_KEY`), 32+ characters | `select to_regprocedure('public.demo_public_get(uuid)');` must be non-null; a missing secret is a FAILED row that says so |
+| 6b | The Worker: `WhatsApp_Access_Token` with its two variables, or `APPOINTO_WHATSAPP_WEBHOOK_URL` (or `business`, or `WHATSAPP_WEBHOOK_URL`) is set (https; a Worker secret), the mode is live (`AUTOMATION_MODE_DEMO_WHATSAPP` or `AUTOMATION_MODE`), and on the test site `AUTOMATION_TEST_RECIPIENTS` lists the number (an empty list sends nothing to any phone) | Super Admin › Automations › Demo WhatsApp shows the server's mode and sender in words (`demoWhatsAppDelivery`) |
+| 7 | Something runs the sender: right after a booking (the API route kicks the Google sync, then the WhatsApp run), the 5-minute cron (since 23 Dec 2026; before, a Meet link that came late or a retry waited for the next morning) and the daily dispatch | `select status, kind, attempts, response_code, detail, created_at from demo_whatsapp_dispatches order by created_at desc limit 10;` |
 
 What the dispatch's `status` says: no row = gates 1 to 4 (the message was never queued); `PENDING` = waiting for a run (gate 7) or for an approved
 template (gate 2); `DRY_RUN` = the mode is not live (gate 6); `SKIPPED` + `detail` = the reason; `RETRY` / `FAILED` + `response_code` = the webhook's

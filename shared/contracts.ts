@@ -6482,6 +6482,24 @@ export interface PublicBookingResult {
   manageUrl: string | null;
 }
 
+/** A client's own demo behind their private link (/book/demo/<token>). blockedReason: why it cannot be moved online now. */
+export interface PublicDemoView {
+  clientName: string;
+  company: string | null;
+  service: string | null;
+  baName: string | null;
+  startsAt: string;
+  endsAt: string;
+  timezone: string;
+  status: string;
+  meetLink: string | null;
+  blockedReason: string | null;
+  /** The last date offered, in `timezone`. */
+  lastDay: string;
+}
+/** Free start times on `day` (without a day asked: the first day that has any; null when none has). */
+export interface PublicDemoSlots { day: string | null; slots: string[] }
+
 export interface PublicBookingView {
   id: string;
   reference: string;
@@ -10992,7 +11010,7 @@ export interface RecruiterTalentPool {
   kindCounts?: Record<TalentKind | 'NONE', number>;
 }
 
-// Business partner requests from the careers website (migration 20270606000300)
+// Business partner requests from the careers website (migration 20270608000200)
 // ---------------------------------------------------------------------------
 export type PartnerRequestStatus = 'NEW' | 'CALLED' | 'AGREED' | 'CLOSED';
 export interface PartnerRequest {
@@ -11164,6 +11182,9 @@ export interface PublicProposal {
   offers?: ProposalOffer[];
   /** the Business Associate's offer while it lasts (20270604000300; absent before it, null after its deadline): which quotation lines take it, in order */
   offer?: { pct: number; until: string; lines: boolean[] } | null;
+  /** the price agreed for this version (20270607000200): a counteroffer or an accepted request; it replaces the offer. `addons` are included in it */
+  negotiated?: { total: number; was: number; saving: number; taxable: number; tax: number; kind: 'COUNTER' | 'ACCEPT'; addons: { service: string; plan: string | null; price: number; gst: number }[] } | null;
+  negotiation?: PublicNegotiation | null;
   expired: false;
   response: ProposalResponse;
   respondedAt: string | null;
@@ -11216,7 +11237,35 @@ export interface PublicProposalExpired {
   theme: ProposalTheme | null;
   associate: PublicProposal['associate'];
 }
-export interface PublicProposalAnswer { response: ProposalResponse; version: number; respondedAt: string }
+export interface PublicProposalAnswer { response: ProposalResponse; version: number; respondedAt: string; negotiation?: PublicNegotiation | null }
+// ---- Negotiations (migration 20270607000200) ----
+export type NegotiationStatus = 'NEW_REQUEST' | 'UNDER_REVIEW' | 'COUNTER_SENT' | 'ACCEPTED' | 'DECLINED';
+export interface NegotiationMessage {
+  seq: number; side: 'CLIENT' | 'ASSOCIATE'; kind: 'REQUEST' | 'MESSAGE' | 'COUNTER' | 'ACCEPT' | 'DECLINE' | 'REVISION' | 'CLIENT_ACCEPT';
+  amount: number | null; body: string | null; version: number; at: string; author: string | null;
+}
+/** The conversation as the client sees it. */
+export interface PublicNegotiation { status: NegotiationStatus; closed: boolean; expectedAmount: number | null; agreedAmount: number | null; messages: NegotiationMessage[] }
+export interface Negotiation {
+  id: string; proposalId: string; quotationId: string | null; quotationNo: string; version: number; token: string;
+  status: NegotiationStatus;
+  /** the client accepted the proposal */
+  closed: boolean; expired: boolean; expiresAt: string;
+  expectedAmount: number | null; agreedAmount: number | null; message: string | null;
+  addons: { service: string; plan: string | null; price: number; gst: number }[];
+  client: { name: string; company: string | null; phone: string | null } | null;
+  requestedAt: string; updatedAt: string; isMine: boolean; lastSeq: number;
+  /** the quotation; with the services the client added (`quoted`); what the client can pay today; the lowest total the approved limits allow */
+  quotationTotal: number; quoted: number; payable: number; lowest: number;
+  offerPct: number | null; offerUntil: string | null; negotiated: number | null;
+}
+export interface NegotiationDetail extends Negotiation {
+  messages: NegotiationMessage[];
+  items: { name: string; plan: string | null; quantity: number; unitPrice: number; discountPct: number; total: number }[];
+  versions: { version: number; revision: number; total: number; agreed: boolean; publishedAt: string }[];
+  whatsapp: { status: string; detail: string | null; recipient: string | null; updatedAt: string } | null;
+}
+export interface NegotiationList { total: number; pending: number; items: Negotiation[] }
 import type { PerfDesignation } from './performanceMetrics.js';
 // ---- Employee Performance reports (migration 20270507000100) ----
 export interface PerfEmployee {
@@ -11235,10 +11284,15 @@ export interface PerfReport {
   caller: { id: string; name: string }; hasData: boolean; sections: PerfSection[];
   /** per department: proposals and money counted ONCE even when credited to both a Business Associate and a Sales Executive */
   departments: { departmentId: string; departmentName: string; once: { proposalsSent: number; amountProposed: number; amountReceived: number } }[];
+  /** the Business Associates' demo meetings (20270608000100): absent before that migration, null when they could not be read */
+  demoMeetings?: PerfDemoMeetings | null;
+  /** set when the report was narrowed to one team (the team-wise PDF) */
+  teamName?: string;
 }
 export interface PerfOptions {
   departments: { id: string; name: string }[];
-  employees: { id: string; name: string; departmentId: string; designation: PerfDesignation }[];
+  /** the team: absent before migration 20270608000100 */
+  employees: { id: string; name: string; departmentId: string; designation: PerfDesignation; teamId?: string; teamName?: string }[];
 }
 
 // ---- HR: Sync All Employee Data and Daily Reports (migration 20270509000100) ----
@@ -11308,3 +11362,35 @@ export interface CandidateVoiceUpload {
   test: CandidateVoiceTest; bucket: string; path: string; provider: 'SUPABASE' | 'R2'; token?: string;
   upload?: { url: string; headers: Record<string, string> };
 }
+
+// ---- Demo meeting notes (migration 20270608000100; docs/DEMO_MEETING_NOTES.md) ----
+export type DemoNotesStatus = 'SCHEDULED' | 'IN_PROGRESS' | 'AWAITING_NOTES' | 'SYNCED' | 'NOTES_UNAVAILABLE' | 'PERMISSION_REQUIRED' | 'SYNC_FAILED';
+export interface DemoMeeting {
+  demoId: string; contactId: string; leadId: string; clientName: string | null; businessName: string | null; service: string | null;
+  scheduledStart: string; scheduledEnd: string; mode: 'ONLINE' | 'IN_PERSON'; demoStatus: string;
+  /** from Google's own record of the meeting; null when Google has none */
+  actualStart: string | null; actualEnd: string | null; durationSeconds: number | null;
+  businessAssociate: { id: string; name: string } | null;
+  /** the Business Associate's version of each part when they changed it, else the original's */
+  summary: string | null; requirements: string | null; discussion?: string | null; actionItems: string | null; followUp: string | null;
+  nextFollowUp: string | null; quotation: { quotationNo: string; status: string; sentAt: string | null } | null;
+  source: 'GEMINI' | 'MANUAL' | null; edited: boolean; documentUrl?: string | null;
+  syncStatus: DemoNotesStatus; syncNote: string | null; lastSyncAt: string | null; nextCheckAt: string | null; autoNotes: 'ON' | 'FAILED' | null;
+}
+export interface DemoMeetingList {
+  total: number; page: number; pageSize: number; items: DemoMeeting[];
+  /** what the signed-in person's own Google connection allows */
+  google: 'READY' | 'NEEDS_PERMISSION' | 'NOT_CONNECTED';
+}
+export interface DemoMeetingDetail extends DemoMeeting {
+  canEdit: boolean; originalText: string | null;
+  original: Partial<Record<'summary' | 'requirements' | 'discussion' | 'actionItems' | 'followUp', string | null>> | null;
+  documents: { conferenceRecordId: string; smartNoteId: string; documentId: string; url: string | null }[];
+  editedAt: string | null; editedBy: string | null;
+}
+/** One day of a Business Associate, from the records; null for anybody else. Clients are named by business, else by person. */
+export interface BaDailyFacts {
+  date: string; demos: DemoMeeting[]; outcomeToRecord: string[]; quotationsPrepared: string[]; quotationsSent: string[]; followUpsDone: string[];
+  quotationsToPrepare: string[]; quotationsToSend: string[]; followUps: { client: string; date: string }[]; negotiations: string[];
+}
+export interface PerfDemoMeetings { total: number; items: DemoMeeting[] }
