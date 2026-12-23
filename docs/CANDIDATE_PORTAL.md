@@ -100,6 +100,27 @@ Asked in the hiring meeting: a candidate should be told what happened, not only 
 (`server/automations/careerDispatcher.ts`) now has its own words for each career event that is e-mailed: application received, online test sent,
 status changed, interview booked or changed, document asked for or reviewed, offer updated, training set up, training test ready, placement
 approved. Each says what happened and what to do, links to the right page of the careers website when `CAREERS_SITE_URL` is set (otherwise it
-asks to sign in), is signed "HR Recruitment Team, Amuwa Corporation" and says it was sent automatically. No name, result, score, reason or date
-is put in any message: those are read in the portal after signing in. An event without its own words keeps the general note; the talent pool
-alert is unchanged. Code only: no migration, the mail job already carries the event kind. Tests: `supabase/tests/talent_pool_mail.test.ts`.
+asks to sign in), is signed "HR Recruitment Team, Amuwa Corporation" and says it was sent automatically. No result, score, reason or date
+is put in any message (the first name and the role are, since `20270606000200`): those are read in the portal after signing in. An event without its own words keeps the general note; the talent pool
+alert is unchanged. No migration for the words: the mail job already carries the event kind. Tests: `supabase/tests/talent_pool_mail.test.ts`.
+
+## An e-mail for every step (23 Dec 2026)
+
+Migration `20270606000200_career_step_emails.sql` completes the list, so a candidate is told by e-mail from sign-up and the first screening to the decision:
+
+| Step | E-mail | Event |
+| --- | --- | --- |
+| Signed up | Welcome to Amuwa Careers (once per account, on the first signed-in request) | `CAREER_WELCOME` (not shown in the portal's updates) |
+| Applied | We have received your application | `CAREER_APPLICATION_SUBMITTED` |
+| Screening started, or resumed | Your application is being reviewed | `CAREER_STAGE_CHANGED` / `SCREENING` |
+| Put on hold | Your application is on hold | `CAREER_STAGE_CHANGED` / `ON_HOLD` |
+| Online test | You have an online test to take; We have received your online test | `CAREER_TEST_INVITED`, `CAREER_TEST_SUBMITTED` |
+| Voice test | You have a voice test to record; We have received your voice recording | `CAREER_VOICE_TEST_REQUESTED`, `CAREER_VOICE_TEST_SUBMITTED` |
+| Interview | Please confirm a time; booked; cancelled; thank you for attending | `CAREER_INTERVIEW_UPDATED` / its status |
+| Selected or not selected | the decision letter, never a second e-mail | `recruitment_decision_emails` ([HR_RECRUITER.md](HR_RECRUITER.md)) |
+| Offer, documents, training, placement | as before | |
+
+`career_mail_claim` returns the stage or interview status as `step`, the candidate's `name` and the `role` applied for; `careerMailContent` uses the
+words of `KIND:STEP`, then of `KIND`, greets by first name and names the role. The name is typed at sign-up with an unverified address, so only a
+plain first name is ever used (`greeting`); anything else becomes "Dear candidate". Results,
+scores, reasons and notes are still never put in an e-mail. Not e-mailed: a scheduled HR call (it is not a career event).
