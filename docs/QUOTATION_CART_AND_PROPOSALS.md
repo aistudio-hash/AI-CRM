@@ -477,6 +477,21 @@ library was added: WebGL, canvas 2D, CSS and the Web Animations API.
 * Tests: `supabase/tests/ui_proposal_site.test.mjs` (nothing over the page, the scene drawn, the confirmation, the wrapped offer and its
   figures, the live countdown, reduced motion, nothing fixed to the screen in the preview).
 
+## Compact premium layout (December 2026, no migration)
+
+Same content, data and rules; less height and one personality per trade. Where an earlier section describes sizes or cards differently, this one is right.
+
+* **Type scale:** business name 22-24 px on a phone and 28-32 px on a desktop (the smaller for names over 30 letters), section titles 19 / 22 px, text
+  13-15 px, weights up to 600, no uppercase labels. `nameSize` and `H2` in `PublicProposalPage.tsx`.
+* **Hero:** the owner's rule is minimal: a slim bar (Amuwa logo and name, quotation reference), the business name, and its place and trade. No introduction,
+  counts, button, card or date; do not add any. The trade's animated background stays, with its emblem (`ProposalEmblem.tsx`) from 640 px up.
+* **Research:** four cards side by side on a desktop; on a phone one card whose rows open and close, the first open.
+* **Problem to solution:** one slim row each, joined by a line with a travelling light (a rail down the left on a phone).
+* **Quotation:** one receipt (items left, amounts right). The quotation's date and validity are under the items, the offer's deadline in the closing band and the popup.
+* **Themes:** the palettes follow the owner's brief. `pageTheme` (`proposalPalette.ts`) adds automobile and hospitality **in the page only**: the server's
+  `theme.ts` has no preset for them, so they are recognised from the category and the name it sends.
+* `ui_proposal_site.test.mjs` checks sizes, hero height, overlaps, touch height and sideways scroll at 320, 375, 390, 430, 768 and 1280 px.
+
 ## Negotiations (20270607000200)
 
 One conversation per proposal (`quotation_negotiations`, `quotation_negotiation_messages`; nothing in it is changed or deleted).
