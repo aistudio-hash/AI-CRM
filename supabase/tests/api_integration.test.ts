@@ -20115,8 +20115,9 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(q.status === 201 && JSON.stringify(q.json.data) === '{"received":true}', 'partner requests: a visitor without an account sends one, and learns nothing but that it was received', q);
   q = await send(good);
   check(q.status === 201 && Number((await db.query(`select count(*)::int as n from partner_requests where mobile='9876501234'`)).rows[0].n) === 1, 'partner requests: a double click is one request', q);
-  check((await send({ ...good, mobile: '12345' })).status === 422, 'partner requests: a mobile number that is not real is refused');
-  check((await send({ ...good, status: 'AGREED' })).status === 422, 'partner requests: no field beyond the form is accepted');
+  // without the e-mail: one address may be used 3 times a day, and that limit answers first
+  check((await send({ ...good, email: null, mobile: '12345' })).status === 422, 'partner requests: a mobile number that is not real is refused');
+  check((await send({ ...good, email: null, status: 'AGREED' })).status === 422, 'partner requests: no field beyond the form is accepted');
   q = await api('rasst', 'GET', '/recruiter/partner-requests?status=NEW&q=partner%20test');
   const row = q.json.data?.items?.[0];
   check(q.status === 200 && q.json.data.total === 1 && row.mobile === '9876501234' && row.city === 'Pune' && q.json.data.counts.NEW === 1, 'partner requests: the HR Assistant sees it', q);
