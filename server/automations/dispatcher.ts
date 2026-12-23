@@ -9,7 +9,7 @@ import { decryptSecret } from './secrets.js';
 import { AuthAdminRepository } from '../repositories/AuthAdminRepository.js';
 import { renderAccountsEmail, renderEmail } from './templates.js';
 import { financeMailQuietly } from './financeDispatcher.js';
-import { skipNonTester } from '../security/stagingGuard.js';
+import { skipNonTester, skipNonTesterPhone } from '../security/stagingGuard.js';
 
 /**
  * Sends the queued onboarding messages (automation_jobs). The database queues
@@ -302,7 +302,7 @@ export async function processJob(staffSettings: AutomationSettings, job: Claimed
   const full = '91' + phone10;
   const status = whatsappStatus(job.stage);
   if (!live) return { outcome: 'SKIPPED', detail: `Dry run – not sent: "${status}" WhatsApp to ${maskPhone(full)}`, recipient: full };
-  if (s.testRecipients && !s.testRecipients.phones.has(phone10)) {
+  if (skipNonTesterPhone(s.testRecipients, phone10)) {
     return { outcome: 'SKIPPED', detail: `Test mode – ${maskPhone(full)} is not a test recipient`, recipient: full };
   }
   const r = await postWhatsApp(s, {
