@@ -430,3 +430,9 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
   a `performance.now()` taken just before the loop was started. `dt = now - last` is then negative on the first frame; one canvas scene computed a
   radius from the running time, `arc()` threw on the negative radius and the loop never scheduled its next frame, so that industry's scene stayed
   blank. Clamp the step (`Math.max(0, …)`), in `src/components/quotations/proposalFx.ts`.
+
+### L-43 A PL/pgSQL function creates without its columns, so a skipped migration fails only on one path (verified, scratch database)
+* The body of a PL/pgSQL function is not checked against the tables when it is created. On a database where `20270528000100` had not been run, the later
+  `proposal_public_answer` is created without a complaint; plain answers work (another function), and a negotiation with a price fails at run time with
+  `42703 column ... does not exist`, shown to the client as "Something went wrong". A migration whose functions depend on an earlier one's columns
+  repeats their `add column if not exists`.

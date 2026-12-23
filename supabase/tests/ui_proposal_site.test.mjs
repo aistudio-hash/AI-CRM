@@ -118,10 +118,13 @@ try {
     'the offer screen: original value, additional charges, no discount unless approved, and Accept & Proceed to Payment', bd);
   check(!/%\s*off|countdown|hurry|limited time/i.test(await dlg.innerText()), 'no invented discount, deadline or countdown');
   await dlg.getByRole('button', { name: 'Negotiate' }).click();
+  await page.getByLabel(/price you expect/).fill('4000');
+  await page.getByRole('button', { name: 'Submit negotiation request' }).click();
+  check(await page.getByText(/Your price is already ₹3,540/).isVisible() && answers.length === 0, 'an expected price that is not lower is questioned before anything is sent');
   await page.getByLabel(/price you expect/).fill('3000');
   await page.getByLabel(/What would you like changed/).fill('Please include setup');
-  await page.getByRole('button', { name: /Send to Asha Patil/ }).click();
-  await page.getByText(/we received your request/).waitFor();
+  await page.getByRole('button', { name: 'Submit negotiation request' }).click();
+  await page.getByText('Negotiation request submitted successfully! Your Business Associate will review your request and get back to you shortly.').waitFor();
   const a = answers[0] ?? {};
   check(a.kind === 'CHANGES_REQUESTED' && JSON.stringify(a.addons) === '[1]' && a.expectedPrice === 3000 && a.note === 'Please include setup' && !('price' in a) && !('total' in a), 'the negotiation sends the chosen service keys and the expected price, never a price or total', a);
   check(errors.length === 0, 'no page errors', errors);
@@ -183,6 +186,47 @@ try {
   check(await op.getByRole('dialog', { name: 'Your offer' }).isVisible() && await op.getByText(/% off/).count() === 0 && await op.getByRole('button', { name: 'Reveal Your Offer' }).count() === 0 && await op.getByRole('timer').count() === 0,
     'after its deadline no offer is shown: nothing wrapped, no countdown');
   await op.close();
+
+  // 20270606000100: a negotiation. The request is confirmed only when the server saved it; the counteroffer replaces the price on the same link; messages; accept
+  const nego = await seen(await browser.newPage({ viewport: { width: 390, height: 844 } }));
+  const nposts = []; let fail = true; let state = {};
+  const msg = (seq, side, kind, amount, body) => ({ seq, side, kind, amount, body, version: 1, at: '2026-12-23T06:00:00Z', author: side === 'ASSOCIATE' ? 'Asha Patil' : null });
+  await nego.route('**/api/v1/public/proposals/**', route => {
+    const req = route.request(); const send = (status, body) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+    if (req.method() === 'GET') return send(200, { success: true, data: snapshot(state) });
+    const b = req.postDataJSON(); nposts.push([req.url().split('/').pop(), b]);
+    if (fail) return send(500, { success: false, error: { code: 'INTERNAL', message: 'Something went wrong. Please try again.' } });
+    if (req.url().endsWith('/message')) return send(200, { success: true, data: { ...state.negotiation, messages: [...state.negotiation.messages, msg(9, 'CLIENT', 'MESSAGE', null, b.message)] } });
+    return send(200, { success: true, data: { response: b.kind, version: b.version, respondedAt: '2026-12-23T06:00:00Z', negotiation: { status: 'NEW_REQUEST', closed: false, expectedAmount: 2000, agreedAmount: null, messages: [msg(1, 'CLIENT', 'REQUEST', 2000, null)] } } });
+  });
+  await nego.goto(`${base}/?t=${'N'.repeat(40)}`);
+  await nego.getByRole('button', { name: 'Negotiate quotation' }).click();
+  await nego.getByLabel(/price you expect/).fill('2000');
+  await nego.getByRole('button', { name: 'Submit negotiation request' }).click();
+  await nego.getByRole('alert').waitFor();
+  check(await nego.getByText(/submitted successfully/).count() === 0 && await nego.getByLabel(/price you expect/).inputValue() === '2000', 'a request the server did not save is never called submitted, and what was typed stays');
+  fail = false;
+  await nego.getByRole('button', { name: 'Submit negotiation request' }).click();
+  await nego.getByText(/Negotiation request submitted successfully!/).waitFor();
+  check(nposts[1][1].expectedPrice === 2000 && !('note' in nposts[1][1]) && await nego.getByTestId('conversation').getByText('Requested a new price: ₹2,000.00').isVisible(), 'a price alone is enough; it opens the conversation', nposts[1]);
+  state = { version: 2, negotiated: { total: 2124, was: 2360, saving: 236, taxable: 1800, tax: 324, kind: 'COUNTER', addons: [] },
+    negotiation: { status: 'COUNTER_SENT', closed: false, expectedAmount: 2000, agreedAmount: 2124, messages: [msg(1, 'CLIENT', 'REQUEST', 2000, null), msg(2, 'ASSOCIATE', 'COUNTER', 2124, 'Our best for the monthly plan')] } };
+  await nego.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await nego.getByText('Our best for the monthly plan').waitFor();
+  await nego.waitForFunction(() => document.querySelector('[data-testid="quote-total"]')?.textContent?.includes('2,124'), null, { timeout: 5000 });
+  check((await nego.getByTestId('quote-summary').innerText()).includes('236') && (await nego.getByTestId('cart-dock').innerText()).includes('negotiated'), 'back on the page, the counteroffer is the new price: ₹2,124, with what it saves');
+  await nego.getByLabel(/Write to Asha Patil/).fill('Is setup included?');
+  await nego.getByRole('button', { name: 'Send message' }).click();
+  await nego.getByTestId('conversation').getByText('Is setup included?').waitFor();
+  check(!(await nego.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)), 'the client writes back; nothing scrolls sideways at 390 px');
+  if (process.env.SHOT_DIR) await nego.locator('#answer').screenshot({ path: path.join(process.env.SHOT_DIR, 'client-conversation.png') });
+  await nego.getByRole('button', { name: 'View Your Offer', exact: true }).last().click();
+  check(/Negotiated discount incl\. GST\s*− ₹236/.test(await nego.getByRole('dialog', { name: 'Your negotiated price' }).innerText()), 'the pop-up shows the negotiated price, not a percentage offer');
+  await nego.getByRole('button', { name: 'Accept & Proceed to Payment' }).last().click();
+  await nego.getByRole('button', { name: 'Confirm acceptance' }).click();
+  await nego.getByText(/You accepted this proposal/).waitFor();
+  check(nposts.at(-1)[1].version === 2 && nposts.at(-1)[1].kind === 'ACCEPTED' && !('total' in nposts.at(-1)[1]), 'accepting answers the version of the counteroffer and sends no amount', nposts.at(-1));
+  await nego.close();
 
   // the opening: once per browser tab, over the page (which is already there underneath), lifted by a tap
   const first = await browser.newPage({ viewport: { width: 390, height: 844 } });
@@ -274,7 +318,7 @@ try {
   check(await phone.getByText(/Use Request Price/).isVisible(), 'the recommendations explain that the price is on request');
   await urecs.getByRole('button', { name: 'Request price for AI Website' }).click();
   check((await phone.locator('textarea').inputValue()).includes('Please share the price for AI Website.'), 'Request Price opens the message to the Business Associate with the service named');
-  await phone.getByRole('button', { name: /Send to Asha Patil/ }).click();
+  await phone.getByRole('button', { name: 'Submit negotiation request' }).click();
   await phone.waitForTimeout(300);
   check(posted.length === 1 && posted[0].kind === 'CHANGES_REQUESTED' && posted[0].note.includes('AI Website') && (posted[0].addons ?? []).length === 0, 'the price request reaches the Business Associate as a request, with nothing added', posted);
   // the Business Associate's selling price: the same service is added to the cart and the total updates

@@ -11,6 +11,7 @@ import { openWorkUpdate } from '../tasks/workUpdateEvents';
 import { openBugs } from '../bugs/bugEvents';
 import { openNotice } from '../notices/noticeEvents';
 import { openWallet, openWalletAdmin } from '../wallet/walletEvents';
+import { NEGOTIATION_NOTIFICATIONS, openNegotiation } from '../quotations/negotiationShared';
 import { openSync, syncTargetOf } from '../business-associate/syncEvents';
 
 /** Other screens (a notification) can open the Raise an Issue page on one of the employee's own issues or meeting requests. */
@@ -106,6 +107,8 @@ export function openFromNotification(n: { type: string; entityType: string | nul
   if (n.entityType === 'attendance_late') { openAttendance('team'); return true; }
   // any task notification (assigned, an update requested / submitted, blocked, completed) opens the Task page that shows it, on that task
   if (n.entityType === 'work_task') { openWorkUpdate({ taskId: n.entityId ?? undefined }); return true; }
+  // a client's negotiation, message or acceptance on a proposal: the Negotiations tab, on that quotation
+  if (NEGOTIATION_NOTIFICATIONS.includes(n.type) && n.entityType === 'ba_quotation' && n.entityId) { openNegotiation(n.entityId); return true; }
   // a meeting (a request, an approval, a move, a cancellation, a reminder) opens Meetings on it
   if (n.entityType === 'meeting') { openMeeting(n.entityId ?? undefined); return true; }
   // confirmation / internship reviews (20270312000100): the review opens over the current dashboard

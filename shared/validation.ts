@@ -6322,7 +6322,27 @@ export const proposalRespondSchema = z
     website: z.string().max(200).optional()
   })
   .strict()
-  .refine(r => r.kind === 'ACCEPTED' || (r.note ?? '').length >= 3, { message: 'Tell us what you would like changed.', path: ['note'] });
+  .refine(r => r.kind === 'ACCEPTED' || r.expectedPrice !== undefined || (r.note ?? '').length >= 3, { message: 'Tell us the price you expect or what you would like changed.', path: ['note'] });
+// ---- Negotiations (migration 20270606000100) ----
+export const proposalMessageSchema = z.object({ message: z.string().trim().min(2, 'Write a message.').max(2000), website: z.string().max(200).optional() }).strict();
+export const negotiationListQuerySchema = z.object({
+  mine: z.enum(['true', 'false']).default('true'),
+  status: z.enum(['NEW_REQUEST', 'UNDER_REVIEW', 'COUNTER_SENT', 'ACCEPTED', 'DECLINED']).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20)
+});
+export const negotiationRespondSchema = z
+  .object({
+    action: z.enum(['ACCEPT', 'COUNTER', 'DECLINE', 'MESSAGE']),
+    /** the revised total, GST included (a counteroffer) */
+    amount: z.coerce.number().positive('Enter the revised total in rupees.').max(1000000000).optional(),
+    message: z.string().trim().max(2000).optional(),
+    /** the last message the Business Associate saw: an answer to something older, or a second click, is refused */
+    seen: z.coerce.number().int().min(1)
+  })
+  .strict()
+  .refine(r => r.action !== 'COUNTER' || r.amount !== undefined, { message: 'Enter the revised total in rupees.', path: ['amount'] })
+  .refine(r => (r.action !== 'DECLINE' && r.action !== 'MESSAGE') || (r.message ?? '').length >= 3, { message: 'Write a message to the client.', path: ['message'] });
 // ---- Recommended services the Business Associate prices (migration 20270602000100) ----
 export const proposalRecommendationsSchema = z
   .object({

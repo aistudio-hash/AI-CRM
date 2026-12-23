@@ -51,7 +51,7 @@ import { runSubscriptionReminders } from './automations/subscriptionReminders.js
 import { bolifyCallResult, bolifySender } from './automations/bolify.js';
 import { runAllSubscriptionMessages } from './automations/subscriptionMessages.js';
 import { applyDeliveryReport, normalizeProviderStatus, runInvoiceWhatsApp } from './invoices/whatsapp.js';
-import { answerProposal, viewProposal } from './proposals/public.js';
+import { answerProposal, messageProposal, viewProposal } from './proposals/public.js';
 import { applyProposalDeliveryReport, runProposalWhatsApp } from './proposals/whatsapp.js';
 import { careerWelcomeQuietly, runCareerWelcomeWhatsApp } from './careers/welcomeWhatsapp.js';
 import { applyLeadDeliveryReport, assignsLeads, leadWhatsAppQuietly, runLeadWhatsApp } from './leads/whatsapp.js';
@@ -597,6 +597,16 @@ app.post('/public/proposals/:token/respond', async c => {
     'shared'
   );
   return c.json(ok(await answerProposal(c.req.param('token'), await readJson(c))));
+});
+app.post('/public/proposals/:token/message', async c => {
+  await enforce(
+    [
+      { key: `proposal-message:ip:${clientIp(c)}`, limit: limitOf('BOOKING_MANAGE_PER_IP_15MIN'), window: 900 },
+      { key: `proposal-message:token:${c.req.param('token').slice(0, 64)}`, limit: 30, window: 3600 }
+    ],
+    'shared'
+  );
+  return c.json(ok(await messageProposal(c.req.param('token'), await readJson(c))));
 });
 
 // Candidate-portal registration (no login yet, so public): creates an already confirmed candidate account; the portal then signs the candidate in

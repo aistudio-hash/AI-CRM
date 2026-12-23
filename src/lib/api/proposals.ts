@@ -1,5 +1,5 @@
 import type {
-  CatalogImportResult, CatalogList, CatalogPackage, ProposalDetail, ProposalInsights, ProposalOfferSettings, ProposalRecommendation, ProposalList, ProposalSummary, ProposalTheme, ProposalWhatsAppRequest,
+  CatalogImportResult, CatalogList, CatalogPackage, NegotiationDetail, NegotiationList, PublicNegotiation, ProposalDetail, ProposalInsights, ProposalOfferSettings, ProposalRecommendation, ProposalList, ProposalSummary, ProposalTheme, ProposalWhatsAppRequest,
   PublicProposal, PublicProposalAnswer, PublicProposalExpired
 } from '../../../shared/contracts';
 import { api } from './client';
@@ -31,6 +31,15 @@ export const proposalsApi = {
   whatsapp: (id: string, resend = false) => api.post<ProposalWhatsAppRequest>(`/proposals/${id}/whatsapp`, { resend })
 };
 
+/** Negotiations between the client and the Business Associate (20270606000100). */
+export const negotiationsApi = {
+  list: (q: { mine?: boolean; page?: number; pageSize?: number } = {}) =>
+    api.get<NegotiationList>('/negotiations', { mine: q.mine === false ? 'false' : 'true', page: q.page, pageSize: q.pageSize }),
+  get: (id: string) => api.get<NegotiationDetail>(`/negotiations/${id}`),
+  review: (id: string) => api.post<NegotiationDetail>(`/negotiations/${id}/review`),
+  respond: (id: string, b: { action: 'ACCEPT' | 'COUNTER' | 'DECLINE' | 'MESSAGE'; amount?: number; message?: string; seen: number }) => api.post<NegotiationDetail>(`/negotiations/${id}/respond`, b)
+};
+
 /** The client's page: plain fetch, no session. */
 async function publicCall<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
   const res = await fetch(`/api/v1${path}`, {
@@ -47,7 +56,8 @@ async function publicCall<T>(method: 'GET' | 'POST', path: string, body?: unknow
 export const publicProposalApi = {
   view: (token: string, preview = false) => publicCall<PublicProposal | PublicProposalExpired>('GET', `/public/proposals/${encodeURIComponent(token)}${preview ? '?preview=1' : ''}`),
   respond: (token: string, b: { version: number; kind: 'ACCEPTED' | 'CHANGES_REQUESTED'; name?: string; note?: string; website?: string; addons?: number[]; expectedPrice?: number }) =>
-    publicCall<PublicProposalAnswer>('POST', `/public/proposals/${encodeURIComponent(token)}/respond`, b)
+    publicCall<PublicProposalAnswer>('POST', `/public/proposals/${encodeURIComponent(token)}/respond`, b),
+  message: (token: string, message: string) => publicCall<PublicNegotiation>('POST', `/public/proposals/${encodeURIComponent(token)}/message`, { message })
 };
 
 export const proposalLink = (token: string) => `${window.location.origin}/proposal/${token}`;

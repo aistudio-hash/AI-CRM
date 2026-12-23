@@ -1,5 +1,5 @@
-import type { PublicProposal, PublicProposalAnswer, PublicProposalExpired } from '../../shared/contracts.js';
-import { proposalRespondSchema, proposalTokenSchema } from '../../shared/validation.js';
+import type { PublicNegotiation, PublicProposal, PublicProposalAnswer, PublicProposalExpired } from '../../shared/contracts.js';
+import { proposalMessageSchema, proposalRespondSchema, proposalTokenSchema } from '../../shared/validation.js';
 import { getServiceClient } from '../db/supabase.js';
 import { AppError, fromDatabaseError } from '../http/errors.js';
 import { parse } from '../http/validate.js';
@@ -27,7 +27,20 @@ export async function answerProposal(token: string, body: unknown): Promise<Publ
   const a = parse(proposalRespondSchema, body);
   if (a.website) throw new AppError('VALIDATION_ERROR', 'Your answer could not be sent.'); // honeypot
   const base = { p_token: t, p_version: a.version, p_kind: a.kind, p_name: a.name ?? null, p_note: a.note ?? null };
-  // extra services and an expected price need migration 20270528000100; a plain answer keeps working without it
-  if (!a.addons?.length && a.expectedPrice === undefined) return rpc('proposal_public_respond', base);
-  return rpc('proposal_public_answer', { ...base, p_addons: a.addons ?? [], p_expected: a.expectedPrice ?? null });
+  // every answer goes through proposal_public_answer: it applies the live offer or the agreed price and keeps the negotiation. On a database without
+  // it (before 20270528000100) a plain answer still works
+  try {
+    return await rpc('proposal_public_answer', { ...base, p_addons: a.addons ?? [], p_expected: a.expectedPrice ?? null });
+  } catch (e) {
+    if (e instanceof AppError && e.code === 'SERVICE_UNAVAILABLE' && !a.addons?.length && a.expectedPrice === undefined) return rpc('proposal_public_respond', base);
+    throw e;
+  }
+}
+
+/** The client writes inside a negotiation they started (20270606000100). */
+export async function messageProposal(token: string, body: unknown): Promise<PublicNegotiation> {
+  const t = parse(proposalTokenSchema, token);
+  const m = parse(proposalMessageSchema, body);
+  if (m.website) throw new AppError('VALIDATION_ERROR', 'Your message could not be sent.'); // honeypot
+  return rpc('proposal_public_message', { p_token: t, p_message: m.message });
 }

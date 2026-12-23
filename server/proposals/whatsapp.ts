@@ -51,12 +51,25 @@ export interface ProposalWhatsAppJob {
   expiresAt: string | null;
   associateName: string | null;
   associatePhone: string | null;
+  /** the answer to a negotiation this message is about (20270606000100); absent for the proposal link itself */
+  event?: 'ACCEPT' | 'COUNTER' | 'DECLINE' | null;
+  amount?: number | string | null;
 }
 
 export const proposalUrl = (token: string) => `${(automationSettings().appUrl ?? 'https://crm.amuwacorporation.com').replace(/\/+$/, '')}/proposal/${token}`;
 
 const rupees = (n: unknown) => `Rs.${Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const dateIn = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }) : '');
+
+/** What the message says: the proposal link, or the Business Associate's answer to a negotiation. */
+function messageText(job: ProposalWhatsAppJob, first: string, url: string): string {
+  const by = job.associateName ? ` Your Business Associate: ${job.associateName}${job.associatePhone ? ` (+91 ${job.associatePhone})` : ''}.` : '';
+  const quotation = `quotation ${job.quotationNo ?? ''}`.trim();
+  if (job.event === 'ACCEPT') return `Hello ${first}, good news: your requested price of ${rupees(job.amount)} for ${quotation} is approved. See the updated quotation and accept it here: ${url}${by}`;
+  if (job.event === 'COUNTER') return `Hello ${first}, we have a revised offer of ${rupees(job.amount)} for ${quotation}. See it, accept it or reply here: ${url}${by}`;
+  if (job.event === 'DECLINE') return `Hello ${first}, we have replied to your request on ${quotation}. Read the reply here: ${url}${by}`;
+  return `Hello ${first}, here is your personalised proposal for ${job.businessName ?? 'your business'} from Amuwa: ${url}${by}`;
+}
 
 /** The builder event: the onboarding keys (so the router reads it the same way) plus the proposal. Route on stage_code = QUOTATION_PROPOSAL. */
 export function proposalWebhookPayload(job: ProposalWhatsAppJob): Record<string, unknown> {
@@ -70,8 +83,8 @@ export function proposalWebhookPayload(job: ProposalWhatsAppJob): Record<string,
     customer_name: job.customerName ?? '', business_name: job.businessName ?? '', proposal_url: url,
     quotation_number: job.quotationNo ?? '', quotation_revision: job.revision ?? 1, quotation_amount: rupees(job.total), valid_until: dateIn(job.expiresAt),
     associate_name: job.associateName ?? '', associate_phone: job.associatePhone ? `91${job.associatePhone}` : '',
-    message: `Hello ${first}, here is your personalised proposal for ${job.businessName ?? 'your business'} from Amuwa: ${url}` +
-      (job.associateName ? ` Your Business Associate: ${job.associateName}${job.associatePhone ? ` (+91 ${job.associatePhone})` : ''}.` : '')
+    negotiation_event: job.event ?? '', revised_amount: job.amount == null ? '' : rupees(job.amount),
+    message: messageText(job, first, url)
   };
 }
 
