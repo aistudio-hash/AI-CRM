@@ -50,10 +50,8 @@ const snapshot = (over = {}) => ({
   expired: false, response: 'NONE', respondedAt: null, ...over
 });
 const browser = await chromium.launch();
-// the opening plays once per browser tab: these pages have "seen" it, so each check starts on the page itself (the opening is checked on its own below)
-const seen = async p => { await p.addInitScript(() => { try { sessionStorage.setItem('pp-intro', '1'); } catch { /* no storage */ } }); return p; };
 try {
-  const page = await seen(await browser.newPage({ viewport: { width: 1280, height: 900 } }));
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   const errors = []; page.on('pageerror', e => errors.push(String(e)));
   const answers = [];
   await page.route('**/api/v1/public/proposals/**', route => {
@@ -80,7 +78,7 @@ try {
     'Problem -> Solution: an identified problem with a NEW service; the quoted WhatsApp API Panel is never recommended (even an old "included" offer)');
   check(await recs.getByText('Template Approval').isVisible() && await recs.getByText('Growth opportunity').isVisible(), 'a catalogue service without a research problem is recommended with its reason, never labelled as a problem');
   const total = () => page.getByTestId('quote-total').innerText();
-  // the total counts to its new value in about 600 ms
+  // the total rolls to its new value; its text is the real amount at once
   const totalBecomes = async x => { for (let i = 0; i < 40 && !(await total()).includes(x); i++) await page.waitForTimeout(50); return (await total()).includes(x); };
   check((await total()).includes('2,360'), 'the total starts at the Business Associate\'s quotation');
   await page.getByRole('button', { name: 'Add WhatsApp Chatbot' }).click();
@@ -129,7 +127,7 @@ try {
 
   // 20270604000300: the Business Associate's offer, live until its deadline, on the eligible lines and added services only; the server computes it again
   const until = new Date(Date.now() + 2 * 86400000).toISOString();
-  const op = await seen(await browser.newPage({ viewport: { width: 1280, height: 900 } }));
+  const op = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   const offerAnswers = [];
   const withOffer = over => snapshot({ offer: { pct: 10, until, lines: [true] }, offers: snapshot().offers.map(o => ({ ...o, offerEligible: o.key === 1 })), ...over });
   await op.route('**/api/v1/public/proposals/**', route => {
@@ -184,31 +182,30 @@ try {
     'after its deadline no offer is shown: nothing wrapped, no countdown');
   await op.close();
 
-  // the opening: once per browser tab, over the page (which is already there underneath), lifted by a tap
+  // nothing stands in front of the quotation: the title's reveal happens in the hero itself, with the page usable from the first moment
   const first = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await first.route('**/api/v1/public/proposals/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: withOffer() }) }));
   await first.goto(`${base}/?t=${'I'.repeat(40)}`);
-  const opening = first.getByTestId('pp-intro');
-  await opening.waitFor();
-  // it lifts by itself after 2.4 s: read everything about it in one step
-  const seenOpening = await opening.evaluate(e => ({ text: e.innerText.replace(/\s+/g, ''), hidden: e.getAttribute('aria-hidden'), headings: document.querySelectorAll('h1').length, over: getComputedStyle(e).position }));
-  check(seenOpening.text.includes('RubyJewellers') && seenOpening.text.includes('AmuwaCorporation') && seenOpening.hidden === 'true' && seenOpening.headings === 1 && seenOpening.over === 'fixed',
-    'the opening shows Amuwa and the business name over the page, as decoration (the page and its one heading are already there)', seenOpening);
-  await opening.click({ timeout: 2000 }).catch(() => { /* already lifting by itself */ });
-  await opening.waitFor({ state: 'detached', timeout: 6000 });
-  check(await first.getByRole('button', { name: 'View Your Offer', exact: true }).last().isVisible(), 'a tap lifts the opening at once and the page is in use');
-  await first.reload();
-  await first.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();
-  check(await first.getByTestId('pp-intro').count() === 0, 'the opening plays once per browser tab: a reload goes straight to the page');
+  await first.locator('h1').waitFor();
+  const atOnce = await first.evaluate(() => {
+    const at = e => { const r = e.getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); };
+    const plan = [...document.querySelectorAll('header button, header a')].find(e => /See your plan/.test(e.textContent)); const dock = [...document.querySelectorAll('[data-testid="cart-dock"] button')].pop();
+    return { plan: plan.contains(at(plan)), dock: dock.contains(at(dock)), headings: document.querySelectorAll('h1').length, name: document.querySelector('h1 .sr-only').textContent, letters: document.querySelectorAll('h1 [aria-hidden="true"] .pp-cine-ch').length };
+  });
+  check(atOnce.plan && atOnce.dock && atOnce.headings === 1 && atOnce.name === 'Ruby Jewellers' && atOnce.letters === 13,
+    'the page is in use as soon as it is there: no opening screen over it, the name revealed letter by letter in the hero and read plainly', atOnce);
+  check(await first.getByTestId('pp-ambient').evaluate(e => getComputedStyle(e).position === 'fixed' && getComputedStyle(e).pointerEvents === 'none' && e.getAttribute('aria-hidden') === 'true' && Number(getComputedStyle(e).zIndex) < 0)
+        && !(await first.evaluate(() => document.documentElement.scrollWidth > innerWidth)), 'the living background stays behind the page, takes no touch and adds no sideways scroll');
   await first.close();
-  // reduced motion: no opening, the scene still drawn (one picture), the offer opened without waiting, everything usable
+  // reduced motion: the scene still drawn (one picture), the offer opened without waiting, everything usable
   const calm = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
   const still = await calm.newPage();
   await still.route('**/api/v1/public/proposals/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: withOffer() }) }));
   await still.goto(`${base}/?t=${'M'.repeat(40)}`);
   await still.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();
-  check(await still.getByTestId('pp-intro').count() === 0 && await still.getByText('Rated 4.6 on Google from 120 reviews').evaluate(e => getComputedStyle(e.closest('.pp-rv')).opacity === '1'),
-    'reduced motion: no opening, and nothing waits to be animated in');
+  check(await still.getByText('Rated 4.6 on Google from 120 reviews').evaluate(e => getComputedStyle(e.closest('.pp-rv')).opacity === '1')
+        && await still.evaluate(() => document.getAnimations().filter(a => a.playState === 'running').length) === 0,
+    'reduced motion: nothing waits to be animated in and nothing keeps moving');
   await still.getByRole('button', { name: 'Add WhatsApp Chatbot' }).click();
   await still.getByRole('button', { name: 'View Your Offer', exact: true }).last().click();
   await still.getByRole('button', { name: 'Reveal Your Offer' }).click();
@@ -219,12 +216,12 @@ try {
   await pre.route('**/api/v1/public/proposals/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: withOffer() }) }));
   await pre.goto(`${base}/?t=${'V'.repeat(40)}&preview=1`);
   await pre.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();
-  check(await pre.getByTestId('pp-intro').count() === 0 && await pre.getByTestId('cart-dock').count() === 0 && await pre.locator('header canvas').count() === 1
+  check(await pre.getByTestId('cart-dock').count() === 0 && await pre.locator('header canvas').count() === 1
         && await pre.evaluate(() => [...document.querySelectorAll('.pp-root *')].filter(e => getComputedStyle(e).position === 'fixed').length) === 0,
-    'the preview has the scene but no opening, cart dock or other layer fixed to the screen');
+    'the preview has the scene but no cart dock or other layer fixed to the screen');
   await pre.close();
 
-  const phone = await seen(await browser.newPage({ viewport: { width: 390, height: 844 } }));
+  const phone = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await phone.route('**/api/v1/public/proposals/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: snapshot() }) }));
   await phone.goto(`${base}/?t=${'T'.repeat(40)}#solutions`);
   await phone.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();
