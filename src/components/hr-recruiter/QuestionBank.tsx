@@ -88,7 +88,7 @@ const ImportDialog: React.FC<{ departments: RecruiterFilterOptions['departments'
           <Field label="Pass mark (%)">{id => <input id={id} className={inputCls} inputMode="numeric" value={f.passPercent} onChange={set('passPercent')} />}</Field>
         </div>
         <Field label="About this set (optional)">{id => <input id={id} className={inputCls} value={f.description} onChange={set('description')} maxLength={500} />}</Field>
-        <Field label="Instructions for the candidate (optional)">{id => <textarea id={id} className={inputCls} rows={3} value={f.instructions} onChange={set('instructions')} maxLength={2000} />}</Field>
+        <Field label="Instructions for the candidate (optional): shown to them before the test starts, for example what to study">{id => <textarea id={id} className={inputCls} rows={3} value={f.instructions} onChange={set('instructions')} maxLength={2000} />}</Field>
         {error && <ErrorBanner message={error} />}
         <div className="flex justify-end gap-2">
           <button type="button" className={btn.secondary} onClick={onClose}>Cancel</button>
