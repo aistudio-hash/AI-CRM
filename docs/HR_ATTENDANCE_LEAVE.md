@@ -123,6 +123,9 @@ New requests (`workflow_version` 3) follow the chain of the person who asks. It 
   Steps not reached yet follow the hierarchy at that moment.
 * Requests made before this migration keep their chain (version 1: Department Head -> HR; version 2: the table above).
 
+* **HR step in a department with its own HR** (migration 20270616000100): HR (Digitree) may decide it too, for that department's Team Leads and
+  Team Members only (`docs/DEPARTMENT_HR.md`, "Leave approvals").
+
 Tests: `supabase/tests/leave_chain_by_requester_test.sql`.
 
 Tests: `supabase/tests/leave_multi_level_test.sql` (the whole chain, wrong approvers, order, rejection, send back, the exception, old requests,
