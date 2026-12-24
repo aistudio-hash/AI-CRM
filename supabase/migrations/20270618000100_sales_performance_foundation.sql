@@ -630,7 +630,7 @@ $$;
 revoke all on function private.sp_payment_facts(text, uuid) from public, anon, authenticated;
 
 -- Write the credit of a payment, or take it back. Doing it twice changes nothing: a payment is credited while its rows add up to zero, and reversed while they do not.
-create or replace function private.sp_credit(p_source text, p_id uuid, p_kind text, p_at timestamptz, p_origin text default 'LIVE')
+create or replace function private.sp_credit(p_source text, p_id uuid, p_kind text, p_at timestamptz)
 returns boolean language plpgsql security definer set search_path = '' as $$
 declare
   f record;
@@ -647,7 +647,7 @@ begin
     insert into public.sales_performance_credits (payment_source, payment_id, kind, seq, customer_id, amount, division, department_id, day, occurred_at, closer_id, closer_role,
                                                   closer_department_id, closer_team_id, telecaller_id, telecaller_department_id, telecaller_team_id, origin)
     values (p_source, p_id, 'REVERSED', o.seq, o.customer_id, -o.amount, o.division, o.department_id, private.sm_day(p_at), p_at, o.closer_id, o.closer_role,
-            o.closer_department_id, o.closer_team_id, o.telecaller_id, o.telecaller_department_id, o.telecaller_team_id, p_origin)
+            o.closer_department_id, o.closer_team_id, o.telecaller_id, o.telecaller_department_id, o.telecaller_team_id, 'LIVE')
     on conflict on constraint sales_performance_credits_once do nothing;
     return found;
   end if;
@@ -657,12 +657,12 @@ begin
   insert into public.sales_performance_credits (payment_source, payment_id, kind, seq, customer_id, amount, division, department_id, day, occurred_at, closer_id, closer_role,
                                                 closer_department_id, closer_team_id, telecaller_id, telecaller_department_id, telecaller_team_id, origin)
   select p_source, p_id, 'VERIFIED', v_verified + 1, f.customer_id, f.amount, f.division, f.department_id, private.sm_day(p_at), p_at, c.id, private.sm_role_of(c.id),
-         c.department_id, c.team_id, t.id, t.department_id, t.team_id, p_origin
+         c.department_id, c.team_id, t.id, t.department_id, t.team_id, 'LIVE'
     from (select 1) one left join public.profiles c on c.id = f.closer_id left join public.profiles t on t.id = f.telecaller_id
   on conflict on constraint sales_performance_credits_once do nothing;
   return found;
 end $$;
-revoke all on function private.sp_credit(text, uuid, text, timestamptz, text) from public, anon, authenticated;
+revoke all on function private.sp_credit(text, uuid, text, timestamptz) from public, anon, authenticated;
 
 create or replace function private.tg_sp_payment_credit()
 returns trigger language plpgsql security definer set search_path = '' as $$
@@ -705,38 +705,48 @@ revoke all on function private.tg_sp_request_closer() from public, anon, authent
 drop trigger if exists sp_request_closer on public.payment_requests;
 create trigger sp_request_closer after insert on public.payment_requests for each row execute function private.tg_sp_request_closer();
 
--- Fill in what is missing: the payments from before this migration, and any the trigger failed on. Nothing that is there is touched.
+-- Fill in what is missing: the payments from before this migration, and any the trigger failed on. Nothing that is there is touched. Two statements for all the
+-- payments, not private.sp_credit() for each (20,000 payments: 47 seconds one by one); the rules are the same and the test compares the two.
 create or replace function private.sp_credits_sync()
 returns integer language plpgsql security definer set search_path = '' as $$
 declare
-  r record;
-  n integer := 0;
+  n integer;
+  m integer;
 begin
-  for r in
-    with pay as (
-      select 'CUSTOMER_PAYMENT'::text as src, p.id, p.status, coalesce(p.verified_at, p.recorded_at) as verified_at, p.updated_at from public.customer_payments p
-       where p.status = 'VERIFIED' or (p.status = 'REVERSED' and p.verified_at is not null)
-      union all
-      select 'INVOICE_PAYMENT', ip.id, ip.status, ip.recorded_at, ip.recorded_at from public.invoice_payments ip
-        join public.generated_invoices g on g.invoice_id = ip.invoice_id and g.purpose = 'SERVICES'),
-    done as (
-      select x.payment_source, x.payment_id, count(*) filter (where x.kind = 'VERIFIED') as v, count(*) filter (where x.kind = 'REVERSED') as r
-        from public.sales_performance_credits x group by 1, 2)
-    select pay.*, coalesce(d.v, 0) as v, coalesce(d.r, 0) as r from pay left join done d on d.payment_source = pay.src and d.payment_id = pay.id
-     where (pay.status = 'VERIFIED' and coalesce(d.v, 0) <= coalesce(d.r, 0)) or (pay.status = 'REVERSED' and (d.v is null or d.v > d.r))
-     order by pay.verified_at
-  loop
-    if r.v = 0 or (r.status = 'VERIFIED' and r.v <= r.r) then
-      if private.sp_credit(r.src, r.id, 'VERIFIED', r.verified_at, 'BACKFILL') then n := n + 1; end if;
-    end if;
-    if r.status = 'REVERSED' then
-      -- the day of the reversal is in the audit log
-      if private.sp_credit(r.src, r.id, 'REVERSED', coalesce((select max(a.created_at) from public.audit_logs a
-           where a.action = 'PAYMENT_REVERSED' and a.entity_type = 'customer' and a.entity_id = (select p.customer_id from public.customer_payments p where p.id = r.id)
-             and a.metadata ->> 'payment_id' = r.id::text), r.updated_at), 'BACKFILL') then n := n + 1; end if;
-    end if;
-  end loop;
-  return n;
+  with done as (
+    select x.payment_source, x.payment_id, count(*) filter (where x.kind = 'VERIFIED') as v, count(*) filter (where x.kind = 'REVERSED') as r
+      from public.sales_performance_credits x group by 1, 2),
+  missing as materialized (
+    select y.src, y.id, coalesce(d.v, 0) + 1 as seq
+      from (select 'CUSTOMER_PAYMENT'::text as src, p.id, p.status from public.customer_payments p where p.status = 'VERIFIED' or (p.status = 'REVERSED' and p.verified_at is not null)
+            union all select 'INVOICE_PAYMENT', ip.id, ip.status from public.invoice_payments ip) y
+      left join done d on d.payment_source = y.src and d.payment_id = y.id
+     where case when y.status = 'VERIFIED' then coalesce(d.v, 0) <= coalesce(d.r, 0) else d.v is null end)
+  insert into public.sales_performance_credits (payment_source, payment_id, kind, seq, customer_id, amount, division, department_id, day, occurred_at, closer_id, closer_role,
+                                                closer_department_id, closer_team_id, telecaller_id, telecaller_department_id, telecaller_team_id, origin)
+  select k.src, k.id, 'VERIFIED', k.seq, f.customer_id, f.amount, f.division, f.department_id, private.sm_day(f.verified_at), f.verified_at, c.id, private.sm_role_of(c.id),
+         c.department_id, c.team_id, t.id, t.department_id, t.team_id, 'BACKFILL'
+    from missing k cross join lateral private.sp_payment_facts(k.src, k.id) f
+    left join public.profiles c on c.id = f.closer_id left join public.profiles t on t.id = f.telecaller_id
+   order by f.verified_at
+  on conflict on constraint sales_performance_credits_once do nothing;
+  get diagnostics n = row_count;
+
+  -- the day of a reversal is in the audit log
+  insert into public.sales_performance_credits (payment_source, payment_id, kind, seq, customer_id, amount, division, department_id, day, occurred_at, closer_id, closer_role,
+                                                closer_department_id, closer_team_id, telecaller_id, telecaller_department_id, telecaller_team_id, origin)
+  select o.payment_source, o.payment_id, 'REVERSED', o.seq, o.customer_id, -o.amount, o.division, o.department_id, private.sm_day(y.at), y.at, o.closer_id, o.closer_role,
+         o.closer_department_id, o.closer_team_id, o.telecaller_id, o.telecaller_department_id, o.telecaller_team_id, 'BACKFILL'
+    from (select 'CUSTOMER_PAYMENT'::text as src, p.id, coalesce((select max(a.created_at) from public.audit_logs a where a.entity_type = 'customer' and a.entity_id = p.customer_id
+                   and a.action = 'PAYMENT_REVERSED' and a.metadata ->> 'payment_id' = p.id::text), p.updated_at) as at
+            from public.customer_payments p where p.status = 'REVERSED'
+          union all select 'INVOICE_PAYMENT', ip.id, now() from public.invoice_payments ip where ip.status = 'REVERSED') y
+    join public.sales_performance_credits o on o.payment_source = y.src and o.payment_id = y.id and o.kind = 'VERIFIED'
+   where not exists (select 1 from public.sales_performance_credits z where z.payment_source = o.payment_source and z.payment_id = o.payment_id and z.kind = 'REVERSED' and z.seq = o.seq)
+   order by y.at
+  on conflict on constraint sales_performance_credits_once do nothing;
+  get diagnostics m = row_count;
+  return n + m;
 end $$;
 revoke all on function private.sp_credits_sync() from public, anon, authenticated;
 

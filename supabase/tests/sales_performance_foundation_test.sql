@@ -312,6 +312,17 @@ select test.check((select sum(amount) from sales_performance_credits where custo
 select test.check((select coalesce(sum(c.amount), 0) from sales_performance_credits c) = (select coalesce(sum(l.amount), 0) from private.business_ledger() l where l.tx_type = 'INITIAL_SALE' and l.status = 'COLLECTED'),
   'after all of this the credits still add up to the business ledger', 0);
 
+-- the two ways of writing a credit agree, row by row (for payments whose lead still has the same Telecaller and people in the same team)
+create temp table spsame as select payment_source, payment_id, kind, seq, customer_id, amount, division, department_id, day, closer_id, closer_role, closer_department_id, closer_team_id, telecaller_id
+  from sales_performance_credits where customer_id in (select id from spc where k in ('B', 'E'));
+delete from sales_performance_credits where customer_id in (select id from spc where k in ('B', 'E'));
+select private.sp_credits_sync();
+select test.check((select count(*) from spsame) = 4 and not exists (
+    (select * from spsame except select payment_source, payment_id, kind, seq, customer_id, amount, division, department_id, day, closer_id, closer_role, closer_department_id, closer_team_id, telecaller_id from sales_performance_credits)
+    union all (select payment_source, payment_id, kind, seq, customer_id, amount, division, department_id, day, closer_id, closer_role, closer_department_id, closer_team_id, telecaller_id
+                 from sales_performance_credits where customer_id in (select id from spc where k in ('B', 'E')) except select * from spsame)),
+  'the repair writes exactly what the payment itself wrote', (select count(*) from spsame));
+
 -- a deleted employee
 delete from auth.users where id = test.id('sp_tc');
 select test.check((select count(*) from profiles where id = test.id('sp_tc')) = 0 and (select sum(amount) from sales_performance_credits where customer_id = (select id from spc where k = 'A')) = 8000
