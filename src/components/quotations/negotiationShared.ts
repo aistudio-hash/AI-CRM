@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { NegotiationMessage, NegotiationStatus } from '../../../shared/contracts';
 
 /** Negotiations (20270607000200): the words both sides see, and the event a notification uses to open one. */
@@ -28,4 +28,11 @@ export function useOpenNegotiationRequest(show: () => void) {
     window.addEventListener(OPEN_NEGOTIATION_EVENT, show);
     return () => window.removeEventListener(OPEN_NEGOTIATION_EVENT, show);
   }, [show]);
+}
+/** For the dashboards with one Quotations page: a negotiation notice opens it (`show`) on the quotation it is about; forgotten when the page is left. */
+export function useNegotiationPage(active: boolean, show: () => void): { negotiationFor?: string; key: number } {
+  const [asked, setAsked] = useState<{ negotiationFor?: string; key: number }>({ key: 0 });
+  useOpenNegotiationRequest(useCallback(() => { const id = takePendingNegotiation() ?? undefined; setAsked(a => ({ negotiationFor: id, key: a.key + 1 })); show(); }, [show]));
+  useEffect(() => { if (!active) setAsked(a => (a.negotiationFor ? { key: a.key } : a)); }, [active]);
+  return asked;
 }

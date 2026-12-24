@@ -583,3 +583,9 @@ triggers for the Business Associate's own path), and one report serves everyone 
 * **Settings:** `N8N_RESEARCH_WEBHOOK_URL`, `N8N_RESEARCH_SECRET`, `N8N_RESEARCH_CALLBACK_URL` on the live Worker, and the live host in the n8n node "Check the
   request" (`BA_RESEARCH_N8N.md`). Without them the button says so and nothing is queued. WhatsApp: see "WhatsApp" above.
 * **Tests:** `quotation_research_all_sales_test.sql`, `ui_quotation_web_flow.test.mjs`, `quotation_service.test.ts`, and a block in `api_integration.test.ts`.
+
+## A negotiation notice opens in every role's dashboard (24 Dec 2026)
+
+The notice of a client's request, message or acceptance opened the Negotiations tab on the Business Associate's dashboard only; for the other roles a tap did nothing.
+`useNegotiationPage` (`negotiationShared.ts`) now opens Quotations › Negotiations on that quotation for the Sales Executive, Team Lead, Department Head, Sales Head / CEO
+and Managing Director. A Business Associate who presses "Edit quotation" on a quotation made for a lead without a contact gets the company's editor, which can save it.
