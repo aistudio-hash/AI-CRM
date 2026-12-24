@@ -17,6 +17,7 @@ Management, attendance, notifications and mobile-first UI upgrade (Tasks 01-08).
 changed, and nothing existing was removed. It is therefore a **minor** release.
 
 ### Added
+* **Job role in "Change role / team"** (docs/SALES_TEAM_JOB_ROLES.md). The Managing Director, and a CEO for their departments, chooses what a person works as next to the position: Business Associate, Telecaller or Sales Executive for Sales Team Members, Team Leads and Department Heads, the heads of International and Reseller included (Team Members also Influencer, Visit Sales, Business Partner), Technical Consultant or Meta Verifier for Support Team Members (moved from the *New role* list). A promotion keeps the job role, the staff list shows it, and HR's Employee Performance report of a department also lists the Department Heads who have one. For Team Leads and Department Heads it changes no permission or dashboard. New: `POST /users/:id/job-role`. Migration `20270615000100_job_role_choice.sql`.
 * **Sales Motivation, stage 6: a tapped push opens the Notification Center** (docs/SALES_MOTIVATION.md). No migration. The service worker routes a push tagged `sm-...` to `/?open=notifications`
   (or posts `open-notification-center` to an open CRM window) and the Telecaller and Business Associate / Sales Executive dashboards show their Notification Center page. Unit and browser tests.
 * **Sales Motivation, stage 5: push, the daily reminder and the weekly and monthly summaries** (docs/SALES_MOTIVATION.md). Migration `20270614000100_sales_motivation_summaries.sql`: push for

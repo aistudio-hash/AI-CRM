@@ -6134,6 +6134,8 @@ export const crocReportQuerySchema = z.object({
   .refine(crocReportPeriodOk, { message: 'The start date is after the end date.', path: ['from'] })
   .refine(crocReportPeriodShort, { message: `Choose at most ${CROC_REPORT_MAX_DAYS} days.`, path: ['to'] });
 export type CrocReportQuery = z.infer<typeof crocReportQuerySchema>;
+/** Change role / team (20270615000100): the Sales job role of a Team Lead or Department Head; null is "Not assigned". */
+export const staffJobRoleSchema = z.object({ role: z.enum(CROC_REPORT_JOB_ROLES, { message: 'Choose Business Associate, Telecaller or Sales Executive.' }).nullable(), note: optionalText(500) }).strict();
 export const crocReportSubmitSchema = z.object({ ...crocReportFields, preset: z.string().trim().max(40).optional(), requestId: uuidSchema }).strict()
   .refine(crocReportPeriodOk, { message: 'The start date is after the end date.', path: ['from'] })
   .refine(crocReportPeriodShort, { message: `Choose at most ${CROC_REPORT_MAX_DAYS} days.`, path: ['to'] });

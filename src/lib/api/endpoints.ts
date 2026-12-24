@@ -39,7 +39,7 @@ import type { BaAssignedLeadList, BaDashboardMetrics, TelecallerBaLink, Telecall
 import type { FieldLeadMyAddedList, FieldLeadQuickResult } from '../../../shared/contracts';
 import type { CrocodialDemoReady, CrocodialDemoReadyMode } from '../../../shared/contracts';
 import type { FieldLeadQuickInput } from '../../../shared/validation';
-import type { StaffPlacementResult } from '../../../shared/contracts';
+import type { CrocReportJobRole, StaffJobRoleResult, StaffPlacementResult } from '../../../shared/contracts';
 import type { StaffPlacementInput } from '../../../shared/validation';
 import type { BaAvailabilityBlockInput } from '../../../shared/validation';
 import type { BaAssignedCalls, BaAvailability, BaAvailabilityBlock, BaContactCrocodial, BaDemoBoard, BaDemoBoardFilter, DemoAllocation, LeadDemoStatus, LeadDuplicate } from '../../../shared/contracts';
@@ -730,6 +730,8 @@ export const usersApi = {
   setSalesSubRole: (id: string, role: SalesSubRole | null) => api.post<Profile>(`/users/${id}/sales-sub-role`, { role }),
   /** Managing Director / CEO: role, team, Team Lead and Sales role in one step. */
   changePlacement: (id: string, body: StaffPlacementInput) => api.post<StaffPlacementResult>(`/users/${id}/placement`, body),
+  /** Managing Director / CEO: the Sales job role of a Team Lead or Department Head (null = Not assigned). */
+  setJobRole: (id: string, role: CrocReportJobRole | null, note?: string | null) => api.post<StaffJobRoleResult>(`/users/${id}/job-role`, { role, note }),
   remove: (id: string) => api.delete<null>(`/users/${id}`)
 };
 

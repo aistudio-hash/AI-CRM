@@ -21,6 +21,7 @@ select set_config('request.jwt.claims', '', false);
 -- the job role (20270602000100) goes on top of the older definitions re-applied above
 \i supabase/migrations/20270602000100_sales_job_roles.sql
 \i supabase/migrations/20270602000100_sales_job_roles.sql
+\i supabase/migrations/20270615000100_job_role_choice.sql
 
 create or replace function test.pf_user(p_name text, p_full text, p_role text, p_team text) returns void language plpgsql as $$
 begin

@@ -1,4 +1,4 @@
-import type { DepartmentAccessInfo, DepartmentHeadAccess, MyDepartmentScopes, VerifierDepartments, OffboardingImpact, OffboardingResult, ReassignmentItem, OperationsHeadReviewItem, OperationsOverviewRow, Paginated, Profile, StaffPlacementResult } from '../../shared/contracts.js';
+import type { DepartmentAccessInfo, DepartmentHeadAccess, MyDepartmentScopes, VerifierDepartments, OffboardingImpact, OffboardingResult, ReassignmentItem, OperationsHeadReviewItem, OperationsOverviewRow, Paginated, Profile, StaffJobRoleResult, StaffPlacementResult } from '../../shared/contracts.js';
 import {
   departmentAccessApplySchema,
   departmentAccessSchema,
@@ -6,6 +6,7 @@ import {
   headDivisionSchema,
   operationsHeadSchema,
   salesSubRoleSchema,
+  staffJobRoleSchema,
   staffPlacementSchema,
   userAssignSchema,
   technicalConsultantSchema,
@@ -252,6 +253,17 @@ export class UserService {
     const input = parse(staffPlacementSchema, body);
     await this.refuseSuperAdminTarget(userId);
     return this.profiles.changePlacement(userId, input);
+  }
+
+  /** Managing Director / CEO: the Sales job role of a Team Lead or Department Head. The database decides who may, for whom, and audits it. */
+  async setJobRole(actor: Actor, id: string, body: unknown): Promise<StaffJobRoleResult> {
+    if (actor.role !== 'SUPER_ADMIN' && actor.role !== 'DEPARTMENT_HEAD') {
+      throw new AppError('FORBIDDEN', 'Only the Managing Director or a CEO can change a person\'s job role.');
+    }
+    const userId = parse(uuidSchema, id);
+    const { role, note } = parse(staffJobRoleSchema, body);
+    await this.refuseSuperAdminTarget(userId);
+    return this.profiles.setJobRole(userId, role, note);
   }
 
   /** Give a Sales team member a Sales role (Telecaller, ...) or clear it. The database lets only the Super Admin and the Department Head of that department do it. */
