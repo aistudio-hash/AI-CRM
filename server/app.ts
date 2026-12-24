@@ -54,7 +54,7 @@ import { runAllSubscriptionMessages } from './automations/subscriptionMessages.j
 import { applyDeliveryReport, normalizeProviderStatus, runInvoiceWhatsApp } from './invoices/whatsapp.js';
 import { answerProposal, viewProposal } from './proposals/public.js';
 import { applyProposalDeliveryReport, runProposalWhatsApp } from './proposals/whatsapp.js';
-import { careerWelcomeQuietly, runCareerWelcomeWhatsApp } from './careers/welcomeWhatsapp.js';
+import { careerWelcomeQuietly, partnerWelcomeQuietly, runCareerWelcomeWhatsApp } from './careers/welcomeWhatsapp.js';
 import { applyLeadDeliveryReport, assignsLeads, leadWhatsAppQuietly, runLeadWhatsApp } from './leads/whatsapp.js';
 import { StorageRepository } from './repositories/StorageRepository.js';
 import { timingSafeEqual } from 'node:crypto';
@@ -660,7 +660,7 @@ app.post('/partner-requests', async c => {
     'shared'
   );
   const saved = await submitPartnerRequest(body);
-  await afterResponse(c, saved.created ? partnerRequestMailQuietly(saved, 'RECEIVED') : Promise.resolve());
+  await afterResponse(c, saved.created ? Promise.all([partnerRequestMailQuietly(saved, 'RECEIVED'), partnerWelcomeQuietly(saved)]) : Promise.resolve());
   return c.json(ok({ received: true }), 201);
 });
 
