@@ -1,8 +1,9 @@
-import type { CrocReportCalls, CrocReportFile, PerfDaily, PerfOptions, PerfReport } from '../../shared/contracts.js';
+import type { CrocReportCalls, CrocReportFile, PerfDaily, PerfDemoMeetings, PerfOptions, PerfReport } from '../../shared/contracts.js';
 import { perfDailyQuerySchema, perfPdfQuerySchema, perfReportQuerySchema, type PerfDailyQuery, type PerfReportQuery } from '../../shared/validation.js';
 import { AppError } from '../http/errors.js';
 import { parse } from '../http/validate.js';
 import type { CrocodialReportRepository } from '../repositories/CrocodialReportRepository.js';
+import { teamReport } from '../performance/teamReport.js';
 import type { PerformanceReportRepository } from '../repositories/PerformanceReportRepository.js';
 import { PERF_CALL_SUMMARY_ROLES } from '../../shared/performanceMetrics.js';
 
@@ -29,7 +30,7 @@ export class PerformanceReportService {
       throw e;
     }
   }
-  async report(query: unknown): Promise<PerfReport> { return this.read(parse(perfReportQuerySchema, query)); }
+  async report(query: unknown): Promise<PerfReport> { return this.full(parse(perfReportQuerySchema, query)); }
 
   /**
    * One employee date by date (HR's Weekly report). It is the SAME report read once for the whole period (the totals: a lead, shop or proposal seen on two days
@@ -62,9 +63,20 @@ export class PerformanceReportService {
     }
   }
 
-  /** One employee, one designation of a department, or the complete department (Telecaller, Business Associate and Sales Executive apart). */
+  /** The figures and, for Business Associates, their demo meetings. Meetings that cannot be read never hide the figures: the report says so. */
+  private async full(q: PerfReportQuery): Promise<PerfReport> {
+    const report = await this.read(q);
+    if (!report.sections.some(s => s.designation === 'BUSINESS_ASSOCIATE')) return report;
+    let demoMeetings: PerfDemoMeetings | null | undefined;
+    try { demoMeetings = await this.repo.demoMeetings(q); } catch (e) {
+      demoMeetings = e instanceof AppError && e.code === 'SERVICE_UNAVAILABLE' ? undefined : null;
+    }
+    return demoMeetings === undefined ? report : { ...report, demoMeetings };
+  }
+
+  /** One employee, one designation of a department, one team, or the complete department (Telecaller, Business Associate and Sales Executive apart). */
   async pdf(query: unknown): Promise<CrocReportFile> {
-    const { scope, layout, ...q } = parse(perfPdfQuerySchema, query);
+    const { scope, layout, teamId, ...q } = parse(perfPdfQuerySchema, query);
     if (layout === 'weekly') {
       // one employee, date by date, on a single landscape page: drawn from the same answer as the screen's Weekly report
       const d = await this.dailyOf({ from: q.from, to: q.to, profileId: q.profileId!, reportAs: q.reportAs });
@@ -77,8 +89,12 @@ export class PerformanceReportService {
     const filter: PerfReportQuery = scope === 'INDIVIDUAL' ? { from: q.from, to: q.to, profileId: q.profileId, reportAs: q.reportAs }
       : scope === 'DESIGNATION' ? { from: q.from, to: q.to, departmentId: q.departmentId, designation: q.designation }
       : { from: q.from, to: q.to, departmentId: q.departmentId };
-    const report = await this.read(filter);
+    let report = await this.full(filter);
     if (report.missingRole) throw new AppError('VALIDATION_ERROR', 'This employee has no job role recorded. Choose the Job Role to report them as.');
+    if (scope === 'TEAM') {
+      const members = (await this.options()).employees.filter(e => e.teamId === teamId);
+      report = teamReport(report, members.map(e => e.id), members[0]?.teamName ?? 'Team');
+    }
     if (!report.hasData) throw new AppError('NOT_FOUND', 'There is no performance report to download for this selection.');
     // the individual PDF of a Telecaller / Business Associate carries the call summary (the same Crocodial activity read as the screen); whoever may not read
     // Crocodial activity, or a person whose data is not read yet, gets the PDF without it

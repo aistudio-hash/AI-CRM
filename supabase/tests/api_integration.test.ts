@@ -19736,6 +19736,65 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 401, 'proposal API: the tracking list needs a session (401)', r);
 }
 
+// --- Negotiations (20270607000200): the client negotiates on the public link, the Business Associate answers in the CRM, the client accepts the new price on
+// the same link; duplicates, stale answers, price limits and other people are refused ---
+{
+  const one = async (sql: string, args: unknown[] = []) => (await db.query(sql, args)).rows[0];
+  const ba = await one(`select id, department_id, team_id from public.profiles where email = 'ba.one@amuwa.com'`);
+  const lead = (await one(`insert into public.customers (name, company, phone, department_id, team_id, owner_id, lifecycle_stage, lead_status, business_category)
+    values ('API Negotiator', 'Negotiate Traders', '+919811111188', $1, $2, $3, 'LEAD', 'NEW', 'Jewellery') returning id`, [ba.department_id, ba.team_id, ba.id])).id as string;
+  await db.query(`update public.catalog_packages set max_discount_pct = 20 where package_id = 'WP-API-A01'`);
+  let r = await api('ba1', 'POST', '/quotations', { customerId: lead, gstApplicable: true, validityDays: 15, paymentTerms: '100% advance', items: [{ packageId: 'WP-API-A01', serviceCode: 'WHATSAPP_API', quantity: 1, unitPrice: 2000, discountPct: 0, gstRate: 18 }] });
+  check(r.status < 300 && r.json.data.total === 2360, 'negotiation API: a quotation of Rs 2,360', r);
+  const qid = r.json.data.id as string;
+  await api('ba1', 'PATCH', `/quotations/${qid}/proposal`, {});
+  // the PDF is the finalise test's subject: here the quotation is finalised in the database
+  await db.query(`update public.ba_quotations set status = 'FINAL', finalized_at = now(), valid_until = current_date + 15 where id = $1`, [qid]);
+  r = await api('ba1', 'GET', `/quotations/${qid}/proposal`);
+  const pid = r.json.data.id as string;
+  r = await api('ba1', 'POST', `/proposals/${pid}/publish`, {});
+  check(r.status < 300 && r.json.data.version === 1, 'negotiation API: published', r);
+  const link = `/public/proposals/${r.json.data.token}`;
+  await db.query(`update public.quotation_proposals set offer_decided = true where id = $1`, [pid]);
+  r = await api(null, 'POST', `${link}/respond`, { version: 1, kind: 'CHANGES_REQUESTED' });
+  check(r.status === 422, 'negotiation API: an empty request is refused (422)', r);
+  r = await api(null, 'POST', `${link}/respond`, { version: 1, kind: 'CHANGES_REQUESTED', name: 'Ravi', expectedPrice: 2000 });
+  check(r.status === 200 && r.json.data.response === 'CHANGES_REQUESTED' && r.json.data.negotiation.status === 'NEW_REQUEST' && r.json.data.negotiation.messages.length === 1, 'negotiation API: a price alone is saved', r);
+  r = await api(null, 'POST', `${link}/respond`, { version: 1, kind: 'CHANGES_REQUESTED', name: 'Ravi', expectedPrice: 2000 });
+  check(r.status === 200 && r.json.data.negotiation.messages.length === 1, 'negotiation API: sent twice, saved once', r);
+  r = await api('ba1', 'GET', '/negotiations');
+  const n = r.json.data.items.find((x: any) => x.proposalId === pid);
+  check(r.status === 200 && r.json.data.pending >= 1 && n?.expectedAmount === 2000 && n.quoted === 2360 && n.lowest === 1888, 'negotiation API: the Business Associate sees it with the figures', r);
+  check((await one(`select count(*)::int as c from public.notifications where recipient_id = $1 and type = 'PROPOSAL_CHANGES_REQUESTED' and entity_id = $2`, [ba.id, qid])).c === 1, 'negotiation API: and is notified');
+  r = await api(null, 'GET', '/negotiations');
+  check(r.status === 401, 'negotiation API: the list needs a session (401)', r);
+  r = await api('ba2', 'GET', `/negotiations/${n.id}`);
+  check(r.status === 404, 'negotiation API: another Business Associate cannot read it (404)', r);
+  r = await api('ba2', 'POST', `/negotiations/${n.id}/respond`, { action: 'ACCEPT', seen: n.lastSeq });
+  check(r.status === 404, 'negotiation API: nor answer it (404)', r);
+  r = await api('ba1', 'POST', `/negotiations/${n.id}/review`, {});
+  check(r.status < 300 && r.json.data.status === 'UNDER_REVIEW' && r.json.data.items.length === 1, 'negotiation API: opened, it is under review', r);
+  r = await api('ba1', 'POST', `/negotiations/${n.id}/respond`, { action: 'COUNTER', amount: 1500, seen: n.lastSeq });
+  check(r.status === 403 && /1888/.test(r.json.error.message), 'negotiation API: below the approved limits is refused (403)', r);
+  r = await api('ba1', 'POST', `/negotiations/${n.id}/respond`, { action: 'COUNTER', amount: 2124, message: 'Our best price', seen: n.lastSeq, total: 1 });
+  check(r.status === 422, 'negotiation API: unknown fields are refused (422)', r);
+  r = await api('ba1', 'POST', `/negotiations/${n.id}/respond`, { action: 'COUNTER', amount: 2124, message: 'Our best price', seen: n.lastSeq });
+  check(r.status < 300 && r.json.data.status === 'COUNTER_SENT' && r.json.data.version === 2 && r.json.data.whatsapp.status === 'DRY_RUN', 'negotiation API: the counteroffer is sent and its WhatsApp prepared (dry run)', r);
+  r = await api('ba1', 'POST', `/negotiations/${n.id}/respond`, { action: 'COUNTER', amount: 2124, message: 'Our best price', seen: n.lastSeq });
+  check(r.status === 409, 'negotiation API: a second click is refused (409)', r);
+  r = await api(null, 'GET', link);
+  check(r.status === 200 && r.json.data.version === 2 && r.json.data.negotiated.total === 2124 && r.json.data.negotiation.messages[1].body === 'Our best price', 'negotiation API: the client sees the counteroffer on the same link', r);
+  r = await api(null, 'POST', `${link}/message`, { message: 'Does it include setup?' });
+  check(r.status === 200 && r.json.data.messages.length === 3, 'negotiation API: the client writes back', r);
+  r = await api(null, 'POST', `${link}/respond`, { version: 1, kind: 'ACCEPTED' });
+  check(r.status === 409, 'negotiation API: accepting the old version is refused (409)', r);
+  r = await api(null, 'POST', `${link}/respond`, { version: 2, kind: 'ACCEPTED', name: 'Ravi' });
+  check(r.status === 200 && r.json.data.response === 'ACCEPTED' && r.json.data.payableTotal === 2124 && r.json.data.negotiation.closed === true, 'negotiation API: the client accepts the counteroffer', r);
+  r = await api('ba1', 'GET', `/negotiations/${n.id}`);
+  check(r.json.data.closed === true && r.json.data.messages.map((m: any) => m.kind).join() === 'REQUEST,COUNTER,MESSAGE,CLIENT_ACCEPT' && r.json.data.versions.length === 2 && r.json.data.quotationTotal === 2360, 'negotiation API: the whole history is kept and the original quotation is unchanged', r);
+  await db.query(`update public.catalog_packages set max_discount_pct = null where package_id = 'WP-API-A01'`);
+}
+
 // --- HR: Sync All Employee Data and Daily Reports (20270509000100): HR asks for the read of every connected employee through the existing refresh (scope HR) and
 // reads the submitted Sales / Support daily reports; an employee and a head cannot; another department's HR sees nothing of M Pillar ---
 {
@@ -19964,7 +20023,11 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 403, 'sales automation API: nobody else reads the audit (403)', r);
   r = await api('sa', 'POST', '/sales-automation/integrations', { name: 'Slow lane', departmentIds: [wab.id], rateLimitPerMinute: 10 });
   const slow: string = r.json.data.key;
+  // the limit counts per clock minute: a burst that crosses one would be counted as two
+  if (Date.now() % 60_000 > 45_000) await new Promise(done => setTimeout(done, 60_500 - (Date.now() % 60_000)));
   const codes: number[] = [];
+  // the limit counts per clock minute: a burst that crosses one starts again from zero, so start it early in a minute
+  if (new Date().getSeconds() > 40) await new Promise(rs => setTimeout(rs, (61 - new Date().getSeconds()) * 1000));
   for (let i = 0; i < 13; i++) codes.push((await sak(slow, '/departments')).status);
   const limited = await sak(slow, '/departments');
   check(codes.slice(0, 10).every(c => c === 200) && limited.status === 429 && !!limited.headers.get('retry-after') && limited.json.error.code === 'RATE_LIMITED', 'sales automation API: an integration\'s own request limit holds (429 with Retry-After)', { codes, limited: limited.status });
@@ -20470,6 +20533,188 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 422, 'reports: an unknown filter (422)', r);
 
   await db.query(`delete from public.customers where name like 'SPR Api %'`);
+}
+
+// Recommended services the Business Associate prices (20270602000100): a session, a valid body, and a proposal the caller may see
+{
+  const id = '00000000-0000-4000-8000-0000000000a1';
+  let r = await api(null, 'GET', `/proposals/${id}/recommendations`);
+  check(r.status === 401, 'recommendation prices API: needs a session (401)', r);
+  r = await api('a', 'PATCH', `/proposals/${id}/recommendations`, { items: [{ ref: 'AI_WEBSITE', price: -5 }] });
+  check(r.status === 422, 'recommendation prices API: a selling price of 0 or less is refused (422)', r);
+  r = await api('a', 'PATCH', `/proposals/${id}/recommendations`, { items: [{ ref: 'AI_WEBSITE', price: 15000, total: 1 }] });
+  check(r.status === 422, 'recommendation prices API: no field beyond the reference, the choice and the selling price (422)', r);
+  r = await api('a', 'GET', `/proposals/${id}/recommendations`);
+  check(r.status === 404, 'recommendation prices API: an unknown proposal is not found (404)', r);
+}
+
+// 20270607000100: the whole demo confirmation: a Telecaller books, the Meet link arrives, the WhatsApp API gets the template, the client
+// opens their own link without a login and moves the demo, and gets one new message. The WhatsApp API is a local stand-in.
+{
+  const keys = ['AUTOMATION_MODE_DEMO_WHATSAPP', 'WHATSAPP_API_URL', 'WHATSAPP_PHONE_NUMBER_ID', 'WhatsApp_Access_Token', 'MEETING_LINK_SECRET', 'AUTOMATION_DISPATCH_SECRET', 'AUTOMATION_TEST_RECIPIENTS'];
+  const before = Object.fromEntries(keys.map(k => [k, process.env[k]]));
+  const hits: any[] = [];
+  let answer = 200;
+  const hook = http.createServer((req, res) => {
+    let raw = '';
+    req.on('data', d => (raw += d));
+    req.on('end', () => {
+      const b = JSON.parse(raw);
+      hits.push({ to: b.to, name: b.template?.name, params: (b.template?.components?.[0]?.parameters ?? []).map((x: any) => x.text) });
+      res.writeHead(answer, { 'content-type': 'application/json' });
+      res.end(answer === 200 ? JSON.stringify({ messages: [{ id: `wamid.api-${hits.length}` }] }) : '{}');
+    });
+  });
+  await new Promise<void>(rs => hook.listen(0, '127.0.0.1', rs));
+  process.env.AUTOMATION_MODE_DEMO_WHATSAPP = 'live';
+  process.env.WHATSAPP_API_URL = `http://127.0.0.1:${(hook.address() as net.AddressInfo).port}/v19.0`;
+  process.env.WHATSAPP_PHONE_NUMBER_ID = '123';
+  process.env.WhatsApp_Access_Token = 'api-test-token';
+  process.env.MEETING_LINK_SECRET = 'd'.repeat(40);
+  process.env.AUTOMATION_DISPATCH_SECRET = 'dispatch-secret-0123456789';
+  delete process.env.AUTOMATION_TEST_RECIPIENTS;
+  const tick = () => fetch(`${base}/internal/attendance/reminders`, { method: 'POST', headers: { authorization: 'Bearer dispatch-secret-0123456789' } }).then(async x => ({ status: x.status, json: (await x.json()) as any }));
+  const tpl = { templateName: 'amuwa_demo_confirmed', templateLanguage: 'en', templateApproved: true };
+  let d = await api('sa', 'POST', '/sales/demo-whatsapp/settings', { enabled: true, booked: tpl, rescheduled: tpl, cancelled: { ...tpl, templateName: 'amuwa_demo_cancelled' } });
+  check(d.status === 200 && d.json.data.delivery?.ready === true && !JSON.stringify(d.json).includes('127.0.0.1') && !JSON.stringify(d.json).includes('api-test-token'), 'demo confirmation: switched on; the settings never show the API address or token', d);
+
+  const tc = (await db.query(`select id from profiles where email = 'api.dp.tc1@example.com'`)).rows[0].id as string;
+  const ba = (await db.query(`select id, full_name from profiles where email = 'api.dp.bahi@example.com'`)).rows[0] as { id: string; full_name: string };
+  const svc = (await db.query(`select service_code from ba_product_skills where ba_id = $1 limit 1`, [ba.id])).rows[0].service_code as string;
+  const lead = (await db.query(`insert into customers (name, company, phone, department_id, team_id, owner_id, lifecycle_stage, lead_status)
+    values ('API Move Client', 'Move Traders', '+919811100077', $1, $2, $3, 'LEAD', 'NEW') returning id`, [wab.id, sales.id, tc])).rows[0].id as string;
+  d = await api('dpTc1', 'GET', `/demo-pipeline/leads/${lead}/slots?serviceCode=${svc}&clientTimezone=Asia/Kolkata`);
+  d = await api('dpTc1', 'POST', `/demo-pipeline/leads/${lead}/book`, { serviceCode: svc, clientTimezone: 'Asia/Kolkata', startsAt: d.json.data.slots[4].start, idempotencyKey: 'api-move-key-0001' });
+  check(d.status === 201, 'demo confirmation: the Telecaller books', d);
+  const demo = d.json.data.id as string;
+  await tick();
+  check(hits.length === 0, 'demo confirmation: nothing is sent before the Meet link exists', hits);
+  await db.query(`update meetings set meet_link = 'https://meet.google.com/api-move-one' where source_type = 'ba_demo' and source_id = $1`, [demo]); // what the Google sync writes
+  answer = 503;
+  d = await tick();
+  check(d.status === 200 && d.json.data.demoWhatsApp.retrying === 1 && hits.length === 1, 'demo confirmation: the 5-minute run sends it; a busy WhatsApp API is recorded to be tried again', d.json);
+  answer = 200;
+  await db.query(`update demo_whatsapp_dispatches set next_attempt_at = now() where demo_id = $1`, [demo]);
+  await Promise.all([tick(), tick()]);
+  check(hits.length === 2, 'demo confirmation: tried again once, by two runs at the same time', hits);
+  const h = hits[1];
+  check(h.name === 'amuwa_demo_confirmed' && h.to === '919811100077' && h.params.length === 9 && h.params[0] === 'API Move Client' && /confirmed/.test(h.params[1])
+    && /^📅 Date: \d{2} \w{3} \d{4}$/.test(h.params[2]) && /^🕒 Time: \d{2}:\d{2} [AP]M$/.test(h.params[3]) && h.params[4] === `👤 Business Associate: ${ba.full_name}`
+    && h.params[5] === '🔗 Meeting Link: https://meet.google.com/api-move-one', 'demo confirmation: the WhatsApp API gets the nine lines', h);
+
+  const { demoRescheduleUrl } = await import('../../server/demos/reschedule.js');
+  const token = demoRescheduleUrl(demo)!.split('/book/demo/')[1];
+  d = await api(null, 'GET', `/public/demos/${token}`);
+  check(d.status === 200 && d.json.data.clientName === 'API Move Client' && d.json.data.baName === ba.full_name && d.json.data.blockedReason === null && !('baId' in d.json.data)
+    && !JSON.stringify(d.json).includes('9811100077'), 'client reschedule: the link opens the demo without a login, with no internal id or phone number', d);
+  for (const [bad, why] of [[`${token.slice(0, -2)}xx`, 'an altered link'], [`${lead}.${token.split('.')[1]}`, 'another id with this signature'], [demo, 'the bare demo id']]) {
+    const g = await api(null, 'GET', `/public/demos/${bad}`), p = await api(null, 'POST', `/public/demos/${bad}/reschedule`, { startsAt: new Date(Date.now() + 86_400_000).toISOString() });
+    check(g.status === 404 && p.status === 404, `client reschedule: ${why} is refused`, { g, p });
+  }
+  d = await api(null, 'GET', `/public/demos/${token}/slots`);
+  check(d.status === 200 && d.json.data.day && d.json.data.slots.length > 0, 'client reschedule: the free times of the demo\'s Business Associate', d);
+  d = await api(null, 'GET', `/public/demos/${token}/slots?day=tomorrow`);
+  check(d.status === 422, 'client reschedule: a date is checked', d);
+  d = await api(null, 'GET', `/public/demos/${token}/slots`);
+  const to = d.json.data.slots[d.json.data.slots.length - 1] as string;
+  d = await api(null, 'POST', `/public/demos/${token}/reschedule`, { startsAt: new Date(Date.parse(to) + 60_000).toISOString() });
+  check(d.status === 422, 'client reschedule: a time that was not offered is refused', d);
+  const moves = await Promise.all([1, 2].map(() => api(null, 'POST', `/public/demos/${token}/reschedule`, { startsAt: to })));
+  check(moves.every(x => x.status === 200 && Date.parse(x.json.data.startsAt) === Date.parse(to)), 'client reschedule: the demo moves (a double click too)', moves);
+  const row = (await db.query(`select count(*)::int n, max(d.reschedule_count)::int moved, bool_and(d.starts_at = $2) at_new, (select m.starts_at = $2 from meetings m where m.source_type = 'ba_demo' and m.source_id = $3) mt
+    from ba_demos d join ba_contacts c on c.id = d.contact_id where c.lead_id = $1`, [lead, to, demo])).rows[0];
+  check(row.n === 1 && row.moved === 1 && row.at_new && row.mt, 'client reschedule: one appointment, moved once, and its calendar meeting with it', row);
+  d = await api('dpTc1', 'GET', '/demo-pipeline/mine?page=1&pageSize=50');
+  check(d.json.data.items.some((x: any) => x.id === demo && Date.parse(x.startsAt) === Date.parse(to)), 'client reschedule: the Telecaller sees the new time', d);
+  await tick();
+  const again = hits.slice(2);
+  check(again.length === 1 && /rescheduled/.test(again[0].params[1]) && again[0].params.length === 9 && again[0].params[3] !== h.params[3],
+    'client reschedule: exactly one new confirmation, with the new time', again);
+  await db.query(`update ba_demos set status = 'CANCELLED' where id = $1`, [demo]);
+  d = await api(null, 'POST', `/public/demos/${token}/reschedule`, { startsAt: to });
+  check(d.status === 409, 'client reschedule: a cancelled demo cannot be moved', d);
+  await api('sa', 'POST', '/sales/demo-whatsapp/settings', { enabled: false, booked: { ...tpl, templateApproved: false }, rescheduled: { ...tpl, templateApproved: false }, cancelled: { ...tpl, templateApproved: false } });
+  hook.close();
+  for (const k of keys) { if (before[k] === undefined) delete process.env[k]; else process.env[k] = before[k]; }
+}
+
+// ---- Demo meeting notes (20270608000100): the 5-minute run asks (a fake) Google, the notes are stored once, the Business Associate edits them and
+// their daily report starts from them; HR sees the summary; the Telecaller who booked the demo and other people do not.
+{
+  console.log('--- demo meeting notes');
+  const { encryptToken, googleConfig } = await import('../../server/meetings/google.js');
+  const env = { GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'secret', GOOGLE_TOKEN_KEY: 'k'.repeat(40), AUTOMATION_DISPATCH_SECRET: 'dispatch-secret-0123456789' };
+  const before = Object.fromEntries(Object.keys(env).map(k => [k, process.env[k]]));
+  Object.assign(process.env, env);
+  const realFetch = globalThis.fetch;
+  const asked: string[] = [];
+  let notesReady = false;
+  const start = new Date(Date.now() - 40 * 60_000), end = new Date(Date.now() - 10 * 60_000);
+  globalThis.fetch = (async (input: any, init?: any) => {
+    const u = new URL(typeof input === 'string' || input instanceof URL ? String(input) : input.url);
+    if (!u.hostname.endsWith('googleapis.com')) return realFetch(input, init);
+    asked.push(`${init?.method ?? 'GET'} ${u.hostname}${u.pathname}`);
+    const reply = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'content-type': 'application/json' } });
+    if (u.pathname === '/token') return reply({ access_token: 'at' });
+    if (u.pathname === '/v2/conferenceRecords') return reply({ conferenceRecords: [{ name: 'conferenceRecords/r1', startTime: start.toISOString(), endTime: end.toISOString() }] });
+    if (u.pathname.endsWith('/smartNotes')) return reply({ smartNotes: notesReady ? [{ name: 'conferenceRecords/r1/smartNotes/n1', state: 'FILE_GENERATED', docsDestination: { document: 'documentAPITEST01' } }] : [] });
+    const para = (t: string, s = 'NORMAL_TEXT') => ({ paragraph: { elements: [{ textRun: { content: t } }], paragraphStyle: { namedStyleType: s } } });
+    return reply({ body: { content: [para('Summary', 'HEADING_3'), para('The client needs a booking page.'), para('Suggested next steps', 'HEADING_3'), para('Send the quotation.')] } });
+  }) as typeof fetch;
+  const mk = async (key: string, sub: string | null) => {
+    const { rows: [u] } = await db.query(`insert into auth.users (email, raw_user_meta_data, raw_app_meta_data) values ($1, $2::jsonb, $3::jsonb) returning id`,
+      [`api.${key}@example.com`, JSON.stringify({ full_name: `API ${key}` }), JSON.stringify({ provider: 'email', providers: ['email'], provisioned_by: sa.id, provisioned_role: 'TEAM_MEMBER', provisioned_team_id: sales.id })]);
+    await db.query(`update public.profiles set status = 'ACTIVE', sales_sub_role = $2 where id = $1`, [u.id, sub]);
+    tokens.set(key, tokenFor(u.id));
+    return u.id as string;
+  };
+  const cron = (secret = 'dispatch-secret-0123456789') => realFetch(`${base}/internal/demos/meeting-notes`, { method: 'POST', headers: { authorization: `Bearer ${secret}` } }).then(async x => ({ status: x.status, json: (await x.json()) as any }));
+  try {
+    const ba = await mk('dnBa', 'BUSINESS_ASSOCIATE'), tc = await mk('dnTc', 'TELECALLER');
+    await mk('dnBa2', 'BUSINESS_ASSOCIATE');
+    const lead = (await db.query(`insert into public.customers (name, company, phone, department_id, team_id, owner_id, lifecycle_stage, lead_status) values ('API DN', 'API DN Shop', '+919822200077', $1, $2, $3, 'LEAD', 'NEW') returning id`, [wab.id, sales.id, tc])).rows[0].id;
+    const contact = (await db.query(`insert into public.ba_contacts (lead_id, department_id, team_id, telecaller_id, assigned_to) values ($1, $2, $3, $4, $5) returning id`, [lead, wab.id, sales.id, tc, ba])).rows[0].id;
+    const demo = (await db.query(`insert into public.ba_demos (contact_id, title, starts_at, ends_at, mode, assigned_to, status, created_by) values ($1, 'API DN demo', $2, $3, 'ONLINE', $4, 'COMPLETED', $5) returning id`,
+      [contact, start, new Date(start.getTime() + 25 * 60_000), ba, tc])).rows[0].id;
+    await db.query(`update public.meetings set meet_link = 'https://meet.google.com/qqq-qqqq-qqq', google_owner_id = host_id where source_id = $1`, [demo]);
+    await db.query(`insert into public.google_calendar_connections (profile_id, refresh_token_enc, scopes) values ($1, $2, $3)`, [ba, encryptToken('rt', googleConfig()!),
+      ['meetings.space.readonly', 'meetings.space.settings', 'documents.readonly', 'calendar.events'].map(s => `https://www.googleapis.com/auth/${s}`).join(' ')]);
+    const count = async () => (await db.query(`select count(*)::int n from public.demo_meeting_notes where demo_id = $1`, [demo])).rows[0].n as number;
+
+    check((await cron('wrong-secret-0123456789')).status === 401, 'meeting notes API: the run needs the server\'s secret');
+    let q = await cron();
+    let n = await api('dnBa', 'GET', `/demo-notes/${demo}`);
+    check(q.status === 200 && n.json.data.syncStatus === 'AWAITING_NOTES' && n.json.data.durationSeconds === 1800, 'meeting notes API: over at Google, notes not ready: Awaiting notes, with the real duration', { q, n });
+    notesReady = true;
+    n = await api('dnBa', 'POST', `/demo-notes/${demo}/sync`);
+    check(n.status === 200 && n.json.data.syncStatus === 'SYNCED' && n.json.data.summary === 'The client needs a booking page.' && n.json.data.documentId === undefined && n.json.data.documentUrl.endsWith('/documentAPITEST01/edit'), 'meeting notes API: Sync again fetches them', n);
+    check((await api('dnBa', 'POST', `/demo-notes/${demo}/sync`)).status === 409, 'meeting notes API: not twice within half a minute');
+    q = await cron();
+    check(q.json.data.synced === 0 && await count() === 1, 'meeting notes API: the next run finds nothing more to do; one row', q);
+    check(asked.every(a => !a.includes('generativelanguage') && !a.includes('aiplatform')) && asked.some(a => a === 'GET docs.googleapis.com/v1/documents/documentAPITEST01'), 'meeting notes API: only Meet and Docs are asked, no AI', asked);
+
+    n = await api('dnBa', 'PATCH', `/demo-notes/${demo}`, { content: { summary: 'They need a booking page by May.' } });
+    check(n.status === 200 && n.json.data.edited && n.json.data.originalText.includes('The client needs a booking page.'), 'meeting notes API: an edit keeps the original', n);
+    check((await api('dnBa', 'PATCH', `/demo-notes/${demo}`, { content: { original_text: 'x' } })).status === 422, 'meeting notes API: the original cannot be sent');
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(start);
+    n = await api('dnBa', 'GET', `/demo-notes/daily-draft?date=${day}`);
+    check(n.status === 200 && n.json.data.demos.length === 1 && n.json.data.demos[0].summary === 'They need a booking page by May.' && n.json.data.quotationsToPrepare.includes('API DN Shop'), 'meeting notes API: the daily report starts from it, once', n);
+    for (const [who, why] of [['dnTc', 'the Telecaller who booked it'], ['dnBa2', 'another Business Associate']] as const) {
+      check((await api(who, 'GET', `/demo-notes/${demo}`)).status === 404 && (await api(who, 'PATCH', `/demo-notes/${demo}`, { content: { summary: 'x' } })).status === 404 && (await api(who, 'POST', `/demo-notes/${demo}/sync`)).status === 404, `meeting notes API: ${why} is refused`);
+    }
+    check((await api(null, 'GET', `/demo-notes/${demo}`)).status === 401, 'meeting notes API: signed out is refused');
+    n = await api('sa', 'GET', `/employee-performance/report?from=${day}&to=${day}&profileId=${ba}`);
+    check(n.status === 200 && n.json.data.demoMeetings.items.length === 1 && n.json.data.demoMeetings.items[0].summary === 'They need a booking page by May.' && !('documentUrl' in n.json.data.demoMeetings.items[0]), 'meeting notes API: Employee Performance carries the demo meeting', n);
+    n = await api('sa', 'GET', `/employee-performance/pdf?from=${day}&to=${day}&scope=TEAM&departmentId=${wab.id}&teamId=${sales.id}`);
+    check(n.status === 200 && Buffer.from(n.json.data.contentBase64, 'base64').subarray(0, 4).toString() === '%PDF', 'meeting notes API: the team-wise PDF', n.json?.error);
+    n = await api('dnBa', 'POST', '/meetings/google/connect', { notes: true });
+    check(n.status === 200 && n.json.data.url.includes('documents.readonly'), 'meeting notes API: allowing notes asks Google for them', n);
+    n = await api('dnBa', 'POST', '/meetings/google/connect');
+    check(n.status === 200 && !n.json.data.url.includes('documents.readonly'), 'meeting notes API: connecting the calendar alone does not', n);
+  } finally {
+    globalThis.fetch = realFetch;
+    for (const [k, v] of Object.entries(before)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  }
 }
 
 // ---------------------------------------------------------------------------

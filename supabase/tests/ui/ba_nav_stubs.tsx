@@ -33,3 +33,4 @@ export const LeaveCenter: React.FC = () => null;
 export const NotificationsPage: React.FC = () => <div data-testid="notifications-page">Notification Center</div>;
 // the app-level notification context (the Support dashboards read the unread count from it)
 export const useNotifications = () => ({ notifications: [], unreadCount: 0, markAsRead: async () => undefined, markAllAsRead: async () => undefined, loading: false });
+export const useNotificationSignal = () => '';

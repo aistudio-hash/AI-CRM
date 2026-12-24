@@ -3,9 +3,11 @@ import { CareerRepository } from './repositories/CareerRepository.js';
 import { candidateRoutes } from './candidateRoutes.js';
 import { finishGoogleConnect } from './meetings/connect.js';
 import { answerBookingProposal, bookingPage, bookSlot, cancelBooking, viewBooking } from './meetings/publicBooking.js';
+import { runDemoNotes } from './meetings/smartNotes.js';
 import { meetingsQuietly, runMeetingsDispatch } from './meetings/worker.js';
 import { changesDemos } from './meetings/demoKick.js';
-import { applyDemoDeliveryReport, demoWhatsAppQuietly, runDemoWhatsApp } from './demos/whatsapp.js';
+import { demoSlots, rescheduleDemo, viewDemo } from './demos/reschedule.js';
+import { applyDemoDeliveryReport, demoWhatsAppMode, demoWhatsAppQuietly, runDemoWhatsApp } from './demos/whatsapp.js';
 import { runMdSummaryMessages } from './meetings/mdSummaryMessages.js';
 import { createUserClient, getAnonClient } from './db/supabase.js';
 import { extractBearerToken } from './auth/authenticate.js';
@@ -52,7 +54,7 @@ import { runSubscriptionReminders } from './automations/subscriptionReminders.js
 import { bolifyCallResult, bolifySender } from './automations/bolify.js';
 import { runAllSubscriptionMessages } from './automations/subscriptionMessages.js';
 import { applyDeliveryReport, normalizeProviderStatus, runInvoiceWhatsApp } from './invoices/whatsapp.js';
-import { answerProposal, viewProposal } from './proposals/public.js';
+import { answerProposal, messageProposal, viewProposal } from './proposals/public.js';
 import { applyProposalDeliveryReport, runProposalWhatsApp } from './proposals/whatsapp.js';
 import { careerWelcomeQuietly, partnerWelcomeQuietly, runCareerWelcomeWhatsApp } from './careers/welcomeWhatsapp.js';
 import { applyLeadDeliveryReport, assignsLeads, leadWhatsAppQuietly, runLeadWhatsApp } from './leads/whatsapp.js';
@@ -340,6 +342,13 @@ app.post('/internal/crocodial/lead-events', async c => {
   return c.json(ok(await runLeadEventReads({ budgetMs: 20_000 })));
 });
 
+// Gemini's meeting notes of the Business Associates' demos (20270608000100), every 5 minutes. One database call when nothing is due. Never throws.
+app.post('/internal/demos/meeting-notes', async c => {
+  requireDispatchSecret(c.req.header('authorization'));
+  if (isPausedVercelCron(c.req.header('user-agent'))) return c.json(ok({ skipped: true, reason: 'VERCEL_CRON_PAUSED is true: the scheduled automations run on Cloudflare.' }));
+  return c.json(ok(await runDemoNotes()));
+});
+
 /** The demo pipeline's 5-minute check; when it moved or delayed a demo, the meeting e-mails and calendar changes are sent at once. */
 async function runDemoPipelineTick(): Promise<Record<string, unknown>> {
   if (!hasServiceClient()) return { skipped: 'NO_SERVICE_KEY' };
@@ -387,13 +396,17 @@ app.post('/internal/attendance/reminders', async c => {
     log('error', 'sales motivation run failed', c, { message: e instanceof Error ? e.message : 'error' });
     return { telecallers: 0, followUps: 0, skipped: 'FAILED' };
   });
+  // a demo whose Google Meet link was not ready right after the booking, or whose WhatsApp has to be tried again (+10, +30 minutes): within
+  // minutes, not at the next morning's dispatch, when the demo may be over. The link first: it is what queues the message.
+  if (demoWhatsAppMode() !== 'off') await runMeetingsDispatch({ budgetMs: 8_000, limit: 5 }).catch(() => undefined);
+  const demoWhatsApp = await runDemoWhatsApp({ limit: 5, budgetMs: 8_000 });
   // candidate e-mails that are waiting (at most 10): "we received your application" goes out within minutes, not at the next morning's
   // dispatch. Last, so it never delays the reminders; nothing at all while CAREER_EMAIL_MODE is off; never stops the run.
   const careerMail = await runCareerMailDispatch().catch(e => {
     log('error', 'candidate e-mail run failed', c, { message: e instanceof Error ? e.message : 'error' });
     return { error: 'FAILED' } as Record<string, unknown>;
   });
-  return c.json(ok({ ...run, chatWaiting, salesMotivation, meetings, demos, mdSummaries, careerMail }));
+  return c.json(ok({ ...run, chatWaiting, salesMotivation, meetings, demos, mdSummaries, demoWhatsApp, careerMail }));
 });
 
 // Safety net + retries: call with "Authorization: Bearer <AUTOMATION_DISPATCH_SECRET>"
@@ -602,6 +615,25 @@ app.post('/public/booking/manage/:token/proposal', async c => {
   return c.json(ok(await answerBookingProposal(c.req.param('token'), await readJson(c))));
 });
 
+// The client's own demo from the WhatsApp confirmation (/book/demo/<token>, docs/DEMO_WHATSAPP.md): the same limits as the guest's booking link.
+app.get('/public/demos/:token', async c => {
+  await enforce([{ key: `booking-manage:${clientIp(c)}`, limit: limitOf('BOOKING_VIEW_PER_IP_5MIN'), window: 300 }], 'memory');
+  c.header('cache-control', 'no-store');
+  return c.json(ok(await viewDemo(c.req.param('token'))));
+});
+app.get('/public/demos/:token/slots', async c => {
+  await enforce([{ key: `booking-manage:${clientIp(c)}`, limit: limitOf('BOOKING_VIEW_PER_IP_5MIN'), window: 300 }], 'memory');
+  c.header('cache-control', 'no-store');
+  return c.json(ok(await demoSlots(c.req.param('token'), { day: c.req.query('day') })));
+});
+app.post('/public/demos/:token/reschedule', async c => {
+  await enforce([{ key: `booking-manage-w:ip:${clientIp(c)}`, limit: limitOf('BOOKING_MANAGE_PER_IP_15MIN'), window: 900 }], 'shared');
+  const demo = await rescheduleDemo(c.req.param('token'), await readJson(c));
+  // the Business Associate's Google event first, then the client's new WhatsApp confirmation
+  await afterResponse(c, meetingsQuietly().then(demoWhatsAppQuietly));
+  return c.json(ok(demo));
+});
+
 // Web proposals ("/proposal/<token>"): the client's quotation page, no login (docs/QUOTATION_CART_AND_PROPOSALS.md). Views are limited in memory,
 // answers in the database (one count across every server instance). `preview=1` (the Business Associate's own preview) is not counted as a view.
 app.get('/public/proposals/:token', async c => {
@@ -620,6 +652,16 @@ app.post('/public/proposals/:token/respond', async c => {
     'shared'
   );
   return c.json(ok(await answerProposal(c.req.param('token'), await readJson(c))));
+});
+app.post('/public/proposals/:token/message', async c => {
+  await enforce(
+    [
+      { key: `proposal-message:ip:${clientIp(c)}`, limit: limitOf('BOOKING_MANAGE_PER_IP_15MIN'), window: 900 },
+      { key: `proposal-message:token:${c.req.param('token').slice(0, 64)}`, limit: 30, window: 3600 }
+    ],
+    'shared'
+  );
+  return c.json(ok(await messageProposal(c.req.param('token'), await readJson(c))));
 });
 
 // Candidate-portal registration (no login yet, so public): creates an already confirmed candidate account; the portal then signs the candidate in
@@ -1012,7 +1054,7 @@ const ROUTE_LABELS: { rx: RegExp; method: string; label: string }[] = [
   ...routes.map(r => ({ rx: new RegExp(`^${r.path.replace(/:[^/]+/g, '[^/]+')}$`), method: r.method, label: r.path })),
   ...clientRoutes.map(r => ({ rx: new RegExp(`^/client${r.path.replace(/:[^/]+/g, '[^/]+')}$`), method: r.method, label: `/client${r.path}` }))
 ];
-const STATIC_LABELS = new Set(['/health', '/health/database', '/internal/automations/dispatch', '/internal/attendance/reminders', '/internal/crocodial/sync', '/internal/crocodial/lead-events', '/integrations/crocodial/lead-events', '/attendance/push-resubscribe', '/internal/bolify/call-status', '/internal/razorpay/payouts', '/internal/email/resend-webhook', '/internal/auth/email-hook', '/integrations/biometric/punch', '/integrations/n8n/research', '/integrations/customer-sheet/sync', '/client-auth/forgot-password', '/auth/forgot-password', '/candidate-auth/register', '/auth/login-failed', '/integrations/google/callback']);
+const STATIC_LABELS = new Set(['/health', '/health/database', '/internal/automations/dispatch', '/internal/attendance/reminders', '/internal/crocodial/sync', '/internal/crocodial/lead-events', '/internal/demos/meeting-notes', '/integrations/crocodial/lead-events', '/attendance/push-resubscribe', '/internal/bolify/call-status', '/internal/razorpay/payouts', '/internal/email/resend-webhook', '/internal/auth/email-hook', '/integrations/biometric/punch', '/integrations/n8n/research', '/integrations/customer-sheet/sync', '/client-auth/forgot-password', '/auth/forgot-password', '/candidate-auth/register', '/auth/login-failed', '/integrations/google/callback']);
 
 /** The route PATTERN (never the raw path: no ids, no query string), or 'unmatched'. */
 function routeLabel(method: string, path: string): string {

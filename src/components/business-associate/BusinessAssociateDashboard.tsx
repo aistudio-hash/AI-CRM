@@ -11,6 +11,7 @@ import { LeaveCenter } from '../leave/LeaveCenter';
 import { useOpenNotificationCenterRequest } from '../notifications/notificationCenterEvents';
 import { NotificationBell } from '../notifications/NotificationBell';
 import { ChatRoute, useChatNavBadge } from '../chat/ChatRoute';
+import { takePendingNegotiation, useOpenNegotiationRequest } from '../quotations/negotiationShared';
 import { useOpenChatRequest } from '../chat/chatEvents';
 import { IssuesRoute } from '../issues/IssuesRoute';
 import { useOpenIssuesRequest } from '../issues/issueEvents';
@@ -44,12 +45,13 @@ const CrocodialWorkspacePage = lazyPage(() => import('./CrocodialWorkspacePage')
 const MyAvailabilityPage = lazyPage(() => import('./MyAvailabilityPage'), 'MyAvailabilityPage');
 const MyAppointmentsPage = lazyPage(() => import('../demo-pipeline/MyAppointmentsPage'), 'MyAppointmentsPage');
 const DemoBoardPage = lazyPage(() => import('./DemoBoardPage'), 'DemoBoardPage');
+const MeetingNotesPage = lazyPage(() => import('./MeetingNotesPage'), 'MeetingNotesPage');
 const AssignedClientsCallsPanel = lazyPage(() => import('./AssignedClientsCallsPanel'), 'AssignedClientsCallsPanel');
 
 /** The pages other pages' buttons open (kept from before the redesign; old ids resolve through the menu's aliases). */
 export type BaPage = 'home' | 'tasks' | 'leads' | 'quotation' | 'demos' | 'scope' | 'assigned-leads' | 'demo-management' | 'digital-profile' | 'research';
 /** Where a button sends the Business Associate: a page, and optionally the client (and document) to open there. */
-export interface BaTarget { filter?: string; contactId?: string; quotationId?: string; scopeId?: string; stage?: string; addLead?: boolean; newDemo?: boolean }
+export interface BaTarget { filter?: string; contactId?: string; quotationId?: string; negotiationFor?: string; scopeId?: string; stage?: string; addLead?: boolean; newDemo?: boolean }
 export type BaNavigate = (page: BaPage, target?: BaTarget) => void;
 
 /** The member page (shared with the Team Member dashboard) behind a menu entry. */
@@ -133,6 +135,8 @@ export const BusinessAssociateDashboard: React.FC = () => {
   useOpenChatRequest(React.useCallback(() => open('chat'), [userId, menu])); // eslint-disable-line react-hooks/exhaustive-deps
   useOpenReportsRequest(React.useCallback(() => open('work-reports'), [userId, menu])); // eslint-disable-line react-hooks/exhaustive-deps
   useOpenSyncRequest('ba', React.useCallback(d => open(d.page === 'demo-management' ? 'demo-management' : 'assigned-leads', { contactId: d.contactId }), [userId, menu])); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useOpenNegotiationRequest(React.useCallback(() => open('quotation', { negotiationFor: takePendingNegotiation() ?? undefined }), [userId, menu])); // eslint-disable-line react-hooks/exhaustive-deps
 
   const roleLabel = isBA ? SALES_ROLE_DEFINITIONS.BUSINESS_ASSOCIATE.label : SALES_EXECUTIVE_LABEL;
   const displayName = profile?.fullName || user?.name || roleLabel;
@@ -220,9 +224,9 @@ export const BusinessAssociateDashboard: React.FC = () => {
               renderAddLead={a => <QuickLeadForm onCancel={a.onCancel} onSaved={a.onSaved} />}
             />
           )}
-          {page === 'quotations' && <QuotationsPage key={key} />}
+          {page === 'quotations' && <QuotationsPage key={key} negotiationFor={target.negotiationFor} />}
           {page === 'proposals' && <ProposalsPage key={key} onOpen={quotationId => go('quotation', { quotationId })} />}
-          {page === 'quotation' && <QuotationPage key={key} go={go} initialContactId={target.contactId} initialQuotationId={target.quotationId} />}
+          {page === 'quotation' && <QuotationPage key={key} go={go} initialContactId={target.contactId} initialQuotationId={target.quotationId} negotiationFor={target.negotiationFor} />}
           {page === 'demos' && <DemoSchedulePage key={key} go={go} initialContactId={target.contactId} openNew={!!target.newDemo} />}
           {page === 'scope' && <ScopePage key={key} go={go} initialContactId={target.contactId} initialScopeId={target.scopeId} />}
           {page === 'digital-profile' && <DigitalProfilePage key={key} go={go} initialContactId={target.contactId} />}
@@ -232,6 +236,7 @@ export const BusinessAssociateDashboard: React.FC = () => {
           {(page === 'crocodial-calls' || page === 'crocodial-leads') && <CrocodialWorkspacePage tab={page === 'crocodial-calls' ? 'calls' : 'leads'} />}
           {page === 'crocodial-assigned' && <AssignedClientsCallsPanel key={key} />}
           {page === 'demo-board' && <DemoBoardPage key={key} go={go} />}
+          {page === 'meeting-notes' && <MeetingNotesPage key={key} go={go} />}
           {page === 'availability' && <MyAvailabilityPage key={key} go={go} />}
           {page === 'appointments' && <MyAppointmentsPage key={key} />}
           {page === 'income' && <OpenWalletInstead />}

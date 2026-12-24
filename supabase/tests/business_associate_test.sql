@@ -148,7 +148,8 @@ select test.check((ba_quotations_list() ->> 0) is null or jsonb_array_length(ba_
 select test.login('ba_a');
 select test.must_fail($$select ba_quotation_finalize_record((select id from t_q), 'ba-documents', 'x/y.pdf', 'R2', 'r', 'e', 1)$$, 'the file cannot be recorded without starting the finalisation', 'Start the finalisation');
 select ba_quotation_save((select id from t_q), null, jsonb_build_object('validityDays', null));
-select test.must_fail($$select ba_quotation_finalize_begin((select id from t_q))$$, 'a quotation needs its validity period', 'validity');
+-- 20270526000100: the validity period is no longer a mandatory step (15 days by default); only the discount approval stops finalising here
+select test.must_fail($$select ba_quotation_finalize_begin((select id from t_q))$$, 'a missing validity period no longer stops finalising (the discount approval still does)', 'must approve');
 select ba_quotation_save((select id from t_q), null, jsonb_build_object('validityDays', 15, 'timeline', '4 weeks'));
 -- the 10 % discount needs the approval of the department's CEO (here the MD) before the PDF (standard quotations)
 select test.must_fail($$select ba_quotation_finalize_begin((select id from t_q))$$, 'a discount is not finalised before it is approved', 'must approve');

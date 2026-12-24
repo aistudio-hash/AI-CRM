@@ -4262,6 +4262,9 @@ export interface BaQuotationLine {
   messageType?: string | null;
   ratePerMessage?: number | null;
   messages?: number | null;
+  /** Migration 20270526000100: the sheet price the line started from (null: the package has none) and what the Business Associate sold above it (unitPrice is the selling price). */
+  standardPrice?: number | null;
+  uplift?: number;
 }
 export interface BaPriceFlag { line: number; serviceCode: string; kind: 'NOT_IN_PRICE_LIST' | 'PRICE_DIFFERS' | 'GST_DIFFERS' | 'PRICE_PENDING'; message: string; packageId?: string }
 export interface BaQuotation extends Omit<BaQuotationRow, 'client' | 'company'> {
@@ -6481,6 +6484,24 @@ export interface PublicBookingResult {
   timezone: string;
   manageUrl: string | null;
 }
+
+/** A client's own demo behind their private link (/book/demo/<token>). blockedReason: why it cannot be moved online now. */
+export interface PublicDemoView {
+  clientName: string;
+  company: string | null;
+  service: string | null;
+  baName: string | null;
+  startsAt: string;
+  endsAt: string;
+  timezone: string;
+  status: string;
+  meetLink: string | null;
+  blockedReason: string | null;
+  /** The last date offered, in `timezone`. */
+  lastDay: string;
+}
+/** Free start times on `day` (without a day asked: the first day that has any; null when none has). */
+export interface PublicDemoSlots { day: string | null; slots: string[] }
 
 export interface PublicBookingView {
   id: string;
@@ -11185,6 +11206,8 @@ export interface PublicProposal {
   version: number;
   quotationNo: string;
   revision: number;
+  /** the quotation date (migration 20270526000100; absent in versions published before it) */
+  quotationDate?: string | null;
   business: { name: string; contactName: string | null; category: string | null; city: string | null };
   theme: ProposalTheme | null;
   insights: ProposalInsights;
@@ -11200,9 +11223,57 @@ export interface PublicProposal {
   paymentTerms: string | null;
   timeline: string | null;
   associate: { name: string | null; phone: string | null; email: string | null } | null;
+  /** research problems with the recommended Amuwa service (20270528000100; absent before it): included, or an approved package to add */
+  offers?: ProposalOffer[];
+  /** the Business Associate's offer while it lasts (20270604000300; absent before it, null after its deadline): which quotation lines take it, in order */
+  offer?: { pct: number; until: string; lines: boolean[] } | null;
+  /** the price agreed for this version (20270607000200): a counteroffer or an accepted request; it replaces the offer. `addons` are included in it */
+  negotiated?: { total: number; was: number; saving: number; taxable: number; tax: number; kind: 'COUNTER' | 'ACCEPT'; addons: { service: string; plan: string | null; price: number; gst: number }[] } | null;
+  negotiation?: PublicNegotiation | null;
   expired: false;
   response: ProposalResponse;
   respondedAt: string | null;
+}
+export interface ProposalOffer {
+  key: number;
+  challenge: string;
+  benefit: string | null;
+  service: string | null;
+  included: boolean;
+  plan: string | null;
+  description: string | null;
+  price: number | null;
+  gstRate: number | null;
+  /** 20270602000100 (absent before it: an offer then always has a price): PRICED can be added; REQUEST_PRICE the client asks for the price;
+   *  NO_PRODUCT the research problem has no Amuwa product yet */
+  status?: ProposalOfferStatus;
+  /** 20270604000300: the live offer applies to this service when it is added */
+  offerEligible?: boolean;
+}
+/** The offer the Business Associate sets on a proposal (20270604000300). */
+export interface ProposalOfferSettings { pct: number | null; until: string | null; active: boolean; expiresAt: string | null; eligibleLines: number; lines: number; maxPct: number | null }
+// ---- Recommended services the Business Associate prices (migration 20270602000100) ----
+export type ProposalOfferStatus = 'PRICED' | 'REQUEST_PRICE' | 'NO_PRODUCT';
+/** One recommendation on the Business Associate's list: the research problem (or catalogue reason), the service and its price state. */
+export interface ProposalRecommendation {
+  ref: string;
+  source: 'RESEARCH' | 'CATALOGUE';
+  challenge: string;
+  benefit: string | null;
+  service: string | null;
+  plan: string | null;
+  description: string | null;
+  /** PACKAGE = a catalogue package; SERVICE = the service itself (crm_services); NONE = nothing Amuwa sells for it */
+  product: 'PACKAGE' | 'SERVICE' | 'NONE';
+  standardPrice: number | null;
+  gstRate: number;
+  include: boolean;
+  requestPrice: boolean;
+  associatePrice: number | null;
+  /** the price the client would see (null: Request Price) */
+  price: number | null;
+  status: ProposalOfferStatus;
+  priceSource: 'STANDARD' | 'ASSOCIATE' | null;
 }
 export interface PublicProposalExpired {
   expired: true;
@@ -11211,7 +11282,35 @@ export interface PublicProposalExpired {
   theme: ProposalTheme | null;
   associate: PublicProposal['associate'];
 }
-export interface PublicProposalAnswer { response: ProposalResponse; version: number; respondedAt: string }
+export interface PublicProposalAnswer { response: ProposalResponse; version: number; respondedAt: string; negotiation?: PublicNegotiation | null }
+// ---- Negotiations (migration 20270607000200) ----
+export type NegotiationStatus = 'NEW_REQUEST' | 'UNDER_REVIEW' | 'COUNTER_SENT' | 'ACCEPTED' | 'DECLINED';
+export interface NegotiationMessage {
+  seq: number; side: 'CLIENT' | 'ASSOCIATE'; kind: 'REQUEST' | 'MESSAGE' | 'COUNTER' | 'ACCEPT' | 'DECLINE' | 'REVISION' | 'CLIENT_ACCEPT';
+  amount: number | null; body: string | null; version: number; at: string; author: string | null;
+}
+/** The conversation as the client sees it. */
+export interface PublicNegotiation { status: NegotiationStatus; closed: boolean; expectedAmount: number | null; agreedAmount: number | null; messages: NegotiationMessage[] }
+export interface Negotiation {
+  id: string; proposalId: string; quotationId: string | null; quotationNo: string; version: number; token: string;
+  status: NegotiationStatus;
+  /** the client accepted the proposal */
+  closed: boolean; expired: boolean; expiresAt: string;
+  expectedAmount: number | null; agreedAmount: number | null; message: string | null;
+  addons: { service: string; plan: string | null; price: number; gst: number }[];
+  client: { name: string; company: string | null; phone: string | null } | null;
+  requestedAt: string; updatedAt: string; isMine: boolean; lastSeq: number;
+  /** the quotation; with the services the client added (`quoted`); what the client can pay today; the lowest total the approved limits allow */
+  quotationTotal: number; quoted: number; payable: number; lowest: number;
+  offerPct: number | null; offerUntil: string | null; negotiated: number | null;
+}
+export interface NegotiationDetail extends Negotiation {
+  messages: NegotiationMessage[];
+  items: { name: string; plan: string | null; quantity: number; unitPrice: number; discountPct: number; total: number }[];
+  versions: { version: number; revision: number; total: number; agreed: boolean; publishedAt: string }[];
+  whatsapp: { status: string; detail: string | null; recipient: string | null; updatedAt: string } | null;
+}
+export interface NegotiationList { total: number; pending: number; items: Negotiation[] }
 import type { PerfDesignation } from './performanceMetrics.js';
 // ---- Employee Performance reports (migration 20270507000100) ----
 export interface PerfEmployee {
@@ -11244,11 +11343,15 @@ export interface PerfReport {
   missingRole?: boolean;
   /** per department: proposals and money counted ONCE even when credited to both a Business Associate and a Sales Executive */
   departments: { departmentId: string; departmentName: string; once: { proposalsSent: number; amountProposed: number; amountReceived: number } }[];
+  /** the Business Associates' demo meetings (20270608000100): absent before that migration, null when they could not be read */
+  demoMeetings?: PerfDemoMeetings | null;
+  /** set when the report was narrowed to one team (the team-wise PDF) */
+  teamName?: string;
 }
 export interface PerfOptions {
   departments: { id: string; name: string }[];
-  /** 20270526000100 lists every person HR may see: their department and designation may be missing (null) */
-  employees: { id: string; name: string; departmentId: string | null; departmentName?: string | null; designation: PerfDesignation | null }[];
+  /** the team: absent before migration 20270610000100. 20270526000100 lists every person HR may see: their department and designation may be missing (null) */
+  employees: { id: string; name: string; departmentId: string | null; departmentName?: string | null; designation: PerfDesignation | null; teamId?: string | null; teamName?: string | null }[];
 }
 
 // ---- HR: Sync All Employee Data and Daily Reports (migration 20270509000100) ----
@@ -11574,6 +11677,38 @@ export type SalesPipelineReport =
   | SalesReportLost
   | SalesReportSources
   | SalesReportImports;
+
+// ---- Demo meeting notes (migration 20270608000100; docs/DEMO_MEETING_NOTES.md) ----
+export type DemoNotesStatus = 'SCHEDULED' | 'IN_PROGRESS' | 'AWAITING_NOTES' | 'SYNCED' | 'NOTES_UNAVAILABLE' | 'PERMISSION_REQUIRED' | 'SYNC_FAILED';
+export interface DemoMeeting {
+  demoId: string; contactId: string; leadId: string; clientName: string | null; businessName: string | null; service: string | null;
+  scheduledStart: string; scheduledEnd: string; mode: 'ONLINE' | 'IN_PERSON'; demoStatus: string;
+  /** from Google's own record of the meeting; null when Google has none */
+  actualStart: string | null; actualEnd: string | null; durationSeconds: number | null;
+  businessAssociate: { id: string; name: string } | null;
+  /** the Business Associate's version of each part when they changed it, else the original's */
+  summary: string | null; requirements: string | null; discussion?: string | null; actionItems: string | null; followUp: string | null;
+  nextFollowUp: string | null; quotation: { quotationNo: string; status: string; sentAt: string | null } | null;
+  source: 'GEMINI' | 'MANUAL' | null; edited: boolean; documentUrl?: string | null;
+  syncStatus: DemoNotesStatus; syncNote: string | null; lastSyncAt: string | null; nextCheckAt: string | null; autoNotes: 'ON' | 'FAILED' | null;
+}
+export interface DemoMeetingList {
+  total: number; page: number; pageSize: number; items: DemoMeeting[];
+  /** what the signed-in person's own Google connection allows */
+  google: 'READY' | 'NEEDS_PERMISSION' | 'NOT_CONNECTED';
+}
+export interface DemoMeetingDetail extends DemoMeeting {
+  canEdit: boolean; originalText: string | null;
+  original: Partial<Record<'summary' | 'requirements' | 'discussion' | 'actionItems' | 'followUp', string | null>> | null;
+  documents: { conferenceRecordId: string; smartNoteId: string; documentId: string; url: string | null }[];
+  editedAt: string | null; editedBy: string | null;
+}
+/** One day of a Business Associate, from the records; null for anybody else. Clients are named by business, else by person. */
+export interface BaDailyFacts {
+  date: string; demos: DemoMeeting[]; outcomeToRecord: string[]; quotationsPrepared: string[]; quotationsSent: string[]; followUpsDone: string[];
+  quotationsToPrepare: string[]; quotationsToSend: string[]; followUps: { client: string; date: string }[]; negotiations: string[];
+}
+export interface PerfDemoMeetings { total: number; items: DemoMeeting[] }
 
 // ---------------------------------------------------------------------------
 // Sales Motivation stage 3 (20270609000200): the employee's Notification Center. Everything is about the signed-in person.

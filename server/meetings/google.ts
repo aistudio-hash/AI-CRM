@@ -22,6 +22,16 @@ export const GOOGLE_SCOPES = [
   'https://www.googleapis.com/auth/calendar.freebusy'
 ];
 
+/**
+ * Asked for only when a Business Associate allows meeting notes (docs/DEMO_MEETING_NOTES.md), never of other employees: find the meeting and its
+ * notes, read the notes document, and switch automatic notes on for a meeting Google Calendar made.
+ */
+export const GOOGLE_NOTES_SCOPES = [
+  'https://www.googleapis.com/auth/meetings.space.readonly',
+  'https://www.googleapis.com/auth/meetings.space.settings',
+  'https://www.googleapis.com/auth/documents.readonly'
+];
+
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
@@ -121,12 +131,12 @@ export function verifyBoundState(state: string | null | undefined, key: string, 
   }
 }
 
-export function authorizeUrl(cfg: GoogleConfig, profileId: string, loginHint?: string | null, nonce?: string): string {
+export function authorizeUrl(cfg: GoogleConfig, profileId: string, loginHint?: string | null, nonce?: string, notes = false): string {
   const q = new URLSearchParams({
     client_id: cfg.clientId,
     redirect_uri: cfg.redirectUri,
     response_type: 'code',
-    scope: GOOGLE_SCOPES.join(' '),
+    scope: [...GOOGLE_SCOPES, ...(notes ? GOOGLE_NOTES_SCOPES : [])].join(' '),
     access_type: 'offline',
     prompt: 'consent', // always hands out a refresh token, also when the person connected before
     include_granted_scopes: 'true',
@@ -144,7 +154,7 @@ export const decryptToken = (enc: string, cfg: GoogleConfig) => decryptSecret(en
 // ---------------------------------------------------------------------------
 type Fetch = typeof fetch;
 
-async function call(f: Fetch, url: string, init: RequestInit): Promise<{ status: number; json: any; text: string }> {
+export async function googleCall(f: Fetch, url: string, init: RequestInit): Promise<{ status: number; json: any; text: string }> {
   let res: Response;
   try {
     // 'manual', not 'error': Cloudflare Workers accept only 'follow' and 'manual'. Google's APIs never redirect; one that does is refused below.
@@ -163,7 +173,7 @@ async function call(f: Fetch, url: string, init: RequestInit): Promise<{ status:
   return { status: res.status, json, text };
 }
 
-function apiError(status: number, json: any, text: string, what: string): Error {
+export function googleApiError(status: number, json: any, text: string, what: string): Error {
   const reason = json?.error?.message || json?.error_description || json?.error || text.slice(0, 160) || `HTTP ${status}`;
   if (status === 401 || json?.error === 'invalid_grant') return new GoogleAuthLostError(`${what}: ${reason}`);
   return new GoogleApiError(`${what}: ${String(reason).slice(0, 300)}`, status, status === 429 || status >= 500);
@@ -181,12 +191,12 @@ export interface ExchangedTokens {
 
 /** The sign-in's one-time code for the tokens (and the account's e-mail, read from the ID token Google just handed over TLS). */
 export async function exchangeCode(cfg: GoogleConfig, code: string, f: Fetch = fetch): Promise<ExchangedTokens> {
-  const r = await call(f, TOKEN_URL, {
+  const r = await googleCall(f, TOKEN_URL, {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ code, client_id: cfg.clientId, client_secret: cfg.clientSecret, redirect_uri: cfg.redirectUri, grant_type: 'authorization_code' })
   });
-  if (r.status !== 200 || !r.json?.access_token) throw apiError(r.status, r.json, r.text, 'Google sign-in failed');
+  if (r.status !== 200 || !r.json?.access_token) throw googleApiError(r.status, r.json, r.text, 'Google sign-in failed');
   if (!r.json.refresh_token) throw new GoogleApiError('Google did not grant offline access. Remove the CRM from your Google account permissions and connect again.', 400, false);
   const scopes = String(r.json.scope || '');
   if (!scopes.includes('calendar.events')) throw new GoogleApiError('Calendar access was not granted. Connect again and tick the calendar permission.', 400, false);
@@ -202,18 +212,18 @@ export async function exchangeCode(cfg: GoogleConfig, code: string, f: Fetch = f
 
 /** A fresh access token (valid ~1 hour) from the stored refresh token. */
 export async function refreshAccessToken(cfg: GoogleConfig, refreshToken: string, f: Fetch = fetch): Promise<string> {
-  const r = await call(f, TOKEN_URL, {
+  const r = await googleCall(f, TOKEN_URL, {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ refresh_token: refreshToken, client_id: cfg.clientId, client_secret: cfg.clientSecret, grant_type: 'refresh_token' })
   });
-  if (r.status !== 200 || !r.json?.access_token) throw apiError(r.status, r.json, r.text, 'Google refused the stored access');
+  if (r.status !== 200 || !r.json?.access_token) throw googleApiError(r.status, r.json, r.text, 'Google refused the stored access');
   return r.json.access_token as string;
 }
 
 /** Ends the CRM's access at Google (best effort: the stored token is deleted either way). */
 export async function revokeToken(token: string, f: Fetch = fetch): Promise<void> {
-  await call(f, REVOKE_URL, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ token }) }).catch(() => undefined);
+  await googleCall(f, REVOKE_URL, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ token }) }).catch(() => undefined);
 }
 
 // ---------------------------------------------------------------------------
@@ -226,12 +236,12 @@ export interface BusyBlock {
 
 /** When the person is busy in their Google Calendar (no titles, no details). */
 export async function freeBusy(accessToken: string, calendarId: string, from: Date, to: Date, f: Fetch = fetch): Promise<BusyBlock[]> {
-  const r = await call(f, `${API}/freeBusy`, {
+  const r = await googleCall(f, `${API}/freeBusy`, {
     method: 'POST',
     headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' },
     body: JSON.stringify({ timeMin: from.toISOString(), timeMax: to.toISOString(), items: [{ id: calendarId }] })
   });
-  if (r.status !== 200) throw apiError(r.status, r.json, r.text, 'Google free/busy failed');
+  if (r.status !== 200) throw googleApiError(r.status, r.json, r.text, 'Google free/busy failed');
   const cal = r.json?.calendars?.[calendarId];
   if (cal?.errors?.length) throw new GoogleApiError(`Google free/busy failed: ${cal.errors[0]?.reason ?? 'unknown'}`, 400, false);
   return (cal?.busy ?? []).filter((b: any) => typeof b?.start === 'string' && typeof b?.end === 'string').map((b: any) => ({ start: b.start, end: b.end }));
@@ -322,24 +332,24 @@ const updatesFor = (opts?: NotifyOpts) => (opts?.notify === false ? 'none' : gue
 
 /** Creates the event (sendUpdates=all: Google e-mails the invitation to every guest). */
 export async function insertEvent(accessToken: string, calendarId: string, body: Record<string, unknown>, f: Fetch = fetch, opts?: NotifyOpts): Promise<EventResult> {
-  const r = await call(f, `${API}/calendars/${encodeURIComponent(calendarId)}/events?conferenceDataVersion=1&sendUpdates=${updatesFor(opts)}`, {
+  const r = await googleCall(f, `${API}/calendars/${encodeURIComponent(calendarId)}/events?conferenceDataVersion=1&sendUpdates=${updatesFor(opts)}`, {
     method: 'POST',
     headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' },
     body: JSON.stringify(body)
   });
-  if (r.status !== 200 || !r.json?.id) throw apiError(r.status, r.json, r.text, 'Google could not create the event');
+  if (r.status !== 200 || !r.json?.id) throw googleApiError(r.status, r.json, r.text, 'Google could not create the event');
   return { eventId: r.json.id, meetLink: meetOf(r.json), conferenceStatus: conferenceStatusOf(r.json) };
 }
 
 /** Changes the event; null when it no longer exists at Google (deleted by hand): the caller then creates it again. */
 export async function patchEvent(accessToken: string, calendarId: string, eventId: string, body: Record<string, unknown>, f: Fetch = fetch, opts?: NotifyOpts): Promise<EventResult | null> {
-  const r = await call(f, `${API}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}?conferenceDataVersion=1&sendUpdates=${updatesFor(opts)}`, {
+  const r = await googleCall(f, `${API}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}?conferenceDataVersion=1&sendUpdates=${updatesFor(opts)}`, {
     method: 'PATCH',
     headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' },
     body: JSON.stringify(body)
   });
   if (r.status === 404 || r.status === 410) return null;
-  if (r.status !== 200) throw apiError(r.status, r.json, r.text, 'Google could not change the event');
+  if (r.status !== 200) throw googleApiError(r.status, r.json, r.text, 'Google could not change the event');
   if (r.json?.status === 'cancelled') return null;
   return { eventId: r.json.id ?? eventId, meetLink: meetOf(r.json), conferenceStatus: conferenceStatusOf(r.json) };
 }
@@ -349,12 +359,12 @@ export async function patchEvent(accessToken: string, calendarId: string, eventI
  * an event left on a previous presenter's calendar when a demo moves to another Business Associate (the meeting itself goes on).
  */
 export async function deleteEvent(accessToken: string, calendarId: string, eventId: string, f: Fetch = fetch, opts?: NotifyOpts): Promise<void> {
-  const r = await call(f, `${API}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}?sendUpdates=${updatesFor(opts)}`, {
+  const r = await googleCall(f, `${API}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}?sendUpdates=${updatesFor(opts)}`, {
     method: 'DELETE',
     headers: { authorization: `Bearer ${accessToken}` }
   });
   if (r.status === 204 || r.status === 200 || r.status === 404 || r.status === 410) return;
-  throw apiError(r.status, r.json, r.text, 'Google could not remove the event');
+  throw googleApiError(r.status, r.json, r.text, 'Google could not remove the event');
 }
 
 /** Google e-mails every guest itself when asked to (sendUpdates=all): never from the testing environment (docs/TESTING_ENVIRONMENT.md). */

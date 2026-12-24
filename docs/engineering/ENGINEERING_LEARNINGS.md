@@ -554,3 +554,27 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
   `aria-label` ("Department filter") and use `getByRole(..., { name, exact: true })`.
 * **Trap: a plpgsql function cannot take a `record` parameter.** Pass the columns (`r.points, r.calls, ...`) or use a composite type. A `case ... end` inside an `if` condition needs parentheses to parse reliably.
 * **Trap: a push queued inside the 5-minute run waits one cycle** when the delivery step ran earlier in the same call. The motivation run sends its own queued pushes after it writes them (bounded to 30 and 7 seconds).
+
+### L-42 A span inside a heading does not take the heading's font, and the first animation frame can run time backwards (verified, `ui_proposal_site.test.mjs` and screenshots)
+* **Trap: fonts.** `src/index.css` sets `*, ::before, ::after { font-family: var(--font-body) }` and gives headings `var(--font-heading) !important`. A
+  `<span>` inside an `<h1>` therefore renders in the **body** font, not the heading's. Splitting a title into spans (to animate its words) silently
+  changed the client proposal's serif titles to the sans face. Give such spans `font-family: var(--font-heading)` (the proposal uses `.pp-word *`).
+* **Trap: `requestAnimationFrame` time.** The timestamp a frame callback receives is the start of the frame, which can be a few milliseconds **before**
+  a `performance.now()` taken just before the loop was started. `dt = now - last` is then negative on the first frame; one canvas scene computed a
+  radius from the running time, `arc()` threw on the negative radius and the loop never scheduled its next frame, so that industry's scene stayed
+  blank. Clamp the step (`Math.max(0, …)`), in `src/components/quotations/proposalFx.ts`.
+
+### L-43 One WebGL surface for a page full of animated scenes, and when not to wait for a shader (verified in Chromium with software rendering; not measured on a phone)
+* **Pattern.** A browser allows few WebGL contexts and drops the oldest. The client proposal has up to four scenes, so `proposalShaders.ts` keeps one
+  hidden surface; each scene paints its picture there and copies it onto its own 2D canvas in the same task (`drawImage`), then draws particles over it.
+  The drawing buffer is only guaranteed until the task ends, so never keep the returned canvas for later.
+* **Trap: asking for `LINK_STATUS` blocks** the main thread until the driver has compiled the shader. Ask `COMPLETION_STATUS_KHR`
+  (`KHR_parallel_shader_compile`) first and show the CSS gradient until it is ready.
+* **Trap: over-bright colour turns green.** Adding light to gold clips red first, then green, so highlights go lemon. Scale the colour back into range and
+  mix the excess towards white (end of `TAIL`).
+
+### L-44 A message that waits for something else needs a run after that something arrives (verified, `api_integration.test.ts`, 23 Dec 2026)
+* **Trap:** the demo WhatsApp is queued by the Google Meet link, and was sent only right after the booking request and by the **daily** dispatch.
+  A Meet link that came late, or a webhook that answered 503 ("try again in 10 minutes"), therefore waited until the next morning, often after
+  the demo. The document said a 5-minute run sent it; the 5-minute route ran reminders only.
+* **Rule:** a retry delay in minutes needs a run every few minutes. `/internal/attendance/reminders` now retries the Google sync and the demo messages.

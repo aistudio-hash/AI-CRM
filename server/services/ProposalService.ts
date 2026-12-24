@@ -1,10 +1,10 @@
-import type { CatalogImportResult, CatalogList, CatalogPackage, ProposalDetail, ProposalList, ProposalSummary, ProposalTheme, ProposalWhatsAppRequest } from '../../shared/contracts.js';
+import type { CatalogImportResult, CatalogList, CatalogPackage, NegotiationDetail, NegotiationList, ProposalDetail, ProposalList, ProposalOfferSettings, ProposalRecommendation, ProposalSummary, ProposalTheme, PublicProposal, ProposalWhatsAppRequest } from '../../shared/contracts.js';
 import {
-  catalogImportSchema, catalogPackageIdSchema, catalogPriceSchema, proposalListQuerySchema, proposalPrepareSchema, proposalThemeRequestSchema, proposalWhatsAppSchema, uuidSchema
+  catalogImportSchema, catalogPackageIdSchema, catalogPriceSchema, negotiationListQuerySchema, negotiationRespondSchema, proposalListQuerySchema, proposalOfferSchema, proposalPrepareSchema, proposalRecommendationsSchema, proposalThemeRequestSchema, proposalWhatsAppSchema, uuidSchema
 } from '../../shared/validation.js';
 import { baAiSettings, callAiJson } from '../ba/ai.js';
 import { parse } from '../http/validate.js';
-import { PROPOSAL_PRESETS, presetFor, THEME_SYSTEM, validTheme } from '../proposals/theme.js';
+import { industryTheme, PROPOSAL_PRESETS, presetFor, THEME_SYSTEM, validTheme } from '../proposals/theme.js';
 import { proposalWhatsAppDelivery, runProposalWhatsApp } from '../proposals/whatsapp.js';
 import type { ProposalRepository } from '../repositories/ProposalRepository.js';
 import type { QuotationRepository } from '../repositories/QuotationRepository.js';
@@ -33,8 +33,14 @@ export class ProposalService {
     const q = parse(proposalListQuerySchema, query ?? {});
     return this.repo.list(q.mine === 'true', (q.page - 1) * q.pageSize, q.pageSize);
   }
-  get(id: unknown): Promise<ProposalDetail> { return this.repo.get(parse(uuidSchema, id)); }
-  forQuotation(quotationId: unknown): Promise<ProposalDetail | null> { return this.repo.forQuotation(parse(uuidSchema, quotationId)); }
+  /** The detail with its preview and snapshot in the theme the client's page shows (industryTheme), so the Business Associate sees the same page. */
+  private themed(d: ProposalDetail): ProposalDetail {
+    const page = (v: PublicProposal | null) => v && { ...v, theme: industryTheme(v.theme, v.business) };
+    return { ...d, snapshot: page(d.snapshot), preview: page(d.preview) };
+  }
+  private async detail(id: string): Promise<ProposalDetail> { return this.themed(await this.repo.get(id)); }
+  get(id: unknown): Promise<ProposalDetail> { return this.detail(parse(uuidSchema, id)); }
+  async forQuotation(quotationId: unknown): Promise<ProposalDetail | null> { const d = await this.repo.forQuotation(parse(uuidSchema, quotationId)); return d && this.themed(d); }
 
   /** Saves the draft insights and/or theme. The first save picks the industry's predefined theme so a proposal always has one. */
   async prepare(quotationId: unknown, body: unknown): Promise<ProposalDetail> {
@@ -49,7 +55,7 @@ export class ProposalService {
       source = 'PRESET';
     }
     const p = await this.repo.prepare(id, b.insights ?? null, theme, theme ? source : null);
-    return this.repo.get(p.id);
+    return this.detail(p.id);
   }
 
   /** "Generate theme": AI tokens when the AI is set up and its answer passes the checks, otherwise the industry's predefined theme. */
@@ -68,12 +74,40 @@ export class ProposalService {
       } catch { /* the predefined theme stays */ }
     }
     const p = await this.repo.prepare(id, null, theme, source);
-    return this.repo.get(p.id);
+    return this.detail(p.id);
   }
 
-  async approveInsights(id: unknown): Promise<ProposalDetail> { const p = await this.repo.approveInsights(parse(uuidSchema, id)); return this.repo.get(p.id); }
-  async publish(id: unknown): Promise<ProposalDetail> { const p = await this.repo.publish(parse(uuidSchema, id)); return this.repo.get(p.id); }
+  /** The recommended services and the BA's selling prices; the database checks the owner and the price rule (20270602000100). */
+  recommendations(id: unknown): Promise<ProposalRecommendation[]> { return this.repo.recommendations(parse(uuidSchema, id)); }
+  setRecommendations(id: unknown, body: unknown): Promise<ProposalRecommendation[]> {
+    return this.repo.setRecommendations(parse(uuidSchema, id), parse(proposalRecommendationsSchema, body).items);
+  }
+  /** The client's offer; the database checks the owner, the approved discount limits and the deadline (20270604000300). */
+  offer(id: unknown): Promise<ProposalOfferSettings> { return this.repo.offer(parse(uuidSchema, id)); }
+  setOffer(id: unknown, body: unknown): Promise<ProposalOfferSettings> {
+    const b = parse(proposalOfferSchema, body);
+    return this.repo.setOffer(parse(uuidSchema, id), b.pct || null, b.pct ? b.until ?? null : null);
+  }
+  async approveInsights(id: unknown): Promise<ProposalDetail> { const p = await this.repo.approveInsights(parse(uuidSchema, id)); return this.detail(p.id); }
+  async publish(id: unknown): Promise<ProposalDetail> { const p = await this.repo.publish(parse(uuidSchema, id)); return this.detail(p.id); }
   async markShared(id: unknown): Promise<ProposalSummary> { return this.repo.markShared(parse(uuidSchema, id)); }
+
+  /** Negotiations (20270607000200): the database checks the owner, the pricing limits, the expiry and that nothing newer was said. */
+  negotiations(query: unknown): Promise<NegotiationList> {
+    const q = parse(negotiationListQuerySchema, query ?? {});
+    return this.repo.negotiations(q.mine === 'true', q.status ?? null, (q.page - 1) * q.pageSize, q.pageSize);
+  }
+  negotiation(id: unknown): Promise<NegotiationDetail> { return this.repo.negotiation(parse(uuidSchema, id)); }
+  reviewNegotiation(id: unknown): Promise<NegotiationDetail> { return this.repo.reviewNegotiation(parse(uuidSchema, id)); }
+  /** Saves the answer, then sends the client's WhatsApp at once (the scheduled run retries it); a WhatsApp problem never undoes the answer. */
+  async respondNegotiation(id: unknown, body: unknown): Promise<NegotiationDetail> {
+    const nid = parse(uuidSchema, id);
+    const b = parse(negotiationRespondSchema, body);
+    const n = await this.repo.respondNegotiation(nid, b.action, b.action === 'COUNTER' ? b.amount ?? null : null, b.message || null, b.seen);
+    if (b.action === 'MESSAGE' || n.whatsapp?.status !== 'PENDING') return n;
+    await this.sendNow(nid).catch(() => undefined);
+    return this.repo.negotiation(nid).catch(() => n);
+  }
 
   /** Queues the message (one per version and number) and tries it at once; the scheduled run retries a busy provider. */
   async whatsapp(id: unknown, body: unknown): Promise<ProposalWhatsAppRequest> {

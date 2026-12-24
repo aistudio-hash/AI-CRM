@@ -1,14 +1,16 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Copy, Eye, Globe2, MessageCircle, Palette, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
-import type { ProposalDetail, ProposalInsightSection, ProposalInsights, ProposalState, QuotationDetail } from '../../../shared/contracts';
+import type { BaResearchStatus, ProposalDetail, ProposalInsightSection, ProposalInsights, ProposalState, QuotationDetail } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
-import { businessAssociateApi } from '../../lib/api/endpoints';
 import { proposalLink, proposalsApi } from '../../lib/api/proposals';
-import { draftInsights } from '../../lib/proposalInsights';
+import { insightsFromResearch, prepareProposalDraft } from '../../lib/proposalFlow';
+import { businessAssociateApi } from '../../lib/api/endpoints';
 import { Card, CardHead } from '../tasks/head/headParts';
 import { ErrorBanner, Spinner } from '../team-member/pipeline/shared';
 import { dateText, tcBtn, tcInput, tcSelect } from '../telecaller/ui';
 import { ProposalView } from './PublicProposalPage';
+import { ProposalOfferEditor } from './ProposalOfferEditor';
+import { ProposalRecommendations } from './ProposalRecommendations';
 import { confirmAction } from '../feedback/AppFeedback';
 
 const PRESETS = ['jewellery', 'restaurant', 'healthcare', 'salon', 'retail', 'education', 'realestate', 'fitness', 'general'];
@@ -44,6 +46,18 @@ const fromText = (t: InsightText): ProposalInsights => {
   return { overview: t.overview.trim().slice(0, 600), hidden: t.hidden, ...Object.fromEntries(KEYS.map(k => [k.key, list(t[k.key])])) };
 };
 
+/** Where the client's research stands, in one line for the Business Associate. */
+function researchLine(contactId: string | null, r: BaResearchStatus | null | 'error' | undefined): string {
+  if (!contactId) return 'Research: this proposal is not linked to a Business Associate contact, so its saved research cannot be found. If the client is in your contacts, the latest proposal database update links it; otherwise add the client as a contact and run Generate Business Research there.';
+  if (r === undefined) return 'Research: checking…';
+  if (r === 'error' || r === null) return 'Research: could not be checked right now. Reload the page to try again.';
+  const j = r.job;
+  if (j && (j.status === 'QUEUED' || j.status === 'IN_PROGRESS')) return `Research: running${j.stage ? ` (${j.stage})` : ''}. Reload saved research when it finishes.`;
+  const failed = j && (j.status === 'FAILED' || j.status === 'CANCELLED') ? ` The last run ${j.status === 'FAILED' ? 'failed' : 'was cancelled'}${j.error ? `: ${j.error}` : ''}.` : '';
+  if (r.report) return `Research: saved on ${dateText(r.report.createdAt)} and used for this proposal.${failed}`;
+  return `Research: none saved yet.${failed} Open the contact and use Generate Business Research (a paid run), then Reload saved research.`;
+}
+
 /**
  * The web proposal of one quotation, for the Business Associate who owns it: edit and approve the research insights, choose the theme, preview,
  * approve and publish (same link for every revision), copy the link and send it on WhatsApp. Nothing is published or sent without a click here;
@@ -57,6 +71,8 @@ export const ProposalPanel: React.FC<{ quotation: QuotationDetail }> = ({ quotat
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [preset, setPreset] = useState('');
+  // the client's saved n8n research, so the Business Associate sees why the proposal has none (never starts a new, paid run)
+  const [research, setResearch] = useState<BaResearchStatus | null | 'error' | undefined>(undefined);
   const [showPreview, setShowPreview] = useState(false);
   const lock = useRef(false);
 
@@ -66,6 +82,13 @@ export const ProposalPanel: React.FC<{ quotation: QuotationDetail }> = ({ quotat
     proposalsApi.forQuotation(quotation.id).then(d => (d ? take(d) : setP(null)), err => { setError(errorMessage(err)); setP(null); });
   }, [quotation.id]);
   useEffect(load, [load]);
+  const contactId = p?.contactId ?? null;
+  useEffect(() => {
+    if (!contactId) { setResearch(undefined); return; }
+    let live = true;
+    businessAssociateApi.researchStatus(contactId).then(r => live && setResearch(r), () => live && setResearch('error'));
+    return () => { live = false; };
+  }, [contactId]);
 
   const act = async (name: string, fn: () => Promise<void>) => {
     if (lock.current) return;
@@ -75,16 +98,18 @@ export const ProposalPanel: React.FC<{ quotation: QuotationDetail }> = ({ quotat
 
   /** First prepare: the insights are drafted from the stored research (verified items only) and the theme from the client's industry. */
   const onPrepare = () => act('prepare', async () => {
-    const first = await proposalsApi.prepare(quotation.id, {});
-    let insights: ProposalInsights | null = null;
-    if (first.contactId) {
-      const id = first.contactId;
-      // the stored n8n research and the requirements the telecaller / BA recorded on the contact: nothing is typed twice
-      const [research, contact] = await Promise.all([businessAssociateApi.researchStatus(id).catch(() => null), businessAssociateApi.contact(id).catch(() => null)]);
-      insights = draftInsights(research?.report?.report, contact?.requirements);
-    }
-    take(insights ? await proposalsApi.prepare(quotation.id, { insights }) : first);
+    take(await prepareProposalDraft(quotation.id));
     setNotice('Proposal draft prepared from the research. Check every insight, edit it and approve it.');
+  });
+  /** Redraft the insights from the saved research into the fields (the Business Associate reviews and saves them). */
+  const onReload = () => act('reload', async () => {
+    if (!p?.contactId) return;
+    const status = await businessAssociateApi.researchStatus(p.contactId);
+    setResearch(status);
+    if (!status.report) { setError('No saved research for this client yet. Open the contact and use Generate Business Research, then reload.'); return; }
+    const next = toText({ ...(await insightsFromResearch(p.contactId)), hidden: text.hidden });
+    setText(next); setDirty(true);
+    setNotice('Insights redrafted from the saved research. Review them, then save and publish.');
   });
   const onSaveInsights = () => act('insights', async () => { take(await proposalsApi.prepare(quotation.id, { insights: fromText(text) })); setNotice('Insights saved. Approve them before publishing.'); });
   const onApprove = () => act('approve', async () => {
@@ -123,10 +148,9 @@ export const ProposalPanel: React.FC<{ quotation: QuotationDetail }> = ({ quotat
   const live = !!p && p.lifecycle === 'PUBLISHED';
   const stale = !!p && live && p.publishedQuotationId !== quotation.id;
   const wa = p?.whatsapp;
-  const canPublish = !!p && final && p.insightsApproved && !!p.theme && !dirty && (!live || stale || p.expired);
+  const canPublish = !!p && final && !!p.theme && !dirty;
   const why = !p ? '' : !final ? 'Generate the final quotation first (prices confirmed and any discount approved).'
-    : dirty ? 'Save or approve the edited insights first.' : !p.insightsApproved ? 'Approve the insights first.' : !p.theme ? 'Choose a theme first.'
-    : live && !stale && !p.expired ? 'This revision is already published.' : '';
+    : dirty ? 'Save the edited insights first.' : !p.theme ? 'Choose a theme first.' : '';
 
   return (
     <Card>
@@ -152,6 +176,7 @@ export const ProposalPanel: React.FC<{ quotation: QuotationDetail }> = ({ quotat
             )}
             {p.response === 'ACCEPTED' && <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-900"><b>The client accepted version {p.responseVersion}</b>{p.responseAt ? ` on ${dateText(p.responseAt)}` : ''}. Acceptance is not payment: raise the invoice through Accounts as usual.</div>}
 
+            <p className="text-sm text-slate-700" data-testid="research-status">{researchLine(p.contactId, research)}</p>
             <fieldset className="space-y-3" disabled={busy !== null}>
               <legend className="text-sm font-bold text-slate-900 flex items-center gap-1.5"><ShieldCheck className="w-4 h-4 text-blue-600" aria-hidden="true" /> Business insights {p.insightsApproved ? <span className="text-xs font-semibold text-emerald-700">· approved</span> : <span className="text-xs font-semibold text-amber-700">· not approved</span>}</legend>
               <p className="text-xs text-slate-500">Drafted only from what the research verified; research that was missing or could not be checked is never listed as a weakness. Keep anything unconfirmed out: the client sees these as facts. One point per line, at most 6. Untick "Show in proposal" to keep a section for yourself.</p>
@@ -173,10 +198,14 @@ export const ProposalPanel: React.FC<{ quotation: QuotationDetail }> = ({ quotat
                 })}
               </div>
               <div className="flex flex-wrap gap-2">
+                {p.contactId && <button type="button" className={tcBtn.secondary} onClick={() => void onReload()}><RefreshCw className="w-4 h-4" aria-hidden="true" /> {busy === 'reload' ? 'Reloading…' : 'Reload saved research'}</button>}
                 <button type="button" className={tcBtn.secondary} disabled={!dirty} onClick={() => void onSaveInsights()}>{busy === 'insights' ? 'Saving…' : 'Save insights'}</button>
                 <button type="button" className={tcBtn.secondary} disabled={p.insightsApproved && !dirty} onClick={() => void onApprove()}><CheckCircle2 className="w-4 h-4" aria-hidden="true" /> {busy === 'approve' ? 'Approving…' : 'Approve insights'}</button>
               </div>
             </fieldset>
+
+            <ProposalRecommendations proposalId={p.id} editable={p.isMine} onSaved={load} />
+            <ProposalOfferEditor proposalId={p.id} editable={p.isMine} />
 
             <div className="flex flex-col sm:flex-row sm:items-end gap-2">
               <div className="flex items-center gap-2 flex-1">

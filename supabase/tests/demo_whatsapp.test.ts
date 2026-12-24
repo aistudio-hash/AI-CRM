@@ -3,6 +3,8 @@
  * sends nothing, live needs an approved template, outcomes are recorded as they happened, and a database without the migration is "nothing to
  * do", not an error. A stub database and a stub sender stand in: nothing real is sent.
  */
+import { demoOfToken, demoRescheduleUrl, withoutOwnTime } from '../../server/demos/reschedule.js';
+import { manageToken } from '../../server/meetings/mail.js';
 import {
   applyDemoDeliveryReport, demoWhatsAppDelivery, demoWhatsAppMode, demoWhatsAppParameters, demoWhatsAppSender,
   runDemoWhatsApp, WhatsAppApiDemoSender, whatsAppApi, type DemoWhatsAppJob, type DemoWhatsAppSender
@@ -42,6 +44,25 @@ check(demoWhatsAppParameters(job({ startsAt: '2026-09-01T03:00:00Z' }))[2] === '
 {
   const p = demoWhatsAppParameters(job({ leadName: null, baName: '  ', meetLink: null }));
   check(p.length === 9 && p[0] === 'there' && p[4] === '👤 Business Associate: our team' && /will share the link/.test(p[5]), 'a missing value is never sent empty', p);
+}
+
+// ---------------------------------------------------------------- the client's reschedule page link (server/demos/reschedule.ts)
+{
+  process.env.MEETING_LINK_SECRET = 's'.repeat(40);
+  process.env.APP_URL = 'https://test.example.test';
+  const DEMO = '0d0d0d0d-1111-4222-8333-444455556666';
+  const url = demoRescheduleUrl(DEMO)!;
+  const token = url.split('/book/demo/')[1];
+  const refused = (t: string) => { try { demoOfToken(t); return false; } catch { return true; } };
+  check(url.startsWith('https://test.example.test/book/demo/') && demoOfToken(token) === DEMO, 'the link opens its own demo', url);
+  check(demoRescheduleUrl('0d0d0d0d-1111-4222-8333-444455556667') !== url && refused(token.slice(0, -2) + 'xx') && refused(`0d0d0d0d-1111-4222-8333-444455556667.${token.split('.')[1]}`)
+    && refused(DEMO), 'each demo has its own link; an altered one, or another demo with this signature, is refused');
+  check(refused(manageToken(DEMO, process.env.MEETING_LINK_SECRET!)), 'a meeting link never opens a demo');
+  check(demoRescheduleUrl(DEMO, {} as any) === null, 'no signing secret: no link');
+  const own = { startsAt: '2026-12-15T09:30:00.000Z', endsAt: '2026-12-15T10:15:00.000Z' };
+  check(JSON.stringify(withoutOwnTime([{ start: own.startsAt, end: own.endsAt }, { start: '2026-12-15T09:00:00.000Z', end: '2026-12-15T11:00:00.000Z' }, { start: '2026-12-16T09:00:00Z', end: '2026-12-16T10:00:00Z' }], own))
+    === JSON.stringify([{ start: '2026-12-15T09:00:00.000Z', end: own.startsAt }, { start: own.endsAt, end: '2026-12-15T11:00:00.000Z' }, { start: '2026-12-16T09:00:00Z', end: '2026-12-16T10:00:00Z' }]),
+    'the demo\'s own calendar event does not block it; everything around it still does');
 }
 
 // ---------------------------------------------------------------- the run, against a stub database
