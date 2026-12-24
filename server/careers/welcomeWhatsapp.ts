@@ -63,13 +63,13 @@ export function careerWelcomePayload(job: CareerWelcomeJob, env: NodeJS.ProcessE
 
 export type WebhookFetch = (url: string, init: RequestInit) => Promise<Response>;
 
-/** Why this welcome may not be sent at all, or null. */
-function refusal(job: CareerWelcomeJob): MessageOutcome | null {
-  if (!/^\+91[6-9]\d{9}$/.test(job.to)) return { outcome: 'FAILED', detail: 'The candidate has no valid Indian mobile number, so nothing was sent.' };
+/** Why nothing may be sent to this number at all, or null (the welcome and the step messages, stepWhatsapp.ts). */
+export function careerPhoneRefusal(to: string): MessageOutcome | null {
+  if (!/^\+91[6-9]\d{9}$/.test(to)) return { outcome: 'FAILED', detail: 'The candidate has no valid Indian mobile number, so nothing was sent.' };
   const s = automationSettings();
-  const staging = guardPhone(job.to, s.testRecipients);
+  const staging = guardPhone(to, s.testRecipients);
   if (!staging.allowed) return { outcome: 'SKIPPED', detail: staging.detail };
-  if (skipNonTesterPhone(s.testRecipients, job.to)) return { outcome: 'SKIPPED', detail: 'Not sent: this number is not in AUTOMATION_TEST_RECIPIENTS.' };
+  if (skipNonTesterPhone(s.testRecipients, to)) return { outcome: 'SKIPPED', detail: 'Not sent: this number is not in AUTOMATION_TEST_RECIPIENTS.' };
   return null;
 }
 
@@ -77,7 +77,7 @@ function refusal(job: CareerWelcomeJob): MessageOutcome | null {
 export class CareerWelcomeSender {
   constructor(private readonly url: string, private readonly doFetch: WebhookFetch = (u, i) => fetch(u, i), private readonly timeoutMs = 10_000) {}
   async send(job: CareerWelcomeJob): Promise<MessageOutcome> {
-    const refused = refusal(job);
+    const refused = careerPhoneRefusal(job.to);
     if (refused) return refused;
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), this.timeoutMs);
@@ -103,7 +103,7 @@ export class CareerWelcomeSender {
 export class CareerWelcomeApiSender extends WhatsAppApiSender {
   constructor(api: WhatsAppApi, private readonly template: string, doFetch?: WebhookFetch, timeoutMs?: number) { super(api, doFetch, timeoutMs); }
   async send(job: CareerWelcomeJob): Promise<MessageOutcome> {
-    return refusal(job) ?? this.sendTemplate(job.to, this.template, 'en', parameters(job));
+    return careerPhoneRefusal(job.to) ?? this.sendTemplate(job.to, this.template, 'en', parameters(job));
   }
 }
 

@@ -56,6 +56,7 @@ import { applyDeliveryReport, normalizeProviderStatus, runInvoiceWhatsApp } from
 import { answerProposal, messageProposal, viewProposal } from './proposals/public.js';
 import { applyProposalDeliveryReport, runProposalWhatsApp } from './proposals/whatsapp.js';
 import { careerWelcomeQuietly, runCareerWelcomeWhatsApp } from './careers/welcomeWhatsapp.js';
+import { runCareerStepWhatsApp } from './careers/stepWhatsapp.js';
 import { applyLeadDeliveryReport, assignsLeads, leadWhatsAppQuietly, runLeadWhatsApp } from './leads/whatsapp.js';
 import { StorageRepository } from './repositories/StorageRepository.js';
 import { timingSafeEqual } from 'node:crypto';
@@ -199,7 +200,7 @@ app.use('/users', async (c, next) => {
 for (const path of ['/recruiter/*', '/hr/recruitment/careers/*', '/candidate/*']) {
   app.use(path, async (c, next) => {
     await next();
-    if (c.req.method !== 'GET' && c.res.status < 300) await afterResponse(c, careerMailQuietly());
+    if (c.req.method !== 'GET' && c.res.status < 300) await afterResponse(c, Promise.all([careerMailQuietly(), runCareerStepWhatsApp()]));
   });
 }
 
@@ -400,7 +401,9 @@ app.post('/internal/attendance/reminders', async c => {
   // minutes, not at the next morning's dispatch, when the demo may be over. The link first: it is what queues the message.
   if (demoWhatsAppMode() !== 'off') await runMeetingsDispatch({ budgetMs: 8_000, limit: 5 }).catch(() => undefined);
   const demoWhatsApp = await runDemoWhatsApp({ limit: 5, budgetMs: 8_000 });
-  return c.json(ok({ ...run, chatWaiting, meetings, demos, mdSummaries, careerMail, demoWhatsApp }));
+  // candidate and partner WhatsApp messages (20270615000100): retries and anything left waiting; never throws
+  const careerStepWhatsApp = await runCareerStepWhatsApp();
+  return c.json(ok({ ...run, chatWaiting, meetings, demos, mdSummaries, careerMail, demoWhatsApp, careerStepWhatsApp }));
 });
 
 // Safety net + retries: call with "Authorization: Bearer <AUTOMATION_DISPATCH_SECRET>"
@@ -696,7 +699,7 @@ app.post('/partner-requests', async c => {
     'shared'
   );
   const saved = await submitPartnerRequest(body);
-  await afterResponse(c, saved.created ? partnerRequestMailQuietly(saved, 'RECEIVED') : Promise.resolve());
+  await afterResponse(c, saved.created ? Promise.all([partnerRequestMailQuietly(saved, 'RECEIVED'), runCareerStepWhatsApp()]) : Promise.resolve());
   return c.json(ok({ received: true }), 201);
 });
 
