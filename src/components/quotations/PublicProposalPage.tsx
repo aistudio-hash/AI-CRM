@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUpRight, Bot, Building2, CakeSlice, Car, ConciergeBell, Cpu, Factory, Check, CheckCircle2, Clock3, Dumbbell, Gem, Gift, GraduationCap, Handshake, Mail, MessageCircle, Phone, Plus, Shirt, ShoppingBag, Sparkles, Stethoscope, TrendingUp, Users, UtensilsCrossed, X } from 'lucide-react';
+import { ArrowDown, ArrowUpRight, Bot, Building2, CakeSlice, Car, Coffee, ConciergeBell, Cpu, Factory, Check, CheckCircle2, Clock3, Dumbbell, Gem, Gift, GraduationCap, Handshake, Mail, MessageCircle, Phone, Plus, Shirt, ShoppingBag, Sparkles, Stethoscope, TrendingUp, Users, UtensilsCrossed, X } from 'lucide-react';
 import type { ProposalOffer, ProposalTheme, PublicProposal, PublicProposalExpired } from '../../../shared/contracts';
 import { publicProposalApi } from '../../lib/api/proposals';
 import { Ambient, CineTitle, DrawnCheck, Magnet, Reveal, Roll, STYLE, Scene, Tilt, Words, deepWash, fill, loadFx, reduced } from './ProposalMotion';
 import { ProposalConversation } from './ProposalConversation';
 import { OfferSheet } from './ProposalOfferSheet';
+import { Backdrop, backdropOf } from './ProposalBackdrop';
 import { Emblem } from './ProposalEmblem';
 import { brief, hooksFor, punch } from './proposalHooks';
 import { dress, pageTheme } from './proposalPalette';
@@ -38,6 +39,7 @@ const LOOKS: Record<string, Look> = {
   jewellery: { display: '"Cormorant Garamond"', body: 'Manrope', load: 'Cormorant+Garamond:wght@500;600', motif: 'diamond', icon: Gem, weight: 600, skin: 'luxe', r: 10, br: 8, edge: 'notch' },
   fashion: { display: '"Bodoni Moda"', body: 'Manrope', load: 'Bodoni+Moda:opsz,wght@6..96,500;6..96,600', motif: 'lines', icon: Shirt, weight: 500, skin: 'luxe', r: 2, br: 2, edge: 'slant' },
   restaurant: { display: 'Fraunces', body: 'Manrope', load: 'Fraunces:opsz,wght@9..144,500;9..144,600', motif: 'dots', icon: UtensilsCrossed, weight: 500, skin: 'fresh', r: 16, br: 12, edge: 'wave' },
+  cafe: { display: '"Zilla Slab"', body: 'Manrope', load: 'Zilla+Slab:wght@500;600', motif: 'dots', icon: Coffee, weight: 600, skin: 'soft', r: 14, br: 12, edge: 'curve' },
   healthcare: { display: 'Figtree', body: 'Figtree', load: 'Figtree:wght@400;500;600;700', motif: 'plus', icon: Stethoscope, weight: 600, skin: 'fresh', r: 14, br: 12, edge: 'curve' },
   bakery: { display: '"DM Serif Display"', body: 'Manrope', load: 'DM+Serif+Display', motif: 'petal', icon: CakeSlice, weight: 400, skin: 'sweet', r: 18, br: 999, edge: 'scallop' },
   salon: { display: 'Lora', body: 'Manrope', load: 'Lora:wght@500;600', motif: 'petal', icon: Sparkles, weight: 500, skin: 'soft', r: 20, br: 999, edge: 'curve' },
@@ -146,6 +148,7 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
   const ba = a?.name ?? 'your Business Associate';
   const phone = a?.phone ? a.phone.replace(/\D/g, '').slice(-10) : '';
   const biz = data.business;
+  const picture = backdropOf(t);
   const display: React.CSSProperties = { fontFamily: stack(look.display, t.font === 'serif'), fontWeight: look.weight };
   const eyebrow = ink(t.accent, t.surface, t.primary);
   const strengths = ins.strengths ?? [];
@@ -166,7 +169,7 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
   // (20270602000100): never hidden for want of a price
   const unpriced: Row[] = shownOffers.filter((o: ProposalOffer) => o.price === null)
     .map(o => ({ key: o.key, challenge: o.challenge, service: o.service ?? 'Amuwa service', benefit: o.benefit || o.description, plan: o.plan, price: null, gstRate: null, included: false, noProduct: o.status === 'NO_PRODUCT' }));
-  const hooks = hooksFor([...addable, ...unpriced], t.preset);
+  const hooks = hooksFor([...addable, ...unpriced], t.preset === 'cafe' ? 'restaurant' : t.preset);
   const hookOf = new Map([...addable, ...unpriced].map((o, i) => [o.key, hooks[i]]));
   const answered = data.response === 'ACCEPTED';
 
@@ -357,21 +360,22 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
       {!preview && <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 z-30 h-[3px]"><div ref={barRef} className="pp-progress h-full origin-left" style={{ background: `linear-gradient(90deg, ${t.btn[1]}, ${t.accent}, ${t.glow})`, boxShadow: `0 0 12px ${t.accent}`, transform: 'scaleX(0)' }} /></div>}
       <div ref={rootRef} className="pp-go">
         {/* 1. Amuwa branding and the client's business, over the industry's own animated scene */}
-        <header className="relative overflow-hidden text-white" style={{ backgroundColor: t.deep[0], backgroundImage: deepWash(t) }}>
-          <Scene theme={t} shade="side" />
+        <header className={`relative overflow-hidden ${picture ? 'pp-pic' : ''}`} data-light={picture?.light || undefined}
+          style={picture ? { backgroundColor: picture.wash, color: picture.light ? t.text : '#FFFFFF', ['--pp-name' as string]: picture.light ? t.primary : '#FFFFFF' } : { color: '#FFFFFF', backgroundColor: t.deep[0], backgroundImage: deepWash(t) }}>
+          {picture ? <Backdrop theme={t} /> : <Scene theme={t} shade="side" />}
           <Wrap className="relative">
-            <div className="pp-topbar flex items-center gap-2.5 border-b border-white/15 py-2">
+            <div className={`pp-topbar flex items-center gap-2.5 py-2 ${picture ? '' : 'border-b border-white/15'}`}>
               <span className="mr-auto h-10 w-10 shrink-0 rounded-lg bg-white p-0.5"><img src="/amuwa-logo.png" alt="Amuwa Corporation" width={36} height={36} className="h-full w-full object-contain" /></span>
-              <p className="shrink-0 text-right text-xs leading-tight opacity-85">{data.quotationNo}{data.revision > 1 ? ` · rev. ${data.revision}` : ''}{preview ? ' · preview' : ''}</p>
+              <p className={`shrink-0 text-right text-xs leading-tight ${picture ? 'pp-ref' : 'opacity-85'}`}>{data.quotationNo}{data.revision > 1 ? ` · rev. ${data.revision}` : ''}{preview ? ' · preview' : ''}</p>
             </div>
             {/* who the quotation is for, and nothing else: name, place, trade */}
-            <div ref={heroRef} className="pp-depth relative flex items-center gap-6 pb-9 pt-5 sm:pb-12 sm:pt-7">
-              <div className="pp-hero min-w-0 flex-1">
+            <div ref={heroRef} className={`pp-depth relative flex items-center gap-6 ${picture ? 'pb-9 pt-5 sm:pb-16 sm:pt-11' : 'pb-9 pt-5 sm:pb-12 sm:pt-7'}`}>
+              <div className={`pp-hero min-w-0 ${picture ? 'max-w-[68%] sm:max-w-[48%]' : 'flex-1'}`}>
                 <h1 className={`${nameSize(biz.name)} leading-[1.15]`} style={{ ...display, ['--pp-shine' as string]: shine[0], ['--pp-shine2' as string]: shine[1] }}><CineTitle text={biz.name} delay={120} /></h1>
                 {(biz.city || biz.category) && <p className="mt-1.5 text-sm leading-snug opacity-90 sm:text-[15px]" data-testid="hero-facts">{[biz.city, biz.category].filter(Boolean).join(' · ')}</p>}
               </div>
-              {/* the trade's own emblem, drawing itself, where there is room beside the name */}
-              <Emblem theme={t} className="pp-emblem hidden h-[104px] w-[104px] shrink-0 sm:-my-3 sm:mr-4 sm:block" />
+              {/* the trade's own emblem, drawing itself, where there is room beside the name (a picture needs none) */}
+              {!picture && <Emblem theme={t} className="pp-emblem hidden h-[104px] w-[104px] shrink-0 sm:-my-3 sm:mr-4 sm:block" />}
             </div>
           </Wrap>
           <svg aria-hidden="true" viewBox="0 0 1200 60" preserveAspectRatio="none" className="pointer-events-none absolute inset-x-0 -bottom-px block h-4 w-full sm:h-6">
