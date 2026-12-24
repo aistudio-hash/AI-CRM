@@ -271,9 +271,9 @@ reset role; select set_config('request.jwt.claims', '', false);
 select test.check(not exists (
   select 1 from pg_constraint c
    where c.contype = 'f' and (c.conrelid::regclass::text like '%sales_motivation%' or c.confrelid::regclass::text like '%sales_motivation%')
-     and not (c.conrelid::regclass::text like '%sales_motivation%' and c.confrelid::regclass::text in ('profiles', 'notifications', 'public.profiles', 'public.notifications') or
+     and not (c.conrelid::regclass::text like '%sales_motivation%' and c.confrelid::regclass::text in ('profiles', 'notifications', 'public.profiles', 'public.notifications', 'departments', 'teams', 'public.departments', 'public.teams') or
               c.confrelid::regclass::text like '%sales_motivation%' and c.conrelid::regclass::text like '%sales_motivation%')),
-  'the motivation tables are linked only to profiles, notifications and each other (never to incentives, payments or salary)', 0);
+  'the motivation tables are linked only to profiles, departments, teams, notifications and each other (never to incentives, payments or salary)', 0);
 
 -- clean up
 delete from sales_motivation_points where profile_id in (select id from profiles where email like 'smt.%@example.com');
