@@ -2,7 +2,7 @@ import React from 'react';
 import type { Dress } from './proposalPalette';
 
 /**
- * The hero of six trades (cafe, education, jewellery, retail, restaurant, fitness): a picture of the client's own world instead of the painted
+ * The hero of seven trades (cafe, education, jewellery, retail, restaurant, fitness, salon): a picture of the client's own world instead of the painted
  * scene of the other industries. Every picture is original (path-traced or drawn for this page; the sources are in docs/assets/proposal-themes),
  * 25:6, with the objects on the right and the left kept free for the name. What moves is cut out of the same picture and laid back over its own
  * shadow, so at rest (reduced motion, no animation) the layers are simply the finished picture. Only transform and opacity move.
@@ -20,6 +20,11 @@ const BACKDROPS: Record<string, Look> = {
   fitness: { wash: '#0B0D0E', sweep: 'rgba(120,232,255,.34)', layers: [
     { file: 'fitness-kettle', box: [61.67, 23.96, 10.5, 53.65], move: 'rock', delay: 0, at: '50% 20%' },
     { file: 'fitness-bell', box: [71.83, 4.51, 17.88, 58.85], move: 'rock', delay: -3.2, at: '50% 50%' }
+  ] },
+  salon: { wash: '#171415', sweep: 'rgba(255,214,180,.3)', glints: [[62.2, 41.5, 0.6], [81.3, 24.5, 1.9], [97, 14, 3.1]], layers: [
+    { file: 'salon-sa', box: [60.33, 52.78, 20.79, 22.22], move: 'snip', delay: 0, at: '48.9% 55.0%' },
+    { file: 'salon-sb', box: [61.71, 40.1, 17.0, 59.9], move: 'snip pp-bd-snipb', delay: 0, at: '51.7% 41.6%' },
+    { file: 'salon-dryer', box: [78.58, 1.91, 21.42, 76.56], move: 'rock', delay: -2, at: '50% 50%' }
   ] },
   retail: { light: true, wash: '#BBD9EA', layers: [
     { file: 'retail-shop', box: [70.92, 2.43, 25.71, 84.38], move: 'shop', delay: 0, at: '50% 100%' },
