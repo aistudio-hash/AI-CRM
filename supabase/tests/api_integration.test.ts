@@ -20373,7 +20373,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     'lead sheet: the lead is created once, for the employee who connected the sheet, with the extra columns in its notes', made);
   check(res(2)?.leadId === made[0]?.id, 'lead sheet: the CRM Lead ID comes back to the sheet');
   check((await db.query(`select count(*)::int n from public.customers where phone in ('9777100003', '9777100004', '9777100005')`)).rows[0].n === 0, 'lead sheet: a wrong row is not created');
-  const again = await up(key1, body([sheetRow(2), sheetRow(3, { service })], '33333333-3333-4333-8333-333333333333'));
+  const again = await up(key1, body([sheetRow(2), sheetRow(3, { service: svc })], '33333333-3333-4333-8333-333333333333'));
   check(again.status === 200 && res(2, again)?.outcome === 'ALREADY' && res(2, again)?.leadId === made[0].id && res(3, again)?.outcome === 'CREATED', 'lead sheet: the same row again returns the same lead (nothing twice); a fixed row is created', again);
   check((await db.query(`select count(*)::int n from public.customers where phone in ('9777100002', '9777100003')`)).rows[0].n === 2, 'lead sheet: still one lead per row');
   const dup = await up(key1, body([sheetRow(9, { phone: '9777100002' })], '44444444-4444-4444-8444-444444444444'));
