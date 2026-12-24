@@ -6,6 +6,16 @@
 \set QUIET 1
 \echo '--- 147. Leave: the department HR decides the HR step for its own department'
 reset role;
+-- earlier suites re-run older migrations (hr_designations_test.sql: the designation trigger without Department HR). Load the current definitions of these
+-- four functions from their migration; the whole file cannot run again here (later suites leave probation rows its older constraint refuses).
+\set fn `sed -n '/^create or replace function private\.designation_problem(/,/^end \$\$;/p' supabase/migrations/20270223000100_department_hr_and_confirmation_email.sql`
+:fn
+\set fn `sed -n '/^create or replace function private\.tg_designation_sets_hr_sub_role(/,/^end \$\$;/p' supabase/migrations/20270223000100_department_hr_and_confirmation_email.sql`
+:fn
+\set fn `sed -n '/^create or replace function private\.tg_profile_keeps_hr_designation(/,/^end \$\$;/p' supabase/migrations/20270223000100_department_hr_and_confirmation_email.sql`
+:fn
+\set fn `sed -n '/^create or replace function private\.tg_profiles_default_dashboard(/,/^end \$\$;/p' supabase/migrations/20270223000100_department_hr_and_confirmation_email.sql`
+:fn
 \i supabase/migrations/20270616000100_department_hr_leave.sql
 \i supabase/migrations/20270616000100_department_hr_leave.sql
 select set_config('request.jwt.claims', '', false);
