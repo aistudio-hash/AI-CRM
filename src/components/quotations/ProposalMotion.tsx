@@ -381,6 +381,8 @@ export const STYLE = `
   .pp-bd-chalk{-webkit-mask-image:linear-gradient(105deg,#000 40%,transparent 60%);mask-image:linear-gradient(105deg,#000 40%,transparent 60%);-webkit-mask-size:320% 100%;mask-size:320% 100%;animation:pp-bd-chalk 1.5s var(--pp-at) ease-in-out both,pp-bd-float 7s calc(var(--pp-at) + 1.5s) ease-in-out infinite}
   .pp-bd-shop{animation:pp-bd-shop 1s .1s cubic-bezier(.2,.9,.25,1.15) both}
   .pp-bd-bag{animation:pp-bd-drop .8s var(--pp-at) cubic-bezier(.25,.9,.3,1.25) both,pp-bd-sway 5.2s calc(var(--pp-at) + .8s) ease-in-out infinite}
+  .pp-bd-snip{--pp-dir:1;animation:pp-bd-snip 5.5s 1.2s ease-in-out infinite}
+  .pp-bd-snipb{--pp-dir:-1}
   .pp-bd-rock{animation:pp-bd-rock 6.5s var(--pp-at) ease-in-out infinite}
   .pp-depth{transform:translate3d(0,calc(var(--pp-sy,0) * .2px),0);opacity:calc(1 - var(--pp-sy,0) / 560)}
   .pp-reveal{opacity:0;transform:translateY(18px);transition:opacity var(--pp-dur,.6s) ease,transform var(--pp-dur2,.75s) var(--pp-ease,cubic-bezier(.2,.8,.2,1))}
@@ -499,6 +501,7 @@ export const STYLE = `
 @keyframes pp-bd-drop{from{opacity:0;transform:translateY(-34%)}55%{opacity:1}to{opacity:1;transform:none}}
 @keyframes pp-bd-sway{0%,100%{transform:rotate(0)}30%{transform:rotate(1.5deg)}70%{transform:rotate(-1.5deg)}}
 @keyframes pp-bd-rock{0%,100%{transform:none}50%{transform:translate(.7%,-1.6%) rotate(1.8deg)}}
+@keyframes pp-bd-snip{0%,62%,78%,100%{transform:none}70%,86%{transform:rotate(calc(var(--pp-dir)*6deg))}}
 @keyframes pp-shine{0%{background-position:100% 0}38%,100%{background-position:0 0}}
 @keyframes pp-rise{from{opacity:0;transform:translateY(115%) rotate(6deg)}30%{opacity:1}to{opacity:1;transform:none}}
 @keyframes pp-cine{from{opacity:0;filter:blur(14px);transform:translateY(.55em) rotateX(-82deg) scale(1.5)}55%{opacity:1}to{opacity:1;filter:none;transform:none}}

@@ -37,7 +37,7 @@ def unslot(i):
         for c in range(3): p[bad[:, x], x, c] = np.interp(y[bad[:, x]], y[g], p[g, x, c])
     m = Image.fromarray((bad*255).astype('u1')).filter(ImageFilter.GaussianBlur(5)); f = Image.fromarray(p.astype('u1')); return Image.composite(f.filter(ImageFilter.GaussianBlur(3)), f, m)
 pos = {}
-for t in ('cafe', 'restaurant', 'jewellery', 'fitness', 'retail', 'education'):
+for t in ('salon', 'cafe', 'restaurant', 'jewellery', 'fitness', 'retail', 'education'):
     p = f'out/{t}.png'; i = Image.open(p).convert('RGB'); tone = {'fitness': cyan, 'retail': pastel}.get(t, lambda x: x); i = tone(unslot(i) if t == 'retail' else i)
     if i.size[0] == 2400: i.save(f'{D}/{t}.webp', quality=80, method=6)
     for f in sorted(glob.glob(f'out/{t}-*.png')):
