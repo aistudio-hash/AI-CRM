@@ -387,7 +387,7 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
             <ul className="mt-2.5 flex items-center justify-center sm:mt-4">
               {[{ icon: Bot, title: 'Automate' }, { icon: MessageCircle, title: 'Connect' }, { icon: TrendingUp, title: 'Grow' }].map((x, i) => (
                 <Reveal tag="li" fx="zoom" delay={1000 + i * 180} key={x.title} className="flex items-center">
-                  {i > 0 && <svg viewBox="0 0 40 8" className="mx-2 h-2 w-6 sm:mx-4 sm:w-10" fill="none" strokeLinecap="round" aria-hidden="true"><path d="M2 4H38" stroke={t.primary} strokeOpacity=".2" strokeWidth="1.5" /><path className="pp-beam" d="M2 4H38" pathLength={1} stroke={t.accent} strokeWidth="2.4" style={{ animationDelay: `${i * 500}ms` }} /></svg>}
+                  {i > 0 && <svg viewBox="0 0 40 8" className="mx-1 h-2 w-3 min-[375px]:mx-2 min-[375px]:w-6 sm:mx-4 sm:w-10" fill="none" strokeLinecap="round" aria-hidden="true"><path d="M2 4H38" stroke={t.primary} strokeOpacity=".2" strokeWidth="1.5" /><path className="pp-beam" d="M2 4H38" pathLength={1} stroke={t.accent} strokeWidth="2.4" style={{ animationDelay: `${i * 500}ms` }} /></svg>}
                   <span className="pp-tile inline-flex items-center gap-1.5 text-sm font-semibold sm:text-[15px]" style={{ color: t.primary }}><x.icon className="h-[18px] w-[18px]" strokeWidth={1.7} aria-hidden="true" style={{ color: t.accent }} />{x.title}</span>
                 </Reveal>
               ))}
