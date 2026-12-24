@@ -550,7 +550,7 @@ The owner's rule: no subtitles and no explaining sentences. Do not add any back.
 
 ## The client's own world behind the name (24 Dec 2026)
 
-Cafe, education, jewellery, retail, restaurant and fitness have a picture in the hero instead of the drawn scene (`ProposalBackdrop.tsx`), and a palette
+Cafe, education, jewellery, retail, restaurant, fitness and salon (also spa and beauty, the same server preset) have a picture in the hero instead of the drawn scene (`ProposalBackdrop.tsx`), and a palette
 taken from it for the rest of the page and the offer pop-up. Every other industry keeps its drawn scene. Only the hero has a picture.
 
 * **Which trade:** the server's preset, as before. `pageTheme` (`proposalPalette.ts`) separates a cafe from a restaurant in the page only: by the category, or, when

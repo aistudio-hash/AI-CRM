@@ -29,8 +29,8 @@ export const PALETTES: Record<string, Look> = {
   cafe: { primary: '#432718', accent: '#B88350', background: '#FBF7F0', surface: '#FFFDF9', text: '#2A1A11', muted: '#655142', deep: ['#15110F', '#432A1B', '#BE8E5E'], glow: '#FBE7CB', tints: ['#F4E8D8', '#F8F0E3', '#EFE4D6'], btn: ['#432718', '#7C4A2A'] },
   // raspberry, peach icing and vanilla
   bakery: { primary: '#9A2C5B', accent: '#FF9E80', background: '#FFF6F3', surface: '#FFFFFF', text: '#3A1628', muted: '#725160', deep: ['#5E1438', '#B8446F', '#FFB59E'], glow: '#FFF0D6', tints: ['#FFD9E3', '#FFE6CF', '#E9E0FB'], btn: ['#9A2C5B', '#BF3A67'] },
-  // soft rose, lavender and pearl
-  salon: { primary: '#653A5C', accent: '#C78BAE', background: '#FCF9FB', surface: '#FFFFFF', text: '#2C1B2A', muted: '#66546A', deep: ['#22122A', '#6E4A7E', '#E3AFC8'], glow: '#FBEAF4', tints: ['#F7E1EA', '#EBE3F7', '#F6F0F4'], btn: ['#653A5C', '#8B5589'] },
+  // black, rose gold and champagne
+  salon: { primary: '#33272A', accent: '#C08B6E', background: '#FCF8F5', surface: '#FFFEFC', text: '#271D1F', muted: '#64555A', deep: ['#161314', '#4B3633', '#D6A68A'], glow: '#FFE8D8', tints: ['#F7E8DF', '#F3ECE8', '#F8EEEA'], btn: ['#2C2224', '#8C5A47'] },
   // midnight glass and champagne
   realestate: { primary: '#14233F', accent: '#C2A067', background: '#F8F7F2', surface: '#FFFEFB', text: '#131B2A', muted: '#525B69', deep: ['#050A14', '#1A3055', '#CDAE78'], glow: '#F9E8C6', tints: ['#EFE6D2', '#DEE6F1', '#F2EDE0'], btn: ['#14233F', '#33507F'] },
   // soft teal, white and sage
