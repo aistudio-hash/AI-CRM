@@ -101,7 +101,7 @@ On the Business Associate's page, New quotation now opens straight onto the cata
 
 The sticky cart has a − / + quantity control and changes the plan with buttons. It shows a package ID pill and a status pill on each line. The old "Proposed ₹" box is gone: a package without a sheet price is left out of the total, and the cart counts how many are waiting.
 
-The BA page no longer has a service dropdown or Add service rows. If the catalogue is empty or fails to load, the page says so rather than falling back to them. Price-list lines on an older quotation are shown read-only, with a remove button. The Sales team's quotation page (`companyQuotationSource`) is unchanged.
+The BA page no longer has a service dropdown or Add service rows. If the catalogue is empty or fails to load, the page says so rather than falling back to them. Price-list lines on an older quotation are shown read-only, with a remove button. The Sales team's quotation page has the same cart since `20270616000100` (last section).
 
 ## One standard price catalogue for everyone (20270522000100)
 
@@ -565,21 +565,27 @@ The owner's rule: no subtitles and no explaining sentences. Do not add any back.
 * **The bar** is 57 px high and spans the screen on every width. It is sticky, not fixed: at the end of the page it takes its own room, so it covers nothing however
   tall its text gets (a wider font wraps it on a 320 px phone).
 
-## The same flow for every Sales role (20270620000100, 24 Dec 2026)
+## The same flow for every Sales role (migration `20270616000100_quotation_research_all_sales.sql`)
 
-Until here the web proposal flow was the Business Associate's only, on `staging` as on `main`. Sales Executives, Team Leads, Department Heads, the CEO and the
-Managing Director now have it on their Quotations page. Where an earlier section says "Business Associate only" about the editor, this one is right.
+The research was keyed to `ba_contacts` and its functions let in only the Business Associate who owned the contact, so a Team Lead's quotation could not
+have it, whatever the screen showed. The research now belongs to the **client** (`customer_id` on `ba_research_jobs` and `ba_research_reports`, filled by
+triggers for the Business Associate's own path), and one report serves everyone who may quote that client.
 
-* **Who:** `private.can_read_service_prices` and `private.quotation_can_use_customer`, both unchanged: never a Telecaller, another team's or department's people,
-  Support, HR or Accounts. Publishing, offers, WhatsApp and answering a negotiation stay with the **owner** of the quotation; those above them see it.
-* **Price:** `quotation_save` prices as `ba_quotation_save` does (own selling price, never below the standard price). A discount still needs the CEO.
-  A package nobody priced can be saved in a draft and is never finalised at Rs 0.
-* **Finalise:** 15 days' validity by default, no payment terms asked, as for the Business Associate.
-* **Research belongs to the customer** (`ba_research_jobs.customer_id`, `ba_research_reports.customer_id`). A lead without a Business Associate contact is
-  researched **without making a contact**: only Business Associates hold contacts (20270411000200). A contact made later gets the research (trigger). Still paid, still
-  once per client, still only when a person asks.
-* **API:** `GET /quotations/flow`, `GET /quotations/clients/:customerId` (details, appointment, requirements, research), `POST /quotations/clients/:customerId/research`.
-* **Before the migration is run** `/quotations/flow` answers `proposalFirst: false` and these roles keep the PDF flow, so the code can be deployed first.
-* **PDF:** still made and stored; "PDF copy" and "E-mail PDF" are the second option.
-* **Negotiation notices** open the Quotations page of the person's own dashboard (`useNegotiationPage`).
-* Tests: `quotation_all_sales_roles_test.sql` (five roles to a published link, seven refused), the "quotation flow API" checks, `ui_quotations.test.mjs`.
+* **Who:** people for whom `private.can_read_service_prices()` is true (Business Associates, Sales Executives, Sales Team Leads and Department Heads, the MD),
+  each for the clients `private.quotation_can_use_customer` already lets them quote. Nobody gains a client. Telecallers and Support are refused.
+* **Flow:** `QuotationsPage` asks `GET /quotation-clients/workflow`. `webProposal: true` gives `companyWebQuotationSource`: client details, research card, cart,
+  finalise, proposal link, WhatsApp. The PDF stays: **PDF copy** and **E-mail PDF**. Before the migration is run the answer is `false` and the earlier PDF flow stays.
+* **Research:** only the **Generate Business Research** button starts it, through the same n8n workflow (`server/ba/startResearch.ts`). A client that has a report,
+  or a run in progress, is refused by the database, whoever asks. A run that has not answered for 30 minutes can be stopped.
+* **Review and edit:** edits are kept in `client_research_insights`, next to the report, which is never changed. The next proposal starts from them.
+* **Prices and terms:** for these roles a company quotation follows the Business Associate page's rules: sell at or above the sheet price, type a price for a package
+  that has none, no terms form (valid 15 days). Discounts still need approval as before.
+* **Settings:** `N8N_RESEARCH_WEBHOOK_URL`, `N8N_RESEARCH_SECRET`, `N8N_RESEARCH_CALLBACK_URL` on the live Worker, and the live host in the n8n node "Check the
+  request" (`BA_RESEARCH_N8N.md`). Without them the button says so and nothing is queued. WhatsApp: see "WhatsApp" above.
+* **Tests:** `quotation_research_all_sales_test.sql`, `ui_quotation_web_flow.test.mjs`, `quotation_service.test.ts`, and a block in `api_integration.test.ts`.
+
+## A negotiation notice opens in every role's dashboard (24 Dec 2026)
+
+The notice of a client's request, message or acceptance opened the Negotiations tab on the Business Associate's dashboard only; for the other roles a tap did nothing.
+`useNegotiationPage` (`negotiationShared.ts`) now opens Quotations › Negotiations on that quotation for the Sales Executive, Team Lead, Department Head, Sales Head / CEO
+and Managing Director. A Business Associate who presses "Edit quotation" on a quotation made for a lead without a contact gets the company's editor, which can save it.

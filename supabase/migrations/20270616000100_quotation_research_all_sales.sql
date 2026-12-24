@@ -1,80 +1,56 @@
--- =============================================================================
--- The full quotation flow for every authorised Sales role (owner's request, 24 December 2026).
---
--- Until now the web proposal flow (research, editable selling price, one-step Finalise, proposal link) worked for the Business Associate only.
--- Publishing, offers, WhatsApp, tracking and negotiation already belong to whoever OWNS the quotation, so they need no change. This adds what was
--- missing for a Sales Executive, Team Lead, Department Head, CEO and Managing Director:
---   1. Selling price: quotation_save prices like ba_quotation_save (20270526000100): never below the standard price, a discount still needs its approval.
---   2. quotation_finalize_begin: 15 days' validity by default, payment terms no longer mandatory (as ba_quotation_finalize_begin).
---   3. Research belongs to the customer (customer_id) as well as to the Business Associate's contact. A lead without a contact can be researched without
---      making one: only Business Associates hold contacts (20270411000200). When a contact is made later, it gets the research.
---   4. quotation_client / quotation_research_request: the client's details and research for whoever may make a quotation for that client.
--- Who may use a customer is unchanged: private.quotation_can_use_customer and private.can_read_service_prices (never a Telecaller, another team, HR, Accounts).
--- Research stays once per client (ba_research_start) and starts only when a person asks.
---
--- Run by hand in the SQL editor. Safe to run twice. Nothing is deleted. The code works before it is run (the other roles keep the PDF flow until then).
--- Copied from the latest definitions; only what is said above changed.
--- =============================================================================
+-- The complete quotation flow (client details, business research, web proposal) for every authorised Sales role
+-- (docs/QUOTATION_CART_AND_PROPOSALS.md, "The same flow for every Sales role").
+-- Why it was missing: research was stored against a Business Associate's contact (ba_contacts) only, so a Team Lead's, a Department Head's or a
+-- manager's own lead could have none, and quotation_save / quotation_finalize_begin did not follow the web flow's rules.
+--   * the same research tables also carry the client (customer_id): one research per client, whoever asked for it. A Business Associate who takes the
+--     client later finds the saved research, so it is never paid for twice. The ba_research_* functions keep their rules;
+--   * quotation_workflow, quotation_client, client_research_*: the quotation page of everyone who may already make quotations and read the Sales prices.
+--     A client outside the caller's own scope (private.quotation_can_use_customer) is refused, as in quotation_save;
+--   * quotation_save prices exactly as the Business Associate's page does (sell at or above the sheet price; a discount still needs its approval) and
+--     quotation_finalize_begin gives 15 days when no validity was typed, for the people of the web flow only. Everybody else keeps today's rules.
+-- Nothing is deleted. Safe to run twice; paste it whole into the SQL editor. Run after 20270604000100 and 20270528000100.
 
--- 0. Stops here, changing nothing, when the quotation release of 23 December has not been run
-do $$ begin
-  if to_regprocedure('private.ba_quote_calc(jsonb, boolean, boolean)') is null or to_regprocedure('private.proposal_auto_offer(public.quotation_proposals)') is null
-     or to_regclass('public.quotation_negotiations') is null or to_regclass('public.research_service_map') is null then
-    raise exception 'Run supabase/run_these_15_migrations_quotation_appointo_meet.sql first, then this file. Nothing was changed.';
-  end if;
-end $$;
-
--- 1. Research by customer -----------------------------------------------------
-alter table public.ba_research_jobs add column if not exists customer_id uuid references public.customers(id) on delete cascade;
-alter table public.ba_research_reports add column if not exists customer_id uuid references public.customers(id) on delete cascade;
-update public.ba_research_jobs j set customer_id = c.lead_id from public.ba_contacts c where j.customer_id is null and c.id = j.contact_id;
-update public.ba_research_reports r set customer_id = c.lead_id from public.ba_contacts c where r.customer_id is null and c.id = r.contact_id;
+-- ---- 1. research belongs to the client
+alter table public.ba_research_jobs add column if not exists customer_id uuid references public.customers (id) on delete cascade;
+alter table public.ba_research_reports add column if not exists customer_id uuid references public.customers (id) on delete cascade;
 alter table public.ba_research_jobs alter column contact_id drop not null;
 alter table public.ba_research_reports alter column contact_id drop not null;
-alter table public.ba_research_jobs drop constraint if exists ba_research_jobs_client_check;
-alter table public.ba_research_jobs add constraint ba_research_jobs_client_check check (customer_id is not null);
-alter table public.ba_research_reports drop constraint if exists ba_research_reports_client_check;
-alter table public.ba_research_reports add constraint ba_research_reports_client_check check (customer_id is not null);
-create index if not exists ba_research_jobs_customer_idx on public.ba_research_jobs (customer_id, created_at desc);
-create index if not exists ba_research_reports_customer_idx on public.ba_research_reports (customer_id, created_at desc);
--- one active job per client, whoever asked
-create unique index if not exists ba_research_jobs_one_active_customer on public.ba_research_jobs (customer_id) where status in ('QUEUED', 'IN_PROGRESS');
+update public.ba_research_jobs j set customer_id = c.lead_id from public.ba_contacts c where j.customer_id is null and c.id = j.contact_id;
+update public.ba_research_reports r set customer_id = c.lead_id from public.ba_contacts c where r.customer_id is null and c.id = r.contact_id;
 
--- the client and the contact fill each other; a report takes them from its job
-create or replace function private.tg_ba_research_client()
+create or replace function private.research_fill_client()
 returns trigger language plpgsql security definer set search_path = '' as $$
 begin
-  if tg_table_name = 'ba_research_reports' and new.customer_id is null then
-    new.customer_id := (select j.customer_id from public.ba_research_jobs j where j.id = (to_jsonb(new) ->> 'job_id')::uuid);
-  end if;
-  if new.customer_id is null then new.customer_id := (select c.lead_id from public.ba_contacts c where c.id = new.contact_id); end if;
-  if new.contact_id is null then new.contact_id := (select c.id from public.ba_contacts c where c.lead_id = new.customer_id); end if;
+  if new.customer_id is null then select c.lead_id into new.customer_id from public.ba_contacts c where c.id = new.contact_id; end if;
+  if new.contact_id is null then select c.id into new.contact_id from public.ba_contacts c where c.lead_id = new.customer_id; end if;
   return new;
 end $$;
-revoke all on function private.tg_ba_research_client() from public, anon, authenticated;
-drop trigger if exists ba_research_jobs_client on public.ba_research_jobs;
-create trigger ba_research_jobs_client before insert on public.ba_research_jobs for each row execute function private.tg_ba_research_client();
-drop trigger if exists ba_research_reports_client on public.ba_research_reports;
-create trigger ba_research_reports_client before insert on public.ba_research_reports for each row execute function private.tg_ba_research_client();
+revoke all on function private.research_fill_client() from public, anon, authenticated;
+drop trigger if exists ba_research_jobs_fill_client on public.ba_research_jobs;
+create trigger ba_research_jobs_fill_client before insert on public.ba_research_jobs for each row execute function private.research_fill_client();
+drop trigger if exists ba_research_reports_fill_client on public.ba_research_reports;
+create trigger ba_research_reports_fill_client before insert on public.ba_research_reports for each row execute function private.research_fill_client();
+alter table public.ba_research_jobs alter column customer_id set not null;
+alter table public.ba_research_reports alter column customer_id set not null;
+create unique index if not exists ba_research_jobs_client_active on public.ba_research_jobs (customer_id) where status in ('QUEUED', 'IN_PROGRESS');
+create index if not exists ba_research_jobs_client_idx on public.ba_research_jobs (customer_id, created_at desc);
+create index if not exists ba_research_reports_client_idx on public.ba_research_reports (customer_id, created_at desc);
 
--- a contact made after the research was done gets it
-create or replace function private.tg_ba_contact_research()
+-- a client who becomes a Business Associate's contact brings the research along
+create or replace function private.research_adopt_contact()
 returns trigger language plpgsql security definer set search_path = '' as $$
 begin
   update public.ba_research_jobs set contact_id = new.id where customer_id = new.lead_id and contact_id is null;
   update public.ba_research_reports set contact_id = new.id where customer_id = new.lead_id and contact_id is null;
   return null;
 end $$;
-revoke all on function private.tg_ba_contact_research() from public, anon, authenticated;
-drop trigger if exists ba_contacts_research on public.ba_contacts;
-create trigger ba_contacts_research after insert on public.ba_contacts for each row execute function private.tg_ba_contact_research();
+revoke all on function private.research_adopt_contact() from public, anon, authenticated;
+drop trigger if exists ba_contacts_adopt_research on public.ba_contacts;
+create trigger ba_contacts_adopt_research after insert on public.ba_contacts for each row execute function private.research_adopt_contact();
 
-CREATE OR REPLACE FUNCTION public.ba_research_start(p_job uuid, p_worker text)
- RETURNS jsonb
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO ''
-AS $function$
+-- the server starts exactly the job that was asked for (20270415003400), now also for a client with no Business Associate contact
+create or replace function public.ba_research_start(p_job uuid, p_worker text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   j public.ba_research_jobs;
   c public.ba_contacts;
@@ -89,18 +65,16 @@ begin
    where id = p_job and status = 'QUEUED' returning * into j;
   if j.id is null then return null; end if;
   select * into c from public.ba_contacts where id = j.contact_id;
-  select * into l from public.customers where id = coalesce(j.customer_id, c.lead_id);
+  select * into l from public.customers where id = j.customer_id;
   return jsonb_build_object('jobId', j.id, 'contactId', c.id,
     'business', coalesce(nullif(trim(l.company), ''), l.name), 'category', nullif(trim(l.business_category), ''), 'city', nullif(trim(l.city), ''),
     'address', nullif(trim(l.address), ''), 'scopeWebsite', nullif(trim(c.profile ->> 'website'), ''), 'retry', j.retry);
-end $function$;
+end $$;
+revoke all on function public.ba_research_start(uuid, text) from public, anon, authenticated;
+grant execute on function public.ba_research_start(uuid, text) to service_role;
 
-CREATE OR REPLACE FUNCTION public.ba_research_claim(p_worker text)
- RETURNS jsonb
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO ''
-AS $function$
+create or replace function public.ba_research_claim(p_worker text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   j public.ba_research_jobs;
   c public.ba_contacts;
@@ -114,7 +88,7 @@ begin
   update public.ba_research_jobs set status = 'IN_PROGRESS', started_at = now(), worker = left(p_worker, 80), stage = null, stages_done = '[]'::jsonb
    where id = j.id returning * into j;
   select * into c from public.ba_contacts where id = j.contact_id;
-  select * into l from public.customers where id = coalesce(j.customer_id, c.lead_id);
+  select * into l from public.customers where id = j.customer_id;
   if j.retry then
     select report into prev from public.ba_research_reports where customer_id = j.customer_id order by created_at desc, id limit 1;
   end if;
@@ -122,17 +96,41 @@ begin
     'business', coalesce(nullif(trim(l.company), ''), l.name), 'category', nullif(trim(l.business_category), ''), 'city', nullif(trim(l.city), ''),
     'address', nullif(trim(l.address), ''), 'phone', nullif(trim(l.phone), ''), 'scopeWebsite', nullif(trim(c.profile ->> 'website'), ''),
     'retry', j.retry, 'previous', prev);
-end $function$;
+end $$;
+revoke all on function public.ba_research_claim(text) from public, anon, authenticated;
+grant execute on function public.ba_research_claim(text) to service_role;
 
-CREATE OR REPLACE FUNCTION private.proposal_candidates(p quotation_proposals, q ba_quotations)
- RETURNS jsonb
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO ''
-AS $function$
+create or replace function public.ba_research_finish(p_job uuid, p_status text, p_report jsonb, p_error text)
+returns boolean language plpgsql security definer set search_path = '' as $$
+declare
+  j public.ba_research_jobs;
+begin
+  if p_status is null or p_status not in ('COMPLETED', 'PARTIAL', 'FAILED') then
+    raise exception 'VALIDATION_ERROR: Unknown research status.' using errcode = 'P0001';
+  end if;
+  if p_report is not null and (jsonb_typeof(p_report) <> 'object' or pg_column_size(p_report) > 200000) then
+    raise exception 'VALIDATION_ERROR: The research report is not valid.' using errcode = 'P0001';
+  end if;
+  if p_report is null and p_status <> 'FAILED' then
+    raise exception 'VALIDATION_ERROR: The research report is not valid.' using errcode = 'P0001';
+  end if;
+  update public.ba_research_jobs set status = p_status, finished_at = now(), error = nullif(left(p_error, 500), '')
+   where id = p_job and status = 'IN_PROGRESS' returning * into j;
+  if j.id is null then return false; end if;
+  if p_report is not null then
+    insert into public.ba_research_reports (customer_id, contact_id, job_id, report) values (j.customer_id, j.contact_id, j.id, p_report);
+  end if;
+  return true;
+end $$;
+revoke all on function public.ba_research_finish(uuid, text, jsonb, text) from public, anon, authenticated;
+grant execute on function public.ba_research_finish(uuid, text, jsonb, text) to service_role;
+
+-- the proposal's recommendations read the client's research (20270604000100's body; only the first query changed)
+create or replace function private.proposal_candidates(p public.quotation_proposals, q public.ba_quotations)
+returns jsonb language sql stable security definer set search_path = '' as $$
   with r as (
     select rep.report from public.ba_research_reports rep
-     where rep.customer_id = coalesce(p.customer_id, q.customer_id)
+     where rep.customer_id = coalesce(p.customer_id, q.customer_id, (select c.lead_id from public.ba_contacts c where c.id = p.contact_id))
      order by rep.created_at desc limit 1
   ), ctx as (
     select lower(coalesce((select r.report::text from r), '') || ' ' || coalesce(p.insights::text, '')) as said,
@@ -234,106 +232,167 @@ AS $function$
       'status', case when product = 'NONE' then 'NO_PRODUCT' when price is not null then 'PRICED' else 'REQUEST_PRICE' end,
       'priceSource', case when price is null then null when std is not null and price = std then 'STANDARD' else 'ASSOCIATE' end) order by n), '[]'::jsonb)
     from (select * from eff order by n limit 10) e
-$function$;
+$$;
+revoke all on function private.proposal_candidates(public.quotation_proposals, public.ba_quotations) from public, anon, authenticated;
 
--- 2. The client on the quotation screen ---------------------------------------
-create or replace function private.quotation_client_allowed(p_customer uuid)
+
+-- ---- 2. the insights a person reviewed and edited, kept for the client's next proposal (the research report itself never changes)
+create table if not exists public.client_research_insights (
+  customer_id uuid primary key references public.customers (id) on delete cascade,
+  report_id uuid references public.ba_research_reports (id) on delete cascade,
+  insights jsonb not null check (jsonb_typeof(insights) = 'object' and pg_column_size(insights) <= 40000),
+  updated_by uuid references public.profiles (id) on delete set null,
+  updated_at timestamptz not null default now()
+);
+alter table public.client_research_insights enable row level security;
+revoke all on public.client_research_insights from public, anon, authenticated;
+
+-- ---- 3. who works with the web flow: everyone who may read the Sales prices or manage the catalogue (never a Telecaller, Support, HR or Accounts)
+create or replace function private.quotation_web_flow()
 returns boolean language sql stable security definer set search_path = '' as $$
-  select coalesce(private.can_read_service_prices() and private.quotation_can_use_customer(p_customer), false)
+  select coalesce(private.can_read_service_prices() or private.can_manage_catalog(), false)
 $$;
-revoke all on function private.quotation_client_allowed(uuid) from public, anon, authenticated;
+revoke all on function private.quotation_web_flow() from public, anon, authenticated;
 
-create or replace function private.quotation_research(p_customer uuid)
+create or replace function private.quotation_web_client(p_customer uuid, p_lock boolean default false)
+returns public.customers language plpgsql security definer set search_path = '' as $$
+declare
+  l public.customers;
+begin
+  if not private.quotation_web_flow() then
+    raise exception 'FORBIDDEN: Client research is for the Sales team.' using errcode = '42501';
+  end if;
+  if p_lock then select * into l from public.customers where id = p_customer for update;
+  else select * into l from public.customers where id = p_customer; end if;
+  if l.id is null or not private.quotation_can_use_customer(l.id) then
+    raise exception 'NOT_FOUND: Client not found.' using errcode = 'P0001';
+  end if;
+  return l;
+end $$;
+revoke all on function private.quotation_web_client(uuid, boolean) from public, anon, authenticated;
+
+create or replace function public.quotation_workflow()
 returns jsonb language sql stable security definer set search_path = '' as $$
-  select jsonb_build_object(
-    'job', (select private.ba_research_job_json(j) from public.ba_research_jobs j where j.customer_id = p_customer order by j.created_at desc, j.id limit 1),
-    'report', (select private.ba_research_report_json(r) from public.ba_research_reports r where r.customer_id = p_customer order by r.created_at desc, r.id limit 1))
+  select jsonb_build_object('webProposal', private.quotation_web_flow())
 $$;
-revoke all on function private.quotation_research(uuid) from public, anon, authenticated;
+revoke all on function public.quotation_workflow() from public, anon;
+grant execute on function public.quotation_workflow() to authenticated;
 
--- what the CRM knows about a client the caller may quote for (no notes of the Business Associate, no meeting link), and the saved research
+-- what the CRM already knows about the client: the lead, the Business Associate contact and the Appointo demo. Nothing is copied or stored
 create or replace function public.quotation_client(p_customer uuid)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare
-  l public.customers;
+  l public.customers := private.quotation_web_client(p_customer);
   c public.ba_contacts;
 begin
-  if not private.quotation_client_allowed(p_customer) then raise exception 'NOT_FOUND: Client not found.' using errcode = 'P0001'; end if;
-  select * into l from public.customers where id = p_customer;
   select * into c from public.ba_contacts where lead_id = l.id;
-  return jsonb_build_object('id', l.id, 'name', l.name, 'company', l.company, 'phone', l.phone, 'email', l.email, 'businessCategory', l.business_category,
-    'city', l.city, 'address', l.address, 'pincode', l.pincode, 'leadSource', l.lead_source, 'notes', l.notes,
-    'requirements', coalesce(nullif(btrim(c.requirements), ''), nullif(btrim(l.requirement), '')),
-    'website', nullif(btrim(coalesce(c.profile ->> 'website', c.profile ->> 'websiteUrl', '')), ''),
-    'instagram', nullif(btrim(coalesce(c.profile ->> 'instagram', '')), ''),
-    'appointment', (select jsonb_build_object('startsAt', d.starts_at, 'status', d.status, 'with', (select p.full_name from public.profiles p where p.id = d.assigned_to))
-                      from public.ba_demos d where d.contact_id = c.id order by d.starts_at desc limit 1),
-    'research', private.quotation_research(l.id));
+  return jsonb_build_object(
+    'id', l.id, 'name', l.name, 'company', l.company, 'phone', l.phone, 'whatsapp', l.whatsapp, 'email', l.email,
+    'industry', coalesce(nullif(btrim(l.business_category), ''), nullif(btrim(c.profile ->> 'industry'), '')),
+    'address', l.address, 'city', l.city, 'pincode', l.pincode,
+    'website', coalesce(nullif(btrim(c.profile ->> 'website'), ''), nullif(btrim(c.profile ->> 'websiteUrl'), '')),
+    'instagram', private.profile_instagram(c.profile),
+    'leadSource', l.lead_source,
+    'telecaller', (select p.full_name from public.profiles p where p.id = c.telecaller_id),
+    'owner', (select p.full_name from public.profiles p where p.id = l.owner_id),
+    'appointment', (select jsonb_build_object('title', d.title, 'startsAt', d.starts_at, 'status', d.status, 'mode', d.mode, 'meetingLink', d.meeting_link,
+                                              'with', (select p.full_name from public.profiles p where p.id = d.assigned_to))
+                      from public.ba_demos d where d.contact_id = c.id order by d.starts_at desc, d.id limit 1),
+    'requirements', coalesce(nullif(btrim(c.requirements), ''), nullif(btrim(l.requirement), ''), nullif(btrim(l.service_interest), '')),
+    'notes', nullif(concat_ws(E'\n', nullif(btrim(l.notes), ''), nullif(btrim(c.handover_note), '')), ''),
+    'services', coalesce((select jsonb_agg(jsonb_build_object('code', s.code, 'name', s.name) order by s.sort_order, s.code)
+                            from public.customer_services cs join public.crm_services s on s.code = cs.service_code where cs.customer_id = l.id), '[]'::jsonb),
+    'researchedAt', (select max(r.created_at) from public.ba_research_reports r where r.customer_id = l.id));
 end $$;
 revoke all on function public.quotation_client(uuid) from public, anon;
 grant execute on function public.quotation_client(uuid) to authenticated;
 
--- "Generate business research" (paid): queues it for a client the caller may quote for; refused while one runs, or when one is saved
-create or replace function public.quotation_research_request(p_customer uuid)
+-- ---- 4. the client's research from the quotation page. Reading never starts a run
+create or replace function private.client_research_json(p_customer uuid)
+returns jsonb language sql stable security definer set search_path = '' as $$
+  with r as (select * from public.ba_research_reports where customer_id = p_customer order by created_at desc, id limit 1),
+       j as (select * from public.ba_research_jobs where customer_id = p_customer order by created_at desc, id limit 1)
+  select jsonb_build_object(
+    'job', (select private.ba_research_job_json(x) from public.ba_research_jobs x where x.id = (select j.id from j)),
+    'report', (select private.ba_research_report_json(x) from public.ba_research_reports x where x.id = (select r.id from r)),
+    -- the edited insights count only for the report they were written from
+    'insights', (select i.insights from public.client_research_insights i where i.customer_id = p_customer and i.report_id = (select r.id from r)),
+    'insightsUpdatedAt', (select i.updated_at from public.client_research_insights i where i.customer_id = p_customer and i.report_id = (select r.id from r)),
+    'insightsUpdatedBy', (select p.full_name from public.client_research_insights i join public.profiles p on p.id = i.updated_by
+                           where i.customer_id = p_customer and i.report_id = (select r.id from r)),
+    'requirements', (select coalesce(nullif(btrim(c.requirements), ''), nullif(btrim(l.requirement), ''))
+                       from public.customers l left join public.ba_contacts c on c.lead_id = l.id where l.id = p_customer))
+$$;
+revoke all on function private.client_research_json(uuid) from public, anon, authenticated;
+
+create or replace function public.client_research_status(p_customer uuid)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare
+  l public.customers := private.quotation_web_client(p_customer);
+begin
+  return private.client_research_json(l.id);
+end $$;
+revoke all on function public.client_research_status(uuid) from public, anon;
+grant execute on function public.client_research_status(uuid) to authenticated;
+
+create or replace function public.client_research_request(p_customer uuid)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
-  l public.customers;
+  l public.customers := private.quotation_web_client(p_customer, true);   -- locked while this call runs: two clicks cannot start two runs
   j public.ba_research_jobs;
 begin
-  if not private.quotation_client_allowed(p_customer) then raise exception 'NOT_FOUND: Client not found.' using errcode = 'P0001'; end if;
-  select * into l from public.customers where id = p_customer for update;
-  if exists (select 1 from public.ba_research_reports r where r.customer_id = l.id) then
-    raise exception 'CONFLICT: This client already has its business research.' using errcode = 'P0001';
+  if exists (select 1 from public.ba_research_reports where customer_id = l.id) then
+    raise exception 'CONFLICT: This client already has its business research. It is saved and reused; it is done once per client.' using errcode = 'P0001';
   end if;
   begin
     insert into public.ba_research_jobs (customer_id, requested_by) values (l.id, private.my_id()) returning * into j;
   exception when unique_violation then
     raise exception 'CONFLICT: Research is already waiting or running for this client.' using errcode = 'P0001';
   end;
-  perform private.write_audit('QUOTATION_RESEARCH_REQUESTED', 'customer', l.id, l.department_id, l.team_id, jsonb_build_object('job', j.id));
+  perform private.write_audit('CLIENT_RESEARCH_REQUESTED', 'customer', l.id, l.department_id, l.team_id, jsonb_build_object('job', j.id));
   return private.ba_research_job_json(j);
 end $$;
-revoke all on function public.quotation_research_request(uuid) from public, anon;
-grant execute on function public.quotation_research_request(uuid) to authenticated;
+revoke all on function public.client_research_request(uuid) from public, anon;
+grant execute on function public.client_research_request(uuid) to authenticated;
 
--- the caller's own request that could not be started (the server calls it when the research service refuses)
-create or replace function public.quotation_research_cancel(p_job uuid)
+-- a job that was never sent, or one n8n never answered; a paid run that is still working is not thrown away
+create or replace function public.client_research_cancel(p_customer uuid)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
+  l public.customers := private.quotation_web_client(p_customer, true);
   j public.ba_research_jobs;
 begin
-  update public.ba_research_jobs set status = 'CANCELLED', finished_at = now()
-   where id = p_job and requested_by = private.my_id() and status = 'QUEUED' returning * into j;
-  if j.id is null then raise exception 'NOT_FOUND: No research is waiting.' using errcode = 'P0001'; end if;
+  select * into j from public.ba_research_jobs where customer_id = l.id and status in ('QUEUED', 'IN_PROGRESS') for update;
+  if j.id is null then raise exception 'NOT_FOUND: No research is waiting or running for this client.' using errcode = 'P0001'; end if;
+  if j.status = 'IN_PROGRESS' and j.started_at > now() - interval '30 minutes' then
+    raise exception 'CONFLICT: The research is still running. It can be stopped only when it has not answered for 30 minutes.' using errcode = 'P0001';
+  end if;
+  update public.ba_research_jobs set status = 'CANCELLED', finished_at = now() where id = j.id returning * into j;
   return private.ba_research_job_json(j);
 end $$;
-revoke all on function public.quotation_research_cancel(uuid) from public, anon;
-grant execute on function public.quotation_research_cancel(uuid) to authenticated;
+revoke all on function public.client_research_cancel(uuid) from public, anon;
+grant execute on function public.client_research_cancel(uuid) to authenticated;
 
--- the screens ask this first: a database without this migration has no such function, and the other roles then keep the PDF flow
-create or replace function public.quotation_flow()
-returns jsonb language sql stable security definer set search_path = '' as $$
-  select jsonb_build_object('proposalFirst', coalesce(private.can_read_service_prices(), false))
-$$;
-revoke all on function public.quotation_flow() from public, anon;
-grant execute on function public.quotation_flow() to authenticated;
+create or replace function public.client_research_insights_save(p_customer uuid, p_report uuid, p_insights jsonb)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  l public.customers := private.quotation_web_client(p_customer, true);
+  v jsonb := private.proposal_check_insights(p_insights);
+begin
+  if p_report is distinct from (select r.id from public.ba_research_reports r where r.customer_id = l.id order by r.created_at desc, r.id limit 1) or p_report is null then
+    raise exception 'CONFLICT: The research of this client has changed. Reload it and edit again.' using errcode = 'P0001';
+  end if;
+  insert into public.client_research_insights (customer_id, report_id, insights, updated_by, updated_at) values (l.id, p_report, v, private.my_id(), now())
+    on conflict (customer_id) do update set report_id = excluded.report_id, insights = excluded.insights, updated_by = excluded.updated_by, updated_at = now();
+  perform private.write_audit('CLIENT_RESEARCH_EDITED', 'customer', l.id, l.department_id, l.team_id, jsonb_build_object('report', p_report));
+  return private.client_research_json(l.id);
+end $$;
+revoke all on function public.client_research_insights_save(uuid, uuid, jsonb) from public, anon;
+grant execute on function public.client_research_insights_save(uuid, uuid, jsonb) to authenticated;
 
--- 3. Selling price and one-step finalise --------------------------------------
--- false while a package with no standard price has no price typed: such a draft is still saved with its PRICE_PENDING flag and cannot be finalised
-create or replace function private.quotation_prices_typed(p_items jsonb)
-returns boolean language sql stable security definer set search_path = '' as $$
-  select jsonb_typeof(p_items) is distinct from 'array' or not exists (
-    select 1 from jsonb_array_elements(p_items) i join public.catalog_packages k on k.package_id = i ->> 'packageId'
-     where k.price is null and (nullif(i ->> 'unitPrice', '') is null or coalesce(i ->> 'pricePending', '') = 'true'))
-$$;
-revoke all on function private.quotation_prices_typed(jsonb) from public, anon, authenticated;
-
-CREATE OR REPLACE FUNCTION public.quotation_save(p_id uuid, p_customer uuid, p_data jsonb)
- RETURNS jsonb
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO ''
-AS $function$
+-- ---- 5. the company quotation follows the web flow's price and finalising rules for the people of the web flow
+create or replace function public.quotation_save(p_id uuid, p_customer uuid, p_data jsonb)
+returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   q public.ba_quotations;
   l public.customers;
@@ -353,7 +412,7 @@ begin
     if q.status <> 'DRAFT' then raise exception 'CONFLICT: A finalised quotation cannot be changed. Create a new revision instead.' using errcode = 'P0001'; end if;
   end if;
   v_gst := coalesce((p_data ->> 'gstApplicable')::boolean, q.gst_applicable, false);
-  v_calc := private.ba_quote_calc(coalesce(p_data -> 'items', q.items), v_gst, private.quotation_prices_typed(coalesce(p_data -> 'items', q.items)));
+  v_calc := private.ba_quote_calc(coalesce(p_data -> 'items', q.items), v_gst, private.quotation_web_flow());
   v_content := coalesce(p_data -> 'content', q.content, '{}'::jsonb);
   if jsonb_typeof(v_content) <> 'object' or pg_column_size(v_content) > 100000 then raise exception 'VALIDATION_ERROR: The quotation text is too long.' using errcode = 'P0001'; end if;
   v_ai := coalesce((p_data ->> 'aiGenerated')::boolean, false);
@@ -389,25 +448,29 @@ begin
     update public.ba_quotations set reviewed_by = private.my_id(), reviewed_at = now() where id = q.id returning * into q;
   end if;
   return private.quotation_full(q);
-end $function$;
+end $$;
 
-CREATE OR REPLACE FUNCTION public.quotation_finalize_begin(p_id uuid)
- RETURNS jsonb
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO ''
-AS $function$
+create or replace function public.quotation_finalize_begin(p_id uuid)
+returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   q public.ba_quotations := private.quotation_mine(p_id);
 begin
   if q.status <> 'DRAFT' then raise exception 'CONFLICT: This quotation is already finalised.' using errcode = 'P0001'; end if;
   if q.ai_generated and q.reviewed_at is null then raise exception 'VALIDATION_ERROR: Review the AI draft first and confirm that you have checked it.' using errcode = 'P0001'; end if;
   if jsonb_array_length(q.items) = 0 then raise exception 'VALIDATION_ERROR: Add at least one service.' using errcode = 'P0001'; end if;
+  -- the web flow has no mandatory terms: the quotation is valid for 15 days unless another period was set (as on the Business Associate's page)
+  if q.validity_days is null and not private.quotation_web_flow() then raise exception 'VALIDATION_ERROR: Enter the validity period of the quotation.' using errcode = 'P0001'; end if;
+  if q.payment_terms is null and not private.quotation_web_flow() then raise exception 'VALIDATION_ERROR: Enter the payment terms.' using errcode = 'P0001'; end if;
   if q.claim_at is not null and q.claim_at > now() - interval '10 minutes' and q.claim_by is distinct from private.my_id() then
     raise exception 'CONFLICT: This quotation is being finalised.' using errcode = 'P0001';
   end if;
-  -- as the Business Associate's (20270526000100): no mandatory validity or payment terms, valid for 15 days unless another period is set
   update public.ba_quotations set claim_by = private.my_id(), claim_at = now(), validity_days = coalesce(validity_days, 15) where id = q.id returning * into q;
   return private.quotation_full(q) || jsonb_build_object('departmentId', q.department_id, 'issuedOn', (now() at time zone 'Asia/Kolkata')::date,
     'pdfPath', format('%s/customers/%s/quotation-%s-r%s.pdf', q.department_id, q.customer_id, q.quotation_no, q.revision));
-end $function$;
+end $$;
+revoke all on function public.quotation_save(uuid, uuid, jsonb) from public, anon;
+grant execute on function public.quotation_save(uuid, uuid, jsonb) to authenticated;
+revoke all on function public.quotation_finalize_begin(uuid) from public, anon;
+grant execute on function public.quotation_finalize_begin(uuid) to authenticated;
+
+notify pgrst, 'reload schema';

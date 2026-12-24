@@ -1390,10 +1390,6 @@ export const routes: RouteDef[] = [
   // Standard quotations (every sales role)
   { method: 'GET', path: '/quotations', handler: quotes.list },
   { method: 'POST', path: '/quotations', handler: quotes.create },
-  // the full flow for every Sales role (20270620000100); before /quotations/:id
-  { method: 'GET', path: '/quotations/flow', handler: quotes.flow },
-  { method: 'GET', path: '/quotations/clients/:customerId', handler: quotes.client },
-  { method: 'POST', path: '/quotations/clients/:customerId/research', handler: quotes.requestResearch, options: S },
   { method: 'GET', path: '/quotations/:id', handler: quotes.get },
   { method: 'PATCH', path: '/quotations/:id', handler: quotes.update },
   { method: 'POST', path: '/quotations/:id/ai', handler: quotes.ai, options: S },
@@ -1405,6 +1401,13 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/quotations/:id/send', handler: quotes.send, options: S },
   { method: 'POST', path: '/quotations/:id/outcome', handler: quotes.outcome },
   { method: 'GET', path: '/quotations/:id/file', handler: quotes.file },
+  // the client of a quotation: details and its one saved business research (20270616000100)
+  { method: 'GET', path: '/quotation-clients/workflow', handler: quotes.workflow },
+  { method: 'GET', path: '/quotation-clients/:id', handler: quotes.client },
+  { method: 'GET', path: '/quotation-clients/:id/research', handler: quotes.research },
+  { method: 'POST', path: '/quotation-clients/:id/research', handler: quotes.requestResearch, options: S },
+  { method: 'DELETE', path: '/quotation-clients/:id/research', handler: quotes.cancelResearch },
+  { method: 'PATCH', path: '/quotation-clients/:id/research-insights', handler: quotes.saveInsights },
   // Inventory cart catalogue and web proposals (20270520000100)
   { method: 'GET', path: '/catalog/packages', handler: proposals.catalog },
   { method: 'POST', path: '/catalog/packages/import', handler: proposals.importCatalog },

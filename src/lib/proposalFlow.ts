@@ -1,11 +1,11 @@
-import type { BaResearchStatus, ProposalDetail, ProposalInsights } from '../../shared/contracts';
-import { businessAssociateApi, quotationsApi } from './api/endpoints';
+import type { BaResearchStatus, ClientResearch, ProposalDetail, ProposalInsights } from '../../shared/contracts';
+import { businessAssociateApi, quotationClientsApi } from './api/endpoints';
 import { proposalsApi } from './api/proposals';
 import { draftInsights } from './proposalInsights';
 
 /**
  * Creates (or reuses) the proposal of a quotation: the industry's theme, and, the first time, the insights drafted from the stored n8n research and the
- * requirements recorded on the contact (verified points only). Nothing is published here.
+ * requirements recorded on the client (verified points only). Nothing is published here.
  */
 export async function prepareProposalDraft(quotationId: string): Promise<ProposalDetail> {
   let first = await proposalsApi.prepare(quotationId, {});
@@ -14,34 +14,32 @@ export async function prepareProposalDraft(quotationId: string): Promise<Proposa
   // research is drafted the first time, and again whenever the proposal still has none (it may have finished after the first draft)
   const i = first.insights ?? {};
   const empty = !i.overview && !['strengths', 'weaknesses', 'opportunities', 'competitors', 'recommendations'].some(k => (i[k as keyof typeof i] as string[] | undefined)?.length);
-  if (!empty) return first;
-  const known = await clientResearch(first);
-  // nothing saved about this client: the proposal is made without research
-  if (!known.research?.report && !known.requirements) return first;
-  return proposalsApi.prepare(quotationId, { insights: draftInsights(known.research?.report?.report, known.requirements) });
+  if ((!first.customerId && !first.contactId) || !empty) return first;
+  return proposalsApi.prepare(quotationId, { insights: await insightsFromResearch(first) });
 }
 
-type Client = { contactId: string | null; customerId: string | null };
+type ResearchOwner = { customerId?: string | null; contactId?: string | null };
 
 /**
- * The client's saved research and requirements: the Business Associate reads them from the contact; every other Sales role from the customer
- * (20270620000100). `error` is true when neither could be read. Never starts a new, paid research run.
+ * The client's saved research (never starts a new, paid run). It belongs to the client (20270616000100); a database without that migration still has
+ * it on the Business Associate's contact.
  */
-export async function clientResearch(p: Client): Promise<{ research: BaResearchStatus | null; requirements: string | null; error: boolean }> {
-  if (p.contactId) {
-    const [research, contact] = await Promise.all([businessAssociateApi.researchStatus(p.contactId).catch(() => null), businessAssociateApi.contact(p.contactId).catch(() => null)]);
-    if (research && contact) return { research, requirements: contact.requirements ?? null, error: false };
+export async function savedResearch({ customerId, contactId }: ResearchOwner): Promise<ClientResearch> {
+  try {
+    if (customerId) return await quotationClientsApi.research(customerId);
+  } catch (err) {
+    if (!contactId) throw err;
   }
-  const c = p.customerId ? await quotationsApi.client(p.customerId).catch(() => null) : null;
-  if (c) return { research: c.research, requirements: c.requirements, error: false };
-  const research = p.contactId ? await businessAssociateApi.researchStatus(p.contactId).catch(() => null) : null;
-  return { research, requirements: null, error: !research };
+  const [status, contact] = contactId
+    ? await Promise.all([businessAssociateApi.researchStatus(contactId), businessAssociateApi.contact(contactId).catch(() => null)])
+    : [{ job: null, report: null } as BaResearchStatus, null];
+  return { ...status, insights: null, insightsUpdatedAt: null, insightsUpdatedBy: null, requirements: contact?.requirements ?? null };
 }
 
-/** The insights drafted from the client's saved research and requirements. */
-export async function insightsFromResearch(p: Client): Promise<ProposalInsights> {
-  const known = await clientResearch(p);
-  return draftInsights(known.research?.report?.report, known.requirements);
+/** What the proposal says about the business: the points a person reviewed for this research, else a draft from the report's verified items. */
+export async function insightsFromResearch(owner: ResearchOwner): Promise<ProposalInsights> {
+  const r = await savedResearch(owner).catch(() => null);
+  return r?.insights ?? draftInsights(r?.report?.report, r?.requirements);
 }
 
 /** The one-step "Finalise Quotation" ending: prepare the proposal from the research and publish it (the database approves the drafted insights). */

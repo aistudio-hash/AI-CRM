@@ -1,13 +1,13 @@
-import type { BaResearchJob, ClientDocumentUrl, QuotationClientInfo, QuotationDetail, QuotationFlow, QuotationList, QuotationSendResult } from '../../shared/contracts.js';
+import type { BaResearchJob, ClientDocumentUrl, ClientResearch, QuotationClientDetails, QuotationDetail, QuotationList, QuotationSendResult, QuotationWorkflow } from '../../shared/contracts.js';
 import { quotationContentSchema } from '../../shared/baContent.js';
 import {
-  baAiExtraSchema, baDocumentFileQuerySchema, baQuotationSchema, quotationCreateSchema, quotationDecideSchema, quotationListQuerySchema, quotationOutcomeSchema,
+  baAiExtraSchema, baDocumentFileQuerySchema, baQuotationSchema, clientResearchInsightsSchema, quotationCreateSchema, quotationDecideSchema, quotationListQuerySchema, quotationOutcomeSchema,
   quotationSendSchema, uuidSchema
 } from '../../shared/validation.js';
 import { AppError } from '../http/errors.js';
 import { parse } from '../http/validate.js';
 import { baAiSettings, callAiJson, checkAnswer, QUOTATION_SYSTEM } from '../ba/ai.js';
-import { researchInN8n, runInN8n } from '../ba/researchRun.js';
+import { researchInN8n, runResearchInN8n } from '../ba/startResearch.js';
 import { sendQuotationEmail, type QuotationMailOutcome, type QuotationMailInput } from '../quotations/mailer.js';
 import type { QuotationRepository } from '../repositories/QuotationRepository.js';
 import type { StorageRepository } from '../repositories/StorageRepository.js';
@@ -35,20 +35,24 @@ export class QuotationService {
     private readonly mailer: Mailer = i => sendQuotationEmail(i)
   ) {}
 
+  // ---- the client a quotation is for: details and the one saved research. Only requestResearch starts the paid run; the database refuses a second one
+  workflow(): Promise<QuotationWorkflow> { return this.repo.workflow(); }
+  client(customerId: unknown): Promise<QuotationClientDetails> { return this.repo.client(parse(uuidSchema, customerId)); }
+  research(customerId: unknown): Promise<ClientResearch> { return this.repo.research(parse(uuidSchema, customerId)); }
+  async requestResearch(customerId: unknown): Promise<BaResearchJob> {
+    const id = parse(uuidSchema, customerId), cfg = researchInN8n();
+    return runResearchInN8n(cfg, await this.repo.researchRequest(id), () => this.repo.researchCancel(id));
+  }
+  cancelResearch(customerId: unknown): Promise<BaResearchJob> { return this.repo.researchCancel(parse(uuidSchema, customerId)); }
+  saveInsights(customerId: unknown, body: unknown): Promise<ClientResearch> {
+    const { reportId, insights } = parse(clientResearchInsightsSchema, body);
+    return this.repo.saveInsights(parse(uuidSchema, customerId), reportId, insights);
+  }
+
   async list(query: unknown): Promise<QuotationList> {
     const { page, pageSize, ...f } = parse(quotationListQuerySchema, query ?? {});
     const filter = Object.fromEntries(Object.entries(f).filter(([, v]) => v !== undefined && v !== null && v !== ''));
     return this.repo.list(filter, (page - 1) * pageSize, pageSize);
-  }
-  /** Whether the caller's quotations end in the web proposal (every Sales role, once 20270620000100 has been run). */
-  async flow(): Promise<QuotationFlow> { return (await this.repo.flow()) ?? { proposalFirst: false }; }
-  /** The client's details and saved research, for whoever may make a quotation for this client. */
-  client(customerId: unknown): Promise<QuotationClientInfo> { return this.repo.client(parse(uuidSchema, customerId)); }
-  /** "Generate business research": the paid n8n research, once per client, only when a person asks. */
-  async requestResearch(customerId: unknown): Promise<BaResearchJob> {
-    const id = parse(uuidSchema, customerId), cfg = researchInN8n();
-    const job = await this.repo.researchRequest(id);
-    return runInN8n(cfg, job, () => this.repo.researchCancel(job.id));
   }
   get(id: unknown): Promise<QuotationDetail> { return this.repo.get(parse(uuidSchema, id)); }
   create(body: unknown): Promise<QuotationDetail> {

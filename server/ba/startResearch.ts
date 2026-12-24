@@ -13,8 +13,9 @@ export function researchInN8n(): N8nResearchConfig {
 /**
  * Starts the job just queued by the database (as the signed-in person, who may start it) in n8n. Only that job is started (ba_research_start, service key):
  * a cancelled or already started job is never sent twice. If n8n does not accept it, the job ends as failed with the reason, so nothing hangs.
+ * `cancel` takes the queued job back when it cannot be started.
  */
-export async function runInN8n(cfg: N8nResearchConfig, job: BaResearchJob, cancel: () => Promise<unknown>): Promise<BaResearchJob> {
+export async function runResearchInN8n(cfg: N8nResearchConfig, job: BaResearchJob, cancel: () => Promise<unknown>): Promise<BaResearchJob> {
   const db = getServiceClient();
   const started = await db.rpc('ba_research_start', { p_job: job.id, p_worker: 'n8n' });
   if (started.error) {

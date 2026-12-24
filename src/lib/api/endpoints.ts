@@ -54,7 +54,7 @@ import type {
   ClientAccessMethod, PanelDetails, TcFollowUp, VerificationNote, VerificationRouteReviewItem, WorkflowSettings,
   BaAssignee, BaHeldHandover, BaClientResearch, BaDigitalProfile, BaResearchJob, BaResearchPitch, BaVideoPrompt, BaResearchStatus, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ServicePrice, BaResearchGoogle, BaResearchPdf,
   CrocodialSchedulingRequest, DemoBaOptions, DemoBookingContext, DemoBusinessDetailsResult, DemoConfig, DemoDay, DemoDayItem, DemoLanguageGap, DemoPerformance, DemoSlots, PipelineDemo, StaffLocale,
-  QuotationClientInfo, QuotationDetail, QuotationFlow, QuotationList, QuotationSendResult,
+  QuotationDetail, QuotationList, QuotationSendResult, QuotationWorkflow, QuotationClientDetails, ClientResearch, ProposalInsights,
   SalesSubRole,
   HeadDivision,
   MyDepartmentScopes,
@@ -942,9 +942,6 @@ export const demoPipelineApi = {
 export interface QuotationListQuery { status?: string; approval?: string; ownerId?: string; customerId?: string; q?: string; page?: number; pageSize?: number }
 export const quotationsApi = {
   list: (q: QuotationListQuery = {}) => api.get<QuotationList>('/quotations', { ...q }),
-  flow: () => api.get<QuotationFlow>('/quotations/flow'),
-  client: (customerId: string) => api.get<QuotationClientInfo>(`/quotations/clients/${customerId}`),
-  requestResearch: (customerId: string) => api.post<BaResearchJob>(`/quotations/clients/${customerId}/research`),
   get: (id: string) => api.get<QuotationDetail>(`/quotations/${id}`),
   create: (customerId: string, body: BaQuotationBody) => api.post<QuotationDetail>('/quotations', { customerId, ...body }),
   save: (id: string, body: BaQuotationBody) => api.patch<QuotationDetail>(`/quotations/${id}`, body),
@@ -957,6 +954,16 @@ export const quotationsApi = {
   send: (id: string) => api.post<QuotationSendResult>(`/quotations/${id}/send`, { channels: ['EMAIL'] }),
   outcome: (id: string, outcome: 'ACCEPTED' | 'REJECTED', note?: string) => api.post<QuotationDetail>(`/quotations/${id}/outcome`, { outcome, note: note || undefined }),
   file: (id: string, action: 'view' | 'download') => api.get<ClientDocumentUrl>(`/quotations/${id}/file`, { action })
+};
+
+/** The client of a quotation, for every Sales role (20270616000100). Only requestResearch starts the paid research. */
+export const quotationClientsApi = {
+  workflow: () => api.get<QuotationWorkflow>('/quotation-clients/workflow'),
+  get: (customerId: string) => api.get<QuotationClientDetails>(`/quotation-clients/${customerId}`),
+  research: (customerId: string) => api.get<ClientResearch>(`/quotation-clients/${customerId}/research`),
+  requestResearch: (customerId: string) => api.post<BaResearchJob>(`/quotation-clients/${customerId}/research`),
+  cancelResearch: (customerId: string) => api.delete<BaResearchJob>(`/quotation-clients/${customerId}/research`),
+  saveInsights: (customerId: string, reportId: string, insights: ProposalInsights) => api.patch<ClientResearch>(`/quotation-clients/${customerId}/research-insights`, { reportId, insights })
 };
 
 export const businessAssociateApi = {

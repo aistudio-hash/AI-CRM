@@ -12,7 +12,7 @@ import { AppError } from '../http/errors.js';
 import { parse } from '../http/validate.js';
 import { baAiSettings, callAiJson, checkAnswer, QUOTATION_SYSTEM, SCOPE_SYSTEM } from '../ba/ai.js';
 // The PC research worker (research-worker/, started by ../ba/researchDispatch.ts) is kept for later; new research runs in n8n.
-import { researchInN8n, runInN8n } from '../ba/researchRun.js';
+import { researchInN8n, runResearchInN8n } from '../ba/startResearch.js';
 import { placeDetails, placeIdOf } from '../ba/googlePlaces.js';
 import { chooseWebsite, mergeSocial, runWebsiteCheck, socialFromSources } from '../ba/digitalProfile.js';
 import type { safeGet } from '../net/safeFetch.js';
@@ -222,8 +222,8 @@ export class BusinessAssociateService {
   digitalProfile(contactId: unknown): Promise<BaDigitalProfile | null> { return this.repo.digitalProfileLatest(parse(uuidSchema, contactId)); }
   // Research runs in a separate worker: these only queue, cancel and read. The database decides who may (own client only to queue and cancel).
   researchStatus(contactId: unknown): Promise<BaResearchStatus> { return this.repo.researchStatus(parse(uuidSchema, contactId)); }
-  async requestResearch(contactId: unknown): Promise<BaResearchJob> { const id = parse(uuidSchema, contactId), cfg = researchInN8n(); return runInN8n(cfg, await this.repo.researchRequest(id), () => this.repo.researchCancel(id)); }
-  async retryResearch(contactId: unknown): Promise<BaResearchJob> { const id = parse(uuidSchema, contactId), cfg = researchInN8n(); return runInN8n(cfg, await this.repo.researchRetry(id), () => this.repo.researchCancel(id)); }
+  async requestResearch(contactId: unknown): Promise<BaResearchJob> { const id = parse(uuidSchema, contactId), cfg = researchInN8n(); return runResearchInN8n(cfg, await this.repo.researchRequest(id), () => this.repo.researchCancel(id)); }
+  async retryResearch(contactId: unknown): Promise<BaResearchJob> { const id = parse(uuidSchema, contactId), cfg = researchInN8n(); return runResearchInN8n(cfg, await this.repo.researchRetry(id), () => this.repo.researchCancel(id)); }
   cancelResearch(contactId: unknown): Promise<BaResearchJob> { return this.repo.researchCancel(parse(uuidSchema, contactId)); }
   researchPitch(contactId: unknown): Promise<BaResearchPitch | null> { return this.repo.researchPitch(parse(uuidSchema, contactId)); }
   saveResearchPitch(contactId: unknown, body: unknown): Promise<BaResearchPitch> {
