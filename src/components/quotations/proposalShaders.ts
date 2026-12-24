@@ -84,6 +84,13 @@ c+=G*exp(-length(p-vec2(.8,.55))*1.9)*.55+G*beam(p,vec2(.55,.75),.2*sin(t*.3),.4
   // heat and speed
   fitness: `vec3 paint(vec2 u,vec2 p,float t){vec2 q=rt(p,.42);float f=fb(vec2(q.x*1.1-t*.5,q.y*5.5));float s=pow(ns(vec2(q.x*1.6-t*1.7,q.y*42.)),7.);vec3 c=mix(A,B,smoothstep(.2,.75,f+.25*p.x));
 c=mix(c,C,smoothstep(.52,.9,f+.22*u.x)*.75);c+=G*s*.75*smoothstep(-.7,.6,p.x);float w=length(p-vec2(.6,.05))-fract(t*.32)*1.5;return c+C*exp(-w*w*160.)*.35*(1.-fract(t*.32));}`,
+  // studio strip lights sliding along a car's bodywork
+  automobile: `vec3 paint(vec2 u,vec2 p,float t){float y=p.y+.17*sin(p.x*1.6+.7)+.03*sin(p.x*4.2+t*.25);vec3 c=mix(A,B,smoothstep(-.55,.55,y+.12*p.x));float s=p.x*.75-fract(t*.07)*3.4+1.7;
+c+=C*exp(-pow((y-.1)*8.,2.))*(.16+.6*exp(-s*s*2.2));c+=G*exp(-pow((y-.17)*30.,2.))*(.12+.85*exp(-s*s*3.5));c+=C*exp(-pow((y+.24)*15.,2.))*(.1+.35*exp(-pow(s+.5,2.)*3.));
+c+=mix(B,C,.5)*exp(-length(p-vec2(.75,.3))*2.2)*.45;float w=p.x-(P.x-.5)*1.7;return c+G*exp(-w*w*5.)*exp(-pow((y-.1)*6.,2.))*.16;}`,
+  // evening light through palm leaves in a garden court
+  hospitality: `vec3 paint(vec2 u,vec2 p,float t){vec2 o=p-vec2(.95,.55);float a=atan(o.y,o.x),r=length(o);float sway=.05*sin(t*.5+r*2.);float k=pow(abs(sin((a+sway)*8.+r*.5)),.55);float k2=pow(abs(sin((a-sway*1.4+.2)*13.)),.8);
+vec3 c=mix(A,B,.25+.75*k*smoothstep(1.9,.1,r));c=mix(c,C,.34*k2*exp(-r*1.5));c+=G*exp(-r*2.6)*.5;float f=fb(p*1.8+vec2(t*.05,0.));c+=C*pow(f,3.)*.3*smoothstep(-.6,.6,p.x);float w=length(p-vec2((P.x-.5)*1.4,P.y-.5));return c+G*exp(-w*w*7.)*.06;}`,
   // night-blue silk with bronze light
   general: `vec3 paint(vec2 u,vec2 p,float t){float v=fold(rt(p,.25)*vec2(1.15,1.9)+vec2(.5,2.),t*.8);vec3 c=mix(A,B*1.25,smoothstep(.02,.7,v));c=mix(c,C,smoothstep(.55,1.,v)*.8*smoothstep(-.6,.4,p.x));
 c+=G*pow(v,14.)*.5*smoothstep(-.6,.5,p.x);c+=C*exp(-length(p-vec2(.75,.42))*2.1)*.6;float s=u.x+u.y*.4-fract(t*.06)*2.6+.5;return c+G*exp(-s*s*50.)*.14;}`

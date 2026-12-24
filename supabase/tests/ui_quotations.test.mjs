@@ -59,6 +59,8 @@ async function api(route) {
   const ok = data => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data }) });
   const mine = () => ({ isMine: who === 'member', canDecide: who === 'ceo' && store.approvalStatus === 'PENDING', owner: { id: 'u-asha', name: 'Asha' } });
   if (p === '/ba/prices') return ok(prices);
+  // a role or a database without the web flow (20270616000100) keeps this earlier PDF flow; the web flow is ui_quotation_web_flow.test.mjs
+  if (p === '/quotation-clients/workflow') return ok({ webProposal: false });
   // the price-sheet catalogue: only the Business Associate's page is given one here (the Sales flow above keeps its price-list rows)
   if (p === '/catalog/packages') return baCatalog ? ok({ canManage: false, items: baCatalog }) : route.fulfill({ status: 404, contentType: 'application/json', body: '{"success":false}' });
   if (p === '/customers' && req.method() === 'GET') return ok({ items: [lead], page: 1, pageSize: 20, total: 1 });
