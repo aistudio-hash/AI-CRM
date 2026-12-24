@@ -63,8 +63,8 @@ export function careerWelcomePayload(job: CareerWelcomeJob, env: NodeJS.ProcessE
 
 export type WebhookFetch = (url: string, init: RequestInit) => Promise<Response>;
 
-/** Why this welcome may not be sent at all, or null. */
-function refusal(job: CareerWelcomeJob): MessageOutcome | null {
+/** Why nothing may be sent to this number at all, or null. */
+function refusal(job: Pick<CareerWelcomeJob, 'to'>): MessageOutcome | null {
   if (!/^\+91[6-9]\d{9}$/.test(job.to)) return { outcome: 'FAILED', detail: 'The candidate has no valid Indian mobile number, so nothing was sent.' };
   const s = automationSettings();
   const staging = guardPhone(job.to, s.testRecipients);
@@ -104,6 +104,31 @@ export class CareerWelcomeApiSender extends WhatsAppApiSender {
   constructor(api: WhatsAppApi, private readonly template: string, doFetch?: WebhookFetch, timeoutMs?: number) { super(api, doFetch, timeoutMs); }
   async send(job: CareerWelcomeJob): Promise<MessageOutcome> {
     return refusal(job) ?? this.sendTemplate(job.to, this.template, 'en', parameters(job));
+  }
+}
+
+/**
+ * The partner welcome: one message to the number on a new partner request, when PARTNER_WELCOME_TEMPLATE names the approved template (one variable: the
+ * first name). Same mode and same rules on who may receive it as the candidate welcome. Best effort and never throws: the request is saved either way.
+ * shortcut: a failed send is not retried (the partner has the e-mail too), add a queue if partners report missing messages
+ */
+export async function partnerWelcomeQuietly(r: { id: string; name: string; mobile: string }, api: WhatsAppApi | null = whatsAppApi(), doFetch?: WebhookFetch): Promise<MessageOutcome | null> {
+  const template = process.env.PARTNER_WELCOME_TEMPLATE?.trim();
+  if (!api || !template || careerWelcomeMode() !== 'live') return null;
+  try {
+    const out = await new PartnerWelcomeSender(api, doFetch).welcome(`+91${r.mobile}`, template, r.name);
+    console.log(JSON.stringify({ level: out.outcome === 'ACCEPTED' ? 'info' : 'error', msg: 'partner welcome whatsapp', request: r.id, outcome: out.outcome, detail: out.detail }));
+    return out;
+  } catch (e) {
+    console.error(JSON.stringify({ level: 'error', msg: 'partner welcome whatsapp failed', request: r.id, error: (e as Error)?.name }));
+    return null;
+  }
+}
+class PartnerWelcomeSender extends WhatsAppApiSender {
+  async welcome(to: string, template: string, name: string): Promise<MessageOutcome> {
+    const first = name.trim().split(/\s+/)[0] ?? '';
+    // only a plain name: the form is open to anyone, and this text goes out under Amuwa's name
+    return refusal({ to }) ?? this.sendTemplate(to, template, 'en', [/^[\p{L}\p{M}.'’-]{1,40}$/u.test(first) ? first[0].toUpperCase() + first.slice(1) : 'there']);
   }
 }
 
