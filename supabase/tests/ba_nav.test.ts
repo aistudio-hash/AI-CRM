@@ -52,8 +52,8 @@ const tabsOf = (m: typeof ba, id: string) => m.groups.flatMap(g => g.workspaces)
 // Appointo V1: a Sales Executive who never held a hand-over has Appointo with My appointments only (the demos of the leads they added)
 check(JSON.stringify(tabsOf(se, 'demos')) === JSON.stringify(['My appointments']) && pathOfPage(se, 'appointments') === 'demos', 'a Sales Executive\'s Appointo is My appointments only', tabsOf(se, 'demos'));
 check(WORKSPACES.demos.label === 'Appointo' && WORKSPACES.demos.segment === 'demos', 'the workspace is called Appointo and keeps its /demos address');
-check(JSON.stringify(tabsOf(ba, 'demos')) === JSON.stringify(['To schedule', 'Upcoming', 'History', 'Dashboard', 'My availability']),
-  'Appointo: To schedule, Upcoming, History, Dashboard, My availability (the handed-over leads are Sales pipeline › My clients)', tabsOf(ba, 'demos'));
+check(JSON.stringify(tabsOf(ba, 'demos')) === JSON.stringify(['To schedule', 'Upcoming', 'History', 'Meeting notes', 'Dashboard', 'My availability']),
+  'Appointo: To schedule, Upcoming, History, Meeting notes, Dashboard, My availability (the handed-over leads are Sales pipeline › My clients)', tabsOf(ba, 'demos'));
 check(pathOfPage(ba, 'demos') === 'demos/scheduled' && pathOfPage(ba, 'demos-done') === 'demos/done', 'Upcoming and History keep the addresses of Scheduled and Done');
 check(JSON.stringify(tabsOf(seHeld, 'demos')) === JSON.stringify(['To schedule', 'Upcoming', 'History', 'All handovers', 'Board', 'Project scope', 'My appointments']),
   'one who held a hand-over also has My appointments', tabsOf(seHeld, 'demos'));

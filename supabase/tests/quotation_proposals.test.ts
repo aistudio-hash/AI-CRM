@@ -3,7 +3,7 @@
  * and the readability check on AI themes, the research insights drafted for the Business Associate (verified items only), the pricing
  * workbook reader, and the WhatsApp message (dry run by default, the link not a PDF, test recipients only). Nothing real is sent.
  */
-import { contrast, presetFor, PROPOSAL_PRESETS, validTheme } from '../../server/proposals/theme.js';
+import { contrast, industryTheme, presetFor, PROPOSAL_PRESETS, validTheme } from '../../server/proposals/theme.js';
 import { proposalWebhookPayload, proposalWhatsAppDelivery, proposalWhatsAppMode, ProposalWebhookSender, type ProposalWhatsAppJob } from '../../server/proposals/whatsapp.js';
 import { draftInsights } from '../../src/lib/proposalInsights.js';
 import { categoryOf, parseCatalogWorkbook, planOf } from '../../src/lib/catalogWorkbook.js';
@@ -20,10 +20,20 @@ function check(ok: unknown, label: string, extra?: unknown) {
 }
 
 // ---------------------------------------------------------------- themes: two industries and the fallback
-check(presetFor('Jewellery', 'Ruby Jewellers').preset === 'jewellery', 'a jeweller gets the gold and burgundy preset');
+check(presetFor('Jewellery', 'Ruby Jewellers').preset === 'jewellery', 'a jeweller gets the champagne gold, ivory and black preset');
 check(presetFor('Restaurant', 'Spice Route').preset === 'restaurant', 'a restaurant gets the warm preset');
 check(presetFor(null, 'Glow Salon & Spa').preset === 'salon', 'the business name decides when the category is empty');
+check(presetFor('Bakery', 'Sweet Crumbs').preset === 'bakery' && presetFor('Cake shop', null).preset === 'bakery' && presetFor('Cafe', null).preset === 'restaurant', 'a bakery gets its own pastel preset, a cafe stays a restaurant');
+check(presetFor('IT services', null).preset === 'technology' && presetFor('Software company', null).preset === 'technology', 'a technology business gets the midnight and purple preset');
+check(presetFor('Plastic manufacturer', null).preset === 'manufacturing' && presetFor('Engineering works', null).preset === 'manufacturing', 'a manufacturer gets the steel and navy preset');
 check(presetFor('Something new', null).preset === 'general', 'an unknown industry falls back to the general preset');
+check(presetFor('Fashion Studio', null).preset === 'fashion' && presetFor('Boutique', null).preset === 'fashion', 'a fashion studio or boutique gets the fashion preset, not a shop');
+check(presetFor('Interior designer', null).preset === 'realestate' && presetFor('Skin clinic', null).preset === 'healthcare', 'designers and clinics keep their earlier industries');
+check(industryTheme(PROPOSAL_PRESETS.retail, { category: 'fashion studio', name: 'QT client' }).preset === 'fashion', 'a version published with the old shop preset shows the fashion theme (the category decides)');
+check(industryTheme({ ...PROPOSAL_PRESETS.jewellery, primary: '#4A2C17' }, { category: null, name: 'Acme' }).primary === PROPOSAL_PRESETS.jewellery.primary, 'a stored industry preset is shown in today\'s tokens');
+const ai = { ...PROPOSAL_PRESETS.general, preset: 'bespoke', primary: '#244C3A' };
+check(industryTheme(ai, { category: 'Consulting', name: 'Acme' }).primary === '#244C3A', 'an AI theme stays when the category names no industry');
+check(industryTheme(null, null).preset === 'general', 'no theme and no business: the neutral default');
 for (const [k, t] of Object.entries(PROPOSAL_PRESETS)) {
   check(validTheme(t) !== null, `the ${k} preset passes its own readability check`);
 }
@@ -53,6 +63,8 @@ check(validTheme({ ...PROPOSAL_PRESETS.restaurant, extra: 'x' }) === null, 'unkn
   check(d.opportunities?.length === 1 && d.opportunities[0] === 'No online booking', 'opportunities: sourced ones only', d.opportunities);
   check(JSON.stringify(d.requirements) === JSON.stringify(['Table booking on WhatsApp', 'Gold rate updates']), 'the client\'s requirements come from the contact, one per line', d.requirements);
   check(d.competitors?.length === 1 && d.competitors[0].startsWith('Gold Palace'), 'only confirmed competitors are named', d.competitors);
+  const gap = draftInsights({ ...report, competitors: { items: [{ name: 'Gold Palace', confidence: 'CONFIRMED', google: { rating: 4.2, reviews: 90 } }], advantages: [{ kind: 'gap', label: 'Online booking', competitors: ['Gold Palace'], serviceName: 'Booking Panel' }, { kind: 'ask', label: 'A question', competitors: [], serviceName: null }] } } as unknown as BaResearchReport);
+  check(gap.competitors?.[0] === 'Gold Palace: 4.2 on Google (90 reviews)' && gap.competitors.length === 2 && gap.competitors[1].includes('Gold Palace shows online booking') && gap.competitors[1].includes('Booking Panel'), 'competitors: verified presence, and a gap a confirmed competitor shows, never an open question', gap.competitors);
   const empty = draftInsights(null);
   check(!empty.overview && empty.strengths?.length === 0 && empty.weaknesses?.length === 0, 'no research: nothing is invented (no research is never a weakness)');
 }
@@ -113,6 +125,10 @@ const job = (over: Partial<ProposalWhatsAppJob> = {}): ProposalWhatsAppJob => ({
   check(String(p.proposal_url).endsWith(`/proposal/${'A'.repeat(32)}`) && String(p.message).includes(String(p.proposal_url)), 'the message carries the proposal link, not a PDF');
   check(p.customer_name === 'Ravi Kumar' && p.business_name === 'Ruby Jewellers' && p.associate_name === 'Priya' && p.stage_code === 'QUOTATION_PROPOSAL', 'customer, business and Business Associate are in the message');
   check(String(p.message).startsWith('Hello Ravi,'), 'the client is greeted by first name');
+  // the answers to a negotiation (20270607000200): same event and link, their own words and amount
+  const answer = (event: 'ACCEPT' | 'COUNTER' | 'DECLINE') => proposalWebhookPayload(job({ event, amount: event === 'DECLINE' ? null : 2124 }));
+  check(/revised offer of Rs\.2,124\.00/.test(String(answer('COUNTER').message)) && /requested price of Rs\.2,124\.00/.test(String(answer('ACCEPT').message)) && /replied to your request/.test(String(answer('DECLINE').message))
+    && (['ACCEPT', 'COUNTER', 'DECLINE'] as const).every(e => String(answer(e).message).includes(String(p.proposal_url)) && answer(e).stage_code === 'QUOTATION_PROPOSAL') && p.negotiation_event === '', 'a negotiation answer tells the client the amount and the same link');
 }
 await (async () => {
   const prev = process.env.AUTOMATION_TEST_RECIPIENTS;

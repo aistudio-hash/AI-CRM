@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { PerfOptions, PerfReport } from '../../shared/contracts.js';
+import type { PerfDemoMeetings, PerfOptions, PerfReport } from '../../shared/contracts.js';
 import type { PerfReportQuery } from '../../shared/validation.js';
 import { unwrap } from './base.js';
 
@@ -11,6 +11,10 @@ export class PerformanceReportRepository {
   options() { return this.rpc<PerfOptions>('perf_options'); }
   /** 20270526000100: every person the caller may see, whatever their designation */
   optionsAll() { return this.rpc<PerfOptions>('perf_options_all'); }
+  /** (20270608000100) the demo meetings of the same people: the database applies the same rule again */
+  demoMeetings(q: PerfReportQuery) {
+    return this.rpc<PerfDemoMeetings>('perf_demo_meetings', { p_from: q.from, p_to: q.to, p_department: q.departmentId ?? null, p_designation: q.designation ?? null, p_profile: q.profileId ?? null });
+  }
   report(q: PerfReportQuery) {
     return this.rpc<PerfReport>('perf_report', { p_from: q.from, p_to: q.to, p_department: q.departmentId ?? null, p_designation: q.designation ?? null, p_profile: q.profileId ?? null });
   }

@@ -10,6 +10,7 @@ import { ErrorBanner, Pager, Spinner } from '../team-member/pipeline/shared';
 import { EmptyState, dateText, tcBtn, tcSelect } from '../telecaller/ui';
 import { QuotationEditor } from '../business-associate/QuotationPage';
 import { DocBadge, approvalBadge, inr, openFile } from '../business-associate/ui';
+import { NegotiationsPanel, QuotationTabs, useNegotiations, type QuotationTab } from './NegotiationsPanel';
 import { companyQuotationSource } from './sources';
 
 const STATUSES: [string, string][] = [['', 'All statuses'], ['DRAFT', 'Draft'], ['FINAL', 'Final'], ['SENT', 'Sent'], ['ACCEPTED', 'Accepted'], ['REJECTED', 'Rejected'], ['EXPIRED', 'Expired']];
@@ -19,9 +20,10 @@ const STATUSES: [string, string][] = [['', 'All statuses'], ['DRAFT', 'Draft'], 
  * the person may see (their own; a head's team or department; a CEO's departments; the MD everything), paged; an "Approvals" tab lists the
  * discounts waiting for the caller's decision (the CEO, the MD).
  */
-export const QuotationsPage: React.FC<{ canApprove?: boolean }> = ({ canApprove = false }) => {
+export const QuotationsPage: React.FC<{ canApprove?: boolean; negotiationFor?: string }> = ({ canApprove = false, negotiationFor }) => {
   const [view, setView] = useState<{ kind: 'list' } | { kind: 'edit'; id: string | null }>({ kind: 'list' });
-  const [tab, setTab] = useState<'all' | 'approvals'>('all');
+  const [tab, setTab] = useState<QuotationTab>(negotiationFor ? 'negotiations' : 'all');
+  const { data: negotiations, load: recount } = useNegotiations(false);
   if (view.kind === 'edit') {
     return <QuotationEditor source={companyQuotationSource} id={view.id} contactId={null} closeLabel="Back to quotations" onClose={() => setView({ kind: 'list' })} onOpen={id => setView({ kind: 'edit', id })} />;
   }
@@ -29,19 +31,15 @@ export const QuotationsPage: React.FC<{ canApprove?: boolean }> = ({ canApprove 
     <div className="space-y-5">
       <PageTitle title="Quotations" subtitle="Quotations for your leads and customers in the company's standard format. A discount needs the CEO's approval before the PDF."
         actions={<button type="button" className={tcBtn.primary} onClick={() => setView({ kind: 'edit', id: null })}><Plus className="w-4 h-4" aria-hidden="true" /> New quotation</button>} />
-      {canApprove && (
-        <div role="tablist" aria-label="Quotation lists" className="flex gap-2">
-          <button type="button" role="tab" aria-selected={tab === 'all'} className={tab === 'all' ? tcBtn.primary : tcBtn.secondary} onClick={() => setTab('all')}>Quotations</button>
-          <button type="button" role="tab" aria-selected={tab === 'approvals'} className={tab === 'approvals' ? tcBtn.primary : tcBtn.secondary} onClick={() => setTab('approvals')}>Approvals</button>
-        </div>
-      )}
-      <QuotationTable key={tab} approvals={tab === 'approvals'} onOpen={id => setView({ kind: 'edit', id })} />
+      <QuotationTabs tab={tab} pending={negotiations?.pending ?? 0} approvals={canApprove} onSelect={setTab} />
+      {tab === 'negotiations' ? <NegotiationsPanel mine={false} openFor={negotiationFor} onEdit={id => setView({ kind: 'edit', id })} onChanged={recount} />
+        : <QuotationTable key={tab} approvals={tab === 'approvals'} fixed={tab === 'all' || tab === 'approvals' ? undefined : tab} onOpen={id => setView({ kind: 'edit', id })} />}
     </div>
   );
 };
 
-const QuotationTable: React.FC<{ approvals: boolean; onOpen: (id: string) => void }> = ({ approvals, onOpen }) => {
-  const [status, setStatus] = useState('');
+const QuotationTable: React.FC<{ approvals: boolean; fixed?: string; onOpen: (id: string) => void }> = ({ approvals, fixed, onOpen }) => {
+  const [status, setStatus] = useState(fixed ?? '');
   const [page, setPage] = useState(1);
   const [data, setData] = useState<QuotationList | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -55,7 +53,7 @@ const QuotationTable: React.FC<{ approvals: boolean; onOpen: (id: string) => voi
   return (
     <>
       {error && <ErrorBanner message={error} onRetry={load} />}
-      {!approvals && (
+      {!approvals && !fixed && (
         <div className="flex flex-wrap gap-2">
           <select className={`${tcSelect} w-auto`} value={status} onChange={e => { setStatus(e.target.value); setPage(1); }} aria-label="Status">
             {STATUSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}

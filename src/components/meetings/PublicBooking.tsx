@@ -1,7 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarCheck2, CalendarDays, Check, Clock3, Loader2, MapPin, Phone, Video } from 'lucide-react';
-import type { PublicBookingPage, PublicBookingResult, PublicBookingView } from '../../../shared/contracts';
-import { publicBookingApi } from '../../lib/api/meetings';
+import type { PublicBookingPage, PublicBookingResult, PublicBookingView, PublicDemoSlots, PublicDemoView } from '../../../shared/contracts';
+import { publicBookingApi, publicDemoApi } from '../../lib/api/meetings';
 import { AmuwaLogo } from '../common/AmuwaLogo';
 import { promptInput } from '../feedback/AppFeedback';
 
@@ -9,7 +9,8 @@ import { promptInput } from '../feedback/AppFeedback';
  * The public booking pages (no login):
  *   /book/<link>            a customer, lead or candidate picks one of the host's free slots and books it (or requests it, for the CEO)
  *   /book/manage/<token>    the guest's private link from their e-mail: see the booking, cancel it, answer a proposed time
- * Times are shown in the guest's own time zone.
+ *   /book/demo/<token>      the client's private link from the WhatsApp confirmation: see their demo and move it to another free time
+ * Times are shown in the guest's own time zone (a demo's in the time zone it was booked in, as in the WhatsApp message).
  */
 
 const GUEST_TZ = (() => {
@@ -262,10 +263,114 @@ const ManagePage: React.FC<{ token: string }> = ({ token }) => {
   );
 };
 
-/** /book/<link> or /book/manage/<token> */
+// ---------------------------------------------------------------------------
+// The client's own demo (private link from WhatsApp)
+// ---------------------------------------------------------------------------
+const DemoPage: React.FC<{ token: string }> = ({ token }) => {
+  const [demo, setDemo] = useState<PublicDemoView | null>(null);
+  const [free, setFree] = useState<PublicDemoSlots | null>(null);
+  const [day, setDay] = useState('');
+  const [slot, setSlot] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [moved, setMoved] = useState(false);
+  const latest = useRef(0);
+
+  // only the answer to the last day asked is shown
+  const loadSlots = async (d?: string) => {
+    const mine = ++latest.current;
+    setFree(null);
+    setSlot(null);
+    try {
+      const r = await publicDemoApi.slots(token, d);
+      if (mine !== latest.current) return;
+      setFree(r);
+      if (!d && r.day) setDay(r.day);
+    } catch (e) {
+      if (mine !== latest.current) return;
+      setFree({ day: d ?? null, slots: [] });
+      setError((e as Error).message);
+    }
+  };
+  useEffect(() => {
+    document.title = 'Reschedule your demo';
+    publicDemoApi.view(token).then(d => {
+      setDemo(d);
+      if (!d.blockedReason) loadSlots();
+    }).catch(e => setError((e as Error).message));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token]);
+
+  if (!demo) return <Frame>{error ? <Problem text={error} /> : <p className="text-slate-500 flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Loading…</p>}</Frame>;
+
+  const tz = demo.timezone;
+  const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', timeZone: tz });
+  const when = (iso: string) => `${new Date(iso).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: tz })}, ${time(iso)}`;
+  const confirm = async () => {
+    if (!slot) return;
+    setSaving(true);
+    setError(null);
+    try {
+      setDemo(await publicDemoApi.reschedule(token, slot));
+      setMoved(true);
+    } catch (e) {
+      // the time may have just been taken: show what is free now
+      await loadSlots(day || undefined);
+      setError((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Frame>
+      <div className="space-y-4">
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-2">
+          {moved && <p role="status" className="rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 px-3 py-2 text-sm">Your demo is moved. A new confirmation is on its way to your WhatsApp.</p>}
+          <h1 className="text-xl font-bold">{moved ? 'Your new demo time' : 'Your demo'}{demo.service ? `: ${demo.service}` : ''}</h1>
+          <p className="text-slate-600">{demo.company || demo.clientName}{demo.baName ? ` with ${demo.baName}` : ''}</p>
+          <p className="font-semibold">{when(demo.startsAt)}</p>
+          <p className="text-xs text-slate-500">Times are shown in the {tz} time zone.</p>
+          {demo.meetLink && !demo.blockedReason && <a href={demo.meetLink} target="_blank" rel="noopener noreferrer" className={btnGhost}><Video className="w-4 h-4" /> Join the video call</a>}
+        </section>
+        {error && <Problem text={error} />}
+        {demo.blockedReason ? <Problem text={demo.blockedReason} /> : moved ? (
+          <button type="button" className={btnGhost} onClick={() => { setMoved(false); loadSlots(); }}>Choose another time</button>
+        ) : (
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
+            <h2 className="font-semibold">Choose a new time</h2>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1" htmlFor="pd-day">Date</label>
+              <input id="pd-day" type="date" className={inputCls} value={day} disabled={saving}
+                min={new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date())} max={demo.lastDay}
+                onChange={e => { setDay(e.target.value); setError(null); if (e.target.value) loadSlots(e.target.value); }} />
+            </div>
+            {!free ? <p className="text-slate-500 flex items-center gap-2 text-sm"><Loader2 className="w-4 h-4 animate-spin" /> Finding free times…</p>
+              : !free.slots.length ? <p className="text-sm text-slate-600">{day ? 'No free times on this date. Please choose another date.' : 'There are no free times at the moment. Please try again later.'}</p>
+              : (
+                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2" role="group" aria-label="Free times">
+                  {free.slots.map(s => (
+                    <button key={s} type="button" aria-pressed={slot === s} disabled={saving} onClick={() => setSlot(s)}
+                      className={`rounded-lg border font-semibold py-2 text-sm ${slot === s ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-indigo-200 text-indigo-800 hover:bg-indigo-50'}`}>{time(s)}</button>
+                  ))}
+                </div>
+              )}
+            {slot && <p className="text-sm">New time: <b>{when(slot)}</b></p>}
+            <button type="button" className={btnPrimary} disabled={!slot || saving} onClick={confirm}>
+              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Move my demo
+            </button>
+          </section>
+        )}
+      </div>
+    </Frame>
+  );
+};
+
+/** /book/<link>, /book/manage/<token> or /book/demo/<token> */
 const PublicBooking: React.FC = () => {
   const parts = window.location.pathname.replace(/\/+$/, '').split('/').filter(Boolean); // ['book', ...]
   if (parts[1] === 'manage' && parts[2]) return <ManagePage token={decodeURIComponent(parts[2])} />;
+  if (parts[1] === 'demo' && parts[2]) return <DemoPage token={decodeURIComponent(parts[2])} />;
   if (parts[1]) return <BookingPage slug={decodeURIComponent(parts[1]).toLowerCase()} />;
   return <Frame><Problem text="This booking link is incomplete." /></Frame>;
 };

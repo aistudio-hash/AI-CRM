@@ -1,5 +1,5 @@
 import { PDFDocument, StandardFonts, type RGB } from 'pdf-lib';
-import type { CrocReportCalls, PerfDaily, PerfEmployee, PerfReport, PerfSection } from '../../shared/contracts.js';
+import type { CrocReportCalls, DemoMeeting, PerfDaily, PerfEmployee, PerfReport, PerfSection } from '../../shared/contracts.js';
 import { callSummaryItems, CALL_SUMMARY_NOTE, formatPerf, PERF_DESIGNATION_LABEL, PERF_METRICS, type PerfDesignation, type PerfMetricDef } from '../../shared/performanceMetrics.js';
 import { addFooters, AMBER, AMBER_BG, BAND, BRAND, crocDayText, crocIstText, GREEN, GREY, INK, M, W, Writer } from '../crocodial/reportPdf.js';
 import { INVOICE_IMAGES } from '../invoices/assets.js';
@@ -11,7 +11,7 @@ import { pdfSafe } from '../reports/weeklyPdf.js';
  * show more than the screen may and the two cannot differ. Nothing is calculated here except formatting and the bar lengths: a figure that is not
  * available prints "N/A" (never 0) and draws no bar.
  */
-export type PerfPdfScope = 'INDIVIDUAL' | 'DESIGNATION' | 'DEPARTMENT';
+export type PerfPdfScope = 'INDIVIDUAL' | 'DESIGNATION' | 'TEAM' | 'DEPARTMENT';
 
 const DATE_RULES = 'Date rules: calls, demos and visits by their own date; leads by assignment date; Hot leads by the latest Crocodial update (Crocodial keeps the current status only); '
   + 'proposals by sent date (a revised or re-sent proposal counts once); payments by Accounts verification date (only verified payments are Amount Received). All days are India time.';
@@ -127,11 +127,44 @@ function sectionBlock(w: Writer, r: PerfReport, s: PerfSection, withCharts: bool
   w.newPage(`${s.departmentName}  |  ${label(s.designation)}`);
   w.text(`${label(s.designation)} performance`, { size: 15, font: w.bold });
   w.gap(4);
-  w.facts([['Department', s.departmentName], ['Designation', label(s.designation)], ['Employees', String(s.employeeCount)], ['Date range', `${crocDayText(r.from)} to ${crocDayText(r.to)} (${r.timezone})`]]);
+  w.facts([['Department', s.departmentName], [r.teamName ? 'Team' : 'Designation', r.teamName ?? label(s.designation)], ['Employees', String(s.employeeCount)], ['Date range', `${crocDayText(r.from)} to ${crocDayText(r.to)} (${r.timezone})`]]);
   w.gap(6);
   sectionTable(w, s);
   if (withCharts) comparison(w, s);
   if (s.designation === 'SALES_EXECUTIVE') w.text(SE_NOTE, { size: 8, color: GREY, lead: 11 });
+}
+
+const NOTES_NOTE = 'Summaries, requirements and action items come from the Google Meet notes Gemini wrote, or from the Business Associate where they changed or added them. '
+  + 'They are not used for any figure: amounts come from Quotations and Accounts only.';
+const QUOTE_LABEL: Record<string, string> = { DRAFT: 'Draft', FINAL: 'Prepared, not sent', SENT: 'Sent', ACCEPTED: 'Accepted', REJECTED: 'Rejected', EXPIRED: 'Expired' };
+const minutes = (s: number | null) => (s == null ? 'not recorded by Google Meet' : `${Math.max(1, Math.round(s / 60))} min`);
+const cut = (t: string, n: number) => (t.length > n ? `${t.slice(0, n).trimEnd()}... (complete in the CRM)` : t);
+
+/** Demo Meeting Summary: every demo meeting of the report, client by client. The longest texts are cut; the CRM has them complete. */
+function demoMeetings(w: Writer, r: PerfReport) {
+  if (r.demoMeetings === undefined) return;
+  w.newPage('Demo Meeting Summary');
+  w.text('Demo Meeting Summary', { size: 15, font: w.bold });
+  w.gap(4);
+  if (r.demoMeetings === null) { w.notice('The demo meetings could not be read when this report was made. Download it again.', AMBER, AMBER_BG); return; }
+  const { items, total } = r.demoMeetings;
+  if (!items.length) { w.text('No demo meetings in this period.', { size: 9, color: GREY }); return; }
+  w.text(NOTES_NOTE, { size: 8, color: GREY, lead: 11 });
+  if (total > items.length) w.text('Only the latest demo meetings are listed. Choose a shorter period for the others.', { size: 8, color: AMBER, lead: 11 });
+  const block = (label: string, text: string | null) => { if (text) { w.text(label, { size: 8.5, font: w.bold }); w.text(pdfSafe(cut(text, 1200)), { size: 8.5, lead: 11.5 }); } };
+  items.forEach((m: DemoMeeting) => {
+    w.ensure(110);
+    w.gap(6);
+    w.heading(pdfSafe(`${m.businessName || m.clientName || 'Client'}${m.businessName && m.clientName ? ` (${m.clientName})` : ''}`), 10.5);
+    w.facts([
+      ['Meeting', crocIstText(m.actualStart ?? m.scheduledStart)], ['Duration', minutes(m.durationSeconds)],
+      ['Business Associate', m.businessAssociate?.name ?? '-'], ['Quotation', m.quotation ? `${m.quotation.quotationNo}: ${QUOTE_LABEL[m.quotation.status] ?? m.quotation.status}` : 'Not prepared'],
+      ['Next follow-up', m.nextFollowUp ? crocDayText(m.nextFollowUp) : 'Not set'], ['Notes', m.source === 'MANUAL' ? 'Written by the Business Associate' : m.source === 'GEMINI' ? (m.edited ? 'Gemini, edited' : 'Gemini') : 'Not available']
+    ]);
+    block('Meeting summary', m.summary ?? 'No meeting notes are available for this demo.');
+    block('Client requirements', m.requirements);
+    block('Action items', m.actionItems);
+  });
 }
 
 export async function renderPerformancePdf(r: PerfReport, scope: PerfPdfScope, callSummary: Record<string, CrocReportCalls | null> = {}): Promise<Uint8Array> {
@@ -152,6 +185,8 @@ export async function renderPerformancePdf(r: PerfReport, scope: PerfPdfScope, c
 
   if (scope === 'INDIVIDUAL') {
     r.sections.flatMap(s => s.employees).forEach(e => individualPage(w, r, e, callSummary[e.profileId]));
+  } else if (scope === 'TEAM') {
+    r.sections.forEach(s => sectionBlock(w, r, s, true));
   } else {
     const depts = [...new Set(r.sections.map(s => s.departmentId))];
     for (const dep of depts) {
@@ -185,6 +220,8 @@ export async function renderPerformancePdf(r: PerfReport, scope: PerfPdfScope, c
       secs.forEach(s => sectionBlock(w, r, s, true));
     }
   }
+
+  demoMeetings(w, r);
 
   const who = `${r.caller.name}`;
   addFooters(w.pages, regular, bold, `Generated by ${who} on ${crocIstText(r.generatedAt)}  |  Source: Crocodial, Appointo, Sales Pipeline, Field Visit, Proposals, Accounts  |  Confidential: for HR and management`);
@@ -237,6 +274,7 @@ export const performanceWeeklyFileName = (d: PerfDaily): string => `Employee-Per
 export function performanceFileName(r: PerfReport, scope: PerfPdfScope): string {
   const first = r.sections[0];
   const part = scope === 'INDIVIDUAL' ? slug(first?.employees[0]?.name ?? 'Employee')
+    : scope === 'TEAM' ? `${slug(first?.departmentName ?? 'Department')}-${slug(r.teamName ?? 'Team')}`
     : scope === 'DESIGNATION' ? `${slug(first?.departmentName ?? 'Department')}-${slug(label(first.designation))}`
     : `${slug(first?.departmentName ?? 'Department')}-Complete`;
   return `Employee-Performance-${part}-${r.from}-to-${r.to}.pdf`;

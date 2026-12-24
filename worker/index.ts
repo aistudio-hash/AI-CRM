@@ -168,8 +168,21 @@ export async function runScheduledReminders(env: WorkerEnv, scheduledAt?: Date):
   if (crocodialEnabled()) {
     await runScheduledCrocodialLeadEvents(env, secret).catch(err => console.log(`[cron] crocodial lead events failed: ${err instanceof Error ? err.message : 'error'}`));
   }
+  // the Gemini notes of the Business Associates' demos (one database call when nothing is due); a failure never stops the others
+  await runScheduledDemoNotes(env, secret).catch(err => console.log(`[cron] demo meeting notes failed: ${err instanceof Error ? err.message : 'error'}`));
   if (!res.ok) throw new Error(`Attendance reminders failed: HTTP ${res.status} ${text.slice(0, 300)}`);
   console.log(`[cron] attendance reminders: HTTP ${res.status} ${text.slice(0, 200)}`);
+}
+
+/** The Gemini notes of finished demos, and automatic notes for the coming ones (docs/DEMO_MEETING_NOTES.md). */
+export async function runScheduledDemoNotes(env: WorkerEnv, secret: string): Promise<void> {
+  const res = await app.fetch(
+    new Request('https://worker.internal/api/v1/internal/demos/meeting-notes', { method: 'POST', headers: { authorization: `Bearer ${secret}` } }),
+    env
+  );
+  const text = await res.text();
+  if (!res.ok) throw new Error(`HTTP ${res.status} ${text.slice(0, 300)}`);
+  console.log(`[cron] demo meeting notes: HTTP ${res.status} ${text.slice(0, 200)}`);
 }
 
 /** CROCODIAL_SYNC_EVERY_MINUTES is not "0" / "off". */
