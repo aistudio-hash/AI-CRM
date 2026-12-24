@@ -23,7 +23,8 @@ self.addEventListener('push', event => {
       timestamp: Date.now(),
       icon: '/icons/icon-192.png',
       badge: '/favicon-192.png',
-      data: { url: data.url || '/?open=attendance' }
+      // a Sales Motivation push (tag "sm-<event id>", 20270614000100) opens the Notification Center, whatever address the server gave it
+      data: { url: /^sm-/.test(data.tag || '') ? '/?open=notifications' : (data.url || '/?open=attendance') }
     });
     // an open CRM window reads its notifications again at once (in case its live connection is asleep)
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
@@ -41,7 +42,10 @@ self.addEventListener('notificationclick', event => {
       await open.focus();
       // a chat message opens its conversation; a reminder opens Attendance
       const q = new URL(url).searchParams;
-      if (q.get('open') === 'meeting-report') {
+      if (q.get('open') === 'notifications') {
+        // a Sales Motivation notice opens the Notification Center (stage 6)
+        open.postMessage({ type: 'open-notification-center' });
+      } else if (q.get('open') === 'meeting-report') {
         // a meeting awareness notice for the Managing Director (20270208000200) opens that meeting's read-only report view
         open.postMessage({ type: 'open-meeting-report', id: q.get('id') });
       } else if (q.get('open') === 'notice') {

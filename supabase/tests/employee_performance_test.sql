@@ -109,8 +109,12 @@ select c.id, v.t, v.s, v.s + interval '1 hour', 'ONLINE', test.id('pf_ba'), v.st
   join customers l on l.name = v.n join ba_contacts c on c.lead_id = l.id;
 -- follow-ups: three CONTACT events on one lead the same day count once
 insert into ba_contact_events (contact_id, kind, note, actor_id, created_at)
-select c.id, 'CONTACT', 'pf', test.id('pf_ba'), v.at from (values ('PF L1', now() - interval '1 hour'), ('PF L1', now() - interval '2 hours'), ('PF L1', now() - interval '3 hours'),
-  ('PF L1', now() - interval '1 day'), ('PF L2', now() - interval '1 hour')) v(n, at) join customers l on l.name = v.n join ba_contacts c on c.lead_id = l.id;
+-- (times counted from the start of today in India, not back from now(): in the first hours after India's midnight "an hour ago" is still yesterday)
+select c.id, 'CONTACT', 'pf', test.id('pf_ba'), v.at from (values ('PF L1', ((now() at time zone 'Asia/Kolkata')::date)::timestamp at time zone 'Asia/Kolkata' + interval '10 minutes'),
+  ('PF L1', ((now() at time zone 'Asia/Kolkata')::date)::timestamp at time zone 'Asia/Kolkata' + interval '20 minutes'),
+  ('PF L1', ((now() at time zone 'Asia/Kolkata')::date)::timestamp at time zone 'Asia/Kolkata' + interval '30 minutes'),
+  ('PF L1', ((now() at time zone 'Asia/Kolkata')::date)::timestamp at time zone 'Asia/Kolkata' - interval '12 hours'),
+  ('PF L2', ((now() at time zone 'Asia/Kolkata')::date)::timestamp at time zone 'Asia/Kolkata' + interval '40 minutes')) v(n, at) join customers l on l.name = v.n join ba_contacts c on c.lead_id = l.id;
 -- proposals: quotation 1 was revised and re-sent (one proposal, the latest amount); quotation 2 is on the Seller's lead; a draft is not sent
 insert into ba_quotations (quotation_no, revision, contact_id, customer_id, status, items, total, sent_at, sent_by, owner_id, created_by)
 select v.no, v.rev, c.id, l.id, v.st, '[]'::jsonb, v.tot, v.sent, test.id('pf_ba'), test.id('pf_ba'), test.id('pf_ba')
