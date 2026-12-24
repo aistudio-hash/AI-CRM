@@ -9,6 +9,7 @@ import type { TelecallerHandoverDetailsResult } from '../../../shared/contracts'
 import type { SalesAutomationAuditEntry, SalesAutomationIntegration, SalesAutomationKeyResult } from '../../../shared/contracts';
 import type { NotificationHealthDetail, NotificationHealthReport, NotificationTestResult } from '../../../shared/contracts';
 import type {
+  SalesDemoTargets,
   SalesMotivationBoard,
   SalesMotivationDeliveries,
   SalesMotivationMe,
@@ -1626,6 +1627,10 @@ export const salesMotivationAdminApi = {
   targets: (history = false) => api.get<SalesMotivationTarget[]>('/sales-motivation/targets', history ? { history: 'true' } : {}),
   setTarget: (body: { salesRole: string; metric: string; dailyValue?: number | null; monthlyValue?: number | null }) => api.post<SalesMotivationTarget>('/sales-motivation/targets', body),
   endTarget: (body: { salesRole: string; metric: string }) => api.post<{ ended: true }>('/sales-motivation/targets/end', body),
+  demoTargets: () => api.get<SalesDemoTargets>('/sales-motivation/demo-targets'),
+  setDemoTarget: (body: { scopeType: string; departmentId?: string; teamId?: string; profileId?: string; dailyDemos: number; effectiveFrom: string; note?: string }) =>
+    api.post<SalesDemoTargets>('/sales-motivation/demo-targets', body),
+  endDemoTarget: (id: string) => api.post<SalesDemoTargets>(`/sales-motivation/demo-targets/${id}/end`, {}),
   rules: () => api.get<SalesMotivationRule[]>('/sales-motivation/rules'),
   setRule: (code: string, body: Partial<Pick<SalesMotivationRule, 'name' | 'points' | 'threshold' | 'maxAwardsPerDay' | 'active' | 'salesRoles' | 'description'>>) => api.patch<SalesMotivationRule>(`/sales-motivation/rules/${code}`, body),
   leaderboard: (q: SalesMotivationBoardQuery = {}) => api.get<SalesMotivationBoard>('/sales-motivation/leaderboard', { ...q }),

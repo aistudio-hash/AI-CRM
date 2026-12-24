@@ -31,7 +31,7 @@ const PEOPLE = Array.from({ length: 12 }, (_, i) => ({
   points: 120 - i * 10, calls: i % 3 === 0 ? 40 - i : 0, demos: i % 3 === 0 ? 0 : 5 - (i % 5), conversions: i % 4 === 0 ? 1 : 0, targetPercent: i % 2 === 0 ? 100 - i * 5 : null
 }));
 const fresh = () => ({ calls: [], mode: 'ok', scope: 'COMPANY', people: PEOPLE,
-  settings: { enabled: false, quietStart: '21:00', quietEnd: '09:00', dailyCap: 4, cooldownMinutes: 60, pushEnabled: true, emailEnabled: false, successfulCallSeconds: 60, reminderTime: '17:30', summariesEnabled: true, updatedAt: '2026-12-23T10:00:00Z' },
+  settings: { enabled: false, quietStart: '21:00', quietEnd: '09:00', dailyCap: 4, cooldownMinutes: 60, pushEnabled: true, emailEnabled: false, successfulCallSeconds: 60, reminderTime: '17:30', summariesEnabled: true, morningTime: '10:00', updatedAt: '2026-12-23T10:00:00Z' },
   targets: [{ id: 't1', salesRole: 'SALES_EXECUTIVE', metric: 'DEMOS_COMPLETED', dailyValue: 3, monthlyValue: null, effectiveFrom: '2026-12-01', effectiveTo: null }],
   rules: [
     { code: 'DEMO_COMPLETED', name: 'Complete a demo', kind: 'DEMO_COMPLETED', salesRoles: ['BUSINESS_ASSOCIATE', 'SALES_EXECUTIVE'], threshold: 1, points: 5, maxAwardsPerDay: 50, active: true, description: 'A demo that really took place.', updatedAt: '2026-12-01T00:00:00Z' },
@@ -230,11 +230,13 @@ try {
     await page.getByLabel('Notices a day, at most (1 to 20)').fill('6');
     await page.getByLabel('Minutes between two notices (0 to 1440)').fill('45');
     await page.getByLabel('Daily reminder time (India time, outside the quiet hours)').fill('18:00');
+    await page.getByLabel(/^Morning message with today's target/).fill('09:45');
     await page.getByRole('switch', { name: 'Reminder and summaries' }).click();
     await page.getByRole('button', { name: /Save settings/ }).click();
     await page.getByText('Settings saved.').first().waitFor();
     const saved = state.calls.filter(c => c.method === 'PATCH' && c.path === '/sales-motivation/settings').at(-1).body;
     check(saved.dailyCap === 6 && saved.cooldownMinutes === 45 && saved.quietStart === '21:00' && saved.pushEnabled === true && !('emailEnabled' in saved) && !('enabled' in saved), `${label}: the limits are saved (and e-mail is never sent)`, saved);
+    check(saved.morningTime === '09:45', `${label}: the time of the morning message is saved`, saved);
     check(saved.reminderTime === '18:00' && saved.summariesEnabled === false && state.settings.summariesEnabled === false, `${label}: the reminder time and the summaries switch are saved`, saved);
     await page.getByLabel('Notices a day, at most (1 to 20)').fill('50');
     await page.getByRole('button', { name: /Save settings/ }).click();

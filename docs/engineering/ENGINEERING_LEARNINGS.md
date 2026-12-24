@@ -554,6 +554,15 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
   `aria-label` ("Department filter") and use `getByRole(..., { name, exact: true })`.
 * **Trap: a plpgsql function cannot take a `record` parameter.** Pass the columns (`r.points, r.calls, ...`) or use a composite type. A `case ... end` inside an `if` condition needs parentheses to parse reliably.
 * **Trap: a push queued inside the 5-minute run waits one cycle** when the delivery step ran earlier in the same call. The motivation run sends its own queued pushes after it writes them (bounded to 30 and 7 seconds).
+* **Trap: `test.team()` and `test.dept()` obey row-level security.** Called as another department's head they return null, so "cannot set it for that team" passes because there is no id, not because of the permission
+  check. Look the ids up as the superuser (a `security definer` helper) before testing a refusal.
+* **Trap: checking a permission against an id the browser sent next to the real one.** A function that takes both a team and a department must look the department up from the team; test the refusal with the caller's own department id
+  sent along.
+* **Trap: "today" in a test.** `now() - interval '2 hours'` is yesterday just after India's midnight; start today's rows at India's midnight plus a minute.
+* **Trap: a scheduled run with a cap per call** (300 people in the motivation run) does not reach everybody in one call on the database of the full suite, which holds more people: call it until all were seen.
+* **Trap: an `sr-only` text in a table that scrolls sideways can widen the whole page.** It is absolutely positioned, so an `overflow-x-auto` box without `relative` does not contain it. It shows only where the text is wide enough
+  (22 px on GitHub's fonts, nothing locally). Put `relative` on the box; test with wider text (`letter-spacing`).
+* **Pattern: put what was said in the dedupe key.** The new-target message keeps the number and the start in its key, so the next change can tell whether the person already knows it.
 
 ### L-42 A span inside a heading does not take the heading's font, and the first animation frame can run time backwards (verified, `ui_proposal_site.test.mjs` and screenshots)
 * **Trap: fonts.** `src/index.css` sets `*, ::before, ::after { font-family: var(--font-body) }` and gives headings `var(--font-heading) !important`. A

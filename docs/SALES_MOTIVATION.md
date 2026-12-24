@@ -266,3 +266,43 @@ block in `api_integration.test.ts` and the browser test `ui_sales_motivation_adm
 * Tests: `supabase/tests/sales_motivation_push_open.test.ts` (12 checks: the address, the message, the worker in a sandbox, other pushes unchanged), and checks in `ui_tc_navigation.test.mjs`
   and `ui_ba_navigation.test.mjs` (address and message, Telecaller, Business Associate and Sales Executive).
 * Known limit: the page opens on the Notification Center, not on the one notice that was tapped.
+
+## Stage 7: demo targets for Business Associates, the morning message and the new-target message (migration `20270617000100_sales_demo_targets.sql`)
+
+### Demo targets
+
+* **Where:** Telecaller Performance > **Demo targets** (HR, the Sales Department Head and the Team Lead already have that page), next to the call targets.
+* **Who sets them (decision of the owner: the same people as the call targets):** the department's head, its CEO, HR leadership and the Super Admin (`private.tc_can_manage`). A Team Lead reads
+  what applies to their team. A Business Associate sees only their own number, as progress in their Notification Center.
+* **For whom:** a department, a Sales team or one Business Associate. The person's own target counts first, then the team's, then the department's, then the one number for the role that the Managing
+  Director sets on the settings screen (unchanged). A target starts today or later; the old one ends the day before and stays in the history. Removing one brings the next wider one back.
+* `sales_motivation_demo_targets` (RLS on, no grant). `private.sm_demo_target_for(person, role, day)` is the one answer to "what is the demo target"; progress, target percentages (leaderboard, summaries)
+  and the evening reminder read it. Days before a target started keep the target of then. A Sales Executive still has the role's number only.
+* Functions: `sales_motivation_demo_targets_list()`, `_demo_target_set(jsonb)`, `_demo_target_end(uuid)`. The department that is checked is looked up from the team or the person, never taken from the request.
+  API: `GET` and `POST /api/v1/sales-motivation/demo-targets`, `POST /api/v1/sales-motivation/demo-targets/:id/end`.
+
+### What people get
+
+| Message | Who | When |
+| --- | --- | --- |
+| Progress: "2 of 4 demos done. Halfway there, keep going!" | Business Associate with a target | at each completed demo of today: great start, halfway, almost there, target completed (once a day), beyond the target. Points and the five-demos bonus are as before and stand in the same notice |
+| "Good morning! Today's target is 80 calls. You can do it!" | Telecaller and Business Associate with a target | once a day at `morningTime` (default 10:00, up to 2 hours later), on working days, not on approved leave that covers the morning. Under the switch of the reminder and the summaries |
+| "Your new daily target is 4 demos, starting today. You can do it!" | those to whom the new target applies | when a call or demo target is set or changed. Not for a number they already have and were last told. In the quiet hours nothing is sent; the morning message follows |
+
+* The Telecaller's progress notices (halfway, almost there, completed, beyond) are those of stage 2, unchanged.
+* **Decision:** the new-target message ignores the cooldown and takes no place in the daily limit, so that a corrected target never leaves a wrong number as the last thing a person read.
+  The morning message counts in the daily limit (default 4) like any other.
+* The message is written by triggers on the target tables (`telecaller_targets`, `sales_motivation_demo_targets`, `sales_motivation_targets`), so every way of setting a target is covered. A failure is
+  written to the audit log (`SM_ERROR`) and never stops the target from being saved.
+
+### Tests
+
+`supabase/tests/sales_demo_targets_test.sql` (147, 105 checks): the refusals (Business Associate, Team Lead, Support, another department's head, also with their own department id sent along), validation, which
+target applies, history, each progress text, points unchanged, the new-target message and when it stays silent, the morning message (leave, half days, Sunday, holiday), the setting, grants. An API block, and the
+browser tests `ui_telecaller_performance.test.mjs` and `ui_sales_motivation_admin.test.mjs`.
+
+### Known limits (stage 7)
+
+* A target removed sends no message: the next morning message (or the progress) shows the number that applies then.
+* A demo entered today for an earlier day keeps the text of stage 2; it is not counted against today's target.
+* If the 5-minute run is down for the 2 hours after the morning time, that day's morning message is skipped.

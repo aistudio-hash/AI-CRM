@@ -20990,7 +20990,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     r = await fetch(`${base}/internal/attendance/reminders`, { method: 'POST', headers: { authorization: 'Bearer dispatch-secret-0123456789' } })
       .then(async x => ({ status: x.status, json: (await x.json()) as any }));
     const sch = r.json.data.salesMotivation?.schedule;
-    check(r.status === 200 && sch && typeof sch.reminders === 'number' && typeof sch.weekly === 'number' && typeof sch.monthly === 'number',
+    check(r.status === 200 && sch && typeof sch.mornings === 'number' && typeof sch.reminders === 'number' && typeof sch.weekly === 'number' && typeof sch.monthly === 'number',
       'sales motivation summaries: the 5-minute run reports the reminders and the summaries it wrote', r.json);
     check(typeof r.json.data.due === 'number', 'sales motivation summaries: the attendance reminders still ran in the same call', r.json);
   } finally {
@@ -21092,6 +21092,68 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   for (let i = 0; i < 6; i++) last = (await send({ name: 'Flood Test', mobile: `98765012${40 + i}` }, '203.0.113.212')).status;
   check(last === 429, 'partner requests: one address is limited to 5 an hour', last);
   if (keepSecret === undefined) delete process.env.PORTAL_FORWARD_SECRET; else process.env.PORTAL_FORWARD_SECRET = keepSecret;
+}
+
+// ---- Sales Motivation stage 7: the demo targets of Business Associates and the morning time (20270617000100)
+{
+  const meId = (await api('a', 'GET', '/me')).json.data.id;
+  const { rows: [ba] } = await db.query(`select p.id, p.sales_sub_role, p.team_id, coalesce(d.facet_of, d.id) as dept from public.profiles p join public.teams t on t.id = p.team_id
+    join public.departments d on d.id = p.department_id where p.id = $1`, [meId]);
+  const day = (n: number) => new Date(Date.now() + 5.5 * 3600_000 + n * 86400_000).toISOString().slice(0, 10);
+  await db.query(`update public.profiles set sales_sub_role = 'BUSINESS_ASSOCIATE' where id = $1`, [ba.id]);
+  try {
+    let r = await api('sa', 'GET', '/sales-motivation/demo-targets');
+    check(r.status === 200 && r.json.data.available === true && r.json.data.canManage === true && r.json.data.options.people.some((p: any) => p.id === ba.id), 'demo targets: the Super Admin reads the list and may choose the Business Associate', r);
+    for (const who of ['a', 'tc']) {
+      r = await api(who, 'GET', '/sales-motivation/demo-targets');
+      check(r.status === 403, `demo targets: ${who} cannot read them (403)`, r);
+      r = await api(who, 'POST', '/sales-motivation/demo-targets', { scopeType: 'EMPLOYEE', profileId: ba.id, dailyDemos: 1, effectiveFrom: day(0) });
+      check(r.status === 403, `demo targets: ${who} cannot set one (403)`, r);
+    }
+    r = await api('th', 'POST', '/sales-motivation/demo-targets', { scopeType: 'TEAM', teamId: ba.team_id, dailyDemos: 2, effectiveFrom: day(0) });
+    check(r.status === 403, 'demo targets: a Team Lead cannot set one (403)', r);
+    r = await api('sa', 'POST', '/sales-motivation/demo-targets', { scopeType: 'EMPLOYEE', profileId: ba.id, dailyDemos: 4, effectiveFrom: day(0), note: 'API check' });
+    const mine = r.json.data?.items?.find((t: any) => t.scopeType === 'EMPLOYEE' && t.state === 'CURRENT' && t.note === 'API check');
+    check(r.status === 200 && mine?.dailyDemos === 4 && mine.canManage === true && mine.effectiveTo === null, 'demo targets: a target for a person is set and listed', r);
+    r = await api('dh', 'GET', '/sales-motivation/demo-targets');
+    check(r.status === 200 && Array.isArray(r.json.data.items), 'demo targets: a Department Head reads the list of their scope', r);
+    for (const [body, what] of [
+      [{ scopeType: 'EMPLOYEE', profileId: ba.id, dailyDemos: 0, effectiveFrom: day(0) }, 'a target of 0'],
+      [{ scopeType: 'EMPLOYEE', profileId: ba.id, dailyDemos: 2.5, effectiveFrom: day(0) }, 'half a demo'],
+      [{ scopeType: 'EMPLOYEE', profileId: ba.id, dailyDemos: 101, effectiveFrom: day(0) }, 'more than 100'],
+      [{ scopeType: 'EMPLOYEE', profileId: ba.id, dailyDemos: 3, effectiveFrom: day(-3) }, 'a start in the past'],
+      [{ scopeType: 'EMPLOYEE', profileId: ba.id, dailyDemos: 3, effectiveFrom: 'tomorrow' }, 'a start that is no date'],
+      [{ scopeType: 'TEAM', teamId: ba.team_id, departmentId: ba.dept, dailyDemos: 3, effectiveFrom: day(0) }, 'a department id sent along with a team'],
+      [{ scopeType: 'TEAM', dailyDemos: 3, effectiveFrom: day(0) }, 'no team'],
+      [{ scopeType: 'DESIGNATION', dailyDemos: 3, effectiveFrom: day(0) }, 'an unknown scope']
+    ] as [Record<string, unknown>, string][]) {
+      r = await api('sa', 'POST', '/sales-motivation/demo-targets', body);
+      check(r.status === 422, `demo targets: ${what} is refused (422)`, r);
+    }
+    r = await api('a', 'POST', `/sales-motivation/demo-targets/${mine.id}/end`, {});
+    check(r.status === 404, 'demo targets: the Business Associate cannot remove it (404)', r);
+    r = await api('sa', 'POST', '/sales-motivation/demo-targets/not-a-uuid/end', {});
+    check(r.status === 422, 'demo targets: an id that is none (422)', r);
+    r = await api('sa', 'POST', `/sales-motivation/demo-targets/${mine.id}/end`, {});
+    check(r.status === 200 && !r.json.data.items.some((t: any) => t.id === mine.id && t.state === 'CURRENT'), 'demo targets: it is removed', r);
+    r = await api('sa', 'POST', `/sales-motivation/demo-targets/${mine.id}/end`, {});
+    check(r.status === 404, 'demo targets: and cannot be removed twice (404)', r);
+  } finally {
+    await db.query(`update public.profiles set sales_sub_role = $2 where id = $1`, [ba.id, ba.sales_sub_role]);
+    await db.query(`delete from public.sales_motivation_demo_targets where note = 'API check'`);
+  }
+
+  let r = await api('sa', 'GET', '/sales-motivation/settings');
+  const before = r.json.data;
+  check(r.status === 200 && before.morningTime === '10:00', 'morning message: the settings carry its time', r);
+  r = await api('sa', 'PATCH', '/sales-motivation/settings', { morningTime: '10:30' });
+  check(r.status === 200 && r.json.data.morningTime === '10:30', 'morning message: it is changed', r);
+  r = await api('sa', 'PATCH', '/sales-motivation/settings', { morningTime: before.morningTime });
+  check(r.status === 200 && r.json.data.morningTime === before.morningTime, 'morning message: and put back', r);
+  for (const t of ['25:00', '14:00', '07:00']) {
+    r = await api('sa', 'PATCH', '/sales-motivation/settings', { morningTime: t });
+    check(r.status === 422, `morning message: ${t} is refused (422)`, r);
+  }
 }
 
 // The complete quotation flow for every Sales role (migration 20270616000100): a Team Lead's own lead gets its details, one research run and the edited
