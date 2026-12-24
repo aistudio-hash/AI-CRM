@@ -161,6 +161,9 @@ export interface Profile {
   isOperationsHead?: boolean;
   /** Sales role of a Sales team member (Telecaller, Business Associate, ...); null for everybody else. */
   salesSubRole?: SalesSubRole | null;
+  /** The Sales job role of a Team Lead or Department Head, in the staff lists only (null: none, and always null for a Team Member, whose job role is
+   *  their Sales role). Absent when it was not read: one's own profile, or a database that does not have job roles yet. */
+  jobRole?: CrocReportJobRole | null;
   /** The Team Lead a Team Member reports to directly (profiles.manager_id), when one is named. */
   managerId?: string | null;
   /** HR designation of an HR employee: HR Assistant (the existing HR dashboard) or HR Recruiter (the recruiter dashboard); null for everybody else. */
@@ -10381,6 +10384,12 @@ export interface StaffPlacementResult {
   /** Team Members of a former Team Lead moved to the successor (or left waiting for a Team Lead). */
   membersMoved: number;
   pendingReportsMoved: number;
+}
+/** The Sales job role of a Team Lead or Department Head after staff_set_job_role (changed: false when it was that already). */
+export interface StaffJobRoleResult {
+  id: string;
+  jobRole: CrocReportJobRole | null;
+  changed: boolean;
 }
 
 // ---------------------------------------------------------------------------

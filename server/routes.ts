@@ -125,6 +125,7 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/users/:id/department-access/apply', handler: users.applyDepartmentAccess, options: S },
   { method: 'POST', path: '/users/:id/sales-sub-role', handler: users.setSalesSubRole, options: S },
   { method: 'POST', path: '/users/:id/placement', handler: users.changePlacement, options: S },
+  { method: 'POST', path: '/users/:id/job-role', handler: users.setJobRole, options: S },
   { method: 'DELETE', path: '/users/:id', handler: users.remove, options: S },
 
   { method: 'POST', path: '/employee-requests', handler: employees.submit, options: S },

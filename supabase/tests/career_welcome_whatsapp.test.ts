@@ -6,7 +6,7 @@
  */
 import {
   CAREER_WELCOME_HR_NAME, CAREER_WELCOME_TAIL, CareerWelcomeApiSender, CareerWelcomeSender, careerWelcomeMode, careerWelcomePayload, careerWelcomeSender, careerWelcomeWebhookUrl,
-  enqueueCareerWelcome, runCareerWelcomeWhatsApp, type CareerWelcomeJob
+  enqueueCareerWelcome, partnerWelcomeQuietly, runCareerWelcomeWhatsApp, type CareerWelcomeJob
 } from '../../server/careers/welcomeWhatsapp.js';
 import { candidateRegisterSchema } from '../../shared/validation.js';
 import { registerCandidate } from '../../server/services/CandidateRegistrationService.js';
@@ -150,6 +150,26 @@ const never = { send: async () => { throw new Error('must not send'); } };
   process.env.AUTOMATION_TEST_RECIPIENTS = '9000000000';
   check((await sender.send(job())).outcome === 'SKIPPED' && calls.length === 1, 'the API too: AUTOMATION_TEST_RECIPIENTS limits who receives it');
   if (saved === undefined) delete process.env.AUTOMATION_TEST_RECIPIENTS; else process.env.AUTOMATION_TEST_RECIPIENTS = saved;
+}
+
+// ---------------------------------------------------------------- the partner welcome
+{
+  const keep = ['PARTNER_WELCOME_TEMPLATE', 'AUTOMATION_MODE_CAREERS_WELCOME_WHATSAPP', 'AUTOMATION_TEST_RECIPIENTS', 'CRM_ENVIRONMENT'].map(k => [k, process.env[k]] as const);
+  for (const [k] of keep) delete process.env[k];
+  const calls: any[] = [];
+  const api = { url: 'https://api.example.test/123/messages', token: 'test-token' };
+  const send = (name = 'asha rao') => partnerWelcomeQuietly({ id: 'p-1', name, mobile: '9820000123' }, api, async (_u, init) => (calls.push(JSON.parse(String(init.body))), new Response(JSON.stringify({ messages: [{ id: 'wamid.9' }] }), { status: 200 })));
+  process.env.AUTOMATION_MODE_CAREERS_WELCOME_WHATSAPP = 'live';
+  check((await send()) === null && calls.length === 0, 'partner welcome: nothing until PARTNER_WELCOME_TEMPLATE names the approved template');
+  process.env.PARTNER_WELCOME_TEMPLATE = 'amuwa_partner_welcome';
+  check((await send())?.outcome === 'ACCEPTED' && calls[0].to === '919820000123' && calls[0].template.name === 'amuwa_partner_welcome' && JSON.stringify(calls[0].template.components[0].parameters.map((x: any) => x.text)) === '["Asha"]', 'partner welcome: the template with the first name', calls[0]);
+  await send('win-now.example/x');
+  check(calls[1].template.components[0].parameters[0].text === 'there', 'partner welcome: a link typed as a name is never sent on');
+  process.env.CRM_ENVIRONMENT = 'staging';
+  check((await send())?.outcome === 'SKIPPED' && calls.length === 2, 'partner welcome: on the test site only testers');
+  process.env.AUTOMATION_MODE_CAREERS_WELCOME_WHATSAPP = 'dry_run';
+  check((await send()) === null && calls.length === 2, 'partner welcome: only in live mode');
+  for (const [k, v] of keep) if (v === undefined) delete process.env[k]; else process.env[k] = v;
 }
 
 // ---------------------------------------------------------------- the sign-up

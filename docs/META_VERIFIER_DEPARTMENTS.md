@@ -43,10 +43,12 @@ the three departments, not the technical-route customer, not an unscoped departm
 ## Changing a Meta Verifier's role (Change role / team)
 
 A Meta Verifier (and a Technical Consultant) is a **Team Member of a Support team** with a flag (`profiles.is_meta_verifier` /
-`is_technical_consultant`), not a stored role. The Managing Director's and the CEO's **Change role / team** dialog now offers both:
+`is_technical_consultant`), not a stored role. The Managing Director's and the CEO's **Change role / team** dialog offers both in its **Job role** box
+(since 23 December 2026; before that they were in the *New role* list):
 
-* **Meta Verifier / Technical Consultant:** only Support teams are offered. The dialog saves the placement (`staff_change_placement`)
-  if the role, team or Team Lead changes, then sets the flag (`set_meta_verifier` / `set_technical_consultant`, which keep all their checks).
+* **Meta Verifier / Technical Consultant:** offered when the position is Team Member and the team is a Support team. The dialog saves the placement
+  (`staff_change_placement`) if the role, team or Team Lead changes, then sets the flag (`set_meta_verifier` / `set_technical_consultant`, which keep all their checks).
+* **Moved to a Sales team:** the flag is removed after the move, and the dialog says so first.
 * **Team Lead or Department Head:** the person stops being a Meta Verifier (the database clears the flag: only a Team Member can be one)
   and opens the Team Lead (Support Team Lead in a Support team) or Department Head dashboard. The dialog and the "Make Team Lead" button say so first.
   There is no "Meta Verifier Team Lead" role.
