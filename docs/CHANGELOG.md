@@ -17,6 +17,8 @@ Management, attendance, notifications and mobile-first UI upgrade (Tasks 01-08).
 changed, and nothing existing was removed. It is therefore a **minor** release.
 
 ### Added
+* **Sales Motivation, stage 6: a tapped push opens the Notification Center** (docs/SALES_MOTIVATION.md). No migration. The service worker routes a push tagged `sm-...` to `/?open=notifications`
+  (or posts `open-notification-center` to an open CRM window) and the Telecaller and Business Associate / Sales Executive dashboards show their Notification Center page. Unit and browser tests.
 * **Sales Motivation, stage 5: push, the daily reminder and the weekly and monthly summaries** (docs/SALES_MOTIVATION.md). Migration `20270614000100_sales_motivation_summaries.sql`: push for
   every motivation notice (new delivery kind `SALES_MOTIVATION`, never in the quiet hours), a daily reminder, a Monday summary and a summary on the 1st, run by the existing 5-minute Worker run,
   two new settings (reminder time, summaries switch) and the push outcome in the delivery status. E-mail stays off. Needs migration `20270613000100` first. Test 146, a browser test and API checks.

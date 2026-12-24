@@ -7,6 +7,7 @@ import { mobileTabItems, pageFromPath, pageOfNav, pathOfPage, resolvePage, searc
 import type { WorkspaceId } from '../layout/workspaces';
 import { WorkspaceTabs } from '../layout/WorkspaceTabs';
 import { LeaveCenter } from '../leave/LeaveCenter';
+import { useOpenNotificationCenterRequest } from '../notifications/notificationCenterEvents';
 import { NotificationBell } from '../notifications/NotificationBell';
 import { IssuesRoute } from '../issues/IssuesRoute';
 import { useOpenIssuesRequest } from '../issues/issueEvents';
@@ -75,6 +76,8 @@ export const TelecallerDashboard: React.FC = () => {
   const go: TelecallerNavigate = (next, options) => open(next, options);
 
   useOpenIssuesRequest(React.useCallback(() => open('raise-issue'), [userId])); // eslint-disable-line react-hooks/exhaustive-deps
+  // a tapped Sales Motivation push opens the Notification Center (stage 6)
+  useOpenNotificationCenterRequest(React.useCallback(() => open('notifications'), [userId])); // eslint-disable-line react-hooks/exhaustive-deps
   useOpenReportsRequest(React.useCallback(() => open('work-reports'), [userId])); // eslint-disable-line react-hooks/exhaustive-deps
   // a notification about one of this Telecaller's demos opens Demos on that lead (20270327000100)
   useOpenSyncRequest('telecaller', React.useCallback(d => open('demos', { leadId: d.leadId }), [userId])); // eslint-disable-line react-hooks/exhaustive-deps
