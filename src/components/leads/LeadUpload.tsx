@@ -12,6 +12,7 @@ import { cellText, sha256Hex } from '../../lib/telecallerSheet';
 import { readXlsx, type Cell } from '../../lib/xlsxReader';
 import { saveBlob, toCsv, writeXlsx } from '../../lib/xlsxWriter';
 import { btn, Dialog, ErrorBanner, selectCls, Spinner, useServiceCatalog } from '../team-member/pipeline/shared';
+import { LeadSheetPanel } from './LeadSheetPanel';
 
 /**
  * Upload Leads (docs/LEAD_UPLOAD.md): the button that sits beside "Add Lead" in the Lead section of every Sales dashboard, and the upload window.
@@ -123,6 +124,8 @@ export const LeadUploadDialog: React.FC<{ onClose: () => void; onUploaded: () =>
   const [mapping, setMapping] = useState<Mapping>({});
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
+  // Google Sheets is the main way to upload (docs/LEAD_SHEET_UPLOAD.md); the Excel / CSV upload below stays as the fallback
+  const [mode, setMode] = useState<'sheet' | 'file'>('sheet');
   const input = useRef<HTMLInputElement>(null);
   // one id per chosen file: a double click or a retried request never starts a second upload of it
   const requestId = useRef(newRequestId());
@@ -197,9 +200,22 @@ export const LeadUploadDialog: React.FC<{ onClose: () => void; onUploaded: () =>
   };
 
   const isHead = profile?.role === 'TEAM_HEAD' || profile?.role === 'DEPARTMENT_HEAD';
+  if (mode === 'sheet') {
+    return (
+      <Dialog title="Upload Leads from Google Sheets" description="Connect your Google Spreadsheet and upload leads directly into Amuwa CRM." onClose={onClose} wide>
+        <LeadSheetPanel />
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+          <button type="button" className="text-xs font-semibold text-slate-500 underline hover:text-slate-700" onClick={() => setMode('file')} data-testid="lead-upload-use-file">
+            Use an Excel or CSV file instead
+          </button>
+          <button type="button" className={btn.secondary} onClick={onClose}>Close</button>
+        </div>
+      </Dialog>
+    );
+  }
   return (
     <Dialog
-      title="Upload Leads"
+      title="Upload Leads from a file"
       description="Add many leads at once from an Excel or CSV file. Each row is checked with the same rules as Add Lead; nothing is saved until you press Import."
       onClose={busy ? () => undefined : onClose}
       wide
@@ -232,7 +248,10 @@ export const LeadUploadDialog: React.FC<{ onClose: () => void; onUploaded: () =>
               aria-label="Lead file to upload" onChange={e => void pick(e.target.files?.[0])} />
           </div>
           <UploadHistory />
-          <div className="flex justify-end"><button type="button" className={btn.secondary} onClick={onClose}>Close</button></div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <button type="button" className="text-xs font-semibold text-indigo-700 underline" onClick={() => setMode('sheet')} data-testid="lead-upload-use-sheet">Upload from Google Sheets instead</button>
+            <button type="button" className={btn.secondary} onClick={onClose}>Close</button>
+          </div>
         </>
       )}
 

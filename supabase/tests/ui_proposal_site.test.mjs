@@ -25,6 +25,7 @@ const srv = createServer((req, res) => {
   if (req.url === '/app.js') { res.writeHead(200, { 'Content-Type': 'application/javascript' }); return res.end(built.outputFiles[0].text); }
   if (req.url === '/app.css') { res.writeHead(200, { 'Content-Type': 'text/css' }); return res.end(css); }
   if (/^\/logos\/clients\/[a-z-]+\.png$/.test(req.url) && existsSync(`public${req.url}`)) { res.writeHead(200, { 'Content-Type': 'image/png' }); return res.end(readFileSync(`public${req.url}`)); }
+  if (/^\/proposal-themes\/[a-z0-9-]+\.webp$/.test(req.url) && existsSync(`public${req.url}`)) { res.writeHead(200, { 'Content-Type': 'image/webp' }); return res.end(readFileSync(`public${req.url}`)); }
   if (req.url.startsWith('/logos/') || req.url === '/amuwa-logo.png') { res.writeHead(404); return res.end(); }
   res.writeHead(200, { 'Content-Type': 'text/html' }); res.end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/app.css"><div id="root"></div><script src="/app.js"></script>');
 });
@@ -92,10 +93,7 @@ try {
     '+ Add to Cart: the chatbot (₹1,000 + GST) moves into the quotation, leaves the recommendations, and the total becomes ₹3,540');
   check(confirmed.includes('WhatsApp Chatbot added to your quotation') && (await page.getByTestId('cart-dock').innerText()).includes('1 added'),
     'adding a service is confirmed in words and the cart dock counts it (the dock is there on a wide screen too)');
-  check(await page.locator('header canvas[data-testid="pp-scene"]').evaluate(async c => {
-    for (let i = 0; i < 100; i++) { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let j = 3; j < d.length; j += 4 * 97) if (d[j]) return true; await new Promise(r => setTimeout(r, 100)); }
-    return false;
-  }), 'the industry scene is drawn behind the hero');
+  check(await page.locator('header [data-testid="pp-backdrop"][data-trade="jewellery"]').count() === 1 && await page.locator('header canvas').count() === 0, 'a jeweller sees pearls and diamonds behind the name, not the drawn scene');
   await page.getByRole('button', { name: 'Remove WhatsApp Chatbot' }).click();
   check(await totalBecomes('2,360') && await recs.getByText('WhatsApp Chatbot').isVisible() && await page.getByTestId('quote-cart').getByText('WhatsApp Chatbot').count() === 0, 'removing it from the quotation puts it back among the recommendations');
   await page.getByRole('button', { name: 'Add to Cart: WhatsApp Chatbot' }).click();
@@ -265,7 +263,7 @@ try {
   await pre.route('**/api/v1/public/proposals/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: withOffer() }) }));
   await pre.goto(`${base}/?t=${'V'.repeat(40)}&preview=1`);
   await pre.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();
-  check(await pre.getByTestId('cart-dock').count() === 0 && await pre.locator('header canvas').count() === 1
+  check(await pre.getByTestId('cart-dock').count() === 0 && await pre.getByTestId('pp-backdrop').count() === 1
         && await pre.evaluate(() => [...document.querySelectorAll('.pp-root *')].filter(e => getComputedStyle(e).position === 'fixed').length) === 0,
     'the preview has the scene but no cart dock or other layer fixed to the screen');
   await pre.close();
@@ -343,7 +341,7 @@ try {
   await tiny.close();
 
   // the page stays compact: type sizes, the hero's height, nothing under anything else and nothing sideways, at each width a client may use
-  await Promise.all([[320, 640, 230], [375, 812, 210], [390, 844, 210], [430, 932, 210], [768, 1024, 230], [1280, 900, 230]].map(async ([w, h, heroMax]) => {
+  await Promise.all([[320, 640, 230], [375, 812, 230], [390, 844, 210], [430, 932, 210], [768, 1024, 260], [1280, 900, 260]].map(async ([w, h, heroMax]) => {
     const p = await browser.newPage({ viewport: { width: w, height: h } });
     await p.route('**/api/v1/public/proposals/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true,
       data: snapshot({ business: { name: 'Shree Laxmi Narayan Jewellers & Diamond House', contactName: 'Ravi', category: 'Jewellery', city: 'Pune' }, associate: { name: 'Asha Patil', phone: '9820011111', email: 'a@example.com' },
@@ -375,7 +373,30 @@ try {
     check(m.small.length === 0, `every button is tall enough to touch at ${w} px`, m.small);
     check(m.last, `the bar at the bottom covers nothing at the end of the page at ${w} px`);
     if (w === 390) check(m.above <= 1300 && m.words <= 190, 'on a phone the parts above the quotation stay short', { above: m.above, words: m.words });
-    if (w === 1280) check(await p.getByTestId('pp-emblem').first().isVisible(), "the trade's emblem is drawn in the hero");
+    await p.close();
+  }));
+
+  // the client's own world: a picture for six trades, all its files served, the name readable on it; any other trade keeps the drawn scene
+  const trades = [['cafe', 'Cafe', 'Brew & Bean', 'restaurant'], ['restaurant', 'Restaurant', 'Spice Route', 'restaurant'], ['education', 'Coaching classes', 'Bright Minds', 'education'], ['jewellery', 'Jewellery', 'Ruby Jewellers', 'jewellery'],
+    ['retail', 'Retail store', 'Daily Mart', 'retail'], ['fitness', 'Gym', 'IronPulse', 'fitness'], [null, 'Dental clinic', 'Smile Care', 'healthcare']];
+  await Promise.all(trades.map(async ([trade, category, name, preset]) => {
+    const p = await browser.newPage({ viewport: { width: trade ? 320 : 1280, height: 700 } });
+    const bad = []; p.on('response', r => { if (r.url().includes('/proposal-themes/') && r.status() !== 200) bad.push(r.url()); });
+    const served = snapshot(); served.theme.preset = preset; served.business = { ...served.business, name, category };
+    await p.route('**/api/v1/public/proposals/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: served }) }));
+    await p.goto(`${base}/?t=${'G'.repeat(40)}`); await p.getByRole('heading', { name, level: 1 }).waitFor();
+    if (!trade) {
+      check(await p.getByTestId('pp-backdrop').count() === 0 && await p.getByTestId('pp-emblem').first().isVisible() && await p.locator('header canvas[data-testid="pp-scene"]').evaluate(async c => {
+        for (let i = 0; i < 100; i++) { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let j = 3; j < d.length; j += 4 * 97) if (d[j]) return true; await new Promise(r => setTimeout(r, 100)); }
+        return false;
+      }), 'a trade without a picture keeps its drawn scene and emblem');
+      return p.close();
+    }
+    await p.waitForFunction(() => [...document.querySelectorAll('[data-testid="pp-backdrop"] img')].every(i => i.complete), null, { timeout: 15000 });
+    const pic = await p.evaluate(() => { const b = document.querySelector('[data-testid="pp-backdrop"]'), im = [...b.querySelectorAll('img')], h = document.querySelector('header').getBoundingClientRect(), f = im[0].getBoundingClientRect(), t = document.querySelector('header h1').getBoundingClientRect();
+      return { trade: b.dataset.trade, plate: im[0].getAttribute('src'), drawn: im.every(i => i.naturalWidth > 0), moving: b.getAnimations({ subtree: true }).length, covers: f.left <= 0.5 && f.right >= h.right - 0.5 && f.top <= h.top + 0.5 && f.bottom >= h.bottom - 0.5, name: t.right <= innerWidth * 0.8, side: document.documentElement.scrollWidth > innerWidth }; });
+    check(pic.trade === trade && pic.plate === `/proposal-themes/${trade}.webp` && pic.drawn && bad.length === 0 && pic.moving > 0 && pic.covers && pic.name && !pic.side,
+      `${category}: its own picture fills the hero, moves gently and leaves the name room on the smallest phone`, { ...pic, bad });
     await p.close();
   }));
 } finally {

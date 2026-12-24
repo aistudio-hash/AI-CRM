@@ -11,8 +11,8 @@ function check(ok: unknown, label: string, extra?: unknown) {
   passed++; console.log(`ok - ${label}`);
 }
 
-// the server's industries, and the two only the page knows (pageTheme)
-const presets = [...Object.keys(PROPOSAL_PRESETS), 'automobile', 'hospitality'];
+// the server's industries, and the three only the page knows (pageTheme)
+const presets = [...Object.keys(PROPOSAL_PRESETS), 'automobile', 'hospitality', 'cafe'];
 const themeOf = (p: string) => PROPOSAL_PRESETS[p] ?? { ...PROPOSAL_PRESETS.general, preset: p };
 check(presets.every(p => PALETTES[p]) && Object.keys(PALETTES).every(p => presets.includes(p)), 'every industry preset has its own palette and none is left over', { presets, palettes: Object.keys(PALETTES) });
 check(new Set(Object.values(PALETTES).map(p => p.primary)).size === presets.length && new Set(Object.values(PALETTES).map(p => p.deep.join())).size === presets.length, 'no two industries share their colours');
@@ -33,5 +33,7 @@ check(own.primary === ai.primary && own.accent === ai.accent && own.background =
 check(dress(PROPOSAL_PRESETS.jewellery).fontHeading === PROPOSAL_PRESETS.jewellery.fontHeading, 'the palette changes colours only: the fonts are the theme\'s');
 const seen = (category: string | null, name: string) => pageTheme(presetFor(category, name), { category, name }).preset;
 check(seen('Automobile', 'Velocity Motors') === 'automobile' && seen(null, 'Sai Car Care') === 'automobile' && seen('Hotel', 'The Banyan') === 'hospitality' && seen('Hospitality', 'Banyan Homestay') === 'hospitality', 'a motor business and a hotel get their own look');
-check(seen('Hotel & Restaurant', 'Sagar') === 'restaurant' && seen('Cafe', 'Villa Coffee') === 'restaurant' && seen('Jewellery', 'Motor Lane Jewels') === 'jewellery' && seen('Automation services', 'Kavya') === 'general' && seen('Hospital', 'City Care') === 'healthcare', 'an eatery, a jeweller, an automation firm and a hospital keep theirs');
+check(seen('Hotel & Restaurant', 'Sagar') === 'restaurant' && seen('Restaurant', 'Villa Grande') === 'restaurant' && seen('Jewellery', 'Motor Lane Jewels') === 'jewellery' && seen('Automation services', 'Kavya') === 'general' && seen('Hospital', 'City Care') === 'healthcare', 'an eatery, a jeweller, an automation firm and a hospital keep theirs');
+check(seen('Cafe', 'Villa Coffee') === 'cafe' && seen('Café', 'Sagar') === 'cafe' && seen('Coffee shop', 'Blue Door') === 'cafe' && seen('Restaurant', 'Brew Coffee House') === 'cafe' && seen('Cafe & Restaurant', 'Third Wave Coffee') === 'cafe', 'a cafe gets its own look, by its category or, in a shared one, by its name');
+check(seen('Cafe & Restaurant', 'Sagar') === 'restaurant' && seen('Restaurant', 'Coffee Kitchen Restaurant') === 'restaurant' && seen('Cyber cafe', 'Net Point') !== 'cafe' && seen('Bakery & Cafe', 'Oven') === 'bakery' && seen('Jewellery', 'Chai Jewels') === 'jewellery', 'a restaurant, a cyber cafe, a bakery and a jeweller are not taken for one');
 console.log(`\n${passed} PROPOSAL PALETTE CHECKS PASSED`);
