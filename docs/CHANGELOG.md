@@ -17,6 +17,8 @@ Management, attendance, notifications and mobile-first UI upgrade (Tasks 01-08).
 changed, and nothing existing was removed. It is therefore a **minor** release.
 
 ### Added
+* **Sales performance evaluation, stage 2: the calculation** (docs/SALES_PERFORMANCE.md). Migration `20270619000100_sales_performance_score.sql` (database only, read functions): the figures, targets, score out of
+  100 and rating of a Sales employee for a day, a week, a month or a range, and the list for managers with totals that count a sale once. No screen yet. Needs migration `20270618000100` first.
 * **Sales performance evaluation, stage 1: foundation** (docs/SALES_PERFORMANCE.md, plan in docs/SALES_PERFORMANCE_PLAN.md). Migration `20270618000100_sales_performance_foundation.sql` (database only):
   weekly and department targets, weights and rating limits with history, a ledger of verified and reversed sale payments with the closer and the Telecaller, and the history of lead owners. Nothing
   a user can see changes. Needs migration `20270617000100` first.

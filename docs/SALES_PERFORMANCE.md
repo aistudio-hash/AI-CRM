@@ -56,3 +56,60 @@ An upload of 2,000 leads: 2.1 to 2.4 s without the trigger, 2.1 to 2.2 s with it
 * If Accounts later moves a sale between Sales and Support (revenue attribution), a credit that is already recorded keeps its division. Stage 4 brings the correction.
 * A field Sales Executive who found a lead that a Business Associate closed gets no sale credit: the owner's decision names the closer and the Telecaller.
 * Not run: the live or the testing database.
+
+## Stage 2: the calculation (migration `20270619000100_sales_performance_score.sql`, database only)
+
+Read functions and indexes. It stores nothing, changes no existing function, and there is still no API route or screen. It needs stage 1 first and is safe to run twice.
+
+| Function | Answers |
+| --- | --- |
+| `sales_performance_get(person, kind, day, from, to)` | one person's figures, categories, score, rating, and the period before |
+| `sales_performance_list(kind, day, from, to, department, team, role, sort, page, page size)` | the people the caller may see, with totals and one line per team |
+
+`kind` is `DAY`, `WEEK` (Monday to Sunday), `MONTH` or `CUSTOM` (at most 93 days), always India time. A period in the future is refused. A period that is not over is measured up to
+today against the target up to today; `fullTarget` is the whole period's.
+
+### How each figure is counted (verified, `sales_performance_score_test.sql`)
+
+| Figure | Counted |
+| --- | --- |
+| Leads contacted | different leads, by phone number, with an answered Crocodial call to a lead, a contact, conversation or pitch written down, a completed visit or a completed demo. **By the day it was recorded**: a date typed in by hand moves nothing |
+| Successful conversations | of those, the leads with a call as long as the motivation setting asks (60 s) or a conversation, client response, visit or demo recorded |
+| Interested / not interested | of the leads contacted, what the lead says **now** |
+| Follow-ups due | planned in Crocodial or on a pitch, for a day of the period, unless the lead was won or lost before. They belong to who planned them, or to who has the lead on that day |
+| Completed / on time / overdue | done at all / done by the end of the due day / past and not done |
+| Demos | completed only with a decision maker present and nobody missing. Cancelled apart; missed = nobody came, or never closed. A Telecaller has the demos of the leads they handed over |
+| Quotations | sent once, on the day of the first sending, for the sender. A draft is not sent; a revision is no second quotation and brings its value |
+| Conversions | +1 when the first payment that stands is verified, -1 when the last one is reversed. Parts of one sale are one conversion |
+| Amounts, kept apart | quotation value, approved (sent to Accounts and not returned), verified (order value of the conversions), collected, reversed, and collected less reversed (`verifiedRevenue`, the one that is scored) |
+| Conversion rate | won, as a share of all leads assigned, contacted or won in the period |
+
+Calls are `null`, not 0, for somebody whose Crocodial data cannot be read.
+
+### Targets and score
+
+* **Targets** are built day by day: working days only, less approved leave (half a day: half), not before the person joined. A month without leave asks for exactly the monthly number.
+* **A category** gives weight x reached / target, never more than the weight and never less than 0. Pitches and quotations share their category; one of them without a target leaves it to the other.
+* **Follow-ups:** never more is asked for than was due. A Telecaller without a lead target is measured by calls against the call target.
+* **What does not apply** is left out and the rest is scaled to 100: no target, nothing due, a day off, or Crocodial not readable (`reason`). `coverage` says how many of the 100 points
+  apply; under 50 there is a number but the rating is `NOT_ENOUGH_DATA`.
+* **A daily report** measures what has a daily target by that day, and the rest, always conversions and revenue, by the month so far (`basis: MONTH_TO_DATE`). It is compared with the working day before.
+* **Both are credited, a total counts once.** The closer and the Telecaller each have the whole sale. A department's or team's total takes each sale once, by the team the two were in when the
+  payment was verified, so somebody who moves neither takes a sale away nor brings one along.
+* The weights and limits are the ones in force at the end of the period. The unrounded score decides the rating.
+
+### Who sees what
+
+The rule of the Employee Performance report (`private.perf_visible`): an employee themselves, a Team Lead their people, a Department Head the department, a CEO the departments they manage,
+HR and the Managing Director everybody. Anybody else gets "not found", also for a person who does not exist. Support, Influencer and Visit Sales are not evaluated.
+
+### Performance (measured on a scratch database, not the live one)
+
+107 people, 300,000 calls, 50,000 leads contacted and 1,000 sales in the month: the whole company's month 2.5 s, one person 0.2 to 0.3 s. Stage 3 stores closed periods, so they are not calculated again.
+
+### Known limits
+
+* Interested, not interested and the agreed amounts are read as they are now: until stage 3 stores reports, those side figures of an old month can still change. The score does not use them.
+* An event recorded late, and an approved leave or a lead contacted entered later, changes an earlier period for the same reason.
+* A payment recorded before stage 1 has the team and Telecaller of the day the stage 1 migration was run (see "What the migration fills in").
+* Not run: the live or the testing database. The Crocodial figures were tested with made-up calls.
