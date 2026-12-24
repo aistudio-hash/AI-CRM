@@ -117,7 +117,7 @@ export const SalesMotivationSettings: React.FC = () => {
   const [targets, setTargets] = useState<SalesMotivationTarget[] | null>(null);
   const [rules, setRules] = useState<SalesMotivationRule[] | null>(null);
   const [error, setError] = useState('');
-  const [form, setForm] = useState({ quietStart: '21:00', quietEnd: '09:00', dailyCap: '4', cooldownMinutes: '60', successfulCallSeconds: '60', pushEnabled: true, reminderTime: '17:30', summariesEnabled: true });
+  const [form, setForm] = useState({ quietStart: '21:00', quietEnd: '09:00', dailyCap: '4', cooldownMinutes: '60', successfulCallSeconds: '60', pushEnabled: true, reminderTime: '17:30', summariesEnabled: true, morningTime: '10:00' });
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(() => {
@@ -125,7 +125,7 @@ export const SalesMotivationSettings: React.FC = () => {
     Promise.all([salesMotivationAdminApi.settings(), salesMotivationAdminApi.targets(), salesMotivationAdminApi.rules()]).then(
       ([s, t, r]) => {
         setSettings(s); setTargets(t); setRules(r);
-        setForm({ quietStart: s.quietStart, quietEnd: s.quietEnd, dailyCap: String(s.dailyCap), cooldownMinutes: String(s.cooldownMinutes), successfulCallSeconds: String(s.successfulCallSeconds), pushEnabled: s.pushEnabled, reminderTime: s.reminderTime ?? '17:30', summariesEnabled: s.summariesEnabled ?? true });
+        setForm({ quietStart: s.quietStart, quietEnd: s.quietEnd, dailyCap: String(s.dailyCap), cooldownMinutes: String(s.cooldownMinutes), successfulCallSeconds: String(s.successfulCallSeconds), pushEnabled: s.pushEnabled, reminderTime: s.reminderTime ?? '17:30', summariesEnabled: s.summariesEnabled ?? true, morningTime: s.morningTime ?? '10:00' });
       },
       e => setError(errorMessage(e))
     );
@@ -150,7 +150,8 @@ export const SalesMotivationSettings: React.FC = () => {
         quietStart: form.quietStart, quietEnd: form.quietEnd, dailyCap: Number(form.dailyCap), cooldownMinutes: Number(form.cooldownMinutes),
         successfulCallSeconds: Number(form.successfulCallSeconds), pushEnabled: form.pushEnabled,
         // before the stage 5 migration is run the database does not know these two: send them only when it reported them
-        ...(settings?.reminderTime !== undefined ? { reminderTime: form.reminderTime, summariesEnabled: form.summariesEnabled } : {})
+        ...(settings?.reminderTime !== undefined ? { reminderTime: form.reminderTime, summariesEnabled: form.summariesEnabled } : {}),
+        ...(settings?.morningTime !== undefined ? { morningTime: form.morningTime } : {})
       });
       setSettings(s);
       toast.success('Settings saved.');
@@ -182,12 +183,15 @@ export const SalesMotivationSettings: React.FC = () => {
             <label className="text-xs text-slate-600">Notices a day, at most (1 to 20)<input type="number" min={1} max={20} className={inputCls} value={form.dailyCap} onChange={e => setForm({ ...form, dailyCap: e.target.value })} /></label>
             <label className="text-xs text-slate-600">Minutes between two notices (0 to 1440)<input type="number" min={0} max={1440} className={inputCls} value={form.cooldownMinutes} onChange={e => setForm({ ...form, cooldownMinutes: e.target.value })} /></label>
             <label className="text-xs text-slate-600">A successful call lasts at least (seconds)<input type="number" min={5} max={3600} className={inputCls} value={form.successfulCallSeconds} onChange={e => setForm({ ...form, successfulCallSeconds: e.target.value })} /></label>
+            {settings.morningTime !== undefined && (
+              <label className="text-xs text-slate-600">Morning message with today's target (06:00 to 11:30, outside the quiet hours)<input type="time" className={inputCls} value={form.morningTime} onChange={e => setForm({ ...form, morningTime: e.target.value })} /></label>
+            )}
             {settings.reminderTime !== undefined && (
               <label className="text-xs text-slate-600">Daily reminder time (India time, outside the quiet hours)<input type="time" className={inputCls} value={form.reminderTime} onChange={e => setForm({ ...form, reminderTime: e.target.value })} /></label>
             )}
             <div className="text-xs text-slate-600 space-y-2">
               {settings.summariesEnabled !== undefined && (
-                <div className="flex items-center justify-between gap-2"><span>Daily reminder, weekly and monthly summaries</span><Switch label="Reminder and summaries" checked={form.summariesEnabled} onChange={v => setForm({ ...form, summariesEnabled: v })} testId="motivation-summaries" /></div>
+                <div className="flex items-center justify-between gap-2"><span>{settings.morningTime !== undefined ? 'Morning message, daily reminder' : 'Daily reminder'}, weekly and monthly summaries</span><Switch label="Reminder and summaries" checked={form.summariesEnabled} onChange={v => setForm({ ...form, summariesEnabled: v })} testId="motivation-summaries" /></div>
               )}
               <div className="flex items-center justify-between gap-2"><span>Push notifications</span><Switch label="Push notifications" checked={form.pushEnabled} onChange={v => setForm({ ...form, pushEnabled: v })} /></div>
               <div className="flex items-center justify-between gap-2 text-slate-400"><span>E-mail notifications</span><span>Not available yet</span></div>
@@ -200,7 +204,7 @@ export const SalesMotivationSettings: React.FC = () => {
       {targets && (
         <section className="rounded-2xl border border-slate-200 bg-white p-4" aria-label="Targets">
           <h3 className="text-sm font-bold text-slate-900">Targets by role</h3>
-          <p className="text-xs text-slate-500 mt-1">A role with no target shows the number without a percentage. A new target starts today; the old one stays in the history. The Telecaller&apos;s daily call target is set in the Telecaller targets, not here.</p>
+          <p className="text-xs text-slate-500 mt-1">A role with no target shows the number without a percentage. A new target starts today; the old one stays in the history. The Telecaller&apos;s daily call target is set in the Telecaller targets, not here. The demo number here is the general one: a target set for a department, a team or a Business Associate (Telecaller Performance, Demo targets) counts first.</p>
           {(['TELECALLER', 'BUSINESS_ASSOCIATE', 'SALES_EXECUTIVE'] as SalesMotivationRole[]).map(r => (
             <div key={r} className="mt-3">
               <h4 className="text-xs font-bold uppercase tracking-wide text-slate-500">{ROLE_LABEL[r]}</h4>

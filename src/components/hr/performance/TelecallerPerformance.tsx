@@ -6,9 +6,10 @@ import { confirmAction, toast } from '../../feedback/AppFeedback';
 import { btn, ErrorBanner, inputCls, selectCls, Spinner } from '../../team-member/pipeline/shared';
 import { HrPageHeader } from '../hrUi';
 import { fmtDate, fmtDateTime, StatCard } from '../reviews/reviewUi';
+import { DemoTargetsTab } from '../../sales-motivation/DemoTargetsTab';
 import { CategoryPill, errText, pctText, ReviewPill, TelecallerProfile } from './TelecallerProfile';
 
-type Tab = 'weekly' | 'targets' | 'policy';
+type Tab = 'weekly' | 'targets' | 'demo-targets' | 'policy';
 const addDays = (iso: string, n: number) => { const d = new Date(`${iso}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 
 /** Call targets: the history of each scope, and (for the department's head, its CEO, the HR Department Head or the Super Admin) a form to set one. */
@@ -175,12 +176,13 @@ export const TelecallerPerformance: React.FC<{ title?: string }> = ({ title = 'T
         subtitle="Outgoing Crocodial calls against the daily target × working days (approved leave, holidays and weekly offs adjusted). A week becomes final once its call logs are synchronised."
         actions={<button type="button" className={btn.secondary} onClick={() => void load()} disabled={loading}><RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />Refresh</button>} />
       <div className="flex flex-wrap gap-1.5" role="tablist">
-        {([['weekly', 'Weekly performance'], ['targets', 'Targets'], ['policy', 'Review policy']] as [Tab, string][]).map(([id, label]) => (
+        {([['weekly', 'Weekly performance'], ['targets', 'Targets'], ['demo-targets', 'Demo targets'], ['policy', 'Review policy']] as [Tab, string][]).map(([id, label]) => (
           <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? btn.primary : btn.secondary} onClick={() => setTab(id)}>{label}</button>))}
       </div>
       {error && <ErrorBanner message={error} onRetry={() => void load()} />}
       {!data && !error && <Spinner label="Loading Telecaller performance…" />}
       {data && tab === 'targets' && <TargetsTab data={data} />}
+      {tab === 'demo-targets' && <DemoTargetsTab />}
       {data && tab === 'policy' && <PolicyTab />}
       {data && tab === 'weekly' && (
         <>

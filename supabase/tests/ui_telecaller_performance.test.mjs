@@ -36,6 +36,8 @@ let mode = 'hr';
 let calls = [];
 let wk;
 let plans;
+let demo;      // the demo targets the fake holds: 'off' = the migration is not run yet
+const demoList = () => ({ available: true, today: '2026-11-28', canManage: mode === 'hr', options: mode === 'hr' ? { departments: [{ id: 'd1', name: 'Wabastore' }], teams: [{ id: 'tm1', name: 'Sales A', department: 'Wabastore' }], people: [{ id: 'b1', name: 'Bela Associate', team: 'Sales A' }] } : { departments: [], teams: [], people: [] }, items: demo });
 let reports;
 function profile() {
   const self = mode === 'tc';
@@ -63,6 +65,13 @@ function api(req, res, body) {
     return ok(res, [{ id: 'g1', scopeType: body.scopeType, department: 'Wabastore', team: null, designation: null, employee: null, dailyCalls: body.dailyCalls, weeklyCalls: null,
       effectiveFrom: body.effectiveFrom, effectiveTo: null, note: null, by: 'Payal HR', at: '2026-11-28T06:00:00Z', canManage: true }]);
   }
+  if (p === '/sales-motivation/demo-targets' && req.method === 'GET') return ok(res, demo === 'off' ? { available: false, today: '', canManage: false, options: { departments: [], teams: [], people: [] }, items: [] } : demoList());
+  if (p === '/sales-motivation/demo-targets' && req.method === 'POST') {
+    if (body.dailyDemos === 99) return fail(res, 403, 'FORBIDDEN', 'Only the department\'s head, its CEO, the HR Department Head or the Super Admin set demo targets.');
+    demo = [{ id: 'dt2', scopeType: body.scopeType, name: body.scopeType === 'EMPLOYEE' ? 'Bela Associate' : 'Sales A', dailyDemos: body.dailyDemos, effectiveFrom: body.effectiveFrom, effectiveTo: null, state: 'CURRENT', note: body.note ?? null, by: 'Payal HR', at: '2026-11-28T06:00:00Z', canManage: true }, ...demo];
+    return ok(res, demoList());
+  }
+  if (p === '/sales-motivation/demo-targets/dt2/end' && req.method === 'POST') { demo = demo.filter(t => t.id !== 'dt2'); return ok(res, demoList()); }
   if (p === '/performance/weeks/w1/report') {
     if (body.outcome === 'IMPROVEMENT_PLAN' && !body.plan) return fail(res, 422, 'VALIDATION_ERROR', 'An improvement plan needs the agreed targets and the review deadline.');
     wk = { ...wk, reviewStatus: 'COMPLETED' };
@@ -164,7 +173,7 @@ try {
     await page.getByRole('button', { name: 'Close', exact: true }).click();
 
     // ---- a target
-    await page.getByRole('tab', { name: 'Targets' }).click();
+    await page.getByRole('tab', { name: 'Targets', exact: true }).click();
     await page.getByTestId('tc-targets').waitFor();
     await page.getByTestId('tc-targets').locator('select').nth(1).selectOption('d1');
     await page.getByLabel('Calls a day').fill('65');
@@ -174,6 +183,46 @@ try {
     const tg = calls.find(c => c.path === '/performance/telecallers/targets' && c.method === 'POST');
     check(tg && tg.body.scopeType === 'DEPARTMENT' && tg.body.departmentId === 'd1' && tg.body.dailyCalls === 65, `${label}: the target is sent with its scope`, tg?.body);
     await noSideways('targets');
+
+    // ---- the demo targets of Business Associates: set for a person, refused by the server, removed
+    demo = [{ id: 'dt1', scopeType: 'TEAM', name: 'Sales A', dailyDemos: 5, effectiveFrom: '2026-11-01', effectiveTo: null, state: 'CURRENT', note: null, by: 'Payal HR', at: '2026-11-01T06:00:00Z', canManage: true }];
+    await page.getByRole('tab', { name: 'Demo targets' }).click();
+    const dt = page.getByTestId('demo-targets');
+    await dt.getByText('Team: Sales A').waitFor();
+    await dt.getByRole('button', { name: 'Save demo target' }).click();
+    await page.getByText('Choose the Business Associate first.').first().waitFor();
+    await dt.locator('select').nth(1).selectOption('b1');
+    await dt.getByLabel('Demos a day').fill('0');
+    await dt.getByRole('button', { name: 'Save demo target' }).click();
+    await page.getByText('The daily target is a whole number of demos (1 to 100).').first().waitFor();
+    check(!calls.some(c => c.path === '/sales-motivation/demo-targets' && c.method === 'POST'), `${label}: an incomplete demo target is not sent`);
+    await dt.getByLabel('Demos a day').fill('4');
+    await dt.getByRole('button', { name: 'Save demo target' }).click();
+    await page.getByRole('dialog').filter({ hasText: 'Set a target of 4 demos a day?' }).getByRole('button', { name: 'Set target' }).click();
+    await dt.getByText('Business Associate: Bela Associate').waitFor();
+    const sent = calls.find(c => c.path === '/sales-motivation/demo-targets' && c.method === 'POST').body;
+    check(JSON.stringify(sent) === JSON.stringify({ scopeType: 'EMPLOYEE', dailyDemos: 4, effectiveFrom: '2026-11-28', profileId: 'b1' }), `${label}: the demo target is sent for the person, from today, with only that person's id`, sent);
+    await noSideways('demo targets');
+    await dt.locator('select').first().selectOption('TEAM');
+    await dt.locator('select').nth(1).selectOption('tm1');
+    await dt.getByLabel('Demos a day').fill('99');
+    await dt.getByRole('button', { name: 'Save demo target' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Set target' }).click();
+    await page.getByText(/Only the department's head/).first().waitFor();
+    check(calls.filter(c => c.path === '/sales-motivation/demo-targets' && c.method === 'POST').at(-1).body.teamId === 'tm1', `${label}: what the server refuses is shown with its reason`);
+    await dt.getByRole('button', { name: 'Remove the target of Bela Associate' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Remove target' }).click();
+    await dt.getByText('Business Associate: Bela Associate').waitFor({ state: 'detached' });
+    check(calls.some(c => c.path === '/sales-motivation/demo-targets/dt2/end'), `${label}: a demo target is removed after a confirmation`);
+    // a Team Lead reads only; before the migration the tab says so and the rest of the page works
+    mode = 'lead'; demo = demo.map(t => ({ ...t, canManage: false }));
+    await page.getByRole('tab', { name: 'Review policy' }).click(); await page.getByRole('tab', { name: 'Demo targets' }).click();
+    await dt.getByText('Team: Sales A').waitFor();
+    check(await dt.getByRole('button').count() === 0 && await dt.getByText('Set a demo target').count() === 0, `${label}: who may not set a target sees the list without a form or buttons`);
+    demo = 'off';
+    await page.getByRole('tab', { name: 'Review policy' }).click(); await page.getByRole('tab', { name: 'Demo targets' }).click();
+    await dt.getByText(/not set up in the database yet/).waitFor();
+    check(true, `${label}: before the migration is run the tab says so`);
 
     // ---- the Telecaller's own page
     mode = 'tc'; calls = []; wk = week({ reviewStatus: 'COMPLETED' }); reports = [{ id: 'r1', meetingId: 'm1', outcome: 'IMPROVEMENT_PLAN', fields: { hrObservations: 'Private HR note' }, actionItems: [], followUpDate: null, by: 'Payal HR', at: '2026-11-28T06:00:00Z' }];

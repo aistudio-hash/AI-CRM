@@ -13,7 +13,8 @@ import { processDeliveries } from './notificationDelivery.js';
  * notices queued: the delivery step of the reminders runs earlier in the same call, so without this the pushes would wait for the next run.
  * Each part is separate: a failure in one never stops another, and before the stage 5 migration only the first part runs.
  */
-export interface SalesMotivationSchedule { reminders: number; weekly: number; monthly: number; skipped?: string }
+/** Stage 7 (migration 20270616000100) adds the morning message to the schedule: `mornings` is 0 before it is run. */
+export interface SalesMotivationSchedule { mornings: number; reminders: number; weekly: number; monthly: number; skipped?: string }
 export interface SalesMotivationRun { telecallers: number; followUps: number; skipped?: string; schedule?: SalesMotivationSchedule; pushes?: { sent: number } }
 
 const SCHEDULE_PUSH_BUDGET_MS = 7_000;
@@ -21,10 +22,10 @@ const SCHEDULE_PUSH_LIMIT = 30;
 
 async function runSchedule(now?: Date): Promise<SalesMotivationSchedule> {
   const { data, error } = await getServiceClient().rpc('sales_motivation_schedule_run', now ? { p_now: now.toISOString() } : {});
-  if (isMissingFunction(error)) return { reminders: 0, weekly: 0, monthly: 0, skipped: 'MIGRATION_NOT_RUN' };
+  if (isMissingFunction(error)) return { mornings: 0, reminders: 0, weekly: 0, monthly: 0, skipped: 'MIGRATION_NOT_RUN' };
   if (error) throw new Error(`Sales motivation reminders could not be scheduled: ${error.message}`);
-  const r = (data ?? {}) as { reminders?: number; weekly?: number; monthly?: number; skipped?: string };
-  return { reminders: Number(r.reminders) || 0, weekly: Number(r.weekly) || 0, monthly: Number(r.monthly) || 0, ...(r.skipped ? { skipped: r.skipped } : {}) };
+  const r = (data ?? {}) as { mornings?: number; reminders?: number; weekly?: number; monthly?: number; skipped?: string };
+  return { mornings: Number(r.mornings) || 0, reminders: Number(r.reminders) || 0, weekly: Number(r.weekly) || 0, monthly: Number(r.monthly) || 0, ...(r.skipped ? { skipped: r.skipped } : {}) };
 }
 
 export async function runSalesMotivation(now?: Date): Promise<SalesMotivationRun> {

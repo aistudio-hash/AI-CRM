@@ -1,5 +1,6 @@
 import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js';
 import type {
+  SalesDemoTargets,
   SalesMotivationBoard,
   SalesMotivationDeliveries,
   SalesMotivationOverview,
@@ -42,6 +43,19 @@ export class SalesMotivationAdminRepository {
   }
   async endTarget(role: string, metric: string): Promise<void> {
     await this.call<unknown>('sales_motivation_target_end', { p_role: role, p_metric: metric });
+  }
+  /** Before migration 20270616000100 is run: nothing to show, and the screen says so (the rest of the page keeps working). */
+  async demoTargets(): Promise<SalesDemoTargets> {
+    const { data, error } = await this.db.rpc('sales_motivation_demo_targets_list');
+    if (missingFunction(error)) return { available: false, today: '', canManage: false, options: { departments: [], teams: [], people: [] }, items: [] };
+    if (error) throw fromDatabaseError(error);
+    return data as SalesDemoTargets;
+  }
+  setDemoTarget(p: Record<string, unknown>): Promise<SalesDemoTargets> {
+    return this.call('sales_motivation_demo_target_set', { p });
+  }
+  endDemoTarget(id: string): Promise<SalesDemoTargets> {
+    return this.call('sales_motivation_demo_target_end', { p_id: id });
   }
   rules(): Promise<SalesMotivationRule[]> {
     return this.call('sales_motivation_rules_list');

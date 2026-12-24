@@ -11640,6 +11640,8 @@ export interface SalesMotivationSettings {
   /** Stage 5 (absent before its migration is run): when the daily reminder goes out, and the switch of the reminder and the summaries. */
   reminderTime?: string;
   summariesEnabled?: boolean;
+  /** Stage 7 (absent before its migration is run): when the morning message with today's target goes out. */
+  morningTime?: string;
   updatedAt: string;
 }
 export interface SalesMotivationTarget {
@@ -11650,6 +11652,28 @@ export interface SalesMotivationTarget {
   monthlyValue: number | null;
   effectiveFrom: string;
   effectiveTo: string | null;
+}
+/** Stage 7 (20270616000100): the demo targets of Business Associates for a department, a team or one person, as the call targets of the Telecallers. */
+export interface SalesDemoTarget {
+  id: string;
+  scopeType: 'DEPARTMENT' | 'TEAM' | 'EMPLOYEE';
+  name: string | null;
+  dailyDemos: number;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  state: 'CURRENT' | 'PLANNED' | 'ENDED';
+  note: string | null;
+  by: string | null;
+  at: string;
+  canManage: boolean;
+}
+export interface SalesDemoTargets {
+  /** false before the migration is run */
+  available: boolean;
+  today: string;
+  canManage: boolean;
+  options: { departments: { id: string; name: string }[]; teams: { id: string; name: string; department: string }[]; people: { id: string; name: string; team: string }[] };
+  items: SalesDemoTarget[];
 }
 export interface SalesMotivationRule {
   code: string;

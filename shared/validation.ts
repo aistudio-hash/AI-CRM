@@ -6675,7 +6675,9 @@ export const salesMotivationSettingsSchema = z
     successfulCallSeconds: z.number().int().min(5).max(3600),
     // stage 5: the daily reminder time and the switch of the reminder and the weekly and monthly summaries
     reminderTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a time like 17:30.'),
-    summariesEnabled: z.boolean()
+    summariesEnabled: z.boolean(),
+    // stage 7: when the morning message with today's target goes out
+    morningTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a time like 10:00.')
   })
   .partial()
   .strict()
@@ -6690,6 +6692,14 @@ export const salesMotivationTargetSchema = z
   .strict()
   .refine(v => v.dailyValue != null || v.monthlyValue != null, 'Enter a daily target, a monthly target, or both.');
 export const salesMotivationTargetEndSchema = z.object({ salesRole: z.enum(SALES_MOTIVATION_ROLES), metric: z.enum(SALES_MOTIVATION_METRICS) }).strict();
+/** Stage 7: a demo target of Business Associates. Exactly the id of the chosen scope is sent; the database checks who may set it and for whom. */
+const smDemoTarget = { dailyDemos: z.number().int('The daily target is a whole number of demos (1 to 100).').min(1, 'The daily target is at least 1 demo.').max(100, 'The daily target is at most 100 demos.'),
+  effectiveFrom: smDay, note: z.string().trim().max(500).optional() };
+export const salesDemoTargetSchema = z.discriminatedUnion('scopeType', [
+  z.object({ scopeType: z.literal('DEPARTMENT'), departmentId: z.string().uuid('Choose a department from the list.'), ...smDemoTarget }).strict(),
+  z.object({ scopeType: z.literal('TEAM'), teamId: z.string().uuid('Choose a team from the list.'), ...smDemoTarget }).strict(),
+  z.object({ scopeType: z.literal('EMPLOYEE'), profileId: z.string().uuid('Choose a Business Associate from the list.'), ...smDemoTarget }).strict()
+]);
 export const salesMotivationRuleSchema = z
   .object({
     name: z.string().trim().min(2).max(120),

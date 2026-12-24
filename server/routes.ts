@@ -345,6 +345,10 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/sales-motivation/targets', handler: salesMotivation.targets },
   { method: 'POST', path: '/sales-motivation/targets', handler: salesMotivation.setTarget },
   { method: 'POST', path: '/sales-motivation/targets/end', handler: salesMotivation.endTarget },
+  // (20270616000100) demo targets of Business Associates: department head, CEO, HR leadership, Super Admin; a Team Lead reads (the database decides)
+  { method: 'GET', path: '/sales-motivation/demo-targets', handler: salesMotivation.demoTargets },
+  { method: 'POST', path: '/sales-motivation/demo-targets', handler: salesMotivation.setDemoTarget },
+  { method: 'POST', path: '/sales-motivation/demo-targets/:id/end', handler: salesMotivation.endDemoTarget },
   { method: 'GET', path: '/sales-motivation/rules', handler: salesMotivation.rules },
   { method: 'PATCH', path: '/sales-motivation/rules/:code', handler: salesMotivation.setRule },
   { method: 'GET', path: '/sales-motivation/leaderboard', handler: salesMotivation.leaderboard },
