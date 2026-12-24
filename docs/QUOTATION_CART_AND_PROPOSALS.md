@@ -518,3 +518,18 @@ One conversation per proposal (`quotation_negotiations`, `quotation_negotiation_
 * Trap (verified, scratch database): PostgreSQL creates a PL/pgSQL function without checking that its columns exist. Where `20270528000100` was never run,
   `proposal_public_answer` was created all the same and failed only for a negotiation with a price (`42703`, shown as "Something went wrong"). The
   negotiation migration repeats those `add column if not exists`.
+
+## Few words, catchy lines (24 Dec 2026)
+
+The owner's rule for the client's page: less text, more personality. Data, prices, offers and rules are unchanged; only the page's words and cards are.
+Where an earlier section describes the introduction, the research or the recommendation cards differently, this one is right.
+
+* **Hero:** Amuwa's logo, the quotation reference, the business name, its place and trade. Nothing else.
+* **Your Business at a Glance:** "What's Working" and "Room to Grow" (3 points each, 2 on a phone), "Meanwhile, Nearby" (2 competitors, 1 on a phone) and
+  "You Asked For". `brief()` in `proposalHooks.ts` shortens a saved point to about 12 of its own words when the page is drawn, never past a "but" or "unless"; the
+  full point stays saved and is the row's tooltip. Research recommendations are not listed here: they are the cards below.
+* **Your Challenges. Our Smart Solutions:** each recommended service has a hookline (5 to 12 words) and a solution line (5 to 10) from the table in
+  `proposalHooks.ts`, by service and trade. A recommendation may come from the catalogue without a researched problem, so **a hookline only asks or states
+  something generally true; it never says this business does something badly**. The researched problem is the line's tooltip. No line is used twice on a
+  page; a service without a line, or a problem without a product, shows the research's own words.
+* **A new service or trade:** add one row, or one key to a row; `proposal_hooks.test.ts` checks the lengths and that no line repeats.

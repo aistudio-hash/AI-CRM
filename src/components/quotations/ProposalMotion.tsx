@@ -321,13 +321,7 @@ export const STYLE = `
 .pp-num{padding:0 .1em;margin:0 -.1em;background:linear-gradient(transparent 58%,var(--pp-mark) 58%) no-repeat;background-size:100% 100%}
 .pp-ringhit{position:absolute;inset:-1px;border-radius:inherit;pointer-events:none;opacity:0;box-shadow:0 0 0 2px var(--pp-accent),0 0 26px 3px var(--pp-accent)}
 .pp-beam{opacity:0}
-.pp-rail{position:relative;overflow:hidden;margin:7px 0 0;border-radius:2px}
-.pp-rail::before{content:"";position:absolute;left:6px;top:7px;bottom:26px;width:1.5px;background:var(--pp-line)}
-.pp-rail::after{content:"";position:absolute;left:3px;top:0;width:8px;height:8px;border-radius:50%;background:var(--pp-accent)}
-.pp-rail>i{position:absolute;left:5.5px;top:7px;bottom:26px;width:2.5px;border-radius:2px;opacity:0;background:linear-gradient(transparent 66%,var(--pp-accent))}
-.pp-fold{display:grid;grid-template-rows:0fr;visibility:hidden}
-.pp-fold>div{overflow:hidden;min-height:0}
-.pp-fold-on{grid-template-rows:1fr;visibility:visible}
+.pp-drop{position:absolute;left:14px;bottom:-14px;z-index:1;display:grid;place-items:center;width:28px;height:28px;border:1.5px solid;border-radius:50%;overflow:hidden}
 .pp-god{position:absolute;inset:-75%;border-radius:50%;-webkit-mask-image:radial-gradient(closest-side,#000 20%,transparent 92%);mask-image:radial-gradient(closest-side,#000 20%,transparent 92%);opacity:.75}
 .pp-shock{position:absolute;inset:18%;border:3px solid;border-radius:50%;opacity:0}
 .pp-flashout{position:absolute;inset:0;z-index:20;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 30%,#fff,var(--pp-light) 45%,var(--pp-accent))}
@@ -390,10 +384,6 @@ export const STYLE = `
   .pp-tilt.pp-tilting{box-shadow:0 2px 4px rgba(0,0,0,.05),0 26px 46px -20px rgba(0,0,0,.34)}
   .pp-tilt.pp-tilting::after{opacity:1}
   .pp-magnet{transition:transform .22s cubic-bezier(.2,.8,.2,1),background-color .2s ease,color .2s ease,box-shadow .2s ease}
-  .pp-rail>i{opacity:1;animation:pp-fall 3.2s cubic-bezier(.5,0,.25,1) infinite both}
-  .pp-fold{transition:grid-template-rows .38s cubic-bezier(.2,.8,.2,1),visibility .38s}
-  .pp-fold li{opacity:0;transform:translateY(8px);transition:opacity .3s ease,transform .4s cubic-bezier(.2,.8,.2,1)}
-  .pp-fold-on li{opacity:1;transform:none;transition-delay:.12s}.pp-fold-on li+li{transition-delay:.18s}.pp-fold-on li+li+li{transition-delay:.24s}
   .pp-landed{animation:pp-land .6s .3s cubic-bezier(.16,1,.3,1) both}
   .pp-em-l{stroke-dasharray:1;stroke-dashoffset:1;animation:pp-draw 1.1s cubic-bezier(.6,0,.2,1) forwards}
   .pp-em-turn{animation:pp-turn 14s linear infinite}.pp-em-turnback{animation:pp-turn 9.6s linear infinite reverse}
@@ -426,6 +416,7 @@ export const STYLE = `
   .pp-panel,.pp-fill{animation:pp-flowbg 7s ease-in-out infinite alternate}
   .pp-dg-in{animation:pp-dg .72s cubic-bezier(.2,1,.3,1) both}
   .pp-dg-in::before{content:attr(data-old);content:attr(data-old) / "";position:absolute;left:0;right:0;bottom:100%;text-align:center}
+  .pp-drop svg{animation:pp-drop 2.6s cubic-bezier(.5,0,.25,1) infinite both}
   .pp-beam{stroke-dasharray:.34 1;opacity:1;animation:pp-beam 3.2s cubic-bezier(.5,0,.25,1) infinite both}
   .pp-ringhit{animation:pp-ringhit .95s .62s cubic-bezier(.16,1,.3,1) both}
   .pp-added{position:relative;overflow:hidden}
@@ -487,10 +478,10 @@ export const STYLE = `
 @keyframes pp-orbit{to{--pp-a:360deg}}
 @keyframes pp-rest{to{opacity:0}}
 @keyframes pp-dg{from{transform:translateY(100%)}to{transform:none}}
+@keyframes pp-drop{0%,72%{transform:none}84%{transform:translateY(26px)}84.1%{transform:translateY(-26px)}96%,100%{transform:none}}
 @keyframes pp-beam{0%{stroke-dashoffset:.34}62%,100%{stroke-dashoffset:-1}}
 @keyframes pp-ringhit{0%{opacity:0;transform:scale(.97)}25%{opacity:1}100%{opacity:0;transform:scale(1.07)}}
 @keyframes pp-pass{to{transform:translateX(100%)}}
-@keyframes pp-fall{0%{transform:translateY(-100%)}60%,100%{transform:translateY(100%)}}
 @keyframes pp-land{from{opacity:0;transform:translateY(-14px)}to{opacity:1;transform:none}}
 @keyframes pp-em-sway{from{transform:rotate(-4deg)}to{transform:rotate(5deg)}}
 @keyframes pp-em-rise{0%{opacity:0;transform:translateY(8px)}40%{opacity:1}100%{opacity:0;transform:translateY(-10px)}}

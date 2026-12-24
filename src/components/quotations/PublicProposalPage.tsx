@@ -1,19 +1,20 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Bot, Building2, CakeSlice, Car, ChevronDown, ConciergeBell, Cpu, Factory, Check, CheckCircle2, Clock3, Dumbbell, Gem, Gift, GraduationCap, Handshake, Lightbulb, ListChecks, Lock, Mail, MessageCircle, Phone, Plus, Shirt, ShoppingBag, Sparkles, Stethoscope, TrendingUp, Trophy, Users, UtensilsCrossed, X } from 'lucide-react';
+import { ArrowDown, ArrowUpRight, Bot, Building2, CakeSlice, Car, ConciergeBell, Cpu, Factory, Check, CheckCircle2, Clock3, Dumbbell, Gem, Gift, GraduationCap, Handshake, Lock, Mail, MessageCircle, Phone, Plus, Shirt, ShoppingBag, Sparkles, Stethoscope, TrendingUp, Users, UtensilsCrossed, X } from 'lucide-react';
 import type { ProposalOffer, ProposalTheme, PublicProposal, PublicProposalExpired } from '../../../shared/contracts';
 import { publicProposalApi } from '../../lib/api/proposals';
 import { Ambient, CineTitle, DrawnCheck, Magnet, Reveal, Roll, STYLE, Scene, Tilt, Words, deepWash, fill, loadFx, reduced } from './ProposalMotion';
 import { ProposalConversation } from './ProposalConversation';
 import { OfferSheet } from './ProposalOfferSheet';
 import { Emblem } from './ProposalEmblem';
+import { brief, hooksFor, punch } from './proposalHooks';
 import { dress, pageTheme } from './proposalPalette';
 import type { Dress } from './proposalPalette';
 import { Reviews, TrustedBrands } from './ProposalProof';
 
 /**
  * The client's web proposal (/proposal/<token>): no login, a single-scrolling sales page in the business's own industry theme (the server picks
- * the theme from the category: server/proposals/theme.ts industryTheme; proposalPalette.ts dresses it in that industry's full palette). Parts: introduction, Amuwa, the research (strengths, growth,
- * competitors, recommendations), each research challenge with its Amuwa solution (the client may add an approved package), the interactive
+ * the theme from the category: server/proposals/theme.ts industryTheme; proposalPalette.ts dresses it in that industry's full palette). Parts: introduction, Amuwa, the business at a glance
+ * (a few short points from the research), each challenge as a catchy line with its Amuwa solution (proposalHooks.ts; the client may add an approved package), the interactive
  * price, the brands Amuwa works with, the final offer, then accept or negotiate. Everything comes from the published snapshot; the server prices
  * any added service again, decides expiry and records the answer against the exact version shown.
  * The motion (the industry scenes, the living background, the title, the reveals, the flight to the cart, the offer being opened, the
@@ -127,28 +128,8 @@ const Part: React.FC<{ theme: Dress; id: string; title: string; lead?: string; c
   );
 };
 
-/** True on a screen wide enough for the research to stand side by side; on a phone it folds. */
-const useWide = () => {
-  const q = '(min-width: 768px)';
-  const [wide, setWide] = useState(() => typeof window === 'undefined' || !window.matchMedia || window.matchMedia(q).matches);
-  useEffect(() => {
-    const m = window.matchMedia?.(q);
-    if (!m) return;
-    const on = () => setWide(m.matches);
-    on(); m.addEventListener?.('change', on);
-    return () => m.removeEventListener?.('change', on);
-  }, []);
-  return wide;
-};
-
 /** "Service: detail" (how the research drafts a point) as a title and a body. */
 const split = (x: string) => { const i = x.indexOf(': '); return i > 0 && i < 80 ? { title: x.slice(0, i), body: x.slice(i + 2) } : { title: '', body: x }; };
-/** One research finding: its name and its evidence, on as few lines as it needs. */
-const Point: React.FC<{ x: string; t: Dress; evidence: (x: string) => React.ReactNode; clamp?: boolean; delay?: number }> = ({ x, t, evidence, clamp, delay }) => { const p = split(x); return (
-  <li className={`text-[13px] leading-snug${delay === undefined ? '' : ' pp-pt'}`} style={delay === undefined ? undefined : { transitionDelay: `${delay}ms` }}>
-    {p.title && <p className="font-semibold" style={{ color: t.text }}>{p.title}</p>}
-    <p className={clamp ? 'line-clamp-3' : ''} title={clamp ? p.body : undefined} style={{ color: t.muted }}>{evidence(p.body)}</p>
-  </li>); };
 const NUMBER = /(₹?\d[\d,.]*\+?%?(?:\s(?:reviews|followers|stars?|years?))?)/;
 
 /** One row of "Your challenges. Our solutions.": a research challenge (may be empty) and the Amuwa service for it. */
@@ -186,10 +167,8 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
   // (20270602000100): never hidden for want of a price
   const unpriced: Row[] = shownOffers.filter((o: ProposalOffer) => o.price === null)
     .map(o => ({ key: o.key, challenge: o.challenge, service: o.service ?? 'Amuwa service', benefit: o.benefit || o.description, plan: o.plan, price: null, gstRate: null, included: false, noProduct: o.status === 'NO_PRODUCT' }));
-  const askable = unpriced.some(o => !o.noProduct);
-  const competitors = ins.competitors ?? [];
-  // research recommendations only for services the quotation does not have yet (what is quoted is in the cart already)
-  const recommendations = (ins.recommendations ?? []).filter(x => { const n = split(x).title; const m = n.toLowerCase(); return !m || !inv.lines.some(l => l.name.toLowerCase().includes(m) || m.includes(l.name.toLowerCase())); });
+  const hooks = hooksFor([...addable, ...unpriced], t.preset);
+  const hookOf = new Map([...addable, ...unpriced].map((o, i) => [o.key, hooks[i]]));
   const answered = data.response === 'ACCEPTED';
 
   const [picked, setPicked] = useState<number[]>([]);
@@ -359,14 +338,14 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
 
   const shine = shineOf(t);
 
-  const researchCards = [
-    { title: 'Strengths', icon: Trophy, items: strengths },
-    { title: 'Growth opportunities', icon: TrendingUp, items: growth.length ? growth : found },
-    { title: 'Competitor insights', icon: Users, items: competitors },
-    { title: 'Recommendations', icon: Lightbulb, items: recommendations }
+  // at a glance: at most three short points each, in the research's own facts; the full findings stay in the CRM
+  const room = growth.length ? growth : found.length ? found : ins.recommendations ?? [];
+  const glance = [
+    { title: "What's Working", icon: Check, items: strengths, max: 3 },
+    { title: 'Room to Grow', icon: ArrowUpRight, items: room, max: 3 },
+    { title: 'Meanwhile, Nearby', icon: Users, items: ins.competitors ?? [], max: 2, named: true },
+    { title: 'You Asked For', icon: MessageCircle, items: ins.requirements ?? [], max: 3 }
   ].filter(c => c.items.length > 0);
-  const wide = useWide();
-  const [openCard, setOpenCard] = useState(0);
 
   return (
     <Shell theme={t}>
@@ -378,8 +357,7 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
           <Scene theme={t} shade="side" />
           <Wrap className="relative">
             <div className="pp-topbar flex items-center gap-2.5 border-b border-white/15 py-2">
-              <span className="h-8 w-8 shrink-0 rounded-lg bg-white p-1"><img src="/amuwa-logo.png" alt="Amuwa Corporation" width={32} height={32} className="h-full w-full object-contain" /></span>
-              <p className="min-w-0 flex-1 text-sm font-semibold leading-tight">Amuwa Corporation</p>
+              <span className="mr-auto h-10 w-10 shrink-0 rounded-lg bg-white p-0.5"><img src="/amuwa-logo.png" alt="Amuwa Corporation" width={36} height={36} className="h-full w-full object-contain" /></span>
               <p className="shrink-0 text-right text-xs leading-tight opacity-85">{data.quotationNo}{data.revision > 1 ? ` · rev. ${data.revision}` : ''}{preview ? ' · preview' : ''}</p>
             </div>
             {/* who the quotation is for, and nothing else: name, place, trade */}
@@ -398,112 +376,71 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
           </svg>
         </header>
 
-        {/* 1b. Amuwa in one breath, so the client's own research comes quickly */}
-        <section id="amuwa" aria-label="Meet Amuwa Corporation" className="py-3 sm:py-4">
-          <Wrap className="pp-reveal flex flex-col gap-2.5 md:flex-row md:items-center md:justify-between md:gap-8">
-            <h2 className="text-[17px] leading-snug sm:text-[18px] md:max-w-[22rem]" style={{ color: t.primary, ...display }}>You're in the right place. Let's make your business smarter.</h2>
-            <ul className="flex flex-wrap justify-between gap-x-2 gap-y-1 md:flex-nowrap md:gap-7">
-              {[{ icon: Bot, title: 'Automation', body: 'Replies and reminders that run themselves' },
-                { icon: MessageCircle, title: 'Engagement', body: 'Reach customers where they already are' },
-                { icon: TrendingUp, title: 'Digital growth', body: 'Be found online and sell more' }].map((x, i) => (
-                <Reveal tag="li" fx="zoom" delay={i * 90} key={x.title} className="flex items-center gap-1 min-[375px]:gap-1.5 md:items-start md:gap-2">
-                  <x.icon className="h-3.5 w-3.5 shrink-0 min-[375px]:h-4 min-[375px]:w-4 md:mt-0.5" strokeWidth={1.7} aria-hidden="true" style={{ color: t.accent }} />
-                  <div className="min-w-0"><p className="whitespace-nowrap text-[11px] font-semibold leading-tight min-[375px]:text-[13px]" style={{ color: t.primary }}>{x.title}</p><p className="mt-0.5 hidden max-w-[11rem] text-[13px] leading-snug lg:block" style={{ color: t.muted }}>{x.body}</p></div>
+        {/* 1b. Amuwa in one breath */}
+        <section id="amuwa" aria-label="Meet Amuwa Corporation" className="pb-3 pt-4 text-center sm:py-7">
+          <Wrap className="pp-reveal">
+            <h2 className="leading-tight" style={{ color: t.primary, ...display }}>
+              <span className="block text-[15px] sm:text-[17px]" style={{ color: t.muted }}><Words text="You're in the right place." delay={80} /></span>
+              <span className="mt-1 block text-[26px] sm:text-[36px]"><Words text="Meet Amuwa Corporation." delay={420} /></span>
+            </h2>
+            <Reveal fx="up" delay={820} className="mt-1.5 text-[11.5px] min-[375px]:text-xs sm:text-[15px]" style={{ color: t.muted }}>Smarter automation. Stronger connections. Effortless growth.</Reveal>
+            <ul className="mt-2.5 flex items-center justify-center sm:mt-4">
+              {[{ icon: Bot, title: 'Automate' }, { icon: MessageCircle, title: 'Connect' }, { icon: TrendingUp, title: 'Grow' }].map((x, i) => (
+                <Reveal tag="li" fx="zoom" delay={1000 + i * 180} key={x.title} className="flex items-center">
+                  {i > 0 && <svg viewBox="0 0 40 8" className="mx-2 h-2 w-6 sm:mx-4 sm:w-10" fill="none" strokeLinecap="round" aria-hidden="true"><path d="M2 4H38" stroke={t.primary} strokeOpacity=".2" strokeWidth="1.5" /><path className="pp-beam" d="M2 4H38" pathLength={1} stroke={t.accent} strokeWidth="2.4" style={{ animationDelay: `${i * 500}ms` }} /></svg>}
+                  <span className="pp-tile inline-flex items-center gap-1.5 text-sm font-semibold sm:text-[15px]" style={{ color: t.primary }}><x.icon className="h-[18px] w-[18px]" strokeWidth={1.7} aria-hidden="true" style={{ color: t.accent }} />{x.title}</span>
                 </Reveal>
               ))}
             </ul>
           </Wrap>
         </section>
 
-        {/* 3. The research: only what it verified; a card only when the research supports it */}
-        <Part theme={t} id="research" title={`What we found about ${biz.name}`} tint
-          lead={hasResearch ? 'From the research we ran on your business online.' : undefined}>
-          {hasResearch ? (<>
-            {ins.overview && researchCards.length === 0 && <p className="text-sm leading-relaxed" style={{ color: t.text }} data-testid="research-overview">{ins.overview}</p>}
-            {wide ? <div className={`grid gap-3 ${['', '', 'md:grid-cols-2', 'md:grid-cols-3', 'md:grid-cols-2 lg:grid-cols-4'][researchCards.length]}`}>
-              {researchCards.map((c, ci) => (
-                <Reveal key={c.title} fx="flip" delay={ci * 90}>
-                <Tilt max={5} className={`${cardCls} h-full p-3.5`} style={card}>
-                  <div className="pp-tile flex items-center gap-2"><c.icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.7} aria-hidden="true" style={{ color: t.accent }} /><h3 className="text-[15px] font-semibold leading-tight" style={{ color: t.primary }}>{c.title}</h3></div>
-                  <ul className="mt-2 space-y-1.5">{c.items.slice(0, 2).map((x, i) => <Point key={i} x={x} t={t} evidence={evidence} clamp delay={ci * 90 + 320 + i * 140} />)}</ul>
-                  {c.items.length > 2 && <details className="group mt-1">
-                    <summary className="inline-flex min-h-[32px] cursor-pointer list-none items-center gap-1 text-[13px] font-semibold" style={{ color: t.primary }}><span className="group-open:hidden">Show {c.items.length - 2} more</span><span className="hidden group-open:inline">Show less</span><ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" aria-hidden="true" /></summary>
-                    <ul className="mt-1 space-y-1.5">{c.items.slice(2, 6).map((x, i) => <Point key={i} x={x} t={t} evidence={evidence} />)}</ul>
-                  </details>}
-                </Tilt>
-                </Reveal>
-              ))}
-            </div> : researchCards.length > 0 && <Reveal fx="up" className={`${cardCls} overflow-hidden`} style={card}>
-              {/* a phone: one card, a line for each kind of finding with its first fact in view; a tap opens it, the others fold */}
-              {researchCards.map((c, ci) => { const on = openCard === ci; const first = split(c.items[0]); return (
-                <div key={c.title} className={ci ? 'border-t' : ''} style={{ borderColor: `${t.muted}26` }}>
-                  <h3><button type="button" aria-expanded={on} aria-controls={`pp-find-${ci}`} onClick={() => setOpenCard(on ? -1 : ci)} className="flex min-h-[48px] w-full items-center gap-2.5 px-3.5 py-2 text-left">
-                    <c.icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.7} aria-hidden="true" style={{ color: t.accent }} />
-                    <span className="min-w-0 flex-1"><span className="block text-[15px] font-semibold leading-tight" style={{ color: t.primary }}>{c.title}</span>
-                      {!on && <span className="block truncate text-[13px] font-normal leading-snug" style={{ color: t.muted }}>{first.title || first.body}{c.items.length > 1 ? `, and ${c.items.length - 1} more` : ''}</span>}</span>
-                    <ChevronDown className={`h-4 w-4 shrink-0 transition-transform duration-300 ${on ? 'rotate-180' : ''}`} aria-hidden="true" style={{ color: t.muted }} />
-                  </button></h3>
-                  <div id={`pp-find-${ci}`} className={`pp-fold${on ? ' pp-fold-on' : ''}`}><div><ul className="space-y-1.5 px-3.5 pb-3">{c.items.slice(0, 6).map((x, i) => <Point key={i} x={x} t={t} evidence={evidence} />)}</ul></div></div>
-                </div>); })}
-            </Reveal>}
-          </>) : <p className={`${cardCls} p-3.5 text-sm`} style={{ ...card, color: t.muted }}>Your detailed business review is being prepared. {a?.name ?? 'Your Business Associate'} will walk you through it on your next call.</p>}
-          {/* the centrepiece: each research challenge, an arrow, and the Amuwa solution (included, or an approved package to add) */}
+        {/* 3. The business at a glance: only what the research verified, as a few short points */}
+        <Part theme={t} id="research" title="Your Business at a Glance" tint>
+          {glance.length > 0 ? <div className={`${cardCls} grid gap-x-6 gap-y-3 p-3.5 sm:p-5 ${['', '', 'sm:grid-cols-2', 'sm:grid-cols-2 lg:grid-cols-3', 'sm:grid-cols-2 lg:grid-cols-4'][glance.length]}`} style={card}>
+            {glance.map((c, ci) => (
+              <Reveal key={c.title} fx="up" delay={ci * 120}>
+                <h3 className="text-[15px] font-semibold leading-tight sm:text-base" style={{ color: t.primary }}>{c.title}</h3>
+                <ul className="mt-1 space-y-1">{c.items.slice(0, c.max).map((x, i) => (
+                  <li key={i} title={x} className={`pp-pt items-start gap-2 text-sm leading-snug ${i > (c.named ? 0 : 1) ? 'hidden sm:flex' : 'flex'}`} style={{ color: t.text, transitionDelay: `${ci * 120 + 260 + i * 140}ms` }}>
+                    <c.icon className="mt-px h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" style={{ color: t.accent }} /><span className="min-w-0 break-words">{evidence(brief(x, c.named))}</span>
+                  </li>))}</ul>
+              </Reveal>
+            ))}
+          </div>
+            : ins.overview ? <p className="text-sm leading-relaxed" style={{ color: t.text }} title={ins.overview} data-testid="research-overview">{brief(ins.overview)}</p>
+            : <p className={`${cardCls} p-3.5 text-sm`} style={{ ...card, color: t.muted }}>Your detailed business review is being prepared. {a?.name ?? 'Your Business Associate'} will walk you through it on your next call.</p>}
+          {/* the centrepiece: a line that makes the client smile at the challenge, an arrow, and the Amuwa service for it */}
           <div id="solutions" className="scroll-mt-2 mt-5">
-            <h3 className="text-[17px] sm:text-[19px]" style={{ color: t.primary, ...display }}>Business problems. Our solutions.</h3>
-            <p className="mt-0.5 mb-3 text-[13px] leading-relaxed sm:text-sm" style={{ color: t.muted }}>
-              {(addable.length || askable) && !offers.some(o => o.challenge) ? `Suggested growth opportunities for a business like yours, outside your quotation.${addable.length ? ' Add one and it moves into your quotation.' : ` Use Request Price and ${ba} will send you the price.`}`
-                : addable.length ? 'New Amuwa services, outside your quotation, for what we found. Add one and it moves into your quotation.'
-                : askable ? `We found Amuwa services for these problems. Use Request Price and ${ba} will send you the price.`
-                : unpriced.length ? `These problems have no matching Amuwa product yet. ${ba} will talk them through with you.`
-                : hasResearch ? 'We found no additional services you need beyond your quotation. Your quotation is below.'
-                : 'Your business research is not completed yet. Your quotation and its services are below.'}</p>
-          {(available.length > 0 || unpriced.length > 0) && <ul className="space-y-3 md:space-y-2" data-testid="recommendations">
-            {[...available, ...unpriced].map((o, i) => { const c = split(o.challenge || o.benefit || ''); return (
-              <li key={o.key} className="pp-pair grid grid-cols-[14px_minmax(0,1fr)] items-stretch gap-x-2.5 md:grid-cols-[minmax(0,4fr)_72px_minmax(0,7fr)] md:items-center md:gap-x-3">
-                {/* what joins the problem to its solution: a rail down the left of a phone, a line across a wide screen, one light travelling along it */}
-                <span aria-hidden="true" className="pp-rail row-span-2 md:hidden"><i style={{ animationDelay: `${i * 380}ms` }} /></span>
-                <Reveal fx="left" className="pb-1.5 md:pb-0">
-                  <p className="text-xs" style={{ color: t.muted }}>{o.challenge ? 'Identified problem' : 'Growth opportunity'}</p>
-                  <p className="text-sm font-medium leading-snug break-words line-clamp-4">{c.title || c.body}</p>
-                </Reveal>
-                <Reveal fx="zoom" delay={160} className="hidden md:block">
-                  <svg viewBox="0 0 72 24" className="block h-6 w-full overflow-visible" fill="none" strokeLinecap="round" aria-hidden="true">
-                    <circle cx="4" cy="12" r="3" fill={t.muted} fillOpacity=".5" />
-                    <path d="M10 12H62" stroke={t.primary} strokeOpacity=".2" strokeWidth="1.5" />
-                    <path className="pp-beam" d="M10 12H62" pathLength={1} stroke={t.accent} strokeWidth="2.4" style={{ animationDelay: `${i * 380}ms` }} />
-                    <path d="M58 7l6 5l-6 5" stroke={t.accent} strokeWidth="1.8" strokeLinejoin="round" />
-                  </svg>
-                </Reveal>
-                <Reveal fx="flip" delay={240} className="col-start-2 md:col-start-auto">
-                <Tilt max={4} className={`${cardCls} flex items-center gap-3 p-3 md:px-4 md:py-2.5`} style={card}>
-                  <div className="min-w-0 flex-1 lg:flex lg:items-center lg:gap-4">
-                    <div className="min-w-0 lg:flex-1">
-                      <h4 className="text-[15px] font-semibold leading-snug" style={{ color: t.primary }}>{o.service}</h4>
-                      {o.challenge && o.benefit && <p className="text-[13px] leading-snug line-clamp-3 lg:line-clamp-2" style={{ color: t.muted }}>{o.benefit}</p>}
-                    </div>
-                    {o.price !== null ? <div className="mt-1 flex flex-wrap items-baseline gap-x-2 lg:mt-0 lg:block lg:shrink-0 lg:text-right">
-                      <p className="text-sm font-semibold tabular-nums">{money(o.price)}<span className="text-xs font-normal" style={{ color: t.muted }}>{inv.gstApplicable ? ' + GST' : ''}{o.plan ? `, ${o.plan.toLowerCase()}` : ''}</span></p>
-                      {offer && o.offerEligible && <p className="text-xs font-semibold" style={{ color: ink(t.accent, t.surface, t.primary) }}>{offer.pct}% offer applies</p>}
-                    </div> : <p className="mt-1 text-[13px] font-medium lg:mt-0 lg:shrink-0" style={{ color: t.muted }}>{o.noProduct ? `${ba} will advise you on this.` : `Price on request${o.plan ? `, ${o.plan.toLowerCase()}` : ''}`}</p>}
+            <h3 className={H2} style={{ color: t.primary, ...display }}>Your Challenges. Our Smart Solutions.</h3>
+            {addable.length + unpriced.length === 0 && <p className="mt-1 text-sm" style={{ color: t.muted }}>{hasResearch ? 'We found no additional services you need beyond your quotation.' : 'Your business research is not completed yet. Your quotation is below.'}</p>}
+          {(available.length > 0 || unpriced.length > 0) && <ul className={`mt-3 grid gap-3 sm:grid-cols-2 ${['', 'lg:grid-cols-2', 'lg:grid-cols-2', 'lg:grid-cols-3', 'lg:grid-cols-4'][available.length + unpriced.length]}`} data-testid="recommendations">
+            {[...available, ...unpriced].map((o, i) => { const h = hookOf.get(o.key)!; const [setup, joke] = punch(h.hook); return (
+              <Reveal tag="li" fx="flip" delay={i * 90} key={o.key}>
+                <Tilt max={4} className={`${cardCls} flex h-full flex-col overflow-hidden`} style={card}>
+                  <div className="relative flex flex-1 flex-col justify-center px-4 pb-5 pt-3 text-white lg:min-h-[120px]" style={{ backgroundColor: t.deep[0], backgroundImage: `${pattern(look.motif)}, ${deepWash(t)}`, backgroundSize: '32px 32px, 100% 100%, 100% 100%' }}>
+                    <p className="pp-display text-[18px] leading-[1.25] sm:text-[20px]" style={display} title={o.challenge || undefined} data-testid="hook">{setup}{joke && <> <span className="pp-pt block" style={{ color: ink(t.glow, t.deep[1], '#FFFFFF'), transitionDelay: `${i * 90 + 650}ms` }}>{joke}</span></>}</p>
+                    {offer && o.offerEligible && <p className="absolute bottom-1 right-4 text-xs font-medium">{offer.pct}% offer applies</p>}
+                    <span aria-hidden="true" className="pp-drop" style={{ background: t.surface, color: t.primary, borderColor: t.accent }}><ArrowDown className="h-4 w-4" strokeWidth={2.2} style={{ animationDelay: `${i * 300}ms` }} /></span>
                   </div>
-                  {o.price !== null ? <Magnet type="button" disabled={answered} onClick={e => add(o, e)} aria-label={`Add ${o.service}`}
-                    className="pp-add inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1 rounded-xl border px-3 text-[13px] font-semibold disabled:opacity-60" style={{ borderColor: t.primary, color: t.primary }}><Plus className="h-4 w-4" aria-hidden="true" /> Add to Cart</Magnet>
-                    : !o.noProduct && <Magnet type="button" disabled={answered || !onAnswer} onClick={() => askPrice(o)} aria-label={`Request price for ${o.service}`}
-                    className="pp-add inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-xl border px-3 text-[13px] font-semibold disabled:opacity-60" style={{ borderColor: t.primary, color: t.primary }}>Request Price</Magnet>}
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-4 pb-3 pt-4">
+                    <div className="lg:col-span-2">
+                      <h4 className="text-[15px] font-semibold leading-snug" style={{ color: t.primary }}>{o.service}</h4>
+                      {h.line && <p className="text-[13px] leading-snug" style={{ color: t.muted }}>{h.line}</p>}
+                    </div>
+                    {o.price !== null ? <p className="col-start-1 row-start-2 mt-0.5 text-[15px] font-semibold tabular-nums">{money(o.price).replace('.00', '')}<span className="text-xs font-normal" style={{ color: t.muted }}>{inv.gstApplicable ? ' + GST' : ''}{o.plan ? `, ${o.plan.toLowerCase()}` : ''}</span></p>
+                      : o.noProduct && <p className="col-start-1 row-start-2 mt-0.5 text-[13px] font-medium" style={{ color: t.muted }}>{ba} will advise you on this.</p>}
+                    {o.price !== null ? <Magnet type="button" disabled={answered} onClick={e => add(o, e)} aria-label={`Add ${o.service}`}
+                      className="pp-add col-start-2 row-span-2 row-start-1 inline-flex min-h-[44px] items-center justify-center gap-1 rounded-xl border px-4 text-sm font-semibold disabled:opacity-60 lg:row-span-1 lg:row-start-2 lg:mt-2" style={{ borderColor: t.primary, color: t.primary }}><Plus className="h-4 w-4" aria-hidden="true" /> Add</Magnet>
+                      : !o.noProduct && <Magnet type="button" disabled={answered || !onAnswer} onClick={() => askPrice(o)} aria-label={`Request price for ${o.service}`}
+                      className="pp-add col-start-2 row-span-2 row-start-1 inline-flex min-h-[44px] items-center justify-center rounded-xl border px-3 text-[13px] font-semibold disabled:opacity-60 lg:col-span-2 lg:col-start-1 lg:row-span-1 lg:row-start-2 lg:mt-2" style={{ borderColor: t.primary, color: t.primary }}>Request price</Magnet>}
+                  </div>
                 </Tilt>
-                </Reveal>
-              </li>); })}
+              </Reveal>); })}
           </ul>}
-          {addable.length > 0 && available.length === 0 && <p className={`${cardCls} px-3.5 py-2.5 text-sm`} style={{ ...card, color: t.muted }}>Every recommended service is in your quotation now. Review it below.</p>}
-          {(ins.requirements ?? []).length > 0 && (
-            <div className={`${cardCls} mt-3 p-3.5`} style={card}>
-              <p className="flex items-center gap-2 text-[15px] font-semibold" style={{ color: t.primary }}><ListChecks className="w-5 h-5" aria-hidden="true" style={{ color: t.accent }} /> What you told us you need</p>
-              <ul className="mt-1.5 space-y-0.5 text-sm list-disc pl-5" style={{ color: t.muted }}>{ins.requirements!.map((x, i) => <li key={i}>{x}</li>)}</ul>
-            </div>
-          )}
+          {addable.length > 0 && available.length === 0 && <p className={`${cardCls} mt-3 px-3.5 py-2.5 text-sm`} style={{ ...card, color: t.muted }}>Every recommended service is in your quotation now.</p>}
           </div>
         </Part>
-
 
         {/* 5 and 6. The interactive price: the Business Associate's lines are fixed ("Included"); each extra service the database recommends
             (research, companions of quoted services, the industry; priced from the catalogue) is added with + and the total updates */}
@@ -662,8 +599,8 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
 const Skeleton: React.FC = () => (
   <Shell theme={null}>
     <div role="status" aria-label="Loading your proposal" className="animate-pulse motion-reduce:animate-none">
-      <div className="h-[420px] sm:h-[480px]" style={{ backgroundColor: '#161922', backgroundImage: 'linear-gradient(115deg, #10131B, #2A3040)' }}><Wrap><div className="pt-28 space-y-4 max-w-xl"><div className="h-3 w-40 rounded bg-white/20" /><div className="h-12 w-4/5 rounded bg-white/20" /><div className="h-4 w-3/5 rounded bg-white/15" /></div></Wrap></div>
-      <Wrap className="py-16 space-y-4"><div className="h-3 w-32 rounded bg-slate-200" /><div className="h-8 w-2/3 rounded bg-slate-200" />
+      <div className="h-[158px] sm:h-[205px]" style={{ backgroundColor: '#161922', backgroundImage: 'linear-gradient(115deg, #10131B, #2A3040)' }}><Wrap><div className="max-w-xl space-y-3 pt-16"><div className="h-7 w-3/5 rounded bg-white/20" /><div className="h-4 w-2/5 rounded bg-white/15" /></div></Wrap></div>
+      <Wrap className="space-y-4 py-8"><div className="h-3 w-32 rounded bg-slate-200" /><div className="h-8 w-2/3 rounded bg-slate-200" />
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4">{[0, 1, 2].map(i => <div key={i} className="h-24 rounded-[18px] bg-slate-200/80" />)}</div></Wrap>
       <span className="sr-only">Loading your proposal…</span>
     </div>
