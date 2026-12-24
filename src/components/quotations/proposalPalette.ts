@@ -19,12 +19,14 @@ export interface Dress extends ProposalTheme {
 
 type Look = Pick<Dress, 'primary' | 'accent' | 'background' | 'surface' | 'text' | 'muted' | 'deep' | 'glow' | 'tints' | 'btn'>;
 export const PALETTES: Record<string, Look> = {
-  // champagne gold on ivory, black lacquer behind the light
-  jewellery: { primary: '#211B12', accent: '#C6A15B', background: '#FBF9F2', surface: '#FFFEFA', text: '#1C1812', muted: '#5F574A', deep: ['#0A0806', '#33270F', '#CFA962'], glow: '#F8E8C4', tints: ['#F6EACB', '#FAF3E2', '#F1E6D6'], btn: ['#211B12', '#6B5224'] },
+  // pearl white, champagne and rose gold
+  jewellery: { primary: '#4A3027', accent: '#C9977E', background: '#FCF9F6', surface: '#FFFEFC', text: '#2A1C17', muted: '#665349', deep: ['#2B1A15', '#6E4738', '#E2BBA4'], glow: '#FFEFE2', tints: ['#F6E9DF', '#FBF3EA', '#F5E6E0'], btn: ['#4A3027', '#94614C'] },
   // monochrome and beige, with a burgundy lining
   fashion: { primary: '#1C1919', accent: '#7E2438', background: '#F9F7F3', surface: '#FFFFFF', text: '#1A1717', muted: '#5C5552', deep: ['#0B0909', '#43141F', '#B9987F'], glow: '#F1E2D2', tints: ['#EFE6DA', '#F3E4E4', '#ECEAE6'], btn: ['#1C1919', '#6B1D2F'] },
-  // espresso, terracotta and warm cream
-  restaurant: { primary: '#4B2618', accent: '#C9683F', background: '#FCF7EE', surface: '#FFFDF9', text: '#2A170E', muted: '#66503F', deep: ['#150904', '#50281A', '#D57A4A'], glow: '#FFDDB0', tints: ['#F8E6CC', '#F7DFD0', '#F3EBD6'], btn: ['#4B2618', '#9E4526'] },
+  // charcoal, olive green and terracotta
+  restaurant: { primary: '#33371F', accent: '#C2603A', background: '#FBF8F1', surface: '#FFFEFA', text: '#22231A', muted: '#5C5B4B', deep: ['#141311', '#3B4022', '#B9683F'], glow: '#FFE1BE', tints: ['#EEF0DC', '#F8E6D8', '#F3EEDF'], btn: ['#2E2C27', '#5A6330'] },
+  // espresso brown, charcoal and cream
+  cafe: { primary: '#432718', accent: '#B88350', background: '#FBF7F0', surface: '#FFFDF9', text: '#2A1A11', muted: '#655142', deep: ['#15110F', '#432A1B', '#BE8E5E'], glow: '#FBE7CB', tints: ['#F4E8D8', '#F8F0E3', '#EFE4D6'], btn: ['#432718', '#7C4A2A'] },
   // raspberry, peach icing and vanilla
   bakery: { primary: '#9A2C5B', accent: '#FF9E80', background: '#FFF6F3', surface: '#FFFFFF', text: '#3A1628', muted: '#725160', deep: ['#5E1438', '#B8446F', '#FFB59E'], glow: '#FFF0D6', tints: ['#FFD9E3', '#FFE6CF', '#E9E0FB'], btn: ['#9A2C5B', '#BF3A67'] },
   // soft rose, lavender and pearl
@@ -33,16 +35,16 @@ export const PALETTES: Record<string, Look> = {
   realestate: { primary: '#14233F', accent: '#C2A067', background: '#F8F7F2', surface: '#FFFEFB', text: '#131B2A', muted: '#525B69', deep: ['#050A14', '#1A3055', '#CDAE78'], glow: '#F9E8C6', tints: ['#EFE6D2', '#DEE6F1', '#F2EDE0'], btn: ['#14233F', '#33507F'] },
   // soft teal, white and sage
   healthcare: { primary: '#17545A', accent: '#6FA893', background: '#F6FBFA', surface: '#FFFFFF', text: '#12302F', muted: '#4A635F', deep: ['#08292E', '#26696D', '#9CCDB6'], glow: '#E9FBF1', tints: ['#DDF0EE', '#E4F1E4', '#E9F5F6'], btn: ['#17545A', '#2F7470'] },
-  // navy, ivory and a quiet blue
-  education: { primary: '#1B2C59', accent: '#6C8CC8', background: '#FBFAF4', surface: '#FFFFFF', text: '#151F3B', muted: '#505A74', deep: ['#091230', '#22397A', '#86A5E0'], glow: '#F7EFD9', tints: ['#E2EAF7', '#F5EFDC', '#E9EDF5'], btn: ['#1B2C59', '#3A5798'] },
-  // charcoal, cream and muted orange
-  retail: { primary: '#35302C', accent: '#D58A50', background: '#FCF8F0', surface: '#FFFFFF', text: '#26221F', muted: '#625850', deep: ['#171310', '#4D392B', '#E3A06A'], glow: '#FFE6C8', tints: ['#F9E7D2', '#F6EEDC', '#F1EAE3'], btn: ['#35302C', '#8E4F22'] },
+  // chalkboard green, white and muted gold
+  education: { primary: '#16493B', accent: '#C6A250', background: '#F9FAF5', surface: '#FFFFFF', text: '#14302A', muted: '#4D6059', deep: ['#0A2E26', '#155141', '#7DB79F'], glow: '#F7EBC6', tints: ['#E0EFE7', '#F6EFD9', '#EAF2EC'], btn: ['#16493B', '#2B7159'] },
+  // pastel blue, ivory and a muted yellow
+  retail: { primary: '#23455F', accent: '#E0B24A', background: '#FBFAF4', surface: '#FFFFFF', text: '#1B2F3E', muted: '#50636F', deep: ['#173247', '#3B6E92', '#A8CEE5'], glow: '#FFEFC0', tints: ['#DEECF5', '#FAF1D8', '#EDF3F6'], btn: ['#23455F', '#3C6F93'] },
   // deep indigo, silver and electric blue
   technology: { primary: '#1C2060', accent: '#2F7BFF', background: '#F6F8FC', surface: '#FFFFFF', text: '#10142F', muted: '#505872', deep: ['#05071C', '#20287F', '#3E82FF'], glow: '#DCE8FF', tints: ['#DDE7FB', '#E6EAF1', '#E2E1F8'], btn: ['#1C2060', '#2456C8'] },
   // brushed steel under a sodium lamp
   manufacturing: { primary: '#1F2D3B', accent: '#EE8A1D', background: '#F4F6F8', surface: '#FFFFFF', text: '#161E27', muted: '#4C5865', deep: ['#0A0F15', '#33475A', '#9FB2C4'], glow: '#FFC67A', tints: ['#DCE4EC', '#FBE5CB', '#E4E8EE'], btn: ['#1F2D3B', '#46607A'] },
-  // charcoal and emerald
-  fitness: { primary: '#1E2B27', accent: '#1BA574', background: '#F7FAF8', surface: '#FFFFFF', text: '#15201C', muted: '#4D5D57', deep: ['#080E0C', '#134436', '#34C791'], glow: '#D9FBEA', tints: ['#DAF1E6', '#EAF0ED', '#E2F3EC'], btn: ['#1E2B27', '#0F6B4C'] },
+  // graphite, black and electric cyan
+  fitness: { primary: '#15191C', accent: '#10B4D4', background: '#F6F8F9', surface: '#FFFFFF', text: '#14191C', muted: '#4D585E', deep: ['#08090A', '#1C2C33', '#22C3E4'], glow: '#CDF5FF', tints: ['#DBF1F6', '#E9EDEF', '#E2F0F4'], btn: ['#15191C', '#0B6A80'] },
   // graphite bodywork, silver light and a dark blue
   automobile: { primary: '#1B2838', accent: '#7D92AD', background: '#F6F7F9', surface: '#FFFFFF', text: '#151B23', muted: '#4F5966', deep: ['#08090C', '#27323F', '#A8B8CA'], glow: '#EEF4FB', tints: ['#E1E7EE', '#E9EBEE', '#DDE5F1'], btn: ['#1B2430', '#2C4D80'] },
   // forest green, champagne and ivory
@@ -56,15 +58,22 @@ const rgb = (h: string) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 export const mix = (a: string, b: string, k: number) => { const [x, y] = [rgb(a), rgb(b)]; return `#${x.map((v, i) => Math.round(v + (y[i] - v) * k).toString(16).padStart(2, '0')).join('')}`; };
 
 /**
- * Two industries the server has no preset for (it sends a motor dealer the neutral look, a hotel the restaurant's, and
- * "Hospitality" the hospital's): the page recognises them
- * from the category and gives them their own dress. A category that names food keeps the restaurant look ("Hotel & Restaurant" is an eatery).
+ * Three industries the server has no preset for (it sends a motor dealer the neutral look, a hotel and a cafe the restaurant's, a "coffee shop"
+ * the shop's, and "Hospitality" the hospital's): the page recognises them from the category and gives them their own dress. A category that
+ * names food keeps the restaurant look ("Hotel & Restaurant" is an eatery). A cafe is one by its category; when that names both, or only an
+ * eatery, by its name; otherwise it stays a restaurant.
  */
 const MOTOR = /\b(auto(mobiles?|motive|s)?|cars?|bikes?|motors?|motorcycles?|vehicles?|garage|tyres?|two.?wheelers?)\b/i;
 const STAY = /\b(hotels?|resorts?|homestays?|lodges?|guest ?house|hospitality|villas?|banquets?)\b/i;
+const CAFE = /\b(caf[eé]s?|coffee|espresso|chai|tea ?(house|room|shop|stall|bar)s?)(?![a-z])/i;
+const CYBER = /\b(cyber|internet|net) ?caf/i;
+const EATERY = /restaurant|dhaba|cater|kitchen|dining|diner|hotel/i;
 export function pageTheme(t: ProposalTheme, business: { category?: string | null; name?: string | null } | null | undefined): ProposalTheme {
   const category = business?.category?.trim() ?? '';
   if (t.preset === 'healthcare' && /hospitality/i.test(category) && !/hospital(?!ity)|clinic|health|medical/i.test(category)) return { ...t, preset: 'hospitality', font: 'serif' };
+  const name = business?.name ?? '';
+  const cafe = CYBER.test(`${category} ${name}`) ? false : CAFE.test(category) ? !EATERY.test(category) || (CAFE.test(name) && !EATERY.test(name)) : t.preset === 'restaurant' && CAFE.test(name) && !EATERY.test(name);
+  if (cafe && ['restaurant', 'retail', 'general'].includes(t.preset)) return { ...t, preset: 'cafe', font: 'serif' };
   if (t.preset !== 'general' && t.preset !== 'restaurant') return t;
   const text = category && t.preset === 'restaurant' ? category : `${category} ${business?.name ?? ''}`;
   if (t.preset === 'general' && MOTOR.test(text)) return { ...t, preset: 'automobile', font: 'sans' };
