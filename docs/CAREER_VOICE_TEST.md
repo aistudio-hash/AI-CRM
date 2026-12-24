@@ -1,4 +1,4 @@
-# Voice test for telecalling (migrations 20270605000100 and 20270605000200)
+# Voice test for telecalling (migration 20270605000100)
 
 Owner decision, 22 Dec 2026 (asked in the hiring meeting): HR can ask a candidate for a short voice recording. Audio only, about one minute,
 recorded on the careers website; HR listens in the CRM and records the result.
@@ -18,10 +18,9 @@ recorded on the careers website; HR listens in the CRM and records the result.
 
 ## Data
 `public.career_voice_tests` (RLS on, no direct grants): `prompt`, `status` (`REQUESTED`, `SUBMITTED`, `PASSED`, `FAILED`, `CANCELLED`), the
-reserved upload (`upload_path`, `upload_size`, `upload_count`), the sealed recording (`storage_provider`, `storage_bucket` = `career-voice`,
-`storage_path`, `size_bytes`), `submitted_at`, `reviewed_by`, `reviewed_at`, `review_note`. Recordings live in a private bucket of their own, `career-voice` (migration 20270605000200: audio/wav only, at most 3 MB), under
-`<candidate id>/voice/sealed/`. Nothing is deleted. The first version used the resume bucket, which in Supabase Storage accepts only PDF: a test
-that already has a recording there keeps that bucket (each row records its own).
+reserved upload (`upload_path`, `upload_size`, `upload_count`), the sealed recording (`storage_provider`, `storage_bucket` = `career-resumes`,
+`storage_path`, `size_bytes`), `submitted_at`, `reviewed_by`, `reviewed_at`, `review_note`. Recordings live in the private resume bucket under
+`<candidate id>/voice/sealed/`. Nothing is deleted.
 
 ## Functions and routes
 | Who | Function | Route |
