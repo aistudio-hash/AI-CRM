@@ -152,6 +152,23 @@ Migration `20270526000100_ba_quotation_price_edit.sql` (the owner runs it by han
 * GST is a tick box in the cart; save and finalise errors appear in the cart above the buttons; the second totals block below the cart is gone for the Business Associate.
 * There is no configured quotation-validity policy in the system. The 15-day default is a decision still to be confirmed by the owner.
 
+## Compact catalogue and one action area (December 2026)
+
+Replaces the look described in "Simple catalogue"; prices, checks, permissions and the database are unchanged. Every role's editor uses it
+(`src/components/quotations/CatalogCart.tsx`, laid out by `QuotationEditor`).
+
+* **Cards:** an icon from the service's name (`serviceIcon.ts`; the catalogue holds no pictures), the name, the plans as small buttons, the price
+  of the chosen plan and Add to Cart. As many columns as fit beside the cart: three or two on a desktop, two on a tablet, one on a phone.
+  With no category chosen the services are grouped by category; each filter shows how many services it holds.
+* **Cart on a desktop (1024 px and wider):** beside the whole draft, always in view, with every action of the draft in one place: Review Proposal,
+  Save Draft, Preview, I have reviewed this draft, Generate PDF; for the Business Associate Finalise Quotation and Save Draft (and, for an old AI
+  draft, Preview and the review). The bottom bar is gone for a draft with a cart. It stays for a final quotation, somebody else's draft and an
+  editor without the catalogue.
+* **Cart below 1024 px:** a bar with the total above the tab bar (part of the page, so it never hides the last section) opens the same cart as a
+  sheet. The bar's button is Review Proposal, or Review cart for the Business Associate: finalising publishes, so it is only offered inside the cart.
+* **Totals follow every change at once**, also on a saved draft: the saved figures (the database's) are shown while the lines and the GST choice
+  are as saved, the estimate from the first change until the next save.
+
 ## Personalised proposal page (redesign, December 2026)
 
 The public proposal (`src/components/quotations/PublicProposalPage.tsx`, `ProposalView`) is laid out as a business-growth proposal in six parts:

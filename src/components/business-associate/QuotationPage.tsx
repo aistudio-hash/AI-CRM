@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, CheckCircle2, Download, Eye, FilePlus2, FileText, Globe2, Pencil, Plus, Save, Send, ShieldCheck, Sparkles, Trash2, XCircle } from 'lucide-react';
 import type { BaQuotationRow, CatalogPackage, QuotationDetail, ServicePrice } from '../../../shared/contracts';
 import { catalogApi } from '../../lib/api/proposals';
-import { CatalogCart, planText, type CartLine } from '../quotations/CatalogCart';
+import { CartBar, CartSheet, Catalogue, QuotationCart, planText, useCartBeside, type CartLine } from '../quotations/CatalogCart';
 import { ProposalPanel } from '../quotations/ProposalPanel';
 import { ProposalLinkCard } from '../quotations/ProposalLinkCard';
 import { ResearchCard } from '../quotations/ResearchCard';
@@ -172,11 +172,18 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
   const [notice, setNotice] = useState<string | null>(null);
   const [preview, setPreview] = useState(false);
   const lock = useRef(false);
+  const beside = useCartBeside();
+  const [sheet, setSheet] = useState(false);
 
   const final = !!q && q.status !== 'DRAFT';
   const priceOf = useMemo(() => new Map(prices.map(p => [p.serviceCode, p])), [prices]);
   const catalogById = useMemo(() => new Map(catalog.map(p => [p.packageId, p])), [catalog]);
   const est = useMemo(() => estimate(form, catalogById), [form, catalogById]);
+  // the saved figures are the database's; the moment a line or the GST choice changes, the estimate takes over until the next save
+  const totals = useMemo(() => {
+    const priced = (f: Form) => JSON.stringify([toBody(f).items, f.gstApplicable]);
+    return q && priced(form) === priced(toForm(q)) ? { saved: true, subtotal: q.subtotal, discount: q.discountTotal, tax: q.taxTotal, total: q.total } : { saved: false, ...est };
+  }, [q, form, est]);
 
   useEffect(() => { source.prices().then(setPrices, err => setError(errorMessage(err))); }, [source]);
   // an older database (migration not run) or a role without the price list: the cart is simply not shown
@@ -308,6 +315,45 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
   const notMine = !!q && q.isMine === false;
   const ro = !!final || busy !== null || notMine;
 
+  // ---- the cart: beside the whole draft on a desktop, in a sheet behind a bar below 1024 px, plain in the page when nothing can be changed
+  const draft = !final && !notMine;
+  const hasCart = catalog.length > 0 || !!source.proposalFirst;
+  const place = !hasCart ? 'none' : draft ? (beside ? 'side' : 'sheet') : 'page';
+  const showPreview = () => {
+    setSheet(false);
+    setPreview(true);
+    setTimeout(() => document.getElementById('quotation-preview')?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }), 60);
+  };
+  const previewButton = <button type="button" className={tcBtn.secondary} onClick={() => (preview ? setPreview(false) : showPreview())}><Eye className="w-4 h-4" aria-hidden="true" /> {preview ? 'Hide preview' : 'Preview'}</button>;
+  const saveButton = <button type="button" className={tcBtn.secondary} onClick={() => void onSave()} disabled={busy !== null}><Save className="w-4 h-4" aria-hidden="true" /> {busy === 'save' ? 'Saving…' : 'Save Draft'}</button>;
+  const reviewedButton = q && <button type="button" className={tcBtn.secondary} onClick={() => void onReview()} disabled={busy !== null || reviewed}>{reviewed ? <><CheckCircle2 className="w-4 h-4" aria-hidden="true" /> Reviewed</> : 'I have reviewed this draft'}</button>;
+  const pdfButton = <button type="button" className={hasCart ? tcBtn.secondary : tcBtn.primary} onClick={() => void onFinalize()} disabled={busy !== null || needsReview || !q || blocked}><FileText className="w-4 h-4" aria-hidden="true" /> {busy === 'final' ? 'Generating…' : 'Generate PDF'}</button>;
+  const waiting = needsReview ? `Review the AI draft before ${source.proposalFirst ? 'finalising' : 'generating the PDF'}.`
+    : blocked ? `The CEO approves the discount before ${source.proposalFirst ? 'it is finalised' : 'the PDF'}.`
+    : !q && !source.proposalFirst && form.lines.length > 0 ? 'Save the draft to generate its PDF.' : null;
+  const wideButtons = '[&>button]:w-full [&>button]:px-2';
+  const cart = place !== 'none' && (
+    <QuotationCart catalog={catalog} readOnly={!draft} disabled={busy !== null} gstApplicable={form.gstApplicable}
+      lines={form.lines.map((line, index) => ({ index, line: line as CartLine })).filter(x => x.line.packageId)} otherLines={form.lines.filter(l => !l.packageId).length}
+      totals={totals} perLine={i => est.per[i]} onChange={setLine} onRemove={i => set('lines', form.lines.filter((_, j) => j !== i))}
+      editPrice={!!source.proposalFirst} onGst={source.proposalFirst ? v => set('gstApplicable', v) : undefined} onClose={place === 'sheet' ? () => setSheet(false) : undefined}
+      actions={draft && (
+        // the one place for every action of a draft
+        <div role="group" aria-label="Quotation actions" className="space-y-2">
+          {error && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">{error}</p>}
+          {notice && !error && <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">{notice}</p>}
+          {source.proposalFirst
+            ? <button type="button" className={`${tcBtn.primary} w-full`} disabled={busy !== null || form.lines.length === 0 || needsReview} onClick={() => void onFinalise()}>{busy === 'final' ? 'Finalising…' : 'Finalise Quotation'}</button>
+            : <button type="button" className={`${tcBtn.primary} w-full`} disabled={busy !== null || form.lines.length === 0} onClick={showPreview}>Review Proposal</button>}
+          {source.proposalFirst
+            ? <div className={`grid gap-2 ${wideButtons}`}>{saveButton}{needsReview && <>{previewButton}{reviewedButton}</>}</div>
+            : <><div className={`grid grid-cols-2 gap-2 ${wideButtons}`}>{saveButton}{previewButton}</div>
+              <div className={`grid gap-2 ${wideButtons}`}>{reviewedButton}{pdfButton}</div></>}
+          {waiting && <p className="text-xs text-amber-700">{waiting}</p>}
+        </div>
+      )} />
+  );
+
   if (loading) return <Spinner label="Loading the quotation…" />;
   return (
     <div className="space-y-5">
@@ -317,8 +363,8 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
         subtitle={q ? undefined : source.proposalFirst ? 'Choose the client, add the services, set your selling prices and finalise: the proposal link is created for you.' : 'Choose the client, confirm the services and prices, then let the AI draft the text.'}
         actions={q && <DocBadge status={q.status} aiGenerated={q.aiGenerated} reviewed={q.reviewed} approval={approval} />}
       />
-      {error && !(source.proposalFirst && !final) && <ErrorBanner message={error} />}
-      {notice && <div role="status" className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium">{notice}</div>}
+      {error && !(hasCart && draft) && <ErrorBanner message={error} />}
+      {notice && !(hasCart && draft) && <div role="status" className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium">{notice}</div>}
       {final && <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-sm">This quotation is final and cannot be changed. To change it, create a new revision; this one is kept.{q?.sentAt ? ` Sent to ${q.sentTo ?? 'the client'} on ${dateText(q.sentAt)}.` : ''}</div>}
       {q && q.status === 'DRAFT' && (q.approvalRequired ?? q.needsApproval) && (
         <div data-testid="quote-approval" className={`p-3 rounded-xl border text-sm ${q.approvalStatus === 'APPROVED' ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : q.approvalStatus === 'REJECTED' ? 'bg-rose-50 border-rose-200 text-rose-900' : 'bg-amber-50 border-amber-200 text-amber-900'}`}>
@@ -341,6 +387,9 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
         </div>
       )}
 
+      {/* a draft keeps its cart, total and actions in view beside every section */}
+      <div className={place === 'side' ? 'grid grid-cols-[minmax(0,1fr)_320px] items-start gap-5 xl:grid-cols-[minmax(0,1fr)_340px]' : ''}>
+      <div className="min-w-0 space-y-5">
       <Section title="Client">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <Field label="Select client" htmlFor="qt-client" required>
@@ -354,7 +403,7 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
           {contact && (
             <dl className="grid grid-cols-2 gap-3 text-sm">
               <div><dt className="text-xs font-medium text-slate-500">Company</dt><dd>{contact.company || '-'}</dd></div>
-              <div><dt className="text-xs font-medium text-slate-500">Contact</dt><dd>{contact.phone || '-'}{contact.email ? ` · ${contact.email}` : ''}</dd></div>
+              <div className="min-w-0"><dt className="text-xs font-medium text-slate-500">Contact</dt><dd className="[overflow-wrap:anywhere]">{contact.phone || '-'}{contact.email ? ` · ${contact.email}` : ''}</dd></div>
               {contact.context ? contact.context.map(r => (
                 <div key={r.label} className="col-span-2 sm:col-span-1"><dt className="text-xs font-medium text-slate-500">{r.label}</dt>
                   <dd className="break-words">{r.href ? <a href={r.href} target="_blank" rel="noopener noreferrer" className="text-blue-700 underline">{r.value}</a> : r.value}</dd></div>
@@ -369,16 +418,11 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
 
       <Section title="Services and pricing" hint={source.proposalFirst ? 'Standard prices come from the pricing sheet. Set your own selling price in the cart.' : 'Prices start from the approved price list. A price that differs, or a service with no approved price, is flagged for review.'}>
         {prices.length > 0 && prices.every(p => !p.priced) && <p className="mb-3 text-sm text-amber-700">No approved prices have been set up yet. Ask your Department Head to add them; prices you type are flagged.</p>}
-        {(catalog.length > 0 || source.proposalFirst) && (
+        {hasCart && (
           <div className="mb-4">
-            <CatalogCart catalog={catalog} readOnly={ro} gstApplicable={form.gstApplicable}
-              lines={form.lines.map((line, index) => ({ index, line: line as CartLine })).filter(x => x.line.packageId)}
-              totals={q && !busy ? { subtotal: q.subtotal, discount: q.discountTotal, tax: q.taxTotal, total: q.total } : est}
-              perLine={i => est.per[i]} onAdd={addPackage} onChange={(i, patch) => setLine(i, patch.packageId ? { ...patch, unitPrice: catalogById.get(patch.packageId)?.price?.toString() ?? '' } : patch)}
-              onRemove={i => set('lines', form.lines.filter((_, j) => j !== i))}
-              onSaveDraft={notMine ? undefined : () => void onSave()} onReview={source.proposalFirst && !notMine ? () => void onFinalise() : () => setPreview(true)} busy={busy !== null} editPrice={!!source.proposalFirst} error={source.proposalFirst ? error : null} onGst={source.proposalFirst ? v => set('gstApplicable', v) : undefined}
-              reviewLabel={source.proposalFirst ? (busy === 'final' ? 'Finalising…' : 'Finalise Quotation') : 'Review Proposal'}
-              emptyNote={catalogError ? `The price list could not be loaded: ${catalogError}` : 'The company price list is not available on this server yet. It is installed centrally for every Business Associate; refresh the page in a moment, and if it stays empty, tell the CRM administrator.'} />
+            {draft && <Catalogue catalog={catalog} lines={form.lines.map((line, index) => ({ index, line: line as CartLine })).filter(x => x.line.packageId)} disabled={busy !== null} onAdd={addPackage} editPrice={!!source.proposalFirst}
+              emptyNote={catalogError ? `The price list could not be loaded: ${catalogError}` : 'The company price list is not available on this server yet. It is installed centrally for every Business Associate; refresh the page in a moment, and if it stays empty, tell the CRM administrator.'} />}
+            {place === 'page' && <div className="flex max-w-xl overflow-hidden rounded-xl border border-slate-200">{cart}</div>}
             {form.lines.some(l => !l.packageId) && <p className="mt-3 text-xs font-semibold text-slate-500">Price-list services</p>}
           </div>
         )}
@@ -423,12 +467,12 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
           {!source.proposalFirst && <label className="flex items-center gap-2 text-sm text-slate-700 pt-1"><input type="checkbox" className="rounded border-slate-300" disabled={ro} checked={form.gstApplicable} onChange={e => set('gstApplicable', e.target.checked)} /> GST applies to this quotation (no tax is added unless you tick this)</label>}
         </div>
         {flags.length > 0 && <ul className="mt-3 space-y-1" aria-label="Price review">{flags.map((f, i) => <li key={i} className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-1.5">{f.message}</li>)}</ul>}
-        {!(source.proposalFirst && !form.lines.some(l => !l.packageId)) && <dl className={`mt-4 ml-auto max-w-xs space-y-1 text-sm ${(catalog.length > 0 || source.proposalFirst) && !form.lines.some(l => !l.packageId) ? 'sr-only' : ''}`} data-testid="quote-totals">
-          <div className="flex justify-between"><dt className="text-slate-500">Subtotal</dt><dd>{inr(q && !busy ? q.subtotal : est.subtotal)}</dd></div>
-          {(q ? q.discountTotal : est.discount) > 0 && <div className="flex justify-between"><dt className="text-slate-500">Discount</dt><dd>- {inr(q ? q.discountTotal : est.discount)}</dd></div>}
-          {form.gstApplicable && <div className="flex justify-between"><dt className="text-slate-500">GST</dt><dd>{inr(q ? q.taxTotal : est.tax)}</dd></div>}
-          <div className="flex justify-between border-t border-slate-200 pt-1.5 font-extrabold text-slate-900"><dt>Total quotation value</dt><dd data-testid="quote-total">{inr(q ? q.total : est.total)}</dd></div>
-          <p className="text-[11px] text-slate-400 text-right">{q ? 'Calculated by the system when you save.' : 'Estimate; the system calculates the real figures when you save.'}</p>
+        {!hasCart && <dl className="mt-4 ml-auto max-w-xs space-y-1 text-sm" data-testid="quote-totals">
+          <div className="flex justify-between"><dt className="text-slate-500">Subtotal</dt><dd>{inr(totals.subtotal)}</dd></div>
+          {totals.discount > 0 && <div className="flex justify-between"><dt className="text-slate-500">Discount</dt><dd>- {inr(totals.discount)}</dd></div>}
+          {form.gstApplicable && <div className="flex justify-between"><dt className="text-slate-500">GST</dt><dd>{inr(totals.tax)}</dd></div>}
+          <div className="flex justify-between border-t border-slate-200 pt-1.5 font-extrabold text-slate-900"><dt>Total quotation value</dt><dd data-testid="quote-total">{inr(totals.total)}</dd></div>
+          <p className="text-[11px] text-slate-500 text-right">{totals.saved ? 'Calculated by the system when you save.' : 'Estimate; the system calculates the real figures when you save.'}</p>
         </dl>}
       </Section>
 
@@ -484,24 +528,24 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
         )
         : q && q.isMine && <div id="web-proposal" className="scroll-mt-4"><ProposalPanel quotation={q} /></div>}
 
-      {preview && <QuotationPreview form={form} q={q} est={est} names={{ ...Object.fromEntries(prices.map(p => [p.serviceCode, p.name])), ...Object.fromEntries(catalog.map(p => [p.packageId, `${p.serviceName} (${p.planLabel || p.plan})`])) }} client={client ? { name: client.name, company: client.company ?? null } : null} />}
+      {preview && <QuotationPreview form={form} q={q} est={est} total={totals.total} names={{ ...Object.fromEntries(prices.map(p => [p.serviceCode, p.name])), ...Object.fromEntries(catalog.map(p => [p.packageId, `${p.serviceName} (${p.planLabel || p.plan})`])) }} client={client ? { name: client.name, company: client.company ?? null } : null} />}
 
-      {!(source.proposalFirst && !final && !needsReview) && <div className={`${source.proposalFirst && !final ? '' : 'sticky bottom-0 z-10'} -mx-4 sm:mx-0 border-t sm:border sm:rounded-2xl border-slate-200 bg-white/95 backdrop-blur p-3 flex flex-wrap items-center gap-2 shadow-sm`}>
-        {notMine && !final ? (
-          <button type="button" className={tcBtn.secondary} onClick={() => setPreview(p => !p)}><Eye className="w-4 h-4" aria-hidden="true" /> {preview ? 'Hide preview' : 'Preview'}</button>
-        ) : !final ? (
+      </div>
+      {place === 'side' && <div className="sticky top-20 flex max-h-[calc(100vh-6rem)] overflow-hidden rounded-2xl border border-slate-200 bg-white">{cart}</div>}
+      </div>
+
+      {place === 'sheet' && <CartBar count={form.lines.length} total={totals.total} message={sheet ? null : error ? { text: error, error: true } : notice ? { text: notice, error: false } : null} onOpen={() => setSheet(true)}
+        action={source.proposalFirst ? { label: 'Review cart', onClick: () => setSheet(true) } : { label: 'Review Proposal', onClick: showPreview, disabled: busy !== null || form.lines.length === 0 }} />}
+      {place === 'sheet' && sheet && <CartSheet onClose={() => setSheet(false)}>{cart}</CartSheet>}
+
+      {/* without the cart (an older price list), on somebody else's draft and once final: the actions stay in one bar above the phone's tab bar */}
+      {(!draft || !hasCart) && <div className="sticky z-10 -mx-4 sm:mx-0 border-t sm:border sm:rounded-2xl border-slate-200 bg-white p-3 flex flex-wrap items-center gap-2 shadow-sm" style={{ bottom: 'var(--tabbar-h, 0px)' }}>
+        {notMine && !final ? previewButton : !final ? (
           <>
-            {/* the BA page's Save draft is in the cart (one button, always in view) */}
-            {!source.proposalFirst && <button type="button" className={tcBtn.secondary} onClick={() => void onSave()} disabled={busy !== null}><Save className="w-4 h-4" aria-hidden="true" /> {busy === 'save' ? 'Saving…' : 'Save Draft'}</button>}
-            <button type="button" className={tcBtn.secondary} onClick={() => setPreview(p => !p)}><Eye className="w-4 h-4" aria-hidden="true" /> {preview ? 'Hide preview' : 'Preview'}</button>
-            {q && <button type="button" className={tcBtn.secondary} onClick={() => void onReview()} disabled={busy !== null || reviewed}>{reviewed ? 'Reviewed ✓' : 'I have reviewed this draft'}</button>}
+            {saveButton}{previewButton}{reviewedButton}
             <span className="flex-1" />
-            {needsReview && <span className="text-xs text-amber-700">Review the AI draft before {source.proposalFirst ? 'finalising' : 'generating the PDF'}.</span>}
-            {!needsReview && blocked && <span className="text-xs text-amber-700">The CEO approves the discount before {source.proposalFirst ? 'it is finalised' : 'the PDF'}.</span>}
-            {source.proposalFirst && flags.some(f => f.kind === 'PRICE_PENDING') && <span className="text-xs text-amber-700">Some packages need price confirmation before the quotation can be finalised and published.</span>}
-            {source.proposalFirst
-              ? <button type="button" className={tcBtn.primary} onClick={() => void onFinalize()} disabled={busy !== null || needsReview || !q || blocked || flags.some(f => f.kind === 'PRICE_PENDING')}><CheckCircle2 className="w-4 h-4" aria-hidden="true" /> {busy === 'final' ? 'Finalising…' : 'Finalise quotation'}</button>
-              : <button type="button" className={tcBtn.primary} onClick={() => void onFinalize()} disabled={busy !== null || needsReview || !q || blocked}><FileText className="w-4 h-4" aria-hidden="true" /> {busy === 'final' ? 'Generating…' : 'Generate PDF'}</button>}
+            {waiting && <span className="text-xs text-amber-700">{waiting}</span>}
+            {pdfButton}
           </>
         ) : (
           <>
@@ -522,16 +566,16 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
   );
 };
 
-const QuotationPreview: React.FC<{ form: Form; q: QuotationDetail | null; est: ReturnType<typeof estimate>; names: Record<string, string>; client: { name: string; company: string | null } | null }> = ({ form, q, est, names, client }) => (
-  <section className="rounded-2xl border-2 border-dashed border-slate-300 bg-white p-6 space-y-3" aria-label="Quotation preview">
+const QuotationPreview: React.FC<{ form: Form; q: QuotationDetail | null; est: ReturnType<typeof estimate>; total: number; names: Record<string, string>; client: { name: string; company: string | null } | null }> = ({ form, q, est, total, names, client }) => (
+  <section id="quotation-preview" className="scroll-mt-20 rounded-2xl border-2 border-dashed border-slate-300 bg-white p-4 sm:p-6 space-y-3" aria-label="Quotation preview">
     <p className="text-xs font-medium text-slate-400">Preview (draft; the PDF is made when you generate it)</p>
     <h2 className="text-xl font-extrabold text-slate-900">Quotation {q ? q.number : ''}</h2>
     {client && <p className="text-sm text-slate-600">Prepared for {client.company || client.name}</p>}
     {form.introduction && <p className="text-sm whitespace-pre-wrap">{form.introduction}</p>}
     {form.understanding && <><h3 className="font-bold text-sm">Understanding of your requirements</h3><p className="text-sm whitespace-pre-wrap">{form.understanding}</p></>}
-    <table className="w-full text-left text-sm min-w-[900px]"><thead><tr className="text-left text-xs text-slate-500"><th>Service</th><th className="text-right">Qty</th><th className="text-right">Unit price</th><th className="text-right">Total</th></tr></thead>
-      <tbody>{form.lines.map((l, i) => <tr key={i} className="border-t border-slate-100"><td className="py-1.5">{names[l.packageId] || names[l.serviceCode] || l.serviceCode}{form.serviceDescriptions[l.serviceCode] ? <div className="text-xs text-slate-500">{form.serviceDescriptions[l.serviceCode]}</div> : null}</td><td className="text-right">{l.quantity}</td><td className="text-right">{inr(Number(l.unitPrice))}</td><td className="text-right">{inr(est.per[i])}</td></tr>)}</tbody></table>
-    <p className="text-right font-bold">Total {inr(q ? q.total : est.total)}{form.gstApplicable ? ' (including GST)' : ' (GST not applied)'}</p>
+    <div className="overflow-x-auto"><table className="w-full text-left text-sm min-w-[440px]"><thead><tr className="text-left text-xs text-slate-500"><th>Service</th><th className="text-right">Qty</th><th className="text-right">Unit price</th><th className="text-right">Total</th></tr></thead>
+      <tbody>{form.lines.map((l, i) => <tr key={i} className="border-t border-slate-100"><td className="py-1.5">{names[l.packageId] || names[l.serviceCode] || l.serviceCode}{form.serviceDescriptions[l.serviceCode] ? <div className="text-xs text-slate-500">{form.serviceDescriptions[l.serviceCode]}</div> : null}</td><td className="text-right">{l.quantity}</td><td className="text-right">{inr(Number(l.unitPrice))}</td><td className="text-right">{inr(est.per[i])}</td></tr>)}</tbody></table></div>
+    <p className="text-right font-bold">Total {inr(total)}{form.gstApplicable ? ' (including GST)' : ' (GST not applied)'}</p>
     {form.paymentTerms && <p className="text-sm"><b>Payment terms:</b> {form.paymentTerms}</p>}
     {form.validityDays && <p className="text-sm"><b>Valid for:</b> {form.validityDays} days</p>}
     {form.timeline && <p className="text-sm"><b>Timeline:</b> {form.timeline}</p>}
