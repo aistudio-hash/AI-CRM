@@ -1,5 +1,5 @@
 import type {
-  InterviewProposal, RecruiterInterviewRequests, RecruiterTalentPool,
+  InterviewProposal, PartnerRequest, PartnerRequestPage, PartnerRequestStatus, RecruiterInterviewRequests, RecruiterTalentPool,
   RecruiterApplicationDetail, RecruiterApplicationPage, RecruiterCall, RecruiterCallLists, RecruiterContext, RecruiterDecisionListItem, RecruiterDecisionResult,
   RecruiterFilterOptions, RecruiterInterview, RecruiterInterviewListItem, RecruiterOverview, RecruiterPerson, RecruiterAssessmentReview, RecruiterPipeline, RecruiterQuestionSet, RecruiterReports,
   RecruiterVacancy, RecruiterVacancyDetail, VacancyStatus
@@ -49,6 +49,9 @@ export const recruiterApi = {
   // Talent pool (migration 20270504000100)
   talentPool: (q: string, page = 1, kind = '') => api.get<RecruiterTalentPool>('/recruiter/talent-pool', { ...(q ? { q } : {}), page, ...(kind ? { kind } : {}) }),
   talentResumeUrl: (fileId: string) => api.get<{ url: string }>(`/recruiter/talent-pool/resumes/${fileId}/url`),
+  // Business partner requests from the careers website (migration 20270608000200)
+  partnerRequests: (q: string, page = 1, status = '') => api.get<PartnerRequestPage>('/recruiter/partner-requests', { ...(q ? { q } : {}), page, ...(status ? { status } : {}) }),
+  updatePartnerRequest: (id: string, status: PartnerRequestStatus, note: string) => api.patch<PartnerRequest>(`/recruiter/partner-requests/${id}`, { status, note }),
   proposeInterviewTime: (applicationId: string, body: Record<string, unknown>) => api.post<InterviewProposal>(`/recruiter/applications/${applicationId}/interview-proposals`, body),
   replyInterviewProposal: (proposalId: string, body: Record<string, unknown>) => api.post<InterviewProposal>(`/recruiter/interview-proposals/${proposalId}/reply`, body),
   decisions: (view: 'READY' | 'DECIDED') => api.get<RecruiterDecisionListItem[]>('/recruiter/decisions', { view }),

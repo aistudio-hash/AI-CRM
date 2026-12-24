@@ -9761,7 +9761,15 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await api('rrcand', 'GET', '/candidate/interviews');
   check(r.status === 200 && r.json.data.some((x: any) => x.id === r.json.data.find((y: any) => y.application_id === appA)?.id && x.status === 'SCHEDULED'), 'interview times: the candidate sees the interview in their interviews', r);
   r = await api('rrcand', 'POST', propUrl, { startsAt: slot(6) });
-  check(r.status === 409, 'interview times: nothing more can be proposed while an interview is scheduled (409)', r);
+  check(r.status < 300 && r.json.data.status === 'PENDING' && r.json.data.round === 'HR', 'interview times: while an interview is booked the candidate may ask for another time', r);
+  const booked = async () => (await db.query(`select id, scheduled_at from public.career_interviews where application_id = $1 and status = 'SCHEDULED'`, [appA])).rows;
+  let still = await booked();
+  check(still.length === 1 && new Date(still[0].scheduled_at).getTime() === new Date(iv.scheduled_at).getTime(), 'interview times: the booked interview stays until HR agrees', still);
+  r = await api('rrec1', 'POST', `/recruiter/interview-proposals/${r.json.data.id}/reply`, { action: 'ACCEPT', round: 'HR', location: 'Pune office' });
+  still = await booked();
+  check(r.status < 300 && still.length === 1 && new Date(still[0].scheduled_at).getTime() === new Date(slot(6)).getTime(), 'interview times: the agreed time replaces the booked one, there is still one interview', { r, still });
+  r = await api('rrec1', 'POST', `/recruiter/applications/${appA}/interviews`, { action: 'SCHEDULE', round: 'HR', scheduledAt: slot(8), location: 'Pune office' });
+  check(r.status === 409 && /Use Reschedule/.test(r.json.error.message), 'interview times: booking the same round a second time is refused', r);
   await db.query(`delete from public.career_interview_proposals where application_id = $1`, [appA]);
   await db.query(`delete from public.career_interviews where application_id = $1`, [appA]);
   await db.query(`update public.career_applications set stage = $2 where id = $1`, [appA, origA.stage]);
@@ -20692,6 +20700,101 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     await db.query(`update public.sales_motivation_settings set enabled = false`);
     if (secretBefore === undefined) delete process.env.AUTOMATION_DISPATCH_SECRET; else process.env.AUTOMATION_DISPATCH_SECRET = secretBefore;
   }
+}
+
+// Test instructions for the candidate (migration 20270605000300): what HR writes in the question bank reaches the candidate, and nothing else does.
+{
+  const text='Read the product guide first.\nKeep a pen ready.';
+  let q=await api('hr','POST','/recruiter/question-bank',{title:'Instructions API set',durationMinutes:10,passPercent:50,description:'HR only note',instructions:text,
+    questions:[{prompt:'Pick the second option',options:['First','Second'],correct:1}]});
+  check(q.status===200,'test instructions: HR saves a question set with instructions for the candidate',q);
+  const setId=(await db.query(`select id from career_tests where title='Instructions API set' order by created_at desc limit 1`)).rows[0].id;
+  check((await api('career1','POST','/recruiter/question-bank',{title:'x',durationMinutes:10,passPercent:50,questions:[{prompt:'a',options:['b','c'],correct:0}]})).status===401,'test instructions: a candidate cannot write question sets');
+  // candidate one applies to a job of its own (candidate two is the other candidate here)
+  const pos=(await db.query(`insert into hr_positions(title,is_open) values ('Instructions Position',true) returning id`)).rows[0].id;
+  q=await api('hr','POST','/hr/recruitment/careers/postings',{position_id:pos,title:'Instructions Telecaller',description:'A telecalling opportunity for the test instructions integration test.',location:'Navi Mumbai',employment_type:'FULL_TIME',published:true,closes_at:null});
+  check(q.status===200,'test instructions: HR publishes a job',q);
+  const job=q.json.data.find((j:{title:string})=>j.title==='Instructions Telecaller').id;
+  q=await api('career1','GET','/candidate/resumes');
+  const resume=q.json.data[0].id;
+  q=await api('career1','POST','/candidate/applications',{posting_id:job,resume_id:resume});
+  check(q.status===200,'test instructions: the candidate applied',q);
+  const app=q.json.data.id;
+  q=await api('hr','POST','/hr/recruitment/careers/invitations',{application_id:app,test_id:setId,available_until:new Date(Date.now()+3*86400000).toISOString()});
+  check(q.status===200,'test instructions: HR sends the test with three days to take it',q);
+  const attempt=q.json.data.id;
+  q=await api('career1','GET','/candidate/assessments');
+  const mine=q.status===200?q.json.data.find((a:{id:string})=>a.id===attempt):null;
+  check(!!mine && mine.instructions===text,'test instructions: the list carries what HR wrote, line break included',q);
+  check(q.json.data.some((a:{instructions?:unknown})=>a.instructions===null),'test instructions: a test without instructions says null',q);
+  check(!JSON.stringify(q.json.data).includes('HR only note') && !JSON.stringify(q.json.data).includes('"correct"'),'test instructions: the list never carries HR\'s own note or an answer key');
+  q=await api('career1','GET',`/candidate/assessments/${attempt}`);
+  check(q.status===200 && q.json.data.instructions===text && q.json.data.questions.length===0 && q.json.data.started_at===null,'test instructions: before starting the candidate reads the instructions and sees no question',q);
+  check((await api('career2','GET',`/candidate/assessments/${attempt}`)).status===404,'test instructions: another candidate cannot open the test');
+  check((await api(null,'GET','/candidate/assessments')).status===401,'test instructions: signed out is refused');
+  q=await api('career1','POST',`/candidate/assessments/${attempt}`,{action:'START'});
+  check(q.status===200 && q.json.data.questions.length===1 && q.json.data.instructions===text && !JSON.stringify(q.json.data).includes('"correct"') && !JSON.stringify(q.json.data).includes('HR only note'),
+    'test instructions: the started test still carries them, without the answer key',q);
+  q=await api('career1','POST',`/candidate/assessments/${attempt}`,{action:'SUBMIT',version:q.json.data.version,answers:{'0':1}});
+  check(q.status===200 && q.json.data.passed===true && q.json.data.instructions===text,'test instructions: the test is graded as before',q);
+}
+
+// Candidate e-mails on the 5-minute run (23 Dec 2026): the waiting ones are taken by /internal/attendance/reminders too, at most 10 a run; nothing while off.
+{
+  const keep = { secret: process.env.AUTOMATION_DISPATCH_SECRET, mode: process.env.CAREER_EMAIL_MODE };
+  process.env.AUTOMATION_DISPATCH_SECRET = 'dispatch-secret-0123456789';
+  const tick = () => fetch(`${base}/internal/attendance/reminders`, { method: 'POST', headers: { authorization: 'Bearer dispatch-secret-0123456789' } }).then(async x => ({ status: x.status, json: await x.json() }));
+  const count = async (status: string) => Number((await db.query('select count(*)::int as n from career_mail_jobs where status = $1', [status])).rows[0].n);
+  const waiting = await count('PENDING');
+  check(waiting >= 1, 'candidate e-mails every 5 minutes: fixture, at least one candidate e-mail is waiting', waiting);
+  delete process.env.CAREER_EMAIL_MODE;
+  let r = await tick();
+  check(r.status === 200 && r.json.data.careerMail.mode === 'off' && (await count('PENDING')) === waiting, 'candidate e-mails every 5 minutes: while off the run takes nothing', r.json.data.careerMail);
+  process.env.CAREER_EMAIL_MODE = 'dry_run';
+  const dry = await count('DRY_RUN');
+  r = await tick();
+  const took = Math.min(waiting, 10);
+  check(r.status === 200 && r.json.data.careerMail.mode === 'dry_run' && r.json.data.careerMail.prepared === took, 'candidate e-mails every 5 minutes: the run takes the waiting ones, at most 10', r.json.data.careerMail);
+  check((await count('PENDING')) === waiting - took && (await count('DRY_RUN')) === dry + took, 'candidate e-mails every 5 minutes: each is taken once (dry run: prepared, not sent)');
+  r = await tick();
+  check(r.status === 200 && r.json.data.careerMail.prepared === Math.min(waiting - took, 10), 'candidate e-mails every 5 minutes: the next run takes only what is still waiting', r.json.data.careerMail);
+  check((await fetch(`${base}/internal/attendance/reminders`, { method: 'POST' })).status === 401, 'candidate e-mails every 5 minutes: the run still needs its secret');
+  if (keep.mode === undefined) delete process.env.CAREER_EMAIL_MODE; else process.env.CAREER_EMAIL_MODE = keep.mode;
+  if (keep.secret === undefined) delete process.env.AUTOMATION_DISPATCH_SECRET; else process.env.AUTOMATION_DISPATCH_SECRET = keep.secret;
+}
+
+// Business partner requests (migration 20270608000200): the website's form without a login -> the HR Assistant's list; limits; who is refused.
+{
+  const SECRET = 'portal-forward-secret-for-api-tests-0123456789';
+  const keepSecret = process.env.PORTAL_FORWARD_SECRET;
+  process.env.PORTAL_FORWARD_SECRET = SECRET;
+  const signedFor = (ip: string) => {
+    const ts = Math.floor(Date.now() / 1000);
+    return { 'x-portal-client-ip': ip, 'x-portal-client-ts': String(ts), 'x-portal-client-sig': crypto.createHmac('sha256', SECRET).update(`${ip}.${ts}`).digest('hex') };
+  };
+  const send = (body: unknown, ip = '203.0.113.211') => fetch(`${base}/partner-requests`, { method: 'POST', headers: { 'content-type': 'application/json', ...signedFor(ip) }, body: JSON.stringify(body) }).then(async x => ({ status: x.status, json: await x.json() }));
+  const good = { name: 'Partner Test', mobile: '9876501234', email: 'partner.test@example.com', city: 'Pune', who: 'AGENCY', way: 'REFER' };
+  let q = await send(good);
+  check(q.status === 201 && JSON.stringify(q.json.data) === '{"received":true}', 'partner requests: a visitor without an account sends one, and learns nothing but that it was received', q);
+  q = await send(good);
+  check(q.status === 201 && Number((await db.query(`select count(*)::int as n from partner_requests where mobile='9876501234'`)).rows[0].n) === 1, 'partner requests: a double click is one request', q);
+  // without the e-mail: one address may be used 3 times a day, and that limit answers first
+  check((await send({ ...good, email: null, mobile: '12345' })).status === 422, 'partner requests: a mobile number that is not real is refused');
+  check((await send({ ...good, email: null, status: 'AGREED' })).status === 422, 'partner requests: no field beyond the form is accepted');
+  q = await api('rasst', 'GET', '/recruiter/partner-requests?status=NEW&q=partner%20test');
+  const row = q.json.data?.items?.[0];
+  check(q.status === 200 && q.json.data.total === 1 && row.mobile === '9876501234' && row.city === 'Pune' && q.json.data.counts.NEW === 1, 'partner requests: the HR Assistant sees it', q);
+  check(Number((await db.query(`select count(*)::int as n from notifications where type='PARTNER_REQUEST_NEW' and entity_id=$1`, [row.id])).rows[0].n) >= 1, 'partner requests: HR was notified');
+  for (const who of ['rrec1', 'a']) check((await api(who, 'GET', '/recruiter/partner-requests')).status === 403, `partner requests: ${who} is refused`);
+  check((await api('career1', 'GET', '/recruiter/partner-requests')).status === 401 && (await api(null, 'GET', '/recruiter/partner-requests')).status === 401, 'partner requests: candidates and signed-out visitors cannot read them');
+  check((await api('rrec1', 'PATCH', `/recruiter/partner-requests/${row.id}`, { status: 'CLOSED' })).status === 403, 'partner requests: an HR Recruiter cannot change one');
+  check((await api('rasst', 'PATCH', `/recruiter/partner-requests/${row.id}`, { status: 'PAID' })).status === 422, 'partner requests: an unknown status is refused');
+  q = await api('rasst', 'PATCH', `/recruiter/partner-requests/${row.id}`, { status: 'CALLED', note: 'Call again on Monday' });
+  check(q.status === 200 && q.json.data.status === 'CALLED' && q.json.data.note === 'Call again on Monday' && !!q.json.data.handledBy, 'partner requests: the HR Assistant records the call', q);
+  let last = 0;
+  for (let i = 0; i < 6; i++) last = (await send({ name: 'Flood Test', mobile: `98765012${40 + i}` }, '203.0.113.212')).status;
+  check(last === 429, 'partner requests: one address is limited to 5 an hour', last);
+  if (keepSecret === undefined) delete process.env.PORTAL_FORWARD_SECRET; else process.env.PORTAL_FORWARD_SECRET = keepSecret;
 }
 
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);

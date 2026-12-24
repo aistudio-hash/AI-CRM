@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, BarChart3, Bell, Briefcase, CalendarClock, ClipboardCheck, LayoutDashboard, Phone, Scale, Settings, UserSearch, Users, Workflow } from 'lucide-react';
+import { ArrowLeft, BarChart3, Bell, Briefcase, CalendarClock, ClipboardCheck, Handshake, LayoutDashboard, Phone, Scale, Settings, UserSearch, Users, Workflow } from 'lucide-react';
 import { CHAT_NAV, ChatRoute, useChatNavBadge } from '../chat/ChatRoute';
 import { useOpenChatRequest } from '../chat/chatEvents';
 import { useAuth } from '../../context/AuthContext';
@@ -17,6 +17,7 @@ import { Calls } from './Calls';
 import { Decisions } from './Decisions';
 import { Interviews } from './Interviews';
 import { Overview } from './Overview';
+import { PartnerRequests } from './PartnerRequests';
 import { Pipeline } from './Pipeline';
 import { Reports } from './Reports';
 import { TalentPool } from './TalentPool';
@@ -24,7 +25,7 @@ import { Vacancies } from './Vacancies';
 import { useLoad } from './ui';
 import { RECRUITER_PHONE_TABS } from './recruiterNav';
 
-export type RecruiterPage = 'dashboard' | 'vacancies' | 'applications' | 'pipeline' | 'calls' | 'interviews' | 'assessments' | 'decisions' | 'talent' | 'reports' | 'settings' | 'chat' | 'notifications';
+export type RecruiterPage = 'dashboard' | 'vacancies' | 'applications' | 'pipeline' | 'calls' | 'interviews' | 'assessments' | 'decisions' | 'talent' | 'partners' | 'reports' | 'settings' | 'chat' | 'notifications';
 export interface RecruiterTarget { applicationId?: string; vacancyId?: string; stage?: RecruiterQuery['stage'] }
 export type RecruiterGo = (page: RecruiterPage, target?: RecruiterTarget) => void;
 
@@ -42,6 +43,8 @@ const NAV: { id: RecruiterPage; label: string; icon: React.ElementType; segment:
   { id: 'assessments', label: 'Assessment & Test Results', icon: ClipboardCheck, segment: 'assessments' },
   { id: 'decisions', label: 'Selection & Rejection', icon: Scale, segment: 'selection' },
   { id: 'talent', label: 'Talent Pool', icon: UserSearch, segment: 'talent-pool' },
+  // HR Assistants, the HR head and the Super Admin only (the database refuses an HR Recruiter)
+  { id: 'partners', label: 'Partner Requests', icon: Handshake, segment: 'partner-requests' },
   { id: 'reports', label: 'Recruitment Reports', icon: BarChart3, segment: 'reports' },
   { id: 'settings', label: 'Settings', icon: Settings, segment: 'settings' },
   // the company Chat (the same conversations as every other dashboard) and the notifications page
@@ -51,7 +54,7 @@ const NAV: { id: RecruiterPage; label: string; icon: React.ElementType; segment:
 /** Work = the day's work (the overview, calls and follow-ups, the interview schedule); Recruitment = vacancies and candidates; Management. */
 const RECRUITER_SECTIONS: { label: string; ids: RecruiterPage[]; collapsible: boolean }[] = [
   { label: 'Work', ids: ['dashboard', 'calls', 'interviews'], collapsible: true },
-  { label: 'Recruitment', ids: ['vacancies', 'applications', 'pipeline', 'assessments', 'decisions', 'talent'], collapsible: true },
+  { label: 'Recruitment', ids: ['vacancies', 'applications', 'pipeline', 'assessments', 'decisions', 'talent', 'partners'], collapsible: true },
   { label: 'Management', ids: ['reports', 'settings'], collapsible: true },
   { label: 'Communication', ids: ['chat', 'notifications'], collapsible: true }
 ];
@@ -106,7 +109,7 @@ export const RecruiterDashboard: React.FC<{ /** The HR Assistant's way back to t
   // a notification about a chat message (or any "open chat" request) opens the Chat page
   useOpenChatRequest(useCallback(() => go('chat'), [go]));
   const badgeOf = (id: RecruiterPage) => (id === 'applications' && c?.newApplications ? c.newApplications : id === 'chat' && chatUnread ? chatUnread : undefined);
-  const items = NAV.map(n => ({ id: n.id, label: n.label, icon: n.icon, badge: badgeOf(n.id), count: undefined }));
+  const items = NAV.filter(n => n.id !== 'partners' || c?.isLeadership).map(n => ({ id: n.id, label: n.label, icon: n.icon, badge: badgeOf(n.id), count: undefined }));
   const groups = groupNavItems(items, RECRUITER_SECTIONS);
 
   return (
@@ -153,6 +156,7 @@ export const RecruiterDashboard: React.FC<{ /** The HR Assistant's way back to t
             {route.page === 'assessments' && <Assessments ctx={c} go={go} />}
             {route.page === 'decisions' && <Decisions ctx={c} go={go} onChanged={ctx.reload} />}
             {route.page === 'talent' && <TalentPool />}
+            {route.page === 'partners' && <PartnerRequests />}
             {route.page === 'reports' && <Reports ctx={c} />}
             {route.page === 'settings' && <MemberSettingsDashboard currentUserId={userId} userName={displayName} />}
             {route.page === 'notifications' && <NotificationsPage />}
