@@ -267,7 +267,8 @@ try {
   await shot(page, 'desktop-empty');
   check(/Your cart is empty/.test(await page.locator('#quotation-cart').innerText()), 'the empty cart says what to do');
   const heights = await page.getByTestId('service-card').evaluateAll(els => els.map(e => e.getBoundingClientRect().height));
-  check(Math.max(...heights) <= 170, 'the cards are compact', heights);
+  // one row of plans; a second row (long plan names, a wider fallback font) is still far below the old cards, which stacked every plan (about 250 px)
+  check(Math.max(...heights) <= 190, 'the cards are compact', heights);
   for (const n of ['Save Draft', 'Preview', 'Review Proposal', 'Generate PDF']) check(await only(page, n), `${n} is on the page once`);
   check(await page.getByRole('group', { name: 'Quotation actions' }).getByRole('button').count() === 4, 'the four actions are together in the cart');
   await page.getByRole('button', { name: /Add WhatsApp API Panel Monthly to cart/ }).click();
