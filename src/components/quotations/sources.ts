@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import type { ClientDocumentUrl, QuotationDetail, ServicePrice } from '../../../shared/contracts';
+import type { BaResearchJob, BaResearchStatus, ClientDocumentUrl, QuotationDetail, ServicePrice } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
-import { businessAssociateApi, customersApi, quotationsApi, type BaQuotationBody } from '../../lib/api/endpoints';
+import { businessAssociateApi, customersApi, quotationClientsApi, quotationsApi, type BaQuotationBody } from '../../lib/api/endpoints';
 
 /** What the quotation editor shows about the client it is for. */
 export interface QuotationClient {
@@ -16,6 +16,13 @@ export interface QuotationClient {
   /** what the CRM already knows about the lead (Telecaller, Appointo, research), shown so nothing is typed twice */
   context?: { label: string; value: string; href?: string }[];
 }
+/** The client's saved business research. Only `request` starts the paid run, and only from its own button. */
+export interface ResearchAccess {
+  status(key: string): Promise<BaResearchStatus>;
+  request(key: string): Promise<BaResearchJob>;
+  /** stop a run that never answered (absent: the Business Associate does it in the research workspace) */
+  cancel?(key: string): Promise<BaResearchJob>;
+}
 export interface ClientOption { id: string; name: string; company: string | null }
 
 /**
@@ -25,8 +32,12 @@ export interface ClientOption { id: string; name: string; company: string | null
 export interface QuotationSource {
   /** the client picker: the BA's contacts, or the leads and customers the person works on (searched) */
   searchable: boolean;
-  /** the client gets a web proposal link (Business Associate), not the PDF by e-mail */
+  /** the client gets a web proposal link; the PDF is the secondary option */
   proposalFirst?: boolean;
+  /** the client's business research, shown on the quotation page of the web flow */
+  research?: ResearchAccess;
+  /** the final PDF can also be e-mailed to the client (the company's quotations) */
+  emailPdf?: boolean;
   pickerLabel: string;
   useClients(search: string): { items: ClientOption[] | null; error: string | null };
   client(key: string): Promise<QuotationClient | null>;
@@ -50,6 +61,7 @@ const when = (iso: string) => new Date(iso).toLocaleString('en-IN', { day: 'nume
 export const baQuotationSource: QuotationSource = {
   searchable: false,
   proposalFirst: true,
+  research: { status: id => businessAssociateApi.researchStatus(id), request: id => businessAssociateApi.requestResearch(id) },
   pickerLabel: 'Choose one of your contacts…',
   useClients() {
     const [items, setItems] = useState<ClientOption[] | null>(null);
@@ -119,4 +131,35 @@ export const companyQuotationSource: QuotationSource = {
   revise: id => quotationsApi.revise(id),
   finalize: id => quotationsApi.finalize(id),
   file: (id, action) => quotationsApi.file(id, action)
+};
+
+/**
+ * The same company quotation with the complete web flow: full client details, the saved business research, the cart with selling prices and the
+ * personalised proposal link. For everyone the database says may use it (quotationClientsApi.workflow): Sales Executives, Business Associates,
+ * Team Leads, Department Heads and the managers above them, each for the clients they already may quote.
+ */
+export const companyWebQuotationSource: QuotationSource = {
+  ...companyQuotationSource,
+  proposalFirst: true,
+  emailPdf: true,
+  research: { status: id => quotationClientsApi.research(id), request: id => quotationClientsApi.requestResearch(id), cancel: id => quotationClientsApi.cancelResearch(id) },
+  client: key => quotationClientsApi.get(key).then(c => {
+    const a = c.appointment;
+    const link = (u: string | null | undefined) => (u && /^https?:\/\//i.test(u) ? u : undefined);
+    const rows: { label: string; value: string; href?: string }[] = [
+      { label: 'Industry', value: c.industry ?? '' },
+      { label: 'Location', value: [c.address, c.city, c.pincode].filter(Boolean).join(', ') },
+      { label: 'Website', value: c.website ?? '', href: link(c.website) },
+      { label: 'Instagram', value: c.instagram ?? '', href: link(c.instagram) },
+      { label: 'Lead source', value: [c.leadSource, c.telecaller ? `telecaller ${c.telecaller}` : ''].filter(Boolean).join(' · ') },
+      { label: 'Appointment', value: a ? [when(a.startsAt), a.status.toLowerCase().replace(/_/g, ' '), a.with ? `with ${a.with}` : ''].filter(Boolean).join(' · ') : 'None booked', href: link(a?.meetingLink) },
+      { label: 'Interested in', value: c.services.map(s => s.name).join(', ') },
+      { label: 'Notes', value: c.notes ?? '' }
+    ];
+    // the main details are always listed, so a missing one is seen; the rest only when there is something to show
+    return {
+      name: c.name, company: c.company, phone: c.phone ?? c.whatsapp, email: c.email, details: '', requirements: c.requirements, services: c.services.map(s => s.code),
+      context: rows.map(r => (r.value ? r : { ...r, value: ['Industry', 'Location', 'Lead source'].includes(r.label) ? 'Not recorded' : '' })).filter(r => r.value)
+    };
+  })
 };

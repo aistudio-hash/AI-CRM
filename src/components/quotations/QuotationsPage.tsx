@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Download, Eye, Pencil, Plus } from 'lucide-react';
 import type { QuotationList } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
-import { quotationsApi } from '../../lib/api/endpoints';
+import { quotationClientsApi, quotationsApi } from '../../lib/api/endpoints';
 import { FEED_PAGE_SIZE } from '../../lib/paging';
 import { PageTitle } from '../layout/shell';
 import { Card } from '../tasks/head/headParts';
@@ -11,25 +11,31 @@ import { EmptyState, dateText, tcBtn, tcSelect } from '../telecaller/ui';
 import { QuotationEditor } from '../business-associate/QuotationPage';
 import { DocBadge, approvalBadge, inr, openFile } from '../business-associate/ui';
 import { NegotiationsPanel, QuotationTabs, useNegotiations, type QuotationTab } from './NegotiationsPanel';
-import { companyQuotationSource } from './sources';
+import { companyQuotationSource, companyWebQuotationSource } from './sources';
 
 const STATUSES: [string, string][] = [['', 'All statuses'], ['DRAFT', 'Draft'], ['FINAL', 'Final'], ['SENT', 'Sent'], ['ACCEPTED', 'Accepted'], ['REJECTED', 'Rejected'], ['EXPIRED', 'Expired']];
 
 /**
  * Quotations of every sales role (Team Member, Team Lead, Department Head, CEO, MD) in the company's one standard format. The list shows what
  * the person may see (their own; a head's team or department; a CEO's departments; the MD everything), paged; an "Approvals" tab lists the
- * discounts waiting for the caller's decision (the CEO, the MD).
+ * discounts waiting for the caller's decision (the CEO, the MD). A quotation opens in the complete web flow (client details, business research,
+ * cart, proposal link) for everyone the database allows it to, and in the earlier PDF flow for the others or before migration 20270616000100 is run.
  */
 export const QuotationsPage: React.FC<{ canApprove?: boolean; negotiationFor?: string }> = ({ canApprove = false, negotiationFor }) => {
   const [view, setView] = useState<{ kind: 'list' } | { kind: 'edit'; id: string | null }>({ kind: 'list' });
   const [tab, setTab] = useState<QuotationTab>(negotiationFor ? 'negotiations' : 'all');
   const { data: negotiations, load: recount } = useNegotiations(false);
+  const [web, setWeb] = useState<boolean | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const loadFlow = useCallback(() => { setError(null); quotationClientsApi.workflow().then(w => setWeb(w.webProposal), e => setError(errorMessage(e))); }, []);
+  useEffect(loadFlow, [loadFlow]);
   if (view.kind === 'edit') {
-    return <QuotationEditor source={companyQuotationSource} id={view.id} contactId={null} closeLabel="Back to quotations" onClose={() => setView({ kind: 'list' })} onOpen={id => setView({ kind: 'edit', id })} />;
+    if (web === null) return error ? <ErrorBanner message={error} onRetry={loadFlow} /> : <Spinner label="Loading the quotation…" />;
+    return <QuotationEditor source={web ? companyWebQuotationSource : companyQuotationSource} id={view.id} contactId={null} closeLabel="Back to quotations" onClose={() => setView({ kind: 'list' })} onOpen={id => setView({ kind: 'edit', id })} />;
   }
   return (
     <div className="space-y-5">
-      <PageTitle title="Quotations" subtitle="Quotations for your leads and customers in the company's standard format. A discount needs the CEO's approval before the PDF."
+      <PageTitle title="Quotations" subtitle={web ? 'Build client quotations, then share them as a personalised web proposal. A discount needs the CEO\'s approval.' : 'Quotations for your leads and customers in the company\'s standard format. A discount needs the CEO\'s approval before the PDF.'}
         actions={<button type="button" className={tcBtn.primary} onClick={() => setView({ kind: 'edit', id: null })}><Plus className="w-4 h-4" aria-hidden="true" /> New quotation</button>} />
       <QuotationTabs tab={tab} pending={negotiations?.pending ?? 0} approvals={canApprove} onSelect={setTab} />
       {tab === 'negotiations' ? <NegotiationsPanel mine={false} openFor={negotiationFor} onEdit={id => setView({ kind: 'edit', id })} onChanged={recount} />

@@ -20329,6 +20329,53 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   }
 }
 
+// The complete quotation flow for every Sales role (migration 20270616000100): a Team Lead's own lead gets its details, one research run and the edited
+// insights over the API; a client outside the caller's scope, a Telecaller and a signed-out visitor are refused.
+{
+  const N8N = 'https://n8n.example/webhook/quotation-research', SECRET = 'n8n-secret-for-api-tests-0123456789';
+  const env = { N8N_RESEARCH_WEBHOOK_URL: N8N, N8N_RESEARCH_SECRET: SECRET, N8N_RESEARCH_CALLBACK_URL: 'https://crm.example/api/v1/integrations/n8n/research' };
+  const keep = Object.fromEntries(Object.keys(env).map(k => [k, process.env[k]]));
+  Object.assign(process.env, env);
+  const realFetch = globalThis.fetch;
+  const started: { job?: { jobId?: string } }[] = [];
+  globalThis.fetch = (async (input: any, init?: RequestInit) => {
+    if (String(input?.url ?? input) !== N8N) return realFetch(input, init);
+    started.push(JSON.parse(String(init?.body)));
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  }) as typeof fetch;
+  try {
+    const tl = (await db.query(`select id, department_id, team_id from public.profiles where email = 'th@amuwa.com'`)).rows[0];
+    const other = (await db.query(`select id from public.customers where department_id <> $1 order by created_at limit 1`, [tl.department_id])).rows[0].id as string;
+    const lead = (await db.query(`insert into public.customers (name, company, phone, department_id, team_id, owner_id, lifecycle_stage, lead_status, business_category, city, lead_source)
+      values ('API Web Flow', 'Web Flow Jewels', '+919811111177', $1, $2, $3, 'LEAD', 'NEW', 'Jewellery', 'Pune', 'Instagram') returning id`, [tl.department_id, tl.team_id, tl.id])).rows[0].id as string;
+    let r = await api('th', 'GET', '/quotation-clients/workflow');
+    check(r.status === 200 && r.json.data.webProposal === true, 'web flow API: a Sales Team Lead has it', r);
+    r = await api('th', 'GET', `/quotation-clients/${lead}`);
+    check(r.status === 200 && r.json.data.company === 'Web Flow Jewels' && r.json.data.industry === 'Jewellery' && r.json.data.leadSource === 'Instagram', 'web flow API: the lead\'s details are fetched', r);
+    r = await api('th', 'GET', `/quotation-clients/${lead}/research`);
+    check(r.status === 200 && r.json.data.report === null && started.length === 0, 'web flow API: reading the research starts nothing', r);
+    for (const path of ['', '/research']) check((await api('th', 'GET', `/quotation-clients/${other}${path}`)).status === 404, `web flow API: another department's client is not found (${path || 'details'})`);
+    check((await api('th', 'POST', `/quotation-clients/${other}/research`, {})).status === 404 && started.length === 0, 'web flow API: nor researched');
+    check((await api('tcA', 'GET', `/quotation-clients/${lead}`)).status === 403 && (await api(null, 'GET', `/quotation-clients/${lead}`)).status === 401, 'web flow API: a Telecaller is refused, a visitor needs a session');
+    r = await api('th', 'POST', `/quotation-clients/${lead}/research`, {});
+    check(r.status === 201 && r.json.data.status === 'IN_PROGRESS' && started.length === 1, 'web flow API: the Team Lead starts the research once', r);
+    r = await api('th', 'POST', `/quotation-clients/${lead}/research`, {});
+    check(r.status === 409 && started.length === 1, 'web flow API: a second click pays for nothing', r);
+    const jobId = (await db.query(`select id from public.ba_research_jobs where customer_id = $1`, [lead])).rows[0].id as string;
+    await db.query(`select public.ba_research_finish($1, 'COMPLETED', '{"findings": [], "recommendations": [], "toConfirm": [], "sources": []}'::jsonb, null)`, [jobId]);
+    r = await api('th', 'GET', `/quotation-clients/${lead}/research`);
+    const reportId = r.json.data.report?.id as string;
+    check(r.status === 200 && !!reportId && r.json.data.insights === null, 'web flow API: the report is saved for the client', r);
+    r = await api('th', 'PATCH', `/quotation-clients/${lead}/research-insights`, { reportId, insights: { strengths: ['Trusted locally'] } });
+    check(r.status === 200 && r.json.data.insights.strengths[0] === 'Trusted locally', 'web flow API: the reviewed insights are saved', r);
+    check((await api('th', 'PATCH', `/quotation-clients/${lead}/research-insights`, { reportId, insights: { salary: 1 } })).status === 422, 'web flow API: only the known insight fields are accepted');
+    check((await api('th', 'POST', `/quotation-clients/${lead}/research`, {})).status === 409 && started.length === 1, 'web flow API: a researched client is never researched again');
+  } finally {
+    globalThis.fetch = realFetch;
+    for (const [k, v] of Object.entries(keep)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+  }
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

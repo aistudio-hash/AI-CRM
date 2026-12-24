@@ -101,7 +101,7 @@ On the Business Associate's page, New quotation now opens straight onto the cata
 
 The sticky cart has a − / + quantity control and changes the plan with buttons. It shows a package ID pill and a status pill on each line. The old "Proposed ₹" box is gone: a package without a sheet price is left out of the total, and the cart counts how many are waiting.
 
-The BA page no longer has a service dropdown or Add service rows. If the catalogue is empty or fails to load, the page says so rather than falling back to them. Price-list lines on an older quotation are shown read-only, with a remove button. The Sales team's quotation page (`companyQuotationSource`) is unchanged.
+The BA page no longer has a service dropdown or Add service rows. If the catalogue is empty or fails to load, the page says so rather than falling back to them. Price-list lines on an older quotation are shown read-only, with a remove button. The Sales team's quotation page has the same cart since `20270616000100` (last section).
 
 ## One standard price catalogue for everyone (20270522000100)
 
@@ -564,3 +564,22 @@ The owner's rule: no subtitles and no explaining sentences. Do not add any back.
   shows the button above Accept.
 * **The bar** is 57 px high and spans the screen on every width. It is sticky, not fixed: at the end of the page it takes its own room, so it covers nothing however
   tall its text gets (a wider font wraps it on a 320 px phone).
+
+## The same flow for every Sales role (migration `20270616000100_quotation_research_all_sales.sql`)
+
+The research was keyed to `ba_contacts` and its functions let in only the Business Associate who owned the contact, so a Team Lead's quotation could not
+have it, whatever the screen showed. The research now belongs to the **client** (`customer_id` on `ba_research_jobs` and `ba_research_reports`, filled by
+triggers for the Business Associate's own path), and one report serves everyone who may quote that client.
+
+* **Who:** people for whom `private.can_read_service_prices()` is true (Business Associates, Sales Executives, Sales Team Leads and Department Heads, the MD),
+  each for the clients `private.quotation_can_use_customer` already lets them quote. Nobody gains a client. Telecallers and Support are refused.
+* **Flow:** `QuotationsPage` asks `GET /quotation-clients/workflow`. `webProposal: true` gives `companyWebQuotationSource`: client details, research card, cart,
+  finalise, proposal link, WhatsApp. The PDF stays: **PDF copy** and **E-mail PDF**. Before the migration is run the answer is `false` and the earlier PDF flow stays.
+* **Research:** only the **Generate Business Research** button starts it, through the same n8n workflow (`server/ba/startResearch.ts`). A client that has a report,
+  or a run in progress, is refused by the database, whoever asks. A run that has not answered for 30 minutes can be stopped.
+* **Review and edit:** edits are kept in `client_research_insights`, next to the report, which is never changed. The next proposal starts from them.
+* **Prices and terms:** for these roles a company quotation follows the Business Associate page's rules: sell at or above the sheet price, type a price for a package
+  that has none, no terms form (valid 15 days). Discounts still need approval as before.
+* **Settings:** `N8N_RESEARCH_WEBHOOK_URL`, `N8N_RESEARCH_SECRET`, `N8N_RESEARCH_CALLBACK_URL` on the live Worker, and the live host in the n8n node "Check the
+  request" (`BA_RESEARCH_N8N.md`). Without them the button says so and nothing is queued. WhatsApp: see "WhatsApp" above.
+* **Tests:** `quotation_research_all_sales_test.sql`, `ui_quotation_web_flow.test.mjs`, `quotation_service.test.ts`, and a block in `api_integration.test.ts`.
