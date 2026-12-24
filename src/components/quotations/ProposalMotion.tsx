@@ -489,6 +489,8 @@ export const STYLE = `
   .pp-wash{width:150vmax;height:150vmax}
 }
 @media (prefers-reduced-motion: reduce){.pp-marquee{flex-wrap:wrap;justify-content:center;width:100%!important}.pp-logo{margin-bottom:.75rem}.pp-dupe{display:none}}
+/* a phone keeps the brands in one row the client swipes, not a nine-card wall */
+@media (prefers-reduced-motion: reduce) and (max-width: 639px){.pp-brandrow{overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}.pp-brandrow::-webkit-scrollbar{display:none}.pp-marquee{flex-wrap:nowrap;justify-content:flex-start;width:max-content!important}.pp-logo{margin-bottom:0}}
 @keyframes pp-bd-drift{0%,100%{transform:translate(0,0) rotate(-6deg)}33%{transform:translate(26%,-46%) rotate(16deg)}66%{transform:translate(-22%,-16%) rotate(-20deg)}}
 @keyframes pp-bd-steam{0%{opacity:0;transform:translate(-50%,-62%) scale(.7,.62)}22%{opacity:.62}60%{opacity:.36}100%{opacity:0;transform:translate(-38%,-104%) scale(1.25,1.12)}}
 @keyframes pp-bd-glint{0%,58%,100%{opacity:0;transform:scale(.2) rotate(0)}78%{opacity:1;transform:scale(1) rotate(42deg)}}

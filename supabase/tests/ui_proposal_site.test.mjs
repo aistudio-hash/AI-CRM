@@ -277,6 +277,9 @@ try {
   check(!(await phone.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)), 'nothing scrolls sideways at 390 px');
   check(await phone.locator('#brands [data-brand]').evaluateAll(els => els.length === 9 && els.every(e => e.scrollWidth <= e.clientWidth && e.lastElementChild.scrollWidth <= e.lastElementChild.clientWidth)), 'every brand name fits inside its card on a phone');
   check(await phone.getByRole('button', { name: 'View Your Offer', exact: true }).last().isVisible(), 'a compact cart bar stays at the bottom on a phone');
+  const compact = await phone.evaluate(() => ({ add: document.querySelector('[aria-label="Add to Cart: WhatsApp Chatbot"]')?.innerText.trim(), cards: [...document.querySelectorAll('#research .pp-card .pp-card')].filter(e => getComputedStyle(e).borderTopWidth !== '0px').length,
+    tagline: !!document.querySelector('#amuwa p')?.offsetParent, name: parseFloat(getComputedStyle(document.querySelector('h1')).fontSize) }));
+  check(compact.add === 'Add' && compact.cards >= 2 && !compact.tagline && compact.name >= 22 && compact.name <= 26, 'on a phone: a short "+ Add", each research group in its own card, no tagline, a 22-26 px name', compact);
   await phone.route('**/api/v1/public/proposals/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: snapshot({ insights: {}, offers: [] }) }) }));
   await phone.goto(`${base}/?t=${'E'.repeat(40)}`);
   await phone.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();

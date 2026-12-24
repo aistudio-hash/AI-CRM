@@ -60,9 +60,9 @@ export const TrustedBrands: React.FC<{ theme: ProposalTheme; heading: React.CSSP
   useCarousel(rowRef);
   const row = (dupe: boolean) => CLIENT_BRANDS.map(b => (
     <li key={`${dupe ? 'd-' : ''}${b.file}`} aria-hidden={dupe || undefined} data-brand={dupe ? undefined : b.file}
-      className={`pp-logo mr-2.5 sm:mr-3 min-w-[10rem] shrink-0 rounded-xl border bg-white px-3 pt-2.5 pb-2 text-center${dupe ? ' pp-dupe' : ''}`} style={{ borderColor: `${t.accent}33` }}>
-      <span className="flex h-12 items-center justify-center">
-        <img src={`/logos/clients/${b.file}.png`} alt="" width={Math.round(b.width * 0.75)} style={{ width: Math.round(b.width * 0.75) }} className="h-auto max-h-12 object-contain" />
+      className={`pp-logo mr-2.5 sm:mr-3 min-w-[8.5rem] sm:min-w-[10rem] shrink-0 rounded-xl border bg-white px-3 pt-2.5 pb-2 text-center${dupe ? ' pp-dupe' : ''}`} style={{ borderColor: `${t.accent}33` }}>
+      <span className="flex h-10 items-center justify-center sm:h-12">
+        <img src={`/logos/clients/${b.file}.png`} alt="" width={Math.round(b.width * 0.75)} style={{ width: Math.round(b.width * 0.75) }} className="h-auto max-h-10 object-contain sm:max-h-12" />
       </span>
       <span className="mt-1.5 block whitespace-nowrap text-xs font-medium" style={{ color: t.text }}>{b.name}</span>
     </li>
@@ -70,7 +70,7 @@ export const TrustedBrands: React.FC<{ theme: ProposalTheme; heading: React.CSSP
   return (
     <section id="brands" aria-labelledby="brands-title" className="pp-reveal mt-5">
       <h3 id="brands-title" className="text-center text-[18px] sm:text-[20px]" style={{ ...heading, color: t.primary }}>Trusted by Leading Brands</h3>
-      <div className="mt-2 overflow-hidden" style={edgeFade}>
+      <div className="pp-brandrow mt-2 overflow-hidden" style={edgeFade}>
         <ul ref={rowRef} className="pp-marquee flex w-max py-2">{row(false)}{row(true)}</ul>
       </div>
     </section>
