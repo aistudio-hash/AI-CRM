@@ -22,6 +22,12 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   calls.push({ method, path: url.pathname, body });
   const p = url.pathname.replace('/api/v1', '');
   if (p === '/pipeline/services') return json([{ code: 'WHATSAPP_API', name: 'WhatsApp API', category: 'Messaging & AI', requirements: [] }]);
+  // Upload Leads from Google Sheets (docs/LEAD_SHEET_UPLOAD.md)
+  const sheetConn = { id: 'c1', keyHint: 'AbCd', status: 'ACTIVE', createdAt: '2026-12-20T05:00:00Z', lastUploadAt: '2026-12-22T09:30:00Z', uploadCount: 2,
+    totals: { uploaded: 7, successful: 5, failed: 1, duplicates: 1 }, history: [{ uploadId: 'u1', at: '2026-12-22T09:30:00Z', sheet: 'Leads', rows: 7, created: 5, already: 0, duplicates: 1, failed: 1, outcome: 'PARTIAL' }] };
+  if (p === '/lead-sheet' && method === 'GET') return json(w.__sheetConnected === false ? null : sheetConn);
+  if (p === '/lead-sheet' && method === 'POST') { w.__sheetConnected = true; return json({ connection: sheetConn, key: 'crmls_' + 'K'.repeat(43) }, 201); }
+  if (p === '/lead-sheet' && method === 'DELETE') { w.__sheetConnected = false; return json({ revoked: true }); }
   if (p === '/lead-uploads' && method === 'GET') return json([]);
   if (p === '/lead-uploads/check') {
     return json({ rows: body.rows.map((r: any) => (r.phone === '12345' ? { row: r.row, outcome: 'INVALID', message: 'Mobile Number: Enter a 10-digit mobile number.' }
