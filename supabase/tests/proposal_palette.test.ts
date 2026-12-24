@@ -2,8 +2,8 @@
  * The client proposal's palettes (src/components/quotations/proposalPalette.ts): every industry the server can choose has one, no two look the
  * same, and every text colour is readable (WCAG AA) on every surface it lands on, including both ends of a button's gradient.
  */
-import { contrast, PROPOSAL_PRESETS } from '../../server/proposals/theme.js';
-import { dress, mix, PALETTES } from '../../src/components/quotations/proposalPalette.js';
+import { contrast, presetFor, PROPOSAL_PRESETS } from '../../server/proposals/theme.js';
+import { dress, mix, pageTheme, PALETTES } from '../../src/components/quotations/proposalPalette.js';
 
 let passed = 0;
 function check(ok: unknown, label: string, extra?: unknown) {
@@ -11,7 +11,9 @@ function check(ok: unknown, label: string, extra?: unknown) {
   passed++; console.log(`ok - ${label}`);
 }
 
-const presets = Object.keys(PROPOSAL_PRESETS);
+// the server's industries, and the two only the page knows (pageTheme)
+const presets = [...Object.keys(PROPOSAL_PRESETS), 'automobile', 'hospitality'];
+const themeOf = (p: string) => PROPOSAL_PRESETS[p] ?? { ...PROPOSAL_PRESETS.general, preset: p };
 check(presets.every(p => PALETTES[p]) && Object.keys(PALETTES).every(p => presets.includes(p)), 'every industry preset has its own palette and none is left over', { presets, palettes: Object.keys(PALETTES) });
 check(new Set(Object.values(PALETTES).map(p => p.primary)).size === presets.length && new Set(Object.values(PALETTES).map(p => p.deep.join())).size === presets.length, 'no two industries share their colours');
 
@@ -23,10 +25,13 @@ const readable = (d: ReturnType<typeof dress>) => {
   for (const on of [d.primary, ...d.btn, mix(d.btn[0], d.btn[1], 0.5), d.deep[0]]) need(`white on ${on}`, '#FFFFFF', on);
   return poor;
 };
-for (const p of presets) { const poor = readable(dress(PROPOSAL_PRESETS[p])); check(poor.length === 0, `${p}: every text is readable on every surface, tint and button`, poor); }
+for (const p of presets) { const poor = readable(dress(themeOf(p))); check(poor.length === 0, `${p}: every text is readable on every surface, tint and button`, poor); }
 
 const ai = { ...PROPOSAL_PRESETS.general, preset: 'ai', primary: '#0B5A3C', accent: '#D98A1F' };
 const own = dress(ai);
 check(own.primary === ai.primary && own.accent === ai.accent && own.background === ai.background && readable(own).length === 0, 'a theme outside the list keeps its own colours and gets a readable palette derived from them', readable(own));
 check(dress(PROPOSAL_PRESETS.jewellery).fontHeading === PROPOSAL_PRESETS.jewellery.fontHeading, 'the palette changes colours only: the fonts are the theme\'s');
+const seen = (category: string | null, name: string) => pageTheme(presetFor(category, name), { category, name }).preset;
+check(seen('Automobile', 'Velocity Motors') === 'automobile' && seen(null, 'Sai Car Care') === 'automobile' && seen('Hotel', 'The Banyan') === 'hospitality' && seen('Hospitality', 'Banyan Homestay') === 'hospitality', 'a motor business and a hotel get their own look');
+check(seen('Hotel & Restaurant', 'Sagar') === 'restaurant' && seen('Cafe', 'Villa Coffee') === 'restaurant' && seen('Jewellery', 'Motor Lane Jewels') === 'jewellery' && seen('Automation services', 'Kavya') === 'general' && seen('Hospital', 'City Care') === 'healthcare', 'an eatery, a jeweller, an automation firm and a hospital keep theirs');
 console.log(`\n${passed} PROPOSAL PALETTE CHECKS PASSED`);

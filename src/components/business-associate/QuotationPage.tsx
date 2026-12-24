@@ -7,6 +7,7 @@ import { CatalogCart, planText, type CartLine } from '../quotations/CatalogCart'
 import { ProposalPanel } from '../quotations/ProposalPanel';
 import { ProposalLinkCard } from '../quotations/ProposalLinkCard';
 import { ResearchCard } from '../quotations/ResearchCard';
+import { ClientResearchPanel } from '../quotations/ClientResearchPanel';
 import { publishProposal } from '../../lib/proposalFlow';
 import { errorMessage } from '../../lib/api/client';
 import { businessAssociateApi, quotationsApi, type BaQuotationBody } from '../../lib/api/endpoints';
@@ -50,7 +51,9 @@ const emptyForm = (): Form => ({
   commercialTerms: '', implementationTimeline: '', exclusions: '', extraNotes: '', serviceDescriptions: {}
 });
 const toForm = (q: QuotationDetail): Form => ({
-  lines: q.items.map(i => ({ packageId: i.packageId || '', serviceCode: i.serviceCode, description: i.description || '', quantity: String(i.quantity), unitPrice: String(i.unitPrice), discountPct: String(i.discountPct), gstRate: String(i.gstRate) })),
+  lines: q.items.map(i => ({ packageId: i.packageId || '', serviceCode: i.serviceCode, description: i.description || '', quantity: String(i.quantity),
+    // a draft saved before its package had a price holds 0: the field stays empty, so it is priced and never finalised at zero
+    unitPrice: i.pricePending && !Number(i.unitPrice) ? '' : String(i.unitPrice), discountPct: String(i.discountPct), gstRate: String(i.gstRate) })),
   gstApplicable: q.gstApplicable, validityDays: q.validityDays ? String(q.validityDays) : '', paymentTerms: q.paymentTerms || '', timeline: q.timeline || '', notes: q.notes || '',
   introduction: q.content.introduction || '', understanding: q.content.understanding || '', recommendedServices: q.content.recommendedServices || '', scopeSummary: q.content.scopeSummary || '',
   commercialTerms: q.content.commercialTerms || '', implementationTimeline: q.content.implementationTimeline || '', exclusions: (q.content.exclusions || []).join('\n'), extraNotes: (q.content.notes || []).join('\n'),
@@ -163,6 +166,7 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
   const [q, setQ] = useState<QuotationDetail | null>(null);
   const [contactId, setContactId] = useState(startContact || '');
   const [contact, setContact] = useState<QuotationClient | null>(null);
+  const [reviewing, setReviewing] = useState(false);
   const [decisionNote, setDecisionNote] = useState('');
   const [form, setForm] = useState<Form>(emptyForm);
   const [instructions, setInstructions] = useState('');
@@ -190,7 +194,8 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
   }, [id, source]);
   useEffect(() => {
     if (!contactId) { setContact(null); return; }
-    source.client(contactId).then(setContact, () => setContact(null));
+    source.client(contactId).then(setContact, err => { setContact(null); setError(errorMessage(err)); });
+    setReviewing(false);
   }, [contactId, source]);
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm(f => ({ ...f, [k]: v }));
@@ -266,7 +271,7 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
     say(source.proposalFirst ? 'The quotation is final. Now review the web proposal below, preview it and publish it.' : 'The quotation is final and its PDF is saved against the client.');
   });
   const [linkKey, setLinkKey] = useState(0);
-  /** Business Associate: Finalise Quotation = save, finalise and publish the personalised proposal in one step (the link appears below). */
+  /** The web flow: Finalise Quotation = save, finalise and publish the personalised proposal in one step (the link appears below). */
   const onFinalise = () => act('final', async () => {
     const s = q && final ? q : await save();
     if (!s) return;
@@ -278,7 +283,7 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
     say('Quotation finalised. Your proposal link is ready.');
     setTimeout(() => document.getElementById('proposal-link-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
   });
-  // Business Associate: the client step is the web proposal (Review Proposal → Preview → Approve & Publish → Send on WhatsApp)
+  // the web flow's client step is the web proposal (Review Proposal → Preview → Approve & Publish → Send on WhatsApp)
   const toProposal = () => setTimeout(() => document.getElementById('proposal-link-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
   const onRevise = () => act('revise', async () => { if (q) { const d = await source.revise(q.id); apply(d); onOpen(d.id); say(`Revision ${d.revision} started.`); } });
   const onFile = (action: 'view' | 'download') => act(action, async () => { if (q) { const m = await openFile(() => source.file(q.id, action)); if (m) setError(m); } });
@@ -359,11 +364,13 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
                 <div key={r.label} className="col-span-2 sm:col-span-1"><dt className="text-xs font-medium text-slate-500">{r.label}</dt>
                   <dd className="break-words">{r.href ? <a href={r.href} target="_blank" rel="noopener noreferrer" className="text-blue-700 underline">{r.value}</a> : r.value}</dd></div>
               )) : <div className="col-span-2"><dt className="text-xs font-medium text-slate-500">Business details</dt><dd className="whitespace-pre-wrap">{contact.details || '-'}</dd></div>}
-              <div className="col-span-2"><dt className="text-xs font-medium text-slate-500">Requirements</dt><dd className="whitespace-pre-wrap">{client && 'requirements' in client && client.requirements ? client.requirements : source.searchable ? 'Write them in the notes below so the AI can use them.' : 'Not written yet. Add them in Tasks so the AI can use them.'}</dd></div>
+              <div className="col-span-2"><dt className="text-xs font-medium text-slate-500">Requirements</dt><dd className="whitespace-pre-wrap">{client && 'requirements' in client && client.requirements ? client.requirements : source.searchable && source.proposalFirst ? 'Not recorded on the lead.' : source.searchable ? 'Write them in the notes below so the AI can use them.' : 'Not written yet. Add them in Tasks so the AI can use them.'}</dd></div>
             </dl>
           )}
         </div>
-        {source.proposalFirst && contactId && <ResearchCard key={contactId} contactId={contactId} onReview={onResearch ? () => onResearch(contactId) : undefined} />}
+        {source.research && contactId && <ResearchCard key={contactId} access={source.research} clientKey={contactId} readOnly={notMine} reviewing={!onResearch && reviewing}
+          onReview={onResearch ? () => onResearch(contactId) : () => setReviewing(v => !v)} />}
+        {source.research && !onResearch && contactId && reviewing && <ClientResearchPanel key={`r-${contactId}`} customerId={contactId} readOnly={notMine} />}
         {!q && contacts.items?.length === 0 && <p className="text-sm text-amber-700 mt-2">{source.searchable ? 'No lead or customer found.' : 'You have no contacts yet.'}</p>}
       </Section>
 
@@ -378,7 +385,7 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
               onRemove={i => set('lines', form.lines.filter((_, j) => j !== i))}
               onSaveDraft={notMine ? undefined : () => void onSave()} onReview={source.proposalFirst && !notMine ? () => void onFinalise() : () => setPreview(true)} busy={busy !== null} editPrice={!!source.proposalFirst} error={source.proposalFirst ? error : null} onGst={source.proposalFirst ? v => set('gstApplicable', v) : undefined}
               reviewLabel={source.proposalFirst ? (busy === 'final' ? 'Finalising…' : 'Finalise Quotation') : 'Review Proposal'}
-              emptyNote={catalogError ? `The price list could not be loaded: ${catalogError}` : 'The company price list is not available on this server yet. It is installed centrally for every Business Associate; refresh the page in a moment, and if it stays empty, tell the CRM administrator.'} />
+              emptyNote={catalogError ? `The price list could not be loaded: ${catalogError}` : 'The company price list is not available on this server yet. It is installed centrally for the whole Sales team; refresh the page in a moment, and if it stays empty, tell the CRM administrator.'} />
             {form.lines.some(l => !l.packageId) && <p className="mt-3 text-xs font-semibold text-slate-500">Price-list services</p>}
           </div>
         )}
@@ -388,7 +395,7 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
             const p = priceOf.get(l.serviceCode);
             if (source.proposalFirst) return (
               <div key={i} className="rounded-xl border border-slate-200 p-3 flex items-center gap-3 text-sm">
-                <div className="min-w-0 flex-1"><p className="font-semibold text-slate-900">{p?.name || l.serviceCode}</p><p className="text-xs text-slate-500">Older price-list line · {l.quantity} × {inr(Number(l.unitPrice))}</p></div>
+                <div className="min-w-0 flex-1"><p className="font-semibold text-slate-900">{p?.name || l.serviceCode}</p><p className="text-xs text-slate-500">Older price-list line · {l.quantity} × {inr(Number(l.unitPrice))}{Number(l.discountPct) > 0 ? ` · ${l.discountPct}% discount` : ''}</p></div>
                 <span className="font-bold">{inr(est.per[i])}</span>
                 {!ro && <button type="button" className={`${tcBtn.link} text-rose-600`} onClick={() => set('lines', form.lines.filter((_, j) => j !== i))} aria-label={`Remove line ${i + 1}`}><Trash2 className="w-4 h-4 inline" aria-hidden="true" /></button>}
               </div>
@@ -508,6 +515,7 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
             {source.proposalFirst && q?.isMine && <button type="button" className={tcBtn.primary} onClick={toProposal}><Globe2 className="w-4 h-4" aria-hidden="true" /> Proposal link</button>}
             <button type="button" className={source.proposalFirst ? tcBtn.secondary : tcBtn.primary} onClick={() => void onFile('download')} disabled={busy !== null}><Download className="w-4 h-4" aria-hidden="true" /> {source.proposalFirst ? 'PDF copy' : 'Download PDF'}</button>
             {!source.proposalFirst && <button type="button" className={tcBtn.secondary} onClick={() => void onFile('view')} disabled={busy !== null}><Eye className="w-4 h-4" aria-hidden="true" /> View PDF</button>}
+            {source.proposalFirst && source.emailPdf && q?.isMine && (q.status === 'FINAL' || q.status === 'SENT') && <button type="button" className={tcBtn.secondary} onClick={() => void onSend()} disabled={busy !== null}><Send className="w-4 h-4" aria-hidden="true" /> {busy === 'send' ? 'Sending…' : 'E-mail PDF'}</button>}
             {q?.isMine !== false && <button type="button" className={tcBtn.secondary} onClick={() => void onRevise()} disabled={busy !== null}><FilePlus2 className="w-4 h-4" aria-hidden="true" /> Create revision</button>}
             <span className="flex-1" />
             {!source.proposalFirst && q?.isMine && (q.status === 'FINAL' || q.status === 'SENT') && <button type="button" className={tcBtn.primary} onClick={() => void onSend()} disabled={busy !== null}><Send className="w-4 h-4" aria-hidden="true" /> {busy === 'send' ? 'Sending…' : q.status === 'SENT' ? 'Send again' : 'Send to client'}</button>}

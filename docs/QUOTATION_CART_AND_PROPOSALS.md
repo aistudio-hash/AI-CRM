@@ -101,7 +101,7 @@ On the Business Associate's page, New quotation now opens straight onto the cata
 
 The sticky cart has a − / + quantity control and changes the plan with buttons. It shows a package ID pill and a status pill on each line. The old "Proposed ₹" box is gone: a package without a sheet price is left out of the total, and the cart counts how many are waiting.
 
-The BA page no longer has a service dropdown or Add service rows. If the catalogue is empty or fails to load, the page says so rather than falling back to them. Price-list lines on an older quotation are shown read-only, with a remove button. The Sales team's quotation page (`companyQuotationSource`) is unchanged.
+The BA page no longer has a service dropdown or Add service rows. If the catalogue is empty or fails to load, the page says so rather than falling back to them. Price-list lines on an older quotation are shown read-only, with a remove button. The Sales team's quotation page has the same cart since `20270616000100` (last section).
 
 ## One standard price catalogue for everyone (20270522000100)
 
@@ -477,6 +477,21 @@ library was added: WebGL, canvas 2D, CSS and the Web Animations API.
 * Tests: `supabase/tests/ui_proposal_site.test.mjs` (nothing over the page, the scene drawn, the confirmation, the wrapped offer and its
   figures, the live countdown, reduced motion, nothing fixed to the screen in the preview).
 
+## Compact premium layout (December 2026, no migration)
+
+Same content, data and rules; less height and one personality per trade. Where an earlier section describes sizes or cards differently, this one is right.
+
+* **Type scale:** business name 22-24 px on a phone and 28-32 px on a desktop (the smaller for names over 30 letters), section titles 19 / 22 px, text
+  13-15 px, weights up to 600, no uppercase labels. `nameSize` and `H2` in `PublicProposalPage.tsx`.
+* **Hero:** the owner's rule is minimal: a slim bar (Amuwa logo and name, quotation reference), the business name, and its place and trade. No introduction,
+  counts, button, card or date; do not add any. The trade's animated background stays, with its emblem (`ProposalEmblem.tsx`) from 640 px up.
+* **Research:** four cards side by side on a desktop; on a phone one card whose rows open and close, the first open.
+* **Problem to solution:** one slim row each, joined by a line with a travelling light (a rail down the left on a phone).
+* **Quotation:** one receipt (items left, amounts right). The quotation's date and validity are under the items, the offer's deadline in the closing band and the popup.
+* **Themes:** the palettes follow the owner's brief. `pageTheme` (`proposalPalette.ts`) adds automobile and hospitality **in the page only**: the server's
+  `theme.ts` has no preset for them, so they are recognised from the category and the name it sends.
+* `ui_proposal_site.test.mjs` checks sizes, hero height, overlaps, touch height and sideways scroll at 320, 375, 390, 430, 768 and 1280 px.
+
 ## Negotiations (20270607000200)
 
 One conversation per proposal (`quotation_negotiations`, `quotation_negotiation_messages`; nothing in it is changed or deleted).
@@ -503,3 +518,37 @@ One conversation per proposal (`quotation_negotiations`, `quotation_negotiation_
 * Trap (verified, scratch database): PostgreSQL creates a PL/pgSQL function without checking that its columns exist. Where `20270528000100` was never run,
   `proposal_public_answer` was created all the same and failed only for a negotiation with a price (`42703`, shown as "Something went wrong"). The
   negotiation migration repeats those `add column if not exists`.
+
+## Few words, catchy lines (24 Dec 2026)
+
+The owner's rule for the client's page: less text, more personality. Data, prices, offers and rules are unchanged; only the page's words and cards are.
+Where an earlier section describes the introduction, the research or the recommendation cards differently, this one is right.
+
+* **Hero:** Amuwa's logo, the quotation reference, the business name, its place and trade. Nothing else.
+* **Your Business at a Glance:** "What's Working" and "Room to Grow" (3 points each, 2 on a phone), "Meanwhile, Nearby" (2 competitors, 1 on a phone) and
+  "You Asked For". `brief()` in `proposalHooks.ts` shortens a saved point to about 12 of its own words when the page is drawn, never past a "but" or "unless"; the
+  full point stays saved and is the row's tooltip. Research recommendations are not listed here: they are the cards below.
+* **Your Challenges. Our Smart Solutions:** each recommended service has a hookline (5 to 12 words) and a solution line (5 to 10) from the table in
+  `proposalHooks.ts`, by service and trade. A recommendation may come from the catalogue without a researched problem, so **a hookline only asks or states
+  something generally true; it never says this business does something badly**. The researched problem is the line's tooltip. No line is used twice on a
+  page; a service without a line, or a problem without a product, shows the research's own words.
+* **A new service or trade:** add one row, or one key to a row; `proposal_hooks.test.ts` checks the lengths and that no line repeats.
+
+## The same flow for every Sales role (migration `20270616000100_quotation_research_all_sales.sql`)
+
+The research was keyed to `ba_contacts` and its functions let in only the Business Associate who owned the contact, so a Team Lead's quotation could not
+have it, whatever the screen showed. The research now belongs to the **client** (`customer_id` on `ba_research_jobs` and `ba_research_reports`, filled by
+triggers for the Business Associate's own path), and one report serves everyone who may quote that client.
+
+* **Who:** people for whom `private.can_read_service_prices()` is true (Business Associates, Sales Executives, Sales Team Leads and Department Heads, the MD),
+  each for the clients `private.quotation_can_use_customer` already lets them quote. Nobody gains a client. Telecallers and Support are refused.
+* **Flow:** `QuotationsPage` asks `GET /quotation-clients/workflow`. `webProposal: true` gives `companyWebQuotationSource`: client details, research card, cart,
+  finalise, proposal link, WhatsApp. The PDF stays: **PDF copy** and **E-mail PDF**. Before the migration is run the answer is `false` and the earlier PDF flow stays.
+* **Research:** only the **Generate Business Research** button starts it, through the same n8n workflow (`server/ba/startResearch.ts`). A client that has a report,
+  or a run in progress, is refused by the database, whoever asks. A run that has not answered for 30 minutes can be stopped.
+* **Review and edit:** edits are kept in `client_research_insights`, next to the report, which is never changed. The next proposal starts from them.
+* **Prices and terms:** for these roles a company quotation follows the Business Associate page's rules: sell at or above the sheet price, type a price for a package
+  that has none, no terms form (valid 15 days). Discounts still need approval as before.
+* **Settings:** `N8N_RESEARCH_WEBHOOK_URL`, `N8N_RESEARCH_SECRET`, `N8N_RESEARCH_CALLBACK_URL` on the live Worker, and the live host in the n8n node "Check the
+  request" (`BA_RESEARCH_N8N.md`). Without them the button says so and nothing is queued. WhatsApp: see "Send via WhatsApp" above.
+* **Tests:** `quotation_research_all_sales_test.sql`, `ui_quotation_web_flow.test.mjs`, `quotation_service.test.ts`, and a block in `api_integration.test.ts`.

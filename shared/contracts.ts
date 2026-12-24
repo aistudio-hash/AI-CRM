@@ -4514,6 +4514,23 @@ export interface BaResearchStatus {
   job: BaResearchJob | null;
   report: BaResearchReportRow | null;
 }
+// ---- The quotation page of every Sales role (20270616000100): what the CRM knows about the client, and its one saved research ----
+/** webProposal: this person makes the personalised web proposal (research, cart, link); false before the migration is run or for a role without the Sales prices. */
+export interface QuotationWorkflow { webProposal: boolean }
+export interface QuotationClientDetails {
+  id: string; name: string; company: string | null; phone: string | null; whatsapp: string | null; email: string | null;
+  industry: string | null; address: string | null; city: string | null; pincode: string | null; website: string | null; instagram: string | null;
+  leadSource: string | null; telecaller: string | null; owner: string | null;
+  appointment: { title: string; startsAt: string; status: string; mode: string; meetingLink: string | null; with: string | null } | null;
+  requirements: string | null; notes: string | null; services: { code: string; name: string }[]; researchedAt: string | null;
+}
+/** insights: the points a person reviewed and edited for the current report (null: not edited yet, they are drafted from the report). */
+export interface ClientResearch extends BaResearchStatus {
+  insights: ProposalInsights | null;
+  insightsUpdatedAt: string | null;
+  insightsUpdatedBy: string | null;
+  requirements: string | null;
+}
 /** The sales pitch the Business Associate saved (20270403000500). reportId: the research report it was written from. */
 export interface BaResearchPitch {
   contactId: string;
