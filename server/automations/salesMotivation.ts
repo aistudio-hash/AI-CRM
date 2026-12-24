@@ -13,7 +13,7 @@ import { processDeliveries } from './notificationDelivery.js';
  * notices queued: the delivery step of the reminders runs earlier in the same call, so without this the pushes would wait for the next run.
  * Each part is separate: a failure in one never stops another, and before the stage 5 migration only the first part runs.
  */
-/** Stage 7 (migration 20270616000100) adds the morning message to the schedule: `mornings` is 0 before it is run. */
+/** Stage 7 (migration 20270617000100) adds the morning message to the schedule: `mornings` is 0 before it is run. */
 export interface SalesMotivationSchedule { mornings: number; reminders: number; weekly: number; monthly: number; skipped?: string }
 export interface SalesMotivationRun { telecallers: number; followUps: number; skipped?: string; schedule?: SalesMotivationSchedule; pushes?: { sent: number } }
 

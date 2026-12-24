@@ -429,6 +429,7 @@ $PSQL -d "$DB" -o /dev/null -f supabase/tests/sales_motivation_center_test.sql 2
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/sales_motivation_admin_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/sales_motivation_summaries_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/sales_demo_targets_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
+$PSQL -d "$DB" -o /dev/null -f supabase/tests/quotation_research_all_sales_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 bash supabase/tests/staging_migrations.sh
 # the guard that keeps every runner off any server but a throw-away local one (supabase/tests/test_db_guard.sh)
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/grant_usage_private_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"

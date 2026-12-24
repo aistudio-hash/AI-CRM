@@ -1,5 +1,5 @@
 -- =============================================================================
--- Sales Motivation stage 7 (migration 20270616000100): demo targets of Business Associates, progress against them, the morning message and the new-target message.
+-- Sales Motivation stage 7 (migration 20270617000100): demo targets of Business Associates, progress against them, the morning message and the new-target message.
 -- Synthetic departments only:
 --   dt-a: "Sales One" (Team Lead dt_tl; Telecaller dt_tc; Business Associates dt_ba, dt_ba2; Sales Executive dt_ex), "Sales Two" (Business Associate dt_ba3),
 --         a Support team (dt_sup); Department Head dt_dha
@@ -16,8 +16,8 @@ select set_config('request.jwt.claims', '', false);
 \i supabase/migrations/20270609000200_sales_motivation_center.sql
 \i supabase/migrations/20270613000100_sales_motivation_admin.sql
 \i supabase/migrations/20270614000100_sales_motivation_summaries.sql
-\i supabase/migrations/20270616000100_sales_demo_targets.sql
-\i supabase/migrations/20270616000100_sales_demo_targets.sql
+\i supabase/migrations/20270617000100_sales_demo_targets.sql
+\i supabase/migrations/20270617000100_sales_demo_targets.sql
 
 delete from sales_motivation_schedule_log where profile_id in (select id from profiles where email like 'smq.%@example.com');
 delete from sales_motivation_points where profile_id in (select id from profiles where email like 'smq.%@example.com');

@@ -44,7 +44,7 @@ export class SalesMotivationAdminRepository {
   async endTarget(role: string, metric: string): Promise<void> {
     await this.call<unknown>('sales_motivation_target_end', { p_role: role, p_metric: metric });
   }
-  /** Before migration 20270616000100 is run: nothing to show, and the screen says so (the rest of the page keeps working). */
+  /** Before migration 20270617000100 is run: nothing to show, and the screen says so (the rest of the page keeps working). */
   async demoTargets(): Promise<SalesDemoTargets> {
     const { data, error } = await this.db.rpc('sales_motivation_demo_targets_list');
     if (missingFunction(error)) return { available: false, today: '', canManage: false, options: { departments: [], teams: [], people: [] }, items: [] };

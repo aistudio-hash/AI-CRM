@@ -247,8 +247,8 @@ Stage 1 has no screen: only database functions. Points and notices are written b
 | Ask for another person's points or notices | no function or route takes a person's id | | | | |
 | Open the Sales Motivation settings screen (migration 20270613000100) | yes | no (403) | no (403) | no | no |
 | Change the reminder time and the summaries switch (migration 20270614000100) | yes | no (403) | no (403) | no | no |
-| Change the time of the morning message (migration 20270616000100) | yes | no (403) | no (403) | no | no |
-| Set or remove a demo target for a department, a Sales team or a Business Associate (migration 20270616000100) | yes, any department | yes: departments they cover (a CEO: their scope), as for the call targets | no (403) | no (403) | HR leadership: yes; others no (403) |
+| Change the time of the morning message (migration 20270617000100) | yes | no (403) | no (403) | no | no |
+| Set or remove a demo target for a department, a Sales team or a Business Associate (migration 20270617000100) | yes, any department | yes: departments they cover (a CEO: their scope), as for the call targets | no (403) | no (403) | HR leadership: yes; others no (403) |
 | Read the demo targets | yes | their own departments | those that apply to their own team | no list (403); a Business Associate sees their own number as progress | HR staff: yes; others no (403) |
 | See the leaderboard, overview, notice delivery and any employee's points history | yes: everybody in Sales | yes: their own department, only if it covers Sales | yes: their own team | no (403) | no (403) |
 | An employee outside the caller's scope | n/a | `NOT_FOUND` | `NOT_FOUND` | | |

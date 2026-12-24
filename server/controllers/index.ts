@@ -1309,6 +1309,12 @@ export const demoPipelineController = {
 
 /** Standard quotations of every sales role (Team Member, Team Lead, Department Head, Business Associate, CEO, MD). */
 export const quotationController = {
+  workflow: (async ctx => ok(await svc(ctx).quotations.workflow())) as Handler,
+  client: (async ctx => ok(await svc(ctx).quotations.client(ctx.params.id))) as Handler,
+  research: (async ctx => ok(await svc(ctx).quotations.research(ctx.params.id))) as Handler,
+  requestResearch: (async ctx => ok(await svc(ctx).quotations.requestResearch(ctx.params.id), 201)) as Handler,
+  cancelResearch: (async ctx => ok(await svc(ctx).quotations.cancelResearch(ctx.params.id))) as Handler,
+  saveInsights: (async ctx => ok(await svc(ctx).quotations.saveInsights(ctx.params.id, ctx.req.body))) as Handler,
   list: (async ctx => ok(await svc(ctx).quotations.list(ctx.req.query))) as Handler,
   get: (async ctx => ok(await svc(ctx).quotations.get(ctx.params.id))) as Handler,
   create: (async ctx => ok(await svc(ctx).quotations.create(ctx.req.body), 201)) as Handler,

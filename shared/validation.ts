@@ -6344,6 +6344,8 @@ export const proposalInsightsSchema = z
     hidden: z.array(z.enum(['strengths', 'weaknesses', 'opportunities', 'competitors', 'recommendations', 'requirements'])).max(6).optional()
   })
   .strict();
+/** The reviewed insights of a client's saved research (20270616000100); reportId: the report they were edited from. */
+export const clientResearchInsightsSchema = z.object({ reportId: z.string().uuid(), insights: proposalInsightsSchema }).strict();
 const hexColour = z.string().regex(/^#[0-9A-Fa-f]{6}$/, 'Colours are #rrggbb.');
 export const proposalThemeSchema = z
   .object({

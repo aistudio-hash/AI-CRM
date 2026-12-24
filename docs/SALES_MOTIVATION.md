@@ -267,7 +267,7 @@ block in `api_integration.test.ts` and the browser test `ui_sales_motivation_adm
   and `ui_ba_navigation.test.mjs` (address and message, Telecaller, Business Associate and Sales Executive).
 * Known limit: the page opens on the Notification Center, not on the one notice that was tapped.
 
-## Stage 7: demo targets for Business Associates, the morning message and the new-target message (migration `20270616000100_sales_demo_targets.sql`)
+## Stage 7: demo targets for Business Associates, the morning message and the new-target message (migration `20270617000100_sales_demo_targets.sql`)
 
 ### Demo targets
 

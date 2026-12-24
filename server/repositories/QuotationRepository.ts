@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { QuotationDetail, QuotationList } from '../../shared/contracts.js';
+import type { BaResearchJob, ClientResearch, ProposalInsights, QuotationClientDetails, QuotationDetail, QuotationList, QuotationWorkflow } from '../../shared/contracts.js';
 import { unwrap } from './base.js';
 
 export interface QuotationFileRecord { bucket: string; path: string; provider: string; reference: string; etag: string | null; size: number }
@@ -11,6 +11,21 @@ export class QuotationRepository {
 
   private async rpc<T>(name: string, args?: Record<string, unknown>): Promise<T> {
     return unwrap(await this.db.rpc(name, args)) as T;
+  }
+
+  // ---- the web flow of every Sales role (20270616000100)
+  /** Before the migration is run the database has no such function: the page then keeps the earlier PDF flow. */
+  async workflow(): Promise<QuotationWorkflow> {
+    const r = await this.db.rpc('quotation_workflow');
+    if (r.error && (r.error.code === 'PGRST202' || /Could not find the function/i.test(r.error.message))) return { webProposal: false };
+    return unwrap(r) as QuotationWorkflow;
+  }
+  client(customerId: string) { return this.rpc<QuotationClientDetails>('quotation_client', { p_customer: customerId }); }
+  research(customerId: string) { return this.rpc<ClientResearch>('client_research_status', { p_customer: customerId }); }
+  researchRequest(customerId: string) { return this.rpc<BaResearchJob>('client_research_request', { p_customer: customerId }); }
+  researchCancel(customerId: string) { return this.rpc<BaResearchJob>('client_research_cancel', { p_customer: customerId }); }
+  saveInsights(customerId: string, reportId: string, insights: ProposalInsights) {
+    return this.rpc<ClientResearch>('client_research_insights_save', { p_customer: customerId, p_report: reportId, p_insights: insights });
   }
 
   list(filter: Record<string, unknown>, offset: number, limit: number) { return this.rpc<QuotationList>('quotation_list', { p_filter: filter, p_offset: offset, p_limit: limit }); }
