@@ -545,4 +545,5 @@ The owner's rule: no subtitles and no explaining sentences. Do not add any back.
   add up to the Subtotal; then discounts, GST, the final total, the offer price if one is live, and the validity.
 * **One total:** the amount stands in the quotation and in the bar at the bottom, nowhere else. "View Your Offer" is in that bar; the preview in the CRM has no bar and
   shows the button above Accept.
-* **The bar** is 57 px high and spans the screen on every width; a spacer as high keeps it off the end of the page.
+* **The bar** is 57 px high and spans the screen on every width. It is sticky, not fixed: at the end of the page it takes its own room, so it covers nothing however
+  tall its text gets (a wider font wraps it on a 320 px phone).

@@ -547,10 +547,9 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
         </footer>
       </div>
 
-      {/* the cart dock: the total and "View Your Offer" stay in reach (a bar on a phone, a floating card on a wide screen); the spacer keeps it off the content */}
-      {!preview && !answered && <div className="h-[calc(3.75rem+env(safe-area-inset-bottom))]" aria-hidden="true" />}
+      {/* the cart dock: the total and "View Your Offer" stay in reach in a slim bar; sticky, so at the end of the page it takes its own room and covers nothing */}
       {!preview && !answered && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 border-t" style={{ background: t.surface, borderColor: `${t.muted}33` }} data-testid="cart-dock">
+        <div className="pointer-events-none sticky bottom-0 z-30 border-t" style={{ background: t.surface, borderColor: `${t.muted}33` }} data-testid="cart-dock">
           <div className="relative pointer-events-auto mx-auto flex max-w-[70rem] items-center gap-2 px-4 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] sm:px-6">
             {added.length > 0 && <i key={added.length} aria-hidden="true" className="pp-ringhit" />}
             <div className="min-w-0 flex-1">
