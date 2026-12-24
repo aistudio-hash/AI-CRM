@@ -8,7 +8,7 @@ import { parse } from '../http/validate.js';
 import { isStaging } from '../security/stagingGuard.js';
 
 /** Saves one business partner request from the careers website. The database checks it again, keeps one open request per number and tells HR. */
-export async function submitPartnerRequest(body: unknown): Promise<{ id: string; created: boolean; name: string; email: string | null }> {
+export async function submitPartnerRequest(body: unknown): Promise<{ id: string; created: boolean; name: string; email: string | null; mobile: string }> {
   const input = parse(partnerRequestSchema, body);
   const { data, error } = await getServiceClient().rpc('partner_request_submit', { p_data: input });
   if (error) {
@@ -19,7 +19,7 @@ export async function submitPartnerRequest(body: unknown): Promise<{ id: string;
     throw new AppError('INTERNAL', 'Your request could not be saved. Please try again.');
   }
   const saved = data as { id: string; created: boolean };
-  return { ...saved, name: input.name, email: input.email ?? null };
+  return { ...saved, name: input.name, email: input.email ?? null, mobile: input.mobile };
 }
 
 export type PartnerMailStep = 'RECEIVED' | 'CALLED' | 'AGREED' | 'CLOSED';

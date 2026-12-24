@@ -46,6 +46,12 @@ their own template (set `CAREERS_WELCOME_TEMPLATE` on each) or a button address 
 Answer: 2xx = accepted. 408, 429, 5xx, a timeout (10 s) or no answer are tried again after 10 and 30 minutes, then FAILED; any other 4xx is FAILED. The
 reply body is never stored. A live attempt whose result was lost (the server stopped) is FAILED, not repeated.
 
+## The partner welcome (24 Dec 2026)
+
+A new partner request gets one WhatsApp welcome beside its e-mail (`partnerWelcomeQuietly`), through the same WhatsApp API and with the same mode and rules.
+It is on once `PARTNER_WELCOME_TEMPLATE` names the approved template (`amuwa_partner_welcome`; one variable, the first name). Owner decision: only these two
+welcomes go by WhatsApp; every other step stays on e-mail. No queue and no migration: a failed send is logged and not repeated.
+
 ## Settings (Worker variables)
 
 | Variable | Meaning |
