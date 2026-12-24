@@ -376,9 +376,9 @@ try {
     await p.close();
   }));
 
-  // the client's own world: a picture for six trades, all its files served, the name readable on it; any other trade keeps the drawn scene
+  // the client's own world: a picture for seven trades, all its files served, the name readable on it; any other trade keeps the drawn scene
   const trades = [['cafe', 'Cafe', 'Brew & Bean', 'restaurant'], ['restaurant', 'Restaurant', 'Spice Route', 'restaurant'], ['education', 'Coaching classes', 'Bright Minds', 'education'], ['jewellery', 'Jewellery', 'Ruby Jewellers', 'jewellery'],
-    ['retail', 'Retail store', 'Daily Mart', 'retail'], ['fitness', 'Gym', 'IronPulse', 'fitness'], [null, 'Dental clinic', 'Smile Care', 'healthcare']];
+    ['retail', 'Retail store', 'Daily Mart', 'retail'], ['fitness', 'Gym', 'IronPulse', 'fitness'], ['salon', 'Beauty salon', 'Glow Studio', 'salon'], [null, 'Dental clinic', 'Smile Care', 'healthcare']];
   await Promise.all(trades.map(async ([trade, category, name, preset]) => {
     const p = await browser.newPage({ viewport: { width: trade ? 320 : 1280, height: 700 } });
     const bad = []; p.on('response', r => { if (r.url().includes('/proposal-themes/') && r.status() !== 200) bad.push(r.url()); });
