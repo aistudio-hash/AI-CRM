@@ -22,7 +22,7 @@ await build({
   entryPoints: ['supabase/tests/ui/ba_nav_harness.tsx'], bundle: true, format: 'iife', platform: 'browser', outfile: out, define: { 'import.meta.env': '{}' },
   jsx: 'automatic', logLevel: 'error', loader: { '.css': 'empty' },
   plugins: [{ name: 'stubs', setup(b) {
-    b.onResolve({ filter: /services\/supabaseClient$|\/lib\/supabase$|\/context\/AuthContext$|notifications\/NotificationBell$|leave\/LeaveCenter$/ }, () => ({ path: stubs }));
+    b.onResolve({ filter: /services\/supabaseClient$|\/lib\/supabase$|\/context\/AuthContext$|notifications\/NotificationBell$|notifications\/NotificationsPage$|leave\/LeaveCenter$/ }, () => ({ path: stubs }));
   } }]
 });
 const bundle = readFileSync(out, 'utf8');
@@ -81,6 +81,21 @@ try {
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     check(wide <= 0, 'BA: nothing scrolls sideways', wide);
     await ctx.close();
+  }
+  // ---- a tapped Sales Motivation push (stage 6): opened from the address, and with the CRM already open
+  for (const who of ['ba', 'se']) {
+    {
+      const { ctx, page } = await open({ who, at: `${BASE}?open=notifications` });
+      check(pathOf(page) === `${BASE}/notifications`, `${who.toUpperCase()}: a tapped motivation push opens the Notification Center`, pathOf(page));
+      await ctx.close();
+    }
+    {
+      const { ctx, page } = await open({ who });
+      await page.evaluate(() => window.dispatchEvent(new CustomEvent('crm:open-notification-center')));
+      await page.waitForTimeout(200);
+      check(pathOf(page) === `${BASE}/notifications`, `${who.toUpperCase()}: a tapped push while the CRM is open opens the Notification Center`, pathOf(page));
+      await ctx.close();
+    }
   }
   // ---- Sales pipeline opens on My clients; the Next step button takes the Business Associate where that step is done
   {

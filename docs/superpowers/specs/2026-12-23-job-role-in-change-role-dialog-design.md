@@ -65,7 +65,7 @@ people, reports and customers; it stays untouched, and the old code keeps workin
 
 ## 5. The parts
 
-- **Database** (one migration, `20270609000100_job_role_choice.sql`; the numbers before it are taken on `staging` and by an open pull request):
+- **Database** (one migration, `20270615000100_job_role_choice.sql`; the numbers before it are taken on `staging` and by an open pull request):
   - `private.job_role_of`: a Department Head without a team is read from `profiles.job_role`;
   - `private.department_has_sales`: a Sales team, or one team for Sales and Support. Not the Design Studios (Amuwa Design Studio still has an old Sales team);
   - a trigger on `profiles` keeps `job_role` truthful, as the existing triggers do for `sales_sub_role` and the Support flags: a Team Member who becomes a

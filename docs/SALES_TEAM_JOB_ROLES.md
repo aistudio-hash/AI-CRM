@@ -15,14 +15,14 @@ Support keeps the Designation filter (a Support person has no job role).
 
 `private.job_role_of(role, sales_sub_role, team_division, job_role)` is the one rule both reports read:
 
-* a Department Head, who has no team: `profiles.job_role` (since `20270609000100`; before that a head was always "Not assigned");
+* a Department Head, who has no team: `profiles.job_role` (since `20270615000100`; before that a head was always "Not assigned");
 * not in a Sales team: none;
 * a Team Member of a Sales team: derived from `sales_sub_role` exactly as before (`TELECALLER`, `BUSINESS_ASSOCIATE`, or Sales Executive when it is empty; Influencer, Visit Sales and Business Partner have none). That column still drives the dashboards (`telecaller`, `business-associate`, `sales-member`) and the Crocodial / Appointo / Field Visit routing, so it stays the source for members and can never disagree with the report;
 * a Team Lead of a Sales team: `profiles.job_role`.
 
 Reporting history is not edited: past calls, demos, leads, visits, proposals and payments stay with the person who earned them.
 
-## Choosing the job role on screen: "Change role / team" (migration `20270609000100_job_role_choice.sql`)
+## Choosing the job role on screen: "Change role / team" (migration `20270615000100_job_role_choice.sql`)
 
 *Decided by the owner on 2026-12-23. Verified by the SQL, unit, API and browser tests; not run on the testing or the live database.*
 

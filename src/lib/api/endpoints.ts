@@ -8,6 +8,18 @@ import type { TcPerformanceList, TcPolicy, TcProfile, TcReviewDetail, TcReviewLi
 import type { TelecallerHandoverDetailsResult } from '../../../shared/contracts';
 import type { SalesAutomationAuditEntry, SalesAutomationIntegration, SalesAutomationKeyResult } from '../../../shared/contracts';
 import type { NotificationHealthDetail, NotificationHealthReport, NotificationTestResult } from '../../../shared/contracts';
+import type {
+  SalesMotivationBoard,
+  SalesMotivationDeliveries,
+  SalesMotivationMe,
+  SalesMotivationNotice,
+  SalesMotivationOverview,
+  SalesMotivationPersonPoints,
+  SalesMotivationPointRow,
+  SalesMotivationRule,
+  SalesMotivationSettings,
+  SalesMotivationTarget
+} from '../../../shared/contracts';
 import type { EmailHistoryDetail, EmailHistoryPage, EmailOverview, EmailProviderCheck, EmailRule, EmailRulePreview, EmailSettings, EmailSuppression } from '../../../shared/contracts';
 import type { CrocodialLeadEventsCreated, CrocodialLeadEventsLink } from '../../../shared/contracts';
 import type { CareerEmployeePrefill } from '../../../shared/contracts';
@@ -1587,3 +1599,27 @@ export const salesAutomationApi = {
   audit: (id: string, limit = 50) => api.get<SalesAutomationAuditEntry[]>(`/sales-automation/integrations/${id}/audit`, { limit }),
 };
 
+// Sales Motivation stage 3 (20270609000200): the signed-in employee's own notices, points and progress
+export const salesMotivationApi = {
+  me: () => api.get<SalesMotivationMe>('/sales-motivation/me'),
+  notices: (q: { filter?: string; page?: number; pageSize?: number } = {}) => api.get<Paginated<SalesMotivationNotice>>('/sales-motivation/me/notices', { ...q }),
+  markRead: (id: string) => api.patch<{ updated: number }>(`/sales-motivation/me/notices/${id}/read`, {}),
+  markAllRead: () => api.post<{ updated: number }>('/sales-motivation/me/notices/read-all'),
+  points: (q: { page?: number; pageSize?: number } = {}) => api.get<Paginated<SalesMotivationPointRow>>('/sales-motivation/me/points', { ...q })
+};
+
+/** Stage 4: the Super Admin's settings and the scope-limited leaderboard (what each person may see is decided by the database). */
+export type SalesMotivationBoardQuery = { period?: string; from?: string; to?: string; departmentId?: string; role?: string; page?: number; pageSize?: number };
+export const salesMotivationAdminApi = {
+  settings: () => api.get<SalesMotivationSettings>('/sales-motivation/settings'),
+  updateSettings: (body: Partial<Omit<SalesMotivationSettings, 'updatedAt' | 'emailEnabled'>> & { emailEnabled?: false }) => api.patch<SalesMotivationSettings>('/sales-motivation/settings', body),
+  targets: (history = false) => api.get<SalesMotivationTarget[]>('/sales-motivation/targets', history ? { history: 'true' } : {}),
+  setTarget: (body: { salesRole: string; metric: string; dailyValue?: number | null; monthlyValue?: number | null }) => api.post<SalesMotivationTarget>('/sales-motivation/targets', body),
+  endTarget: (body: { salesRole: string; metric: string }) => api.post<{ ended: true }>('/sales-motivation/targets/end', body),
+  rules: () => api.get<SalesMotivationRule[]>('/sales-motivation/rules'),
+  setRule: (code: string, body: Partial<Pick<SalesMotivationRule, 'name' | 'points' | 'threshold' | 'maxAwardsPerDay' | 'active' | 'salesRoles' | 'description'>>) => api.patch<SalesMotivationRule>(`/sales-motivation/rules/${code}`, body),
+  leaderboard: (q: SalesMotivationBoardQuery = {}) => api.get<SalesMotivationBoard>('/sales-motivation/leaderboard', { ...q }),
+  overview: (q: Omit<SalesMotivationBoardQuery, 'page' | 'pageSize'> = {}) => api.get<SalesMotivationOverview>('/sales-motivation/overview', { ...q }),
+  personPoints: (id: string, q: { page?: number; pageSize?: number } = {}) => api.get<SalesMotivationPersonPoints>(`/sales-motivation/employees/${id}/points`, { ...q }),
+  deliveries: (q: { from?: string; to?: string; status?: string; page?: number; pageSize?: number } = {}) => api.get<SalesMotivationDeliveries>('/sales-motivation/deliveries', { ...q })
+};

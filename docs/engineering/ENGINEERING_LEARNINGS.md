@@ -144,7 +144,7 @@ Each entry: **Problem** / **Where** / **Cause** / **What did not work** (if anyt
 * **Trap (verified, 2026-12): a rule that takes the side from the team forgets the Department Heads.** They have no team, so `job_role_of` answered "none" for every
   head, even with a job role stored: the value was written, audited and never shown. Test a rule about people with a head, a head with no side set, and a CEO.
 * **Trap: two columns for one idea lose the value at the border.** A Team Member's job role is `sales_sub_role` and a Team Lead's is `job_role`; the promotion cleared
-  the first and filled neither. A `before update` trigger (`profiles_job_role`, `20270609000100`) carries it on every path, instead of each function that promotes.
+  the first and filled neither. A `before update` trigger (`profiles_job_role`, `20270615000100`) carries it on every path, instead of each function that promotes.
 * **Trap: a second request that repeats what the database does by itself.** The dialog first sent the job role after every promotion. Between the deployment and the
   migration that second request fails, so every promotion of a Sales Team Member would have ended in an error. Send only what the person changed.
 * **Trap: a rule about who may be GIVEN a value also stops it from being taken away.** Values written by SQL, or left by a transfer, then stay on people whom no
@@ -528,3 +528,29 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
 * **Pattern: an append-only ledger with `before update` raising, a unique `dedupe_key` and `insert ... on conflict do nothing`,** so retries, triggers and cron replays award and send nothing twice;
   a mistake is a reversal row (`reverses_id` unique: reversed once). Deletes stay possible so a deleted profile still cascades.
 * **Pattern: a clock you can pass in.** `sm_emit(..., p_at)` takes the time of the event, so the quiet hours, the cooldown and the India day are tested at exact instants and in a UTC session.
+* **Trap: joining mappings to calls counts a call once per mapping row.** A Crocodial extension can have an `APPROVED` and a `REVOKED` row for the same person; a plain join to
+  `crocodial_employee_mappings` doubles the calls. Join a `select distinct connection_id, external_employee_id` and keep `private.croc_person_at(...) = person` for the date check.
+* **Trap: a customer's team and acquisition division come from the owner at insert.** `customers_before_write` takes the team from the owner, so a test lead "in the Support team"
+  owned by a Sales person is a Sales lead. To get a Support-acquired lead, create it owned by a Support employee, then change the owner (the acquisition never changes).
+* **Pattern: re-awarding after a reversal.** A unique `dedupe_key` plus an append-only ledger would forbid giving points back when a demo becomes valid again. Treat an activity as awarded
+  only while its newest award is not reversed, and store a later award as `<key>#<n>`; reversal takes the newest standing one. A test that re-runs an older migration (test 142 re-runs
+  the foundation) restores the older function body, so each test file must `\i` every migration it needs, in order.
+* **Pattern: one scheduled hook per feature on the existing 5-minute run,** `.catch`ed so a failure never stops the attendance reminders, answering `skipped` when the migration is not run
+  (`isMissingFunction`) or the feature is off, and bounded by a time budget and a row limit so a late run catches up on the next one.
+* **Pattern: a self-service read API that cannot name another person.** The four employee functions of Sales Motivation take no profile id and read `auth.uid()` only; the test lists
+  `pg_proc.proargnames` and fails if one ever gains a `profile` / `user` / `employee` argument, and the API's strict query schema makes `employee=x` a 422. Cheaper to prove than a refusal per role.
+* **Pattern: add a section to the shared Notification Center instead of a menu entry in every dashboard.** One component that renders `null` for the people it is not for (not eligible, system off,
+  migration not run: the API answers "not eligible", never an error) needed no change in the Telecaller, Business Associate or member navigation.
+* **Trap: a browser test reads a button's visible text, not its `aria-label`.** The unread dot is only in the label; read the label with `getAttribute('aria-label')`. And an `en-IN` number reads `1,25,000`.
+* **Trap: `numeric` columns come back from PostgreSQL JSON as `6.00`.** `(j->>'target')::int` fails on it; cast to `numeric` in tests, and expect numbers (not strings) in the API shape.
+* **Trap: a hook dependency on a new array each render loops forever.** A test stub of `useNotifications` must return a module-level constant for `notifications`, or `useEffect(load, [notifications])` re-runs on every render.
+* **Pattern: one database function decides the scope of a leaderboard** (`sm_scope_people`), and every read function joins to it. The screens for the Managing Director, a Department Head and a Team Lead are the
+  same component; what differs is only what the database returns (`scope` says which). Out-of-scope ids answer `NOT_FOUND`, not `FORBIDDEN`, so nobody can learn who exists elsewhere.
+* **Trap: PostgreSQL 16 has no `min(uuid)`.** Use `(select id from t order by id limit 1)` in tests.
+* **Trap: the `authenticated` role cannot call `private.*` helpers**, so a test check run as that role must use `current_date`, not `private.sm_day()`.
+* **Trap: the engine's triggers add points and events of their own.** A test that inserts a demo gets the demo points automatically; computing the expected totals from what the test inserted
+  double counts. Count the test's own people by name (the template database has other Sales employees) and read the day's events from the table instead of assuming them.
+* **Trap: a browser-test label is not unique.** `getByLabel('Department')` also matches a region whose `aria-label` starts with it, and a button named `... Emp 1` matches `... Emp 10`. Give filters their own
+  `aria-label` ("Department filter") and use `getByRole(..., { name, exact: true })`.
+* **Trap: a plpgsql function cannot take a `record` parameter.** Pass the columns (`r.points, r.calls, ...`) or use a composite type. A `case ... end` inside an `if` condition needs parentheses to parse reliably.
+* **Trap: a push queued inside the 5-minute run waits one cycle** when the delivery step ran earlier in the same call. The motivation run sends its own queued pushes after it writes them (bounded to 30 and 7 seconds).

@@ -1,5 +1,5 @@
 -- =============================================================================
--- The job role chosen in "Change role / team" (migration 20270609000100_job_role_choice). Proves:
+-- The job role chosen in "Change role / team" (migration 20270615000100_job_role_choice). Proves:
 --   * public.staff_set_job_role(): only the Managing Director, or a CEO for a department they oversee; only for an active Team Lead of a Sales team or a
 --     Department Head on the Sales side; audited with before, after and the note, the person is told, the same value again does nothing;
 --   * a job role a head has already can always be changed or taken away, whatever teams their department has; nobody in Amuwa Design Studio gets one;
@@ -13,8 +13,8 @@
 \echo '--- job role choice (Change role / team)'
 reset role;
 select set_config('request.jwt.claims', '', false);
-\i supabase/migrations/20270609000100_job_role_choice.sql
-\i supabase/migrations/20270609000100_job_role_choice.sql
+\i supabase/migrations/20270615000100_job_role_choice.sql
+\i supabase/migrations/20270615000100_job_role_choice.sql
 
 delete from auth.users where email like 'jrc.%@example.com';
 delete from test.users where name like 'jrc\_%';

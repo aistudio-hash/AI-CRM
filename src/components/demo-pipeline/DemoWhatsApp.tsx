@@ -75,23 +75,20 @@ export const DemoMessages: React.FC<{ demoId: string; viewer: 'ba' | 'telecaller
   );
 };
 
-/** The templates submitted to Meta (Utility, English). docs/DEMO_WHATSAPP.md has the same text. */
+/** booking_system: nearly all of its text is variables, so the server sends the labels and the closing lines too (server/demos/whatsapp.ts). */
+const BOOKING_SYSTEM = ['Hello {{1}}', '{{2}}', '{{3}}', '{{4}}', '{{5}}', '{{6}}', '{{7}}', '{{8}}', '{{9}}',
+  'Thank you for your enquiry. We appreciate your interest and hope the information shared above is helpful to you.'];
+const BOOKING_SYSTEM_VARIABLES = 'Language: ca · {{1}} client name · {{3}} date · {{4}} time · {{5}} Business Associate · {{6}} Meet link · {{7}} closing line · {{8}} {{9}} signature';
+
+/** The templates submitted to Meta (Utility). docs/DEMO_WHATSAPP.md has the same text. */
 export const DEMO_META_TEMPLATES: { key: 'booked' | 'rescheduled' | 'cancelled'; label: string; name: string; body: string[]; variables: string }[] = [
   {
-    key: 'booked', label: 'Demo booked', name: 'demo_confirmation_ba',
-    body: [
-      'Hello {{1}},', 'Greetings from Amuwa Corporation!', 'Your personalized business demonstration has been successfully scheduled.',
-      '📅 Date: {{2}}', '🕒 Time: {{3}}', '👤 Business Associate: {{4}}', '🔗 Meeting Link: {{5}}',
-      'During this session, we will discuss your business requirements, digital growth opportunities and personalized solutions designed to enhance your business operations.',
-      'We look forward to connecting with you!', 'For any queries or rescheduling requests, please feel free to contact us.',
-      'Best Regards,', '{{4}}', 'Business Associate', 'Amuwa Corporation'
-    ],
-    variables: '{{1}} client name · {{2}} date · {{3}} time · {{4}} Business Associate · {{5}} Meet link'
+    key: 'booked', label: 'Demo booked', name: 'booking_system', body: BOOKING_SYSTEM,
+    variables: `${BOOKING_SYSTEM_VARIABLES} · {{2}} says "Your business demo with Amuwa Corporation is confirmed."`
   },
   {
-    key: 'rescheduled', label: 'Demo moved', name: 'amuwa_demo_rescheduled',
-    body: ['Hi {{1}}, your demo has been moved to {{2}} at {{3}} with {{4}}. Join here: {{5}}'],
-    variables: '{{1}} client name · {{2}} date · {{3}} time · {{4}} Business Associate · {{5}} Meet link'
+    key: 'rescheduled', label: 'Demo moved', name: 'booking_system', body: BOOKING_SYSTEM,
+    variables: `${BOOKING_SYSTEM_VARIABLES} · {{2}} says "Your business demo with Amuwa Corporation has been rescheduled."`
   },
   {
     key: 'cancelled', label: 'Demo cancelled', name: 'amuwa_demo_cancelled',

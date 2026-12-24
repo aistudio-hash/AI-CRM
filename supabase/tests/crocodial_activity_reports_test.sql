@@ -21,7 +21,7 @@ reset role;
 -- the job role (20270602000100) goes on top of the older definitions re-applied above
 \i supabase/migrations/20270602000100_sales_job_roles.sql
 \i supabase/migrations/20270602000100_sales_job_roles.sql
-\i supabase/migrations/20270609000100_job_role_choice.sql
+\i supabase/migrations/20270615000100_job_role_choice.sql
 -- Support's "Customers Approached" (20270603000100) on top of that
 \i supabase/migrations/20270603000100_crocodial_support_customers_approached.sql
 \i supabase/migrations/20270603000100_crocodial_support_customers_approached.sql

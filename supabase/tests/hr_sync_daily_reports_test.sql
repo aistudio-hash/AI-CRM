@@ -11,7 +11,7 @@ select set_config('request.jwt.claims', '', false);
 \i supabase/migrations/20270503000100_crocodial_hr_activity.sql
 -- the job role (20270602000100) goes on top of the older definitions re-applied above
 \i supabase/migrations/20270602000100_sales_job_roles.sql
-\i supabase/migrations/20270609000100_job_role_choice.sql
+\i supabase/migrations/20270615000100_job_role_choice.sql
 \i supabase/migrations/20270509000100_hr_crocodial_sync_and_daily_reports.sql
 \i supabase/migrations/20270509000100_hr_crocodial_sync_and_daily_reports.sql
 -- (20270510000100) drops the seven-argument function this file creates and replaces it with the one with a department

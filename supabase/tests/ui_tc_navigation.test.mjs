@@ -21,7 +21,7 @@ await build({
   entryPoints: ['supabase/tests/ui/tc_nav_harness.tsx'], bundle: true, format: 'iife', platform: 'browser', outfile: out, define: { 'import.meta.env': '{}' },
   jsx: 'automatic', logLevel: 'error', loader: { '.css': 'empty' },
   plugins: [{ name: 'stubs', setup(b) {
-    b.onResolve({ filter: /services\/supabaseClient$|\/lib\/supabase$|\/context\/AuthContext$|notifications\/NotificationBell$|leave\/LeaveCenter$/ }, () => ({ path: stubs }));
+    b.onResolve({ filter: /services\/supabaseClient$|\/lib\/supabase$|\/context\/AuthContext$|notifications\/NotificationBell$|notifications\/NotificationsPage$|leave\/LeaveCenter$/ }, () => ({ path: stubs }));
   } }]
 });
 const bundle = readFileSync(out, 'utf8');
@@ -79,6 +79,21 @@ try {
     check(pathOf(page) === `${BASE}/demos`, 'a demo notification opens Appointo', pathOf(page));
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     check(wide <= 0, 'nothing scrolls sideways', wide);
+    await ctx.close();
+  }
+  {
+    // a tapped Sales Motivation push: the CRM opened on /?open=notifications (stage 6) shows the Notification Center
+    const { ctx, page } = await open({ at: `${BASE}?open=notifications` });
+    check(pathOf(page) === `${BASE}/notifications` && await page.getByTestId('notifications-page').count() === 1, 'a tapped motivation push opens the Notification Center', pathOf(page));
+    await ctx.close();
+  }
+  {
+    // ... and with the CRM already open, the service worker's message does the same
+    const { ctx, page } = await open();
+    check(pathOf(page) === BASE, 'the Telecaller starts on Home', pathOf(page));
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('crm:open-notification-center')));
+    await page.waitForTimeout(200);
+    check(pathOf(page) === `${BASE}/notifications`, 'a tapped push while the CRM is open opens the Notification Center', pathOf(page));
     await ctx.close();
   }
   {

@@ -6,6 +6,7 @@ import { notificationsApi } from '../../lib/api/endpoints';
 import { useNotifications } from '../../context/NotificationContext';
 import { categoryOf, fullTime } from '../../lib/notifications/notificationCategory';
 import { openNotificationTarget } from './openNotification';
+import { SalesMotivationCenter } from './SalesMotivationCenter';
 import { Empty, ErrorBanner, Loading, PageHeader, Pager } from '../support-member/SupportParts';
 
 export const NOTIFICATIONS_PAGE_SIZE = 10;
@@ -68,6 +69,8 @@ export const NotificationsPage: React.FC<{ onOpenItem?: (n: Notification) => voi
           {syncError ? `New notifications could not be loaded (${syncError}). Retrying automatically.` : 'Live updates are reconnecting; the list is refreshed every 30 seconds meanwhile.'}
         </p>
       )}
+      {/* Sales motivation (20270609000200): only for a Telecaller, Business Associate or Sales Executive, and only while the Super Admin has it on */}
+      <SalesMotivationCenter />
       <div className="flex gap-2" role="tablist" aria-label="Filter notifications">
         {(['all', 'unread'] as const).map(f => (
           <button
