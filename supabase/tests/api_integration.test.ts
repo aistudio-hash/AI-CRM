@@ -20329,6 +20329,74 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   }
 }
 
+// --- Upload Leads from Google Sheets (docs/LEAD_SHEET_UPLOAD.md, migration 20270616000100) ---
+{
+  const svc = (await db.query(`select name from crm_services where is_active order by sort_order limit 1`)).rows[0].name as string;
+  let q: any = await api('accm', 'GET', '/lead-sheet');
+  check(q.status === 403, 'lead sheet: an Accounts member cannot connect a lead sheet', q);
+  q = await api('a', 'GET', '/lead-sheet');
+  check(q.status === 200 && q.json.data === null, 'lead sheet: not connected yet', q);
+  q = await api('a', 'POST', '/lead-sheet', {});
+  const key1 = q.json.data?.key as string;
+  check(q.status === 200 && /^crmls_[A-Za-z0-9_-]{43}$/.test(key1) && q.json.data.connection.keyHint === key1.slice(-4), 'lead sheet: connecting returns the key once (only its last 4 characters are kept to show)', q);
+  q = await api('a', 'GET', '/lead-sheet');
+  check(q.status === 200 && q.json.data.status === 'ACTIVE' && !JSON.stringify(q.json.data).includes(key1) && q.json.data.totals.uploaded === 0, 'lead sheet: the key is never shown again', q);
+
+  const sheetRow = (r: number, o: Record<string, unknown> = {}) => ({
+    r, importKey: `apikey${String(r).padStart(10, '0')}`, businessName: `Sheet Shop ${r}`, contactPerson: `Sheet Person ${r}`, phone: `97771${String(r).padStart(5, '0')}`, altPhone: '9000000009',
+    email: '', website: 'shop.example.com', address: '', city: 'Surat', state: 'Gujarat', country: 'India', industry: 'Retail', service: svc, leadSource: 'Referral', remarks: 'From the sheet',
+    department: 'Sales', assigneeEmail: '', teamLeadEmail: '', ...o
+  });
+  const up = (key: string | null, body: unknown) => api(null, 'POST', '/integrations/lead-sheet/upload', body, undefined, key ? { authorization: `Bearer ${key}` } : {});
+  const body = (rows: unknown[], uploadId = '22222222-2222-4222-8222-222222222222') => ({ uploadId, sheetName: 'Leads', scriptVersion: 1, rows });
+  q = await up(null, body([sheetRow(2)]));
+  check(q.status === 401, 'lead sheet: no key: 401', q);
+  q = await up('crmls_short', body([sheetRow(2)]));
+  check(q.status === 401, 'lead sheet: a key of the wrong shape: 401 (the database is not asked)', q);
+  q = await up(`crmss_${'x'.repeat(43)}`, body([sheetRow(2)]));
+  check(q.status === 401, 'lead sheet: a customer-sheet key is not accepted here: 401', q);
+  q = await up(`crmls_${'x'.repeat(43)}`, body([sheetRow(2)]));
+  check(q.status === 403, 'lead sheet: an unknown key: 403', q);
+  q = await up(key1, { ...body([sheetRow(2)]), ownerId: memberA });
+  check(q.status === 422, 'lead sheet: an owner id in the request is refused, not trusted', q);
+  q = await up(key1, body([sheetRow(2, { assigneeEmail: 'Some Name' })]));
+  check(q.status === 422, 'lead sheet: an employee NAME as the assignee is refused (an e-mail is required)', q);
+  q = await up(key1, body(Array.from({ length: 101 }, (_, i) => sheetRow(i + 2))));
+  check(q.status === 422, 'lead sheet: more than 100 rows in one request are refused', q);
+
+  q = await up(key1, body([sheetRow(2), sheetRow(3, { phone: '12345' }), sheetRow(4, { service: 'Nonexistent thing' }), sheetRow(5, { assigneeEmail: 'nobody@amuwa.com' })]));
+  const res = (row: number, from: any = q) => from.json.data?.results?.find((x: any) => x.row === row);
+  check(q.status === 200 && res(2)?.outcome === 'CREATED' && res(3)?.outcome === 'INVALID' && /Mobile/.test(res(3)?.message) && res(4)?.outcome === 'INVALID' && /Unknown service/.test(res(4)?.message)
+    && res(5)?.outcome === 'INVALID' && q.json.data.summary.created === 1 && q.json.data.summary.failed === 3, 'lead sheet: each row gets its own result; the good one is created, the wrong ones say what to fix', q);
+  const made = (await db.query(`select id, owner_id, notes, lead_source, city from public.customers where phone = '9777100002'`)).rows;
+  check(made.length === 1 && made[0].owner_id === memberA && /Alternate phone: 9000000009/.test(made[0].notes) && made[0].lead_source === 'Referral' && made[0].city === 'Surat',
+    'lead sheet: the lead is created once, for the employee who connected the sheet, with the extra columns in its notes', made);
+  check(res(2)?.leadId === made[0]?.id, 'lead sheet: the CRM Lead ID comes back to the sheet');
+  check((await db.query(`select count(*)::int n from public.customers where phone in ('9777100003', '9777100004', '9777100005')`)).rows[0].n === 0, 'lead sheet: a wrong row is not created');
+  const again = await up(key1, body([sheetRow(2), sheetRow(3, { service: svc })], '33333333-3333-4333-8333-333333333333'));
+  check(again.status === 200 && res(2, again)?.outcome === 'ALREADY' && res(2, again)?.leadId === made[0].id && res(3, again)?.outcome === 'CREATED', 'lead sheet: the same row again returns the same lead (nothing twice); a fixed row is created', again);
+  check((await db.query(`select count(*)::int n from public.customers where phone in ('9777100002', '9777100003')`)).rows[0].n === 2, 'lead sheet: still one lead per row');
+  const dup = await up(key1, body([sheetRow(9, { phone: '9777100002' })], '44444444-4444-4444-8444-444444444444'));
+  check(dup.status === 200 && res(9, dup)?.outcome === 'DUPLICATE', 'lead sheet: the same phone under a new row is a duplicate, not a second lead', dup);
+
+  q = await api(null, 'GET', '/integrations/lead-sheet/status', undefined, undefined, { authorization: `Bearer ${key1}` });
+  check(q.status === 200 && q.json.data.connectedAs && q.json.data.totals.successful === 2 && q.json.data.totals.duplicates === 1 && q.json.data.history.length === 3, 'lead sheet: the sheet can check its connection, totals and history', q);
+  q = await api(null, 'GET', '/integrations/lead-sheet/status');
+  check(q.status === 401, 'lead sheet: the status needs the key too', q);
+  q = await api('a', 'GET', '/lead-sheet');
+  check(q.status === 200 && q.json.data.totals.successful === 2 && q.json.data.totals.failed === 3 && q.json.data.lastUploadAt, 'lead sheet: the Upload Leads screen shows the totals and the last upload', q);
+
+  q = await api('a', 'POST', '/lead-sheet', {});
+  const key2 = q.json.data?.key as string;
+  check(q.status === 200 && key2 && key2 !== key1, 'lead sheet: a new script has a new key', q);
+  q = await up(key1, body([sheetRow(10)], '55555555-5555-4555-8555-555555555555'));
+  check(q.status === 403, 'lead sheet: the old key stops working at once', q);
+  q = await api('a', 'DELETE', '/lead-sheet');
+  check(q.status === 200 && q.json.data.revoked === true, 'lead sheet: the employee disconnects the sheet', q);
+  q = await up(key2, body([sheetRow(10)], '66666666-6666-4666-8666-666666666666'));
+  check(q.status === 403 && (await db.query(`select count(*)::int n from public.customers where phone = '9777100010'`)).rows[0].n === 0, 'lead sheet: a disconnected sheet cannot send anything', q);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

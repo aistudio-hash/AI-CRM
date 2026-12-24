@@ -155,6 +155,10 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/customers/sheet-sync', handler: customers.sheetSyncConnection },
   { method: 'POST', path: '/customers/sheet-sync', handler: customers.sheetSyncConnect, options: S },
   { method: 'DELETE', path: '/customers/sheet-sync', handler: customers.sheetSyncDisconnect, options: S },
+  // Upload Leads from Google Sheets (docs/LEAD_SHEET_UPLOAD.md): connect / replace the key (shown once) / disconnect. The sheet calls /integrations/lead-sheet/upload.
+  { method: 'GET', path: '/lead-sheet', handler: customers.leadSheetConnection },
+  { method: 'POST', path: '/lead-sheet', handler: customers.leadSheetConnect, options: S },
+  { method: 'DELETE', path: '/lead-sheet', handler: customers.leadSheetDisconnect, options: S },
   { method: 'POST', path: '/customers/:id/client-password-email', handler: customers.sendClientPasswordEmail, options: S },
   { method: 'GET', path: '/customers/:id/client-login', handler: customers.clientLoginStatus },
   { method: 'POST', path: '/customers/:id/client-login', handler: customers.createClientLoginBySupport, options: S },
