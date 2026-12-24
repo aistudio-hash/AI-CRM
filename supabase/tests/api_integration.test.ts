@@ -15416,12 +15416,14 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     try {
       r = await api('dh', 'GET', '/quotations/flow');
       check(r.status === 200 && r.json.data.proposalFirst === true, 'quotation flow API: a Department Head has the web proposal flow', r);
-      r = await api('tcA', 'GET', '/quotations/flow');
-      check(r.status === 200 && r.json.data.proposalFirst === false, 'quotation flow API: a Telecaller has not', r);
+      r = await api('accm', 'GET', '/quotations/flow');
+      check(r.status === 200 && r.json.data.proposalFirst === false, 'quotation flow API: a member of Accounts has not', r);
       r = await api('dh', 'GET', `/quotations/clients/${lead}`);
       check(r.status === 200 && r.json.data.company === 'Quote Co' && r.json.data.research.report === null, 'quotation flow API: the client with its details and no research yet', r);
-      r = await api('tcA', 'GET', `/quotations/clients/${lead}`);
-      check(r.status === 404, 'quotation flow API: a Telecaller does not see it', r);
+      for (const who of ['b', 'accm']) {
+        r = await api(who, 'GET', `/quotations/clients/${lead}`);
+        check(r.status === 404, `quotation flow API: somebody who may not quote for the client (${who}) does not see it`, r);
+      }
       r = await api('dh', 'GET', '/quotations/clients/not-an-id');
       check(r.status === 422, 'quotation flow API: a wrong id is refused', r);
       for (const k of n8nKeys) delete process.env[k];
