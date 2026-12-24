@@ -180,10 +180,14 @@ set session_replication_role = replica;
 insert into lead_pitch_history (customer_id, created_by, created_at, next_action, follow_up_at) values
   (test.sl('L2'), test.id('zs_ba'), '2026-05-04 10:00+05:30', 'call', '2026-05-12 11:00+05:30'), (test.sl('L2'), test.id('zs_ba'), '2026-05-04 10:00+05:30', 'call', '2026-05-06 11:00+05:30'),
   (test.sl('L3'), test.id('zs_tl'), '2026-05-04 10:00+05:30', 'call', '2026-05-12 11:00+05:30');
+delete from ba_contacts where lead_id = test.sl('L4');
+update customers set owner_id = test.id('zs_ba2') where id = test.sl('L4');
+insert into lead_pitch_history (customer_id, created_by, created_at, next_action, follow_up_at) values (test.sl('L4'), test.id('zs_tl'), '2026-05-04 10:00+05:30', 'call', '2026-05-12 11:00+05:30');
 insert into lead_owner_history (customer_id, owner_id, previous_owner_id, assigned_at) values (test.sl('L2'), test.id('zs_ex'), test.id('zs_ba'), '2026-05-08 10:00+05:30');
 set session_replication_role = origin;
 select test.check(test.sf('zs_ba', 'followUpsDue', '2026-05-01', '2026-05-31') = 2 and test.sf('zs_ex', 'followUpsDue', '2026-05-01', '2026-05-31') = 1,
   'a follow-up belongs to whoever has the lead on that day; one planned by the Team Lead to the person who has the lead', test.sf('zs_ba', 'followUpsDue', '2026-05-01', '2026-05-31'));
+select test.check(test.sf('zs_ba2', 'followUpsDue', '2026-05-01', '2026-05-31') = 1, 'also when only the lead itself says who has it', test.sf('zs_ba2', 'followUpsDue', '2026-05-01', '2026-05-31'));
 rollback to savepoint a;
 
 \echo '   2. calls from Crocodial'
