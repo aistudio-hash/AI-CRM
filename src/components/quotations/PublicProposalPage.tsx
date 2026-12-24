@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUpRight, Bot, Building2, CakeSlice, Car, ConciergeBell, Cpu, Factory, Check, CheckCircle2, Clock3, Dumbbell, Gem, Gift, GraduationCap, Handshake, Lock, Mail, MessageCircle, Phone, Plus, Shirt, ShoppingBag, Sparkles, Stethoscope, TrendingUp, Users, UtensilsCrossed, X } from 'lucide-react';
+import { ArrowDown, ArrowUpRight, Bot, Building2, CakeSlice, Car, ConciergeBell, Cpu, Factory, Check, CheckCircle2, Clock3, Dumbbell, Gem, Gift, GraduationCap, Handshake, Mail, MessageCircle, Phone, Plus, Shirt, ShoppingBag, Sparkles, Stethoscope, TrendingUp, Users, UtensilsCrossed, X } from 'lucide-react';
 import type { ProposalOffer, ProposalTheme, PublicProposal, PublicProposalExpired } from '../../../shared/contracts';
 import { publicProposalApi } from '../../lib/api/proposals';
 import { Ambient, CineTitle, DrawnCheck, Magnet, Reveal, Roll, STYLE, Scene, Tilt, Words, deepWash, fill, loadFx, reduced } from './ProposalMotion';
@@ -108,8 +108,8 @@ const Wrap: React.FC<{ children: React.ReactNode; className?: string }> = ({ chi
 const nameSize = (name: string) => (name.length > 30 ? 'text-[22px] sm:text-[28px]' : 'text-[24px] sm:text-[32px]');
 const H2 = 'text-[19px] sm:text-[22px] leading-snug';
 
-/** One part of the page: the industry's mark, a title in the theme's display font and an optional one-line lead. */
-const Part: React.FC<{ theme: Dress; id: string; title: string; lead?: string; children: React.ReactNode; tint?: boolean }> = ({ theme: t, id, title, lead, children, tint }) => {
+/** One part of the page: the industry's mark, and a title in the theme's display font. */
+const Part: React.FC<{ theme: Dress; id: string; title: string; children: React.ReactNode; tint?: boolean }> = ({ theme: t, id, title, children, tint }) => {
   const look = lookOf(t);
   const Mark = look.icon;
   return (
@@ -119,7 +119,6 @@ const Part: React.FC<{ theme: Dress; id: string; title: string; lead?: string; c
           <Mark className="mt-1 h-[18px] w-[18px] shrink-0 sm:mt-1.5" strokeWidth={1.6} aria-hidden="true" style={{ color: t.accent }} />
           <div className="min-w-0">
             <h2 className={H2} style={{ color: t.primary, fontFamily: stack(look.display, t.font === 'serif'), fontWeight: look.weight }}><Words text={title} delay={60} /></h2>
-            {lead && <p className="mt-0.5 max-w-2xl text-[13px] leading-relaxed sm:text-sm" style={{ color: t.muted }}>{lead}</p>}
           </div>
         </div>
         <div className="mt-3">{children}</div>
@@ -312,27 +311,32 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
   /** Research evidence with its numbers in bold ("222 Google reviews"). */
   const evidence = (x: string) => x.split(NUMBER).map((p, i) => (i % 2 ? <b key={i} className="pp-num font-semibold" style={{ color: t.text }}>{p}</b> : p));
 
-  const count = inv.lines.length + added.length + (neg?.addons.length ?? 0);
+  /** One line of the quotation: the service, its billing period and its quantity. */
+  const item = (service: string, plan: string | null, quantity: number, off?: string) => (
+    <div className="min-w-0 flex-1">
+      <p className="break-words text-sm font-semibold leading-snug">{service}</p>
+      <p className="text-xs" style={{ color: t.muted }}>{plan ? `${plan} · ` : ''}Qty {quantity}{off && <b className="font-semibold" style={{ color: ink(t.accent, t.surface, t.primary) }}> · {off}</b>}</p>
+    </div>
+  );
   // the right half of the receipt: how the lines become the amount
   const Summary = (
     <div className="flex flex-col justify-center p-3.5 sm:p-4" data-testid="quote-summary">
-      <dl className="space-y-1 text-[13px]">
-        <div className="flex justify-between gap-3"><dt style={{ color: t.muted }}>Subtotal</dt><dd className="tabular-nums">{money(inv.subtotal)}</dd></div>
+      <dl className="space-y-0.5 text-[13px]">
+        <div className="flex justify-between gap-3"><dt style={{ color: t.muted }}>Subtotal</dt><dd className="tabular-nums" data-testid="quote-pretax"><Roll text={money(inv.subtotal + addNet + (neg?.addons.reduce((x, o) => x + o.price, 0) ?? 0))} /></dd></div>
         {inv.discountTotal > 0 && <div className="flex justify-between gap-3"><dt style={{ color: t.muted }}>Discounts</dt><dd className="tabular-nums">- {money(inv.discountTotal)}</dd></div>}
-        {neg && neg.addons.length > 0 && <div className="flex justify-between gap-3"><dt style={{ color: t.muted }}>Services in the revised offer ({neg.addons.length})</dt><dd className="tabular-nums">{money(neg.addons.reduce((x, o) => x + o.price, 0))}</dd></div>}
-        {added.length > 0 && <div className="pp-row flex justify-between gap-3"><dt style={{ color: t.muted }}>Added by you ({added.length})</dt><dd className="tabular-nums">{money(addNet)}</dd></div>}
         <div className="flex justify-between gap-3"><dt style={{ color: t.muted }}>GST</dt><dd className="tabular-nums">{inv.gstApplicable ? money(gstTotal) : 'Not applicable'}</dd></div>
         {neg && neg.saving > 0 && <div className="flex justify-between gap-3 font-semibold" style={{ color: t.primary }}><dt>Negotiated discount{inv.gstApplicable ? ' incl. GST' : ''}</dt><dd className="tabular-nums">- {money(neg.saving)}</dd></div>}
       </dl>
-      <div className="pp-panel mt-2.5 rounded-xl px-3.5 py-2.5 text-white" style={{ ...fill(t), backgroundImage: `${pattern(look.motif)}, ${fill(t).backgroundImage}`, backgroundSize: '32px 32px, 220% 100%' }}>
+      <div className="pp-panel mt-2 rounded-xl px-3.5 py-2 text-white" style={{ ...fill(t), backgroundImage: `${pattern(look.motif)}, ${fill(t).backgroundImage}`, backgroundSize: '32px 32px, 220% 100%' }}>
         <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-          <p className="text-[13px] font-medium opacity-90">Final quotation value</p>
+          <p className="text-[13px] font-medium opacity-90">Final total</p>
           <p className="text-[20px] font-semibold tabular-nums" data-testid="quote-total"><Roll text={money(neg ? payable : total)} /></p>
         </div>
         {neg && neg.saving > 0 && <p className="text-[13px] font-medium opacity-95">Your negotiated price, was {money(total)}</p>}
-        {!neg && saving > 0 && <p className="text-[13px] font-medium opacity-95">With your {offer?.pct}% offer you pay {money(payable)}</p>}
+        {!neg && saving > 0 && <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-[13px] font-medium"><span className="opacity-90">With your {offer?.pct}% offer</span><span className="tabular-nums">{money(payable)}</span></p>}
       </div>
-      <p className="sr-only" aria-live="polite">Final quotation value {money(neg ? payable : total)}</p>
+      <p className="mt-1.5 text-center text-xs" style={{ color: t.muted }}>Valid until {validText}</p>
+      <p className="sr-only" aria-live="polite">Final total {money(neg ? payable : total)}</p>
     </div>
   );
 
@@ -399,10 +403,10 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
         <Part theme={t} id="research" title="Your Business at a Glance" tint>
           {glance.length > 0 ? <div className={`${cardCls} grid gap-x-6 gap-y-3 p-3.5 sm:p-5 ${['', '', 'sm:grid-cols-2', 'sm:grid-cols-2 lg:grid-cols-3', 'sm:grid-cols-2 lg:grid-cols-4'][glance.length]}`} style={card}>
             {glance.map((c, ci) => (
-              <Reveal key={c.title} fx="up" delay={ci * 120}>
+              <Reveal key={c.title} fx="up" delay={ci * 120} className={ci > 1 ? 'hidden sm:block' : undefined}>
                 <h3 className="text-[15px] font-semibold leading-tight sm:text-base" style={{ color: t.primary }}>{c.title}</h3>
                 <ul className="mt-1 space-y-1">{c.items.slice(0, c.max).map((x, i) => (
-                  <li key={i} title={x} className={`pp-pt items-start gap-2 text-sm leading-snug ${i > (c.named ? 0 : 1) ? 'hidden sm:flex' : 'flex'}`} style={{ color: t.text, transitionDelay: `${ci * 120 + 260 + i * 140}ms` }}>
+                  <li key={i} title={x} className={`pp-pt items-start gap-2 text-sm leading-snug ${i > 1 ? 'hidden sm:flex' : 'flex'}`} style={{ color: t.text, transitionDelay: `${ci * 120 + 260 + i * 140}ms` }}>
                     <c.icon className="mt-px h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" style={{ color: t.accent }} /><span className="min-w-0 break-words">{evidence(brief(x, c.named))}</span>
                   </li>))}</ul>
               </Reveal>
@@ -414,26 +418,24 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
           <div id="solutions" className="scroll-mt-2 mt-5">
             <h3 className={H2} style={{ color: t.primary, ...display }}>Your Challenges. Our Smart Solutions.</h3>
             {addable.length + unpriced.length === 0 && <p className="mt-1 text-sm" style={{ color: t.muted }}>{hasResearch ? 'We found no additional services you need beyond your quotation.' : 'Your business research is not completed yet. Your quotation is below.'}</p>}
-          {(available.length > 0 || unpriced.length > 0) && <ul className={`mt-3 grid gap-3 sm:grid-cols-2 ${['', 'lg:grid-cols-2', 'lg:grid-cols-2', 'lg:grid-cols-3', 'lg:grid-cols-4'][available.length + unpriced.length]}`} data-testid="recommendations">
-            {[...available, ...unpriced].map((o, i) => { const h = hookOf.get(o.key)!; const [setup, joke] = punch(h.hook); return (
+          {(available.length > 0 || unpriced.length > 0) && <ul className={`mt-3 grid gap-2.5 sm:grid-cols-2 sm:gap-3 ${['', 'lg:grid-cols-2', 'lg:grid-cols-2', 'lg:grid-cols-3', 'lg:grid-cols-4'][available.length + unpriced.length]}`} data-testid="recommendations">
+            {[...available, ...unpriced].map((o, i) => { const [setup, joke] = punch(hookOf.get(o.key)!); return (
               <Reveal tag="li" fx="flip" delay={i * 90} key={o.key}>
                 <Tilt max={4} className={`${cardCls} flex h-full flex-col overflow-hidden`} style={card}>
-                  <div className="relative flex flex-1 flex-col justify-center px-4 pb-5 pt-3 text-white lg:min-h-[120px]" style={{ backgroundColor: t.deep[0], backgroundImage: `${pattern(look.motif)}, ${deepWash(t)}`, backgroundSize: '32px 32px, 100% 100%, 100% 100%' }}>
-                    <p className="pp-display text-[18px] leading-[1.25] sm:text-[20px]" style={display} title={o.challenge || undefined} data-testid="hook">{setup}{joke && <> <span className="pp-pt block" style={{ color: ink(t.glow, t.deep[1], '#FFFFFF'), transitionDelay: `${i * 90 + 650}ms` }}>{joke}</span></>}</p>
-                    {offer && o.offerEligible && <p className="absolute bottom-1 right-4 text-xs font-medium">{offer.pct}% offer applies</p>}
+                  <div className="relative flex flex-1 flex-col justify-center px-3.5 pb-4 pt-2.5 text-white sm:px-4 lg:min-h-[104px]" style={{ backgroundColor: t.deep[0], backgroundImage: `${pattern(look.motif)}, ${deepWash(t)}`, backgroundSize: '32px 32px, 100% 100%, 100% 100%' }}>
+                    <p className="pp-display text-[17px] leading-[1.25] sm:text-[19px]" style={display} title={o.challenge || undefined} data-testid="hook">{setup}{joke && <> <span className="pp-pt block" style={{ color: ink(t.glow, t.deep[1], '#FFFFFF'), transitionDelay: `${i * 90 + 650}ms` }}>{joke}</span></>}</p>
                     <span aria-hidden="true" className="pp-drop" style={{ background: t.surface, color: t.primary, borderColor: t.accent }}><ArrowDown className="h-4 w-4" strokeWidth={2.2} style={{ animationDelay: `${i * 300}ms` }} /></span>
                   </div>
-                  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-4 pb-3 pt-4">
-                    <div className="lg:col-span-2">
-                      <h4 className="text-[15px] font-semibold leading-snug" style={{ color: t.primary }}>{o.service}</h4>
-                      {h.line && <p className="text-[13px] leading-snug" style={{ color: t.muted }}>{h.line}</p>}
+                  <div className="flex items-center justify-between gap-3 px-3.5 pb-2.5 pt-3.5 sm:px-4 lg:flex-col lg:items-stretch lg:gap-2 lg:pb-3.5 lg:pt-4">
+                    <div className="min-w-0">
+                      <h4 className="break-words text-[15px] font-semibold leading-snug" style={{ color: t.primary }}>{o.service}</h4>
+                      {o.price !== null ? <p className="text-[15px] font-semibold leading-snug tabular-nums">{money(o.price).replace('.00', '')}<span className="text-xs font-normal" style={{ color: t.muted }}>{inv.gstApplicable ? ' + GST' : ''}{o.plan ? `, ${o.plan.toLowerCase()}` : ''}</span></p>
+                        : o.noProduct && <p className="text-[13px] leading-snug" style={{ color: t.muted }}>{ba} will advise you.</p>}
                     </div>
-                    {o.price !== null ? <p className="col-start-1 row-start-2 mt-0.5 text-[15px] font-semibold tabular-nums">{money(o.price).replace('.00', '')}<span className="text-xs font-normal" style={{ color: t.muted }}>{inv.gstApplicable ? ' + GST' : ''}{o.plan ? `, ${o.plan.toLowerCase()}` : ''}</span></p>
-                      : o.noProduct && <p className="col-start-1 row-start-2 mt-0.5 text-[13px] font-medium" style={{ color: t.muted }}>{ba} will advise you on this.</p>}
-                    {o.price !== null ? <Magnet type="button" disabled={answered} onClick={e => add(o, e)} aria-label={`Add ${o.service}`}
-                      className="pp-add col-start-2 row-span-2 row-start-1 inline-flex min-h-[44px] items-center justify-center gap-1 rounded-xl border px-4 text-sm font-semibold disabled:opacity-60 lg:row-span-1 lg:row-start-2 lg:mt-2" style={{ borderColor: t.primary, color: t.primary }}><Plus className="h-4 w-4" aria-hidden="true" /> Add</Magnet>
+                    {o.price !== null ? <Magnet type="button" disabled={answered} onClick={e => add(o, e)} aria-label={`Add to Cart: ${o.service}`}
+                      className="pp-add inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-xl border px-3 text-[13px] font-semibold disabled:opacity-60" style={{ borderColor: t.primary, color: t.primary }}><Plus className="h-4 w-4" aria-hidden="true" /> Add to Cart</Magnet>
                       : !o.noProduct && <Magnet type="button" disabled={answered || !onAnswer} onClick={() => askPrice(o)} aria-label={`Request price for ${o.service}`}
-                      className="pp-add col-start-2 row-span-2 row-start-1 inline-flex min-h-[44px] items-center justify-center rounded-xl border px-3 text-[13px] font-semibold disabled:opacity-60 lg:col-span-2 lg:col-start-1 lg:row-span-1 lg:row-start-2 lg:mt-2" style={{ borderColor: t.primary, color: t.primary }}>Request price</Magnet>}
+                      className="pp-add inline-flex min-h-[44px] shrink-0 items-center justify-center whitespace-nowrap rounded-xl border px-3 text-[13px] font-semibold disabled:opacity-60" style={{ borderColor: t.primary, color: t.primary }}>Request price</Magnet>}
                   </div>
                 </Tilt>
               </Reveal>); })}
@@ -444,48 +446,34 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
 
         {/* 5 and 6. The interactive price: the Business Associate's lines are fixed ("Included"); each extra service the database recommends
             (research, companions of quoted services, the industry; priced from the catalogue) is added with + and the total updates */}
-        <Part theme={t} id="pricing" title="Your Final Quotation"
-          lead={addable.length && !answered ? 'Your original quotation, plus each service you add above. The total updates instantly.' : 'Your quoted services and the final price.'}>
+        <Part theme={t} id="pricing" title="Final Quotation">
           <div className={`${cardCls} grid grid-cols-1 overflow-hidden lg:grid-cols-[minmax(0,1fr)_21rem]`} style={card}>
-            <div className="border-b p-3.5 sm:p-4 lg:border-b-0 lg:border-r" style={{ borderColor: `${t.muted}26` }} data-testid="quote-cart">
-              <ul className="-mt-1.5 divide-y" style={{ borderColor: `${t.muted}26` }}>
+            <div className="border-b px-3.5 py-1.5 sm:px-4 lg:border-b-0 lg:border-r lg:py-3" style={{ borderColor: `${t.muted}26` }} data-testid="quote-cart">
+              <ul className="divide-y" style={{ borderColor: `${t.muted}26` }}>
                 {inv.lines.map((l, i) => (
-                  <li key={`l${i}`} className="flex items-start justify-between gap-3 py-2" style={{ borderColor: `${t.muted}26` }}>
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold leading-snug">{l.name}</p>
-                      <p className="flex flex-wrap items-center gap-x-1.5 text-xs" style={{ color: t.muted }}>{[l.plan, l.quantity > 1 ? `Qty ${l.quantity}` : ''].filter(Boolean).join(', ')}<span className="inline-flex items-center gap-1"><Lock className="h-3 w-3" aria-hidden="true" />Original quotation item</span></p>
-                      {l.discount > 0 && <p className="text-xs font-semibold" style={{ color: ink(t.accent, t.surface, t.primary) }}>{l.discountPct}% off: you save {money(l.discount)}</p>}
-                    </div>
-                    <p className="shrink-0 text-sm font-semibold tabular-nums">{money(l.total - l.gst)}</p>
+                  <li key={`l${i}`} className="flex items-center justify-between gap-3 py-2" style={{ borderColor: `${t.muted}26` }}>
+                    {item(l.name, l.plan, l.quantity, l.discount > 0 ? `${l.discountPct}% off` : undefined)}
+                    <p className="shrink-0 text-sm font-semibold tabular-nums">{money(l.total - l.gst + l.discount)}</p>
                   </li>
                 ))}
                 {(neg?.addons ?? []).map((o, i) => (
-                  <li key={`n${i}`} className="flex items-start justify-between gap-3 py-2" style={{ borderColor: `${t.muted}26` }}>
-                    <div className="min-w-0"><p className="text-sm font-semibold leading-snug">{o.service}</p><p className="flex flex-wrap items-center gap-x-1.5 text-xs" style={{ color: t.muted }}>{o.plan}<span className="inline-flex items-center gap-1"><Check className="h-3 w-3" aria-hidden="true" />In your revised offer</span></p></div>
+                  <li key={`n${i}`} className="flex items-center justify-between gap-3 py-2" style={{ borderColor: `${t.muted}26` }}>
+                    {item(o.service, o.plan, 1)}
                     <p className="shrink-0 text-sm font-semibold tabular-nums">{money(o.price)}</p>
                   </li>
                 ))}
                 {added.map(o => (
-                  <li key={`o${o.key}`} className="pp-landed pp-added flex items-center justify-between gap-2 py-1.5" style={{ borderColor: `${t.muted}26` }}>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold leading-snug" style={{ color: t.primary }}>{o.service}</p>
-                      <p className="flex flex-wrap items-center gap-x-1.5 text-xs" style={{ color: t.muted }}>{o.plan}<span className="inline-flex items-center gap-1 font-semibold" style={{ color: t.primary }}><Check className="h-3 w-3" aria-hidden="true" />Added by you</span></p>
-                    </div>
+                  <li key={`o${o.key}`} className="pp-landed pp-added flex items-center justify-between gap-2 py-0.5" style={{ borderColor: `${t.muted}26` }}>
+                    {item(o.service, o.plan, 1)}
                     <p className="shrink-0 text-sm font-semibold tabular-nums">{money(o.price ?? 0)}</p>
-                    {!answered && <button type="button" onClick={() => toggle(o.key)} aria-label={`Remove ${o.service}`} className="-mr-2.5 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full" style={{ color: t.muted }}><X className="h-4 w-4" aria-hidden="true" /></button>}
+                    {!answered && <button type="button" onClick={() => toggle(o.key)} aria-label={`Remove ${o.service}`} className="-mr-3 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full" style={{ color: t.muted }}><X className="h-4 w-4" aria-hidden="true" /></button>}
                   </li>
                 ))}
               </ul>
-              <div className="flex items-baseline justify-between gap-3 border-t pt-2" style={{ borderColor: `${t.muted}40` }}>
-                <p className="text-[13px]" style={{ color: t.muted }}>{count} selected service{count === 1 ? '' : 's'}, before GST</p>
-                <p className="text-[15px] font-semibold tabular-nums" style={{ color: t.primary }} data-testid="quote-pretax"><Roll text={money(inv.total - inv.taxTotal + addNet + (neg?.addons.reduce((x, o) => x + o.price, 0) ?? 0))} /></p>
-              </div>
-              <div className="mt-2 space-y-0.5 text-xs leading-relaxed" style={{ color: t.muted }}>
-                <p>{data.quotationDate ? `Quotation dated ${day(data.quotationDate)}, valid` : 'Valid'} until <b className="font-semibold" style={{ color: t.text }}>{validText}</b>.</p>
+              {(data.paymentTerms || data.timeline) && <div className="border-t py-2 text-xs leading-snug" style={{ color: t.muted, borderColor: `${t.muted}26` }}>
                 {data.paymentTerms && <p><b className="font-semibold" style={{ color: t.text }}>Payment terms:</b> {data.paymentTerms}</p>}
                 {data.timeline && <p><b className="font-semibold" style={{ color: t.text }}>Timeline:</b> {data.timeline}</p>}
-                <p>Prices are fixed. Want a different price? Use Negotiate below and {ba} will get back to you.</p>
-              </div>
+              </div>}
             </div>
             {Summary}
           </div>
@@ -509,13 +497,8 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
             ) : mode === 'none' ? (
               <>
                 {data.response === 'CHANGES_REQUESTED' && !data.negotiation && <p role="status" className="mb-3 text-sm" style={{ color: t.muted }}>Negotiation request submitted successfully! Your Business Associate will review your request and get back to you shortly.</p>}
-                <div className="pp-card relative mb-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 overflow-hidden rounded-[14px] px-4 py-3 text-white" style={{ backgroundColor: t.deep[0], backgroundImage: deepWash(t) }}>
-                  <Scene theme={t} shade="even" />
-                  <div className="relative flex-1 basis-36" style={{ textShadow: '0 1px 12px rgba(0,0,0,.4)' }}><p className="text-[13px] opacity-90">Your personalised quotation</p>
-                    <p className="text-[22px] font-semibold leading-tight tabular-nums"><Roll text={money(neg ? payable : total)} /></p>
-                    {(neg && neg.saving > 0) || offer || inv.discountTotal > 0 ? <p className="text-xs opacity-90">{neg && neg.saving > 0 ? `Negotiated price, was ${money(total)}` : offer ? `${offer.pct}% offer until ${untilText}` : `Includes your discount of ${money(inv.discountTotal)}`}</p> : null}</div>
-                  <Magnet type="button" onClick={() => setOfferOpen(true)} className="pp-cta relative inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-white px-3.5 text-sm font-semibold" style={{ color: t.primary }}><Gift className={`h-4 w-4${wrapped ? ' pp-wiggle' : ''}`} aria-hidden="true" /> View Your Offer</Magnet>
-                </div>
+                {/* the preview in the CRM has no bar at the bottom, so its offer opens from here */}
+                {preview && <button type="button" onClick={() => setOfferOpen(true)} className={`${ghostBtn} mb-2 w-full`} style={{ borderColor: t.primary, color: t.primary, background: t.surface }}><Gift className="h-4 w-4" aria-hidden="true" /> View Your Offer</button>}
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <button type="button" disabled={!onAnswer} onClick={() => open('accept')} className={`${primaryBtn} pp-fill`} style={fill(t)}><CheckCircle2 className="h-[18px] w-[18px]" aria-hidden="true" /> Accept &amp; Proceed to Payment</button>
                   <button type="button" disabled={!onAnswer} onClick={() => open('changes')} className={ghostBtn} style={{ borderColor: t.primary, color: t.primary, background: t.surface }}><Handshake className="h-[18px] w-[18px]" aria-hidden="true" /> Negotiate quotation</button>
@@ -565,20 +548,20 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
       </div>
 
       {/* the cart dock: the total and "View Your Offer" stay in reach (a bar on a phone, a floating card on a wide screen); the spacer keeps it off the content */}
-      {!preview && !answered && <div className="h-[calc(5.5rem+env(safe-area-inset-bottom))] min-[375px]:h-[calc(4.25rem+env(safe-area-inset-bottom))] lg:h-24" aria-hidden="true" />}
+      {!preview && !answered && <div className="h-[calc(3.75rem+env(safe-area-inset-bottom))]" aria-hidden="true" />}
       {!preview && !answered && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 lg:bottom-4 lg:px-4">
-          <div className="relative pointer-events-auto mx-auto flex items-center gap-2 border-t px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:max-w-md lg:rounded-2xl lg:border lg:pb-2 lg:shadow-xl" style={{ background: t.surface, borderColor: `${t.muted}33` }} data-testid="cart-dock">
+        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 border-t" style={{ background: t.surface, borderColor: `${t.muted}33` }} data-testid="cart-dock">
+          <div className="relative pointer-events-auto mx-auto flex max-w-[70rem] items-center gap-2 px-4 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] sm:px-6">
             {added.length > 0 && <i key={added.length} aria-hidden="true" className="pp-ringhit" />}
             <div className="min-w-0 flex-1">
-              <p className="flex items-center gap-1.5 text-xs" style={{ color: t.muted }}><ShoppingBag className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /> Total{added.length ? <span key={added.length} className="pp-badge inline-block"> · {added.length} added</span> : null}</p>
+              <p className="flex items-center gap-1 text-[11px] leading-tight" style={{ color: t.muted }}><ShoppingBag className="w-3 h-3 shrink-0" aria-hidden="true" /> Total{added.length ? <span key={added.length} className="pp-badge inline-block"> · {added.length} added</span> : null}</p>
               <p ref={cartRef} className="text-base min-[375px]:text-[17px] font-semibold leading-tight tabular-nums" style={{ color: t.primary }}><Roll text={money(payable)} />{saving > 0 && <span className="ml-1 whitespace-nowrap text-xs font-medium min-[375px]:ml-1.5" style={{ color: t.muted }}>{neg ? 'negotiated' : `${offer?.pct}% off`}</span>}</p>
             </div>
             <Magnet type="button" onClick={() => setOfferOpen(true)} className="pp-cta inline-flex items-center gap-1.5 min-h-[44px] shrink-0 whitespace-nowrap px-3 min-[375px]:px-4 rounded-xl text-sm font-semibold text-white" style={fill(t)}><Gift className={`w-4 h-4${wrapped ? ' pp-wiggle' : ''}`} aria-hidden="true" />View Your Offer</Magnet>
           </div>
         </div>
       )}
-      {toast && <div className="pointer-events-none fixed inset-x-0 bottom-20 z-30 flex justify-center px-4 lg:bottom-24" role="status" aria-live="polite">
+      {toast && <div className="pointer-events-none fixed inset-x-0 bottom-16 z-30 flex justify-center px-4" role="status" aria-live="polite">
         <p key={toast.id} className="pp-toast inline-flex max-w-full items-center gap-2 rounded-full px-4 py-2 text-[13px] font-semibold text-white shadow-lg" style={fill(t)} data-testid="cart-toast"><Check className="w-4 h-4 shrink-0" aria-hidden="true" /><span className="truncate">{toast.text}</span></p>
       </div>}
 
