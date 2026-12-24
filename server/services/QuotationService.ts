@@ -1,4 +1,4 @@
-import type { ClientDocumentUrl, QuotationDetail, QuotationList, QuotationSendResult } from '../../shared/contracts.js';
+import type { BaResearchJob, ClientDocumentUrl, QuotationClientInfo, QuotationDetail, QuotationFlow, QuotationList, QuotationSendResult } from '../../shared/contracts.js';
 import { quotationContentSchema } from '../../shared/baContent.js';
 import {
   baAiExtraSchema, baDocumentFileQuerySchema, baQuotationSchema, quotationCreateSchema, quotationDecideSchema, quotationListQuerySchema, quotationOutcomeSchema,
@@ -7,6 +7,7 @@ import {
 import { AppError } from '../http/errors.js';
 import { parse } from '../http/validate.js';
 import { baAiSettings, callAiJson, checkAnswer, QUOTATION_SYSTEM } from '../ba/ai.js';
+import { researchInN8n, runInN8n } from '../ba/researchRun.js';
 import { sendQuotationEmail, type QuotationMailOutcome, type QuotationMailInput } from '../quotations/mailer.js';
 import type { QuotationRepository } from '../repositories/QuotationRepository.js';
 import type { StorageRepository } from '../repositories/StorageRepository.js';
@@ -38,6 +39,16 @@ export class QuotationService {
     const { page, pageSize, ...f } = parse(quotationListQuerySchema, query ?? {});
     const filter = Object.fromEntries(Object.entries(f).filter(([, v]) => v !== undefined && v !== null && v !== ''));
     return this.repo.list(filter, (page - 1) * pageSize, pageSize);
+  }
+  /** Whether the caller's quotations end in the web proposal (every Sales role, once 20270620000100 has been run). */
+  async flow(): Promise<QuotationFlow> { return (await this.repo.flow()) ?? { proposalFirst: false }; }
+  /** The client's details and saved research, for whoever may make a quotation for this client. */
+  client(customerId: unknown): Promise<QuotationClientInfo> { return this.repo.client(parse(uuidSchema, customerId)); }
+  /** "Generate business research": the paid n8n research, once per client, only when a person asks. */
+  async requestResearch(customerId: unknown): Promise<BaResearchJob> {
+    const id = parse(uuidSchema, customerId), cfg = researchInN8n();
+    const job = await this.repo.researchRequest(id);
+    return runInN8n(cfg, job, () => this.repo.researchCancel(job.id));
   }
   get(id: unknown): Promise<QuotationDetail> { return this.repo.get(parse(uuidSchema, id)); }
   create(body: unknown): Promise<QuotationDetail> {

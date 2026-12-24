@@ -3,8 +3,7 @@ import { CheckCircle2, Copy, Eye, Globe2, MessageCircle, Palette, RefreshCw, Shi
 import type { BaResearchStatus, ProposalDetail, ProposalInsightSection, ProposalInsights, ProposalState, QuotationDetail } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
 import { proposalLink, proposalsApi } from '../../lib/api/proposals';
-import { insightsFromResearch, prepareProposalDraft } from '../../lib/proposalFlow';
-import { businessAssociateApi } from '../../lib/api/endpoints';
+import { clientResearch, insightsFromResearch, prepareProposalDraft } from '../../lib/proposalFlow';
 import { Card, CardHead } from '../tasks/head/headParts';
 import { ErrorBanner, Spinner } from '../team-member/pipeline/shared';
 import { dateText, tcBtn, tcInput, tcSelect } from '../telecaller/ui';
@@ -48,14 +47,14 @@ const fromText = (t: InsightText): ProposalInsights => {
 
 /** Where the client's research stands, in one line for the Business Associate. */
 function researchLine(contactId: string | null, r: BaResearchStatus | null | 'error' | undefined): string {
-  if (!contactId) return 'Research: this proposal is not linked to a Business Associate contact, so its saved research cannot be found. If the client is in your contacts, the latest proposal database update links it; otherwise add the client as a contact and run Generate Business Research there.';
+  if (!contactId && (r === 'error' || r === undefined)) return 'Research: this proposal is not linked to a Business Associate contact, so its saved research cannot be found. If the client is in your contacts, the latest proposal database update links it; otherwise add the client as a contact and run Generate Business Research there.';
   if (r === undefined) return 'Research: checking…';
   if (r === 'error' || r === null) return 'Research: could not be checked right now. Reload the page to try again.';
   const j = r.job;
   if (j && (j.status === 'QUEUED' || j.status === 'IN_PROGRESS')) return `Research: running${j.stage ? ` (${j.stage})` : ''}. Reload saved research when it finishes.`;
   const failed = j && (j.status === 'FAILED' || j.status === 'CANCELLED') ? ` The last run ${j.status === 'FAILED' ? 'failed' : 'was cancelled'}${j.error ? `: ${j.error}` : ''}.` : '';
   if (r.report) return `Research: saved on ${dateText(r.report.createdAt)} and used for this proposal.${failed}`;
-  return `Research: none saved yet.${failed} Open the contact and use Generate Business Research (a paid run), then Reload saved research.`;
+  return `Research: none saved yet.${failed} Use Generate business research on the quotation (a paid run), then Reload saved research.`;
 }
 
 /**
@@ -82,13 +81,13 @@ export const ProposalPanel: React.FC<{ quotation: QuotationDetail }> = ({ quotat
     proposalsApi.forQuotation(quotation.id).then(d => (d ? take(d) : setP(null)), err => { setError(errorMessage(err)); setP(null); });
   }, [quotation.id]);
   useEffect(load, [load]);
-  const contactId = p?.contactId ?? null;
+  const contactId = p?.contactId ?? null, customerId = p?.customerId ?? null;
   useEffect(() => {
-    if (!contactId) { setResearch(undefined); return; }
+    if (!contactId && !customerId) { setResearch(undefined); return; }
     let live = true;
-    businessAssociateApi.researchStatus(contactId).then(r => live && setResearch(r), () => live && setResearch('error'));
+    clientResearch({ contactId, customerId }).then(r => live && setResearch(r.error ? 'error' : r.research));
     return () => { live = false; };
-  }, [contactId]);
+  }, [contactId, customerId]);
 
   const act = async (name: string, fn: () => Promise<void>) => {
     if (lock.current) return;
@@ -103,11 +102,11 @@ export const ProposalPanel: React.FC<{ quotation: QuotationDetail }> = ({ quotat
   });
   /** Redraft the insights from the saved research into the fields (the Business Associate reviews and saves them). */
   const onReload = () => act('reload', async () => {
-    if (!p?.contactId) return;
-    const status = await businessAssociateApi.researchStatus(p.contactId);
-    setResearch(status);
-    if (!status.report) { setError('No saved research for this client yet. Open the contact and use Generate Business Research, then reload.'); return; }
-    const next = toText({ ...(await insightsFromResearch(p.contactId)), hidden: text.hidden });
+    if (!p) return;
+    const known = await clientResearch(p);
+    setResearch(known.error ? 'error' : known.research);
+    if (!known.research?.report) { setError('No saved research for this client yet. Use Generate business research on the quotation, then reload.'); return; }
+    const next = toText({ ...(await insightsFromResearch(p)), hidden: text.hidden });
     setText(next); setDirty(true);
     setNotice('Insights redrafted from the saved research. Review them, then save and publish.');
   });
@@ -198,7 +197,7 @@ export const ProposalPanel: React.FC<{ quotation: QuotationDetail }> = ({ quotat
                 })}
               </div>
               <div className="flex flex-wrap gap-2">
-                {p.contactId && <button type="button" className={tcBtn.secondary} onClick={() => void onReload()}><RefreshCw className="w-4 h-4" aria-hidden="true" /> {busy === 'reload' ? 'Reloading…' : 'Reload saved research'}</button>}
+                {(p.contactId || p.customerId) && <button type="button" className={tcBtn.secondary} onClick={() => void onReload()}><RefreshCw className="w-4 h-4" aria-hidden="true" /> {busy === 'reload' ? 'Reloading…' : 'Reload saved research'}</button>}
                 <button type="button" className={tcBtn.secondary} disabled={!dirty} onClick={() => void onSaveInsights()}>{busy === 'insights' ? 'Saving…' : 'Save insights'}</button>
                 <button type="button" className={tcBtn.secondary} disabled={p.insightsApproved && !dirty} onClick={() => void onApprove()}><CheckCircle2 className="w-4 h-4" aria-hidden="true" /> {busy === 'approve' ? 'Approving…' : 'Approve insights'}</button>
               </div>

@@ -547,3 +547,22 @@ The owner's rule: no subtitles and no explaining sentences. Do not add any back.
   shows the button above Accept.
 * **The bar** is 57 px high and spans the screen on every width. It is sticky, not fixed: at the end of the page it takes its own room, so it covers nothing however
   tall its text gets (a wider font wraps it on a 320 px phone).
+
+## The same flow for every Sales role (20270620000100, 24 Dec 2026)
+
+Until here the web proposal flow was the Business Associate's only, on `staging` as on `main`. Sales Executives, Team Leads, Department Heads, the CEO and the
+Managing Director now have it on their Quotations page. Where an earlier section says "Business Associate only" about the editor, this one is right.
+
+* **Who:** `private.can_read_service_prices` and `private.quotation_can_use_customer`, both unchanged: never a Telecaller, another team's or department's people,
+  Support, HR or Accounts. Publishing, offers, WhatsApp and answering a negotiation stay with the **owner** of the quotation; those above them see it.
+* **Price:** `quotation_save` prices as `ba_quotation_save` does (own selling price, never below the standard price). A discount still needs the CEO.
+  A package nobody priced can be saved in a draft and is never finalised at Rs 0.
+* **Finalise:** 15 days' validity by default, no payment terms asked, as for the Business Associate.
+* **Research belongs to the customer** (`ba_research_jobs.customer_id`, `ba_research_reports.customer_id`). A lead without a Business Associate contact is
+  researched **without making a contact**: only Business Associates hold contacts (20270411000200). A contact made later gets the research (trigger). Still paid, still
+  once per client, still only when a person asks.
+* **API:** `GET /quotations/flow`, `GET /quotations/clients/:customerId` (details, appointment, requirements, research), `POST /quotations/clients/:customerId/research`.
+* **Before the migration is run** `/quotations/flow` answers `proposalFirst: false` and these roles keep the PDF flow, so the code can be deployed first.
+* **PDF:** still made and stored; "PDF copy" and "E-mail PDF" are the second option.
+* **Negotiation notices** open the Quotations page of the person's own dashboard (`useNegotiationPage`).
+* Tests: `quotation_all_sales_roles_test.sql` (five roles to a published link, seven refused), the "quotation flow API" checks, `ui_quotations.test.mjs`.

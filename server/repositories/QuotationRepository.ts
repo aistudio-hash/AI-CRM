@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { QuotationDetail, QuotationList } from '../../shared/contracts.js';
+import type { BaResearchJob, QuotationClientInfo, QuotationDetail, QuotationFlow, QuotationList } from '../../shared/contracts.js';
 import { unwrap } from './base.js';
 
 export interface QuotationFileRecord { bucket: string; path: string; provider: string; reference: string; etag: string | null; size: number }
@@ -28,5 +28,14 @@ export class QuotationRepository {
   sendBegin(id: string) { return this.rpc<{ quotation: QuotationDetail; to: string; contactName: string | null }>('quotation_send_begin', { p_id: id }); }
   markSent(id: string, channels: string[], to: string) { return this.rpc<QuotationDetail>('quotation_mark_sent', { p_id: id, p_channels: channels, p_to: to }); }
   sendRelease(id: string) { return this.rpc<null>('quotation_send_release', { p_id: id }); }
+  /** Null on a database without 20270620000100. */
+  async flow(): Promise<QuotationFlow | null> {
+    const r = await this.db.rpc('quotation_flow');
+    if (r.error && (r.error.code === 'PGRST202' || r.error.code === '42883' || /Could not find the function/i.test(r.error.message || ''))) return null;
+    return unwrap(r) as QuotationFlow;
+  }
+  client(customerId: string) { return this.rpc<QuotationClientInfo>('quotation_client', { p_customer: customerId }); }
+  researchRequest(customerId: string) { return this.rpc<BaResearchJob>('quotation_research_request', { p_customer: customerId }); }
+  researchCancel(jobId: string) { return this.rpc<BaResearchJob>('quotation_research_cancel', { p_job: jobId }); }
   setOutcome(id: string, outcome: string, note: string | null) { return this.rpc<QuotationDetail>('quotation_set_outcome', { p_id: id, p_outcome: outcome, p_note: note }); }
 }

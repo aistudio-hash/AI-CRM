@@ -11199,6 +11199,15 @@ export interface ProposalDetail extends ProposalSummary {
   /** What publishing now would show (the current revision, insights and theme). */
   preview: PublicProposal | null;
 }
+/** The quotation screen of every Sales role (20270620000100): the client as the CRM knows it, and its saved business research. */
+export interface QuotationClientInfo {
+  id: string; name: string; company: string | null; phone: string | null; email: string | null; businessCategory: string | null; city: string | null; address: string | null;
+  pincode: string | null; leadSource: string | null; notes: string | null; requirements: string | null; website: string | null; instagram: string | null;
+  appointment: { startsAt: string; status: string; with: string | null } | null;
+  research: BaResearchStatus;
+}
+/** proposalFirst: false on a database without 20270620000100, where the other roles keep the PDF flow. */
+export interface QuotationFlow { proposalFirst: boolean }
 export interface ProposalList { total: number; items: ProposalSummary[] }
 export interface ProposalWhatsAppRequest { id: string; status: string; detail: string | null; recipient: string | null; version: number; attempts: number; delivery: { mode: string; ready: boolean; note: string } }
 /** What the client's page shows (no CRM login): approved facts only. */

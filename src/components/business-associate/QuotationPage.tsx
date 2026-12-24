@@ -10,7 +10,7 @@ import { ResearchCard } from '../quotations/ResearchCard';
 import { publishProposal } from '../../lib/proposalFlow';
 import { errorMessage } from '../../lib/api/client';
 import { businessAssociateApi, quotationsApi, type BaQuotationBody } from '../../lib/api/endpoints';
-import { baQuotationSource, type QuotationClient, type QuotationSource } from '../quotations/sources';
+import { baQuotationSource, companyQuotationSource, type QuotationClient, type QuotationSource } from '../quotations/sources';
 import { PageTitle } from '../layout/shell';
 import { Card, CardHead } from '../tasks/head/headParts';
 import { Avatar, ErrorBanner, Field, Spinner } from '../team-member/pipeline/shared';
@@ -50,7 +50,8 @@ const emptyForm = (): Form => ({
   commercialTerms: '', implementationTimeline: '', exclusions: '', extraNotes: '', serviceDescriptions: {}
 });
 const toForm = (q: QuotationDetail): Form => ({
-  lines: q.items.map(i => ({ packageId: i.packageId || '', serviceCode: i.serviceCode, description: i.description || '', quantity: String(i.quantity), unitPrice: String(i.unitPrice), discountPct: String(i.discountPct), gstRate: String(i.gstRate) })),
+  // a price that was never given ("pending") is asked again, not taken as Rs 0
+  lines: q.items.map(i => ({ packageId: i.packageId || '', serviceCode: i.serviceCode, description: i.description || '', quantity: String(i.quantity), unitPrice: i.pricePending && !Number(i.unitPrice) ? '' : String(i.unitPrice), discountPct: String(i.discountPct), gstRate: String(i.gstRate) })),
   gstApplicable: q.gstApplicable, validityDays: q.validityDays ? String(q.validityDays) : '', paymentTerms: q.paymentTerms || '', timeline: q.timeline || '', notes: q.notes || '',
   introduction: q.content.introduction || '', understanding: q.content.understanding || '', recommendedServices: q.content.recommendedServices || '', scopeSummary: q.content.scopeSummary || '',
   commercialTerms: q.content.commercialTerms || '', implementationTimeline: q.content.implementationTimeline || '', exclusions: (q.content.exclusions || []).join('\n'), extraNotes: (q.content.notes || []).join('\n'),
@@ -90,14 +91,14 @@ function estimate(f: Form, catalog?: Map<string, CatalogPackage>) {
 }
 
 export const QuotationPage: React.FC<{ go: BaNavigate; initialContactId?: string; initialQuotationId?: string; negotiationFor?: string }> = ({ go, initialContactId, initialQuotationId, negotiationFor }) => {
-  const [view, setView] = useState<{ kind: 'list' } | { kind: 'edit'; id: string | null; contactId: string | null }>(
+  const [view, setView] = useState<{ kind: 'list' } | { kind: 'edit'; id: string | null; contactId: string | null; company?: boolean }>(
     initialQuotationId ? { kind: 'edit', id: initialQuotationId, contactId: null } : initialContactId ? { kind: 'edit', id: null, contactId: initialContactId } : { kind: 'list' }
   );
-  if (view.kind === 'edit') return <QuotationEditor source={baQuotationSource} id={view.id} contactId={view.contactId} onResearch={id => go('research', { contactId: id })} onClose={() => setView({ kind: 'list' })} onOpen={id => setView({ kind: 'edit', id, contactId: null })} />;
-  return <QuotationList negotiationFor={negotiationFor} onNew={() => setView({ kind: 'edit', id: null, contactId: null })} onOpen={id => setView({ kind: 'edit', id, contactId: null })} />;
+  if (view.kind === 'edit') return <QuotationEditor source={view.company ? companyQuotationSource : baQuotationSource} id={view.id} contactId={view.contactId} onResearch={view.company ? undefined : id => go('research', { contactId: id })} onClose={() => setView({ kind: 'list' })} onOpen={id => setView({ kind: 'edit', id, contactId: null, company: view.company })} />;
+  return <QuotationList negotiationFor={negotiationFor} onNew={() => setView({ kind: 'edit', id: null, contactId: null })} onOpen={(id, company) => setView({ kind: 'edit', id, contactId: null, company })} />;
 };
 
-const QuotationList: React.FC<{ negotiationFor?: string; onNew: () => void; onOpen: (id: string) => void }> = ({ negotiationFor, onNew, onOpen }) => {
+const QuotationList: React.FC<{ negotiationFor?: string; onNew: () => void; onOpen: (id: string, company?: boolean) => void }> = ({ negotiationFor, onNew, onOpen }) => {
   const [tab, setTab] = useState<QuotationTab>(negotiationFor ? 'negotiations' : 'all');
   const { data: negotiations, load: recount } = useNegotiations(true);
   const [all, setRows] = useState<BaQuotationRow[] | null>(null);
@@ -106,11 +107,13 @@ const QuotationList: React.FC<{ negotiationFor?: string; onNew: () => void; onOp
   const load = useCallback(() => { setError(null); businessAssociateApi.quotations().then(setRows, err => (setError(errorMessage(err)), setRows([]))); }, []);
   useEffect(load, [load]);
   const download = async (id: string) => { const m = await openFile(() => businessAssociateApi.quotationFile(id, 'download')); if (m) setError(m); };
+  // a negotiation can also be about a quotation made for a lead without a contact: that one is saved as the company's
+  const openNegotiated = (id: string) => quotationsApi.get(id).then(q => onOpen(id, !q.contactId), () => onOpen(id));
   return (
     <div className="space-y-5">
       <PageTitle title="Quotation" subtitle="Build client quotations from the price list, then share them as a personalised web proposal." actions={<button type="button" className={tcBtn.primary} onClick={onNew}><Plus className="w-4 h-4" aria-hidden="true" /> New quotation</button>} />
       <QuotationTabs tab={tab} pending={negotiations?.pending ?? 0} onSelect={setTab} />
-      {tab === 'negotiations' ? <NegotiationsPanel mine openFor={negotiationFor} onEdit={onOpen} onChanged={recount} /> : <>
+      {tab === 'negotiations' ? <NegotiationsPanel mine openFor={negotiationFor} onEdit={id => void openNegotiated(id)} onChanged={recount} /> : <>
       {error && <ErrorBanner message={error} onRetry={load} />}
       <Card>
         {rows === null ? <Spinner label="Loading quotations…" /> : rows.length === 0 && tab !== 'all' ? <EmptyState title="Nothing here yet">No quotation has this status.</EmptyState> : rows.length === 0 ? (
@@ -245,7 +248,7 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
     const saved = q ? await source.save(q.id, toBody(form)) : await source.create(contactId, toBody(form));
     // a database without migration 20270526000100 reprices every package at the standard price: say so instead of showing a different price quietly
     if (source.proposalFirst && form.lines.some((l, i) => l.packageId && l.unitPrice !== '' && Number(saved.items[i]?.unitPrice) !== Number(l.unitPrice))) {
-      throw new Error('Your selling price was not saved: this server\'s database is missing update 20270526000100. Ask the CRM owner to run it, then save again.');
+      throw new Error('Your selling price was not saved: this server\'s database is missing update 20270526000100 or 20270620000100. Ask the CRM owner to run it, then save again.');
     }
     apply(saved);
     return saved;
@@ -266,7 +269,7 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
     say(source.proposalFirst ? 'The quotation is final. Now review the web proposal below, preview it and publish it.' : 'The quotation is final and its PDF is saved against the client.');
   });
   const [linkKey, setLinkKey] = useState(0);
-  /** Business Associate: Finalise Quotation = save, finalise and publish the personalised proposal in one step (the link appears below). */
+  /** Finalise Quotation = save, finalise and publish the personalised proposal in one step (the link appears below). */
   const onFinalise = () => act('final', async () => {
     const s = q && final ? q : await save();
     if (!s) return;
@@ -278,7 +281,7 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
     say('Quotation finalised. Your proposal link is ready.');
     setTimeout(() => document.getElementById('proposal-link-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
   });
-  // Business Associate: the client step is the web proposal (Review Proposal → Preview → Approve & Publish → Send on WhatsApp)
+  // the client step is the web proposal (Review Proposal → Preview → Approve & Publish → Send on WhatsApp)
   const toProposal = () => setTimeout(() => document.getElementById('proposal-link-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
   const onRevise = () => act('revise', async () => { if (q) { const d = await source.revise(q.id); apply(d); onOpen(d.id); say(`Revision ${d.revision} started.`); } });
   const onFile = (action: 'view' | 'download') => act(action, async () => { if (q) { const m = await openFile(() => source.file(q.id, action)); if (m) setError(m); } });
@@ -363,7 +366,7 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
             </dl>
           )}
         </div>
-        {source.proposalFirst && contactId && <ResearchCard key={contactId} contactId={contactId} onReview={onResearch ? () => onResearch(contactId) : undefined} />}
+        {source.proposalFirst && contactId && <ResearchCard key={contactId} api={source.research} client={contact} contactId={contactId} onReview={onResearch ? () => onResearch(contactId) : undefined} />}
         {!q && contacts.items?.length === 0 && <p className="text-sm text-amber-700 mt-2">{source.searchable ? 'No lead or customer found.' : 'You have no contacts yet.'}</p>}
       </Section>
 
@@ -510,7 +513,7 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
             {!source.proposalFirst && <button type="button" className={tcBtn.secondary} onClick={() => void onFile('view')} disabled={busy !== null}><Eye className="w-4 h-4" aria-hidden="true" /> View PDF</button>}
             {q?.isMine !== false && <button type="button" className={tcBtn.secondary} onClick={() => void onRevise()} disabled={busy !== null}><FilePlus2 className="w-4 h-4" aria-hidden="true" /> Create revision</button>}
             <span className="flex-1" />
-            {!source.proposalFirst && q?.isMine && (q.status === 'FINAL' || q.status === 'SENT') && <button type="button" className={tcBtn.primary} onClick={() => void onSend()} disabled={busy !== null}><Send className="w-4 h-4" aria-hidden="true" /> {busy === 'send' ? 'Sending…' : q.status === 'SENT' ? 'Send again' : 'Send to client'}</button>}
+            {(!source.proposalFirst || source.emailPdf) && q?.isMine && (q.status === 'FINAL' || q.status === 'SENT') && <button type="button" className={source.proposalFirst ? tcBtn.secondary : tcBtn.primary} onClick={() => void onSend()} disabled={busy !== null}><Send className="w-4 h-4" aria-hidden="true" /> {busy === 'send' ? 'Sending…' : source.proposalFirst ? 'E-mail PDF' : q.status === 'SENT' ? 'Send again' : 'Send to client'}</button>}
             {q?.status === 'SENT' && <>
               <button type="button" className={tcBtn.secondary} onClick={() => void onOutcome('ACCEPTED')} disabled={busy !== null}><CheckCircle2 className="w-4 h-4" aria-hidden="true" /> Client accepted</button>
               <button type="button" className={tcBtn.secondary} onClick={() => void onOutcome('REJECTED')} disabled={busy !== null}><XCircle className="w-4 h-4" aria-hidden="true" /> Client rejected</button>

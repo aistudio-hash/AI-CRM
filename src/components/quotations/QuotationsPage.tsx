@@ -11,7 +11,7 @@ import { EmptyState, dateText, tcBtn, tcSelect } from '../telecaller/ui';
 import { QuotationEditor } from '../business-associate/QuotationPage';
 import { DocBadge, approvalBadge, inr, openFile } from '../business-associate/ui';
 import { NegotiationsPanel, QuotationTabs, useNegotiations, type QuotationTab } from './NegotiationsPanel';
-import { companyQuotationSource } from './sources';
+import { companyQuotationSource, pdfQuotationSource } from './sources';
 
 const STATUSES: [string, string][] = [['', 'All statuses'], ['DRAFT', 'Draft'], ['FINAL', 'Final'], ['SENT', 'Sent'], ['ACCEPTED', 'Accepted'], ['REJECTED', 'Rejected'], ['EXPIRED', 'Expired']];
 
@@ -24,12 +24,18 @@ export const QuotationsPage: React.FC<{ canApprove?: boolean; negotiationFor?: s
   const [view, setView] = useState<{ kind: 'list' } | { kind: 'edit'; id: string | null }>({ kind: 'list' });
   const [tab, setTab] = useState<QuotationTab>(negotiationFor ? 'negotiations' : 'all');
   const { data: negotiations, load: recount } = useNegotiations(false);
+  // the web proposal flow, or the PDF flow while the database has no 20270620000100 (undefined: not known yet; null: could not ask)
+  const [proposalFirst, setProposalFirst] = useState<boolean | null | undefined>(undefined);
+  const askFlow = useCallback(() => { setProposalFirst(undefined); quotationsApi.flow().then(f => setProposalFirst(f.proposalFirst), () => setProposalFirst(null)); }, []);
+  useEffect(askFlow, [askFlow]);
   if (view.kind === 'edit') {
-    return <QuotationEditor source={companyQuotationSource} id={view.id} contactId={null} closeLabel="Back to quotations" onClose={() => setView({ kind: 'list' })} onOpen={id => setView({ kind: 'edit', id })} />;
+    if (proposalFirst === undefined) return <Spinner label="Loading the quotation…" />;
+    if (proposalFirst === null) return <ErrorBanner message="The quotation page could not be loaded." onRetry={askFlow} />;
+    return <QuotationEditor source={proposalFirst ? companyQuotationSource : pdfQuotationSource} id={view.id} contactId={null} closeLabel="Back to quotations" onClose={() => setView({ kind: 'list' })} onOpen={id => setView({ kind: 'edit', id })} />;
   }
   return (
     <div className="space-y-5">
-      <PageTitle title="Quotations" subtitle="Quotations for your leads and customers in the company's standard format. A discount needs the CEO's approval before the PDF."
+      <PageTitle title="Quotations" subtitle={proposalFirst === false ? "Quotations for your leads and customers in the company's standard format. A discount needs the CEO's approval before the PDF." : 'Build quotations for your leads and customers, then share them as a personalised web proposal. A discount needs the CEO\'s approval.'}
         actions={<button type="button" className={tcBtn.primary} onClick={() => setView({ kind: 'edit', id: null })}><Plus className="w-4 h-4" aria-hidden="true" /> New quotation</button>} />
       <QuotationTabs tab={tab} pending={negotiations?.pending ?? 0} approvals={canApprove} onSelect={setTab} />
       {tab === 'negotiations' ? <NegotiationsPanel mine={false} openFor={negotiationFor} onEdit={id => setView({ kind: 'edit', id })} onChanged={recount} />

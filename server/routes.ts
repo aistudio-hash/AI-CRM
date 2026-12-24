@@ -1390,6 +1390,10 @@ export const routes: RouteDef[] = [
   // Standard quotations (every sales role)
   { method: 'GET', path: '/quotations', handler: quotes.list },
   { method: 'POST', path: '/quotations', handler: quotes.create },
+  // the full flow for every Sales role (20270620000100); before /quotations/:id
+  { method: 'GET', path: '/quotations/flow', handler: quotes.flow },
+  { method: 'GET', path: '/quotations/clients/:customerId', handler: quotes.client },
+  { method: 'POST', path: '/quotations/clients/:customerId/research', handler: quotes.requestResearch, options: S },
   { method: 'GET', path: '/quotations/:id', handler: quotes.get },
   { method: 'PATCH', path: '/quotations/:id', handler: quotes.update },
   { method: 'POST', path: '/quotations/:id/ai', handler: quotes.ai, options: S },

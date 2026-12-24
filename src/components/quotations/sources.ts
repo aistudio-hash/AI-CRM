@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { ClientDocumentUrl, QuotationDetail, ServicePrice } from '../../../shared/contracts';
+import type { BaResearchStatus, ClientDocumentUrl, QuotationDetail, ServicePrice } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
 import { businessAssociateApi, customersApi, quotationsApi, type BaQuotationBody } from '../../lib/api/endpoints';
 
@@ -25,8 +25,12 @@ export interface ClientOption { id: string; name: string; company: string | null
 export interface QuotationSource {
   /** the client picker: the BA's contacts, or the leads and customers the person works on (searched) */
   searchable: boolean;
-  /** the client gets a web proposal link (Business Associate), not the PDF by e-mail */
+  /** the client gets a web proposal link; the PDF is the second copy */
   proposalFirst?: boolean;
+  /** the PDF can also be e-mailed to the client (every role but the Business Associate) */
+  emailPdf?: boolean;
+  /** the client's business research: the Business Associate's by contact, every other role's by customer */
+  research: { status(key: string): Promise<BaResearchStatus>; request(key: string): Promise<unknown> };
   pickerLabel: string;
   useClients(search: string): { items: ClientOption[] | null; error: string | null };
   client(key: string): Promise<QuotationClient | null>;
@@ -50,6 +54,7 @@ const when = (iso: string) => new Date(iso).toLocaleString('en-IN', { day: 'nume
 export const baQuotationSource: QuotationSource = {
   searchable: false,
   proposalFirst: true,
+  research: { status: key => businessAssociateApi.researchStatus(key), request: key => businessAssociateApi.requestResearch(key) },
   pickerLabel: 'Choose one of your contacts…',
   useClients() {
     const [items, setItems] = useState<ClientOption[] | null>(null);
@@ -92,8 +97,16 @@ export const baQuotationSource: QuotationSource = {
   file: (id, action) => quotationsApi.file(id, action)
 };
 
+/** The client as the customer record has it (also when the fuller answer is not available). */
+const basicClient = (key: string): Promise<QuotationClient | null> =>
+  customersApi.get(key).then(c => ({ name: c.name, company: c.company, phone: c.phone, email: c.email, details: c.notes || '', requirements: null, services: [] }), () => null);
+
+/** Every other Sales role. On a database without 20270620000100 the page passes `pdfQuotationSource` instead (QuotationsPage). */
 export const companyQuotationSource: QuotationSource = {
   searchable: true,
+  proposalFirst: true,
+  emailPdf: true,
+  research: { status: key => quotationsApi.client(key).then(c => c.research), request: key => quotationsApi.requestResearch(key) },
   pickerLabel: 'Choose a lead or customer…',
   useClients(search: string) {
     const [items, setItems] = useState<ClientOption[] | null>(null);
@@ -108,7 +121,18 @@ export const companyQuotationSource: QuotationSource = {
     }, [search]);
     return { items, error };
   },
-  client: key => customersApi.get(key).then(c => ({ name: c.name, company: c.company, phone: c.phone, email: c.email, details: c.notes || '', requirements: null, services: [] }), () => null),
+  client: key => quotationsApi.client(key).then(c => ({
+    name: c.name, company: c.company, phone: c.phone, email: c.email, details: c.notes || '', requirements: c.requirements, services: [],
+    context: [
+      { label: 'Business', value: [c.company, c.businessCategory].filter(Boolean).join(' · ') },
+      { label: 'Address', value: [c.address, c.city, c.pincode].filter(Boolean).join(', ') },
+      { label: 'Website', value: c.website ?? '', href: c.website && /^https?:\/\//i.test(c.website) ? c.website : undefined },
+      { label: 'Instagram', value: c.instagram ?? '' },
+      { label: 'Lead source', value: c.leadSource ?? '' },
+      { label: 'Appointment', value: c.appointment ? `${when(c.appointment.startsAt)} · ${c.appointment.status.toLowerCase().replace(/_/g, ' ')}${c.appointment.with ? ` · with ${c.appointment.with}` : ''}` : '' },
+      { label: 'Notes', value: c.notes ?? '' }
+    ].filter(r => r.value)
+  }), () => basicClient(key)),
   keyOf: q => q.customerId,
   prices: () => businessAssociateApi.prices(),
   get: id => quotationsApi.get(id),
@@ -120,3 +144,6 @@ export const companyQuotationSource: QuotationSource = {
   finalize: id => quotationsApi.finalize(id),
   file: (id, action) => quotationsApi.file(id, action)
 };
+
+/** The flow before 20270620000100 (prices from the list, Generate PDF, e-mail): only while that migration has not been run. */
+export const pdfQuotationSource: QuotationSource = { ...companyQuotationSource, proposalFirst: false, client: basicClient };

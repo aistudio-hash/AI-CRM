@@ -59,6 +59,8 @@ async function api(route) {
   const ok = data => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data }) });
   const mine = () => ({ isMine: who === 'member', canDecide: who === 'ceo' && store.approvalStatus === 'PENDING', owner: { id: 'u-asha', name: 'Asha' } });
   if (p === '/ba/prices') return ok(prices);
+  // a database without 20270620000100 keeps the PDF flow for the other Sales roles
+  if (p === '/quotations/flow') return ok({ proposalFirst: false });
   // the price-sheet catalogue: only the Business Associate's page is given one here (the Sales flow above keeps its price-list rows)
   if (p === '/catalog/packages') return baCatalog ? ok({ canManage: false, items: baCatalog }) : route.fulfill({ status: 404, contentType: 'application/json', body: '{"success":false}' });
   if (p === '/customers' && req.method() === 'GET') return ok({ items: [lead], page: 1, pageSize: 20, total: 1 });
@@ -232,6 +234,55 @@ try {
   check(order.every((i, n) => i >= 0 && (n === 0 || i > order[n - 1])), 'BA: one click saves, finalises, prepares and publishes, in that order', baCalls);
   check(errors.length === 0, 'no page errors (BA)', errors);
   await page.close();
+
+  // ---- every other Sales role: the same flow, by customer (20270620000100)
+  for (const width of [1280, 390, 320]) {
+    ({ page, errors } = await open('member', width));
+    const done = [];
+    let research = { job: null, report: null }, link = null;
+    const report = { findings: [], sources: [], toConfirm: [], recommendations: [], competitors: null, identity: null, business: null, reviews: null };
+    await page.route('**/api/v1/**', route => {
+      const req = route.request(); const at = new URL(req.url()).pathname.replace('/api/v1', ''); const b = req.postDataJSON?.() ?? null;
+      const ok = data => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data }) });
+      if (req.method() !== 'GET') done.push(`${req.method()} ${at}`);
+      if (at === '/quotations/flow') return ok({ proposalFirst: true });
+      if (at === '/quotations' && req.method() === 'GET') return ok({ total: 0, items: [] });
+      if (at === `/quotations/clients/${lead.id}`) return ok({ ...lead, businessCategory: 'Jewellery', city: 'Pune', address: 'MG Road', pincode: '411001', leadSource: 'Instagram', requirements: 'Wants reminders', website: null, instagram: null,
+        appointment: { startsAt: '2026-12-20T10:30:00Z', status: 'COMPLETED', with: 'Bina' }, research });
+      if (at === `/quotations/clients/${lead.id}/research`) { research = { job: null, report: { id: 'r1', contactId: null, jobId: 'j1', report, createdAt: '2026-12-24T06:00:00Z' } }; return ok({ id: 'j1', contactId: null, status: 'IN_PROGRESS' }); }
+      if (at === '/quotations' && req.method() === 'POST') {
+        store = { id: 'q-1', number: 'QT-2026-00120', revision: 1, status: 'DRAFT', approvalStatus: 'NONE', approvalRequired: false, approvedBy: null, sentAt: null, gstApplicable: false, validityDays: null, paymentTerms: null, timeline: null, notes: null };
+        const c = calc(b.items); Object.assign(store, c, { items: c.items.map((x, i) => ({ ...x, packageId: b.items[i].packageId, serviceCode: 'PKG' })) });
+        return ok({ ...full(), isMine: true, canDecide: false, owner: { id: 'u-asha', name: 'Asha' } });
+      }
+      if (at === '/quotations/q-1/proposal') { if (req.method() === 'PATCH') link = link ?? detail({ contactId: null, theme: { ...detail().theme, preset: 'jewellery' } }); return ok(link); }
+      if (at === '/proposals/p-1/publish') { link = detail({ contactId: null, version: 1, lifecycle: 'PUBLISHED', state: 'PUBLISHED', publishedQuotationId: 'q-1', expiresAt: '2027-01-08T18:30:00Z', total: 2500 }); return ok(link); }
+      return route.fallback();
+    });
+    await page.reload(); await page.evaluate(() => window.mount('member'));
+    await page.getByRole('button', { name: 'New quotation' }).first().click();
+    await page.getByLabel('Select client').selectOption(lead.id);
+    await page.getByText('MG Road, Pune, 411001').waitFor();
+    check(await page.getByText('Jewellery').first().isVisible() && await page.getByText(/completed · with Bina/).isVisible() && await page.getByText('Wants reminders').isVisible(), `${width}: Sales role: category, place, appointment and requirements are filled in`);
+    check(await page.locator('#qt-pay').count() === 0 && await page.locator('#qt-valid').count() === 0 && await page.getByRole('button', { name: 'Generate PDF' }).count() === 0, `${width}: Sales role: no mandatory terms and no Generate PDF step`);
+    await page.getByRole('button', { name: 'Generate business research' }).click();
+    await page.getByRole('button', { name: 'Generate', exact: true }).click();
+    await page.getByRole('button', { name: 'Review research' }).click();
+    check(/Business overview/.test(await page.getByTestId('saved-research').innerText()), `${width}: Sales role: the research is generated once and can be reviewed on the page`);
+    await page.getByRole('button', { name: /Add WhatsApp API Panel Monthly to cart/ }).click();
+    await page.locator('#quotation-cart').getByLabel('Selling price (₹)').fill('2500');
+    check(await noSideways(page), `${width}: Sales role: no sideways scroll in the editor`);
+    await page.getByRole('button', { name: 'Finalise Quotation' }).click();
+    await page.getByTestId('proposal-url').waitFor();
+    check(/\/proposal\/T{40}$/.test(await page.getByTestId('proposal-url').innerText()) && await page.getByRole('link', { name: 'Open Proposal' }).isVisible() && await page.getByRole('button', { name: 'Copy Link' }).isVisible()
+      && await page.getByRole('button', { name: 'Send via WhatsApp' }).isVisible() && await page.getByRole('button', { name: 'Create revision' }).isVisible() && await page.getByText(/^Proposal details/).isVisible(), `${width}: Sales role: the link with Open, Copy, WhatsApp, details and revision`);
+    check(await page.getByRole('button', { name: 'PDF copy' }).isVisible() && await page.getByRole('button', { name: 'E-mail PDF' }).isVisible(), `${width}: Sales role: the PDF stays as the second option`);
+    const steps = ['POST /quotations', 'POST /quotations/q-1/finalize', 'PATCH /quotations/q-1/proposal', 'POST /proposals/p-1/publish'].map(c => done.indexOf(c));
+    check(steps.every((i, n) => i >= 0 && (n === 0 || i > steps[n - 1])) && !done.some(c => c.includes('/ba/')), `${width}: Sales role: one click saves, finalises and publishes, through the company's own endpoints`, done);
+    check(await noSideways(page), `${width}: Sales role: no sideways scroll with the link`);
+    check(errors.length === 0, `${width}: no page errors (Sales role)`, errors);
+    await page.close();
+  }
 } finally {
   await browser.close();
   srv.close();

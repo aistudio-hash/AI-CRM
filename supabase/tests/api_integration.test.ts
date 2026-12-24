@@ -15409,6 +15409,49 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     check(r.status === 200 && r.json.data.items.some((x: any) => x.id === id), 'quotations API: the Department Head sees the department\'s quotations', r);
     r = await api('a', 'GET', `/quotations/${id}/file?action=download`);
     check(r.status === 200 && r.json.data.fileName === `${no}-r1.pdf`, 'quotations API: the PDF of a sent quotation still downloads', r);
+
+    // the full flow for a role that is not the Business Associate (20270620000100): client, research through n8n, own price, finalise, link, client's page
+    const n8nKeys = ['N8N_RESEARCH_WEBHOOK_URL', 'N8N_RESEARCH_SECRET', 'N8N_RESEARCH_CALLBACK_URL'];
+    const n8nBefore = Object.fromEntries(n8nKeys.map(k => [k, process.env[k]]));
+    try {
+      r = await api('dh', 'GET', '/quotations/flow');
+      check(r.status === 200 && r.json.data.proposalFirst === true, 'quotation flow API: a Department Head has the web proposal flow', r);
+      r = await api('tcA', 'GET', '/quotations/flow');
+      check(r.status === 200 && r.json.data.proposalFirst === false, 'quotation flow API: a Telecaller has not', r);
+      r = await api('dh', 'GET', `/quotations/clients/${lead}`);
+      check(r.status === 200 && r.json.data.company === 'Quote Co' && r.json.data.research.report === null, 'quotation flow API: the client with its details and no research yet', r);
+      r = await api('tcA', 'GET', `/quotations/clients/${lead}`);
+      check(r.status === 404, 'quotation flow API: a Telecaller does not see it', r);
+      r = await api('dh', 'GET', '/quotations/clients/not-an-id');
+      check(r.status === 422, 'quotation flow API: a wrong id is refused', r);
+      for (const k of n8nKeys) delete process.env[k];
+      r = await api('dh', 'POST', `/quotations/clients/${lead}/research`, {});
+      check(r.status === 503 && Number((await db.query(`select count(*) from public.ba_research_jobs where customer_id = $1`, [lead])).rows[0].count) === 0, 'quotation flow API: with no research service nothing is queued', r);
+      Object.assign(process.env, { N8N_RESEARCH_WEBHOOK_URL: 'https://127.0.0.1:1/none', N8N_RESEARCH_SECRET: 'x'.repeat(32), N8N_RESEARCH_CALLBACK_URL: 'https://crm.example.com/cb' });
+      r = await api('dh', 'POST', `/quotations/clients/${lead}/research`, {});
+      const job = (await db.query(`select status, contact_id from public.ba_research_jobs where customer_id = $1`, [lead])).rows[0];
+      check(r.status === 503 && job.status === 'FAILED' && job.contact_id === null, 'quotation flow API: a research service that does not answer ends the job as failed, with no contact made', { r, job });
+      await db.query(`insert into public.catalog_packages (package_id, category, service_name, plan, plan_label, price, gst_rate, is_active, purchasable)
+                      values ('APIQF-A', 'AUTOMATION', 'Flow assistant', 'MONTHLY', 'Monthly', 2000, 18, true, true) on conflict (package_id) do nothing`);
+      r = await api('dh', 'POST', '/quotations', { customerId: lead, items: [{ packageId: 'APIQF-A', quantity: 1, unitPrice: 1000 }], gstApplicable: true });
+      check(r.status === 422 && /below the standard price/.test(r.json.error.message), 'quotation flow API: below the standard price is refused', r);
+      r = await api('dh', 'POST', '/quotations', { customerId: lead, items: [{ packageId: 'APIQF-A', quantity: 1, unitPrice: 2500 }], gstApplicable: true });
+      check(r.status === 201 && r.json.data.total === 2950, 'quotation flow API: the Department Head sells at their own price', r);
+      const fid = r.json.data.id as string;
+      r = await api('dh', 'POST', `/quotations/${fid}/finalize`, {});
+      check(r.status === 200 && r.json.data.status === 'FINAL' && r.json.data.validityDays === 15 && r.json.data.hasPdf, 'quotation flow API: finalised without validity or payment terms; the PDF copy is kept', r);
+      r = await api('dh', 'PATCH', `/quotations/${fid}/proposal`, {});
+      check(r.status === 200 && r.json.data.theme, 'quotation flow API: the proposal is prepared with a theme', r);
+      const pid = r.json.data.id as string, token = r.json.data.token as string;
+      r = await api('a', 'POST', `/proposals/${pid}/publish`, {});
+      check(r.status === 403 || r.status === 404, 'quotation flow API: somebody else cannot publish it', r);
+      r = await api('dh', 'POST', `/proposals/${pid}/publish`, {});
+      check(r.status === 200 && r.json.data.lifecycle === 'PUBLISHED' && r.json.data.token === token, 'quotation flow API: the Department Head publishes the link', r);
+      r = await api(null, 'GET', `/public/proposals/${token}`);
+      check(r.status === 200 && r.json.data.business.name === 'Quote Co' && !JSON.stringify(r.json.data).includes('APIQF-A'), 'quotation flow API: the client opens it without a login; no internal code is shown', r);
+    } finally {
+      for (const k of n8nKeys) { if (n8nBefore[k] === undefined) delete process.env[k]; else process.env[k] = n8nBefore[k]; }
+    }
   } finally {
     for (const k of envKeys) { if (envBefore[k] === undefined) delete process.env[k]; else process.env[k] = envBefore[k]; }
     mp.close();

@@ -54,7 +54,7 @@ import type {
   ClientAccessMethod, PanelDetails, TcFollowUp, VerificationNote, VerificationRouteReviewItem, WorkflowSettings,
   BaAssignee, BaHeldHandover, BaClientResearch, BaDigitalProfile, BaResearchJob, BaResearchPitch, BaVideoPrompt, BaResearchStatus, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ServicePrice, BaResearchGoogle, BaResearchPdf,
   CrocodialSchedulingRequest, DemoBaOptions, DemoBookingContext, DemoBusinessDetailsResult, DemoConfig, DemoDay, DemoDayItem, DemoLanguageGap, DemoPerformance, DemoSlots, PipelineDemo, StaffLocale,
-  QuotationDetail, QuotationList, QuotationSendResult,
+  QuotationClientInfo, QuotationDetail, QuotationFlow, QuotationList, QuotationSendResult,
   SalesSubRole,
   HeadDivision,
   MyDepartmentScopes,
@@ -942,6 +942,9 @@ export const demoPipelineApi = {
 export interface QuotationListQuery { status?: string; approval?: string; ownerId?: string; customerId?: string; q?: string; page?: number; pageSize?: number }
 export const quotationsApi = {
   list: (q: QuotationListQuery = {}) => api.get<QuotationList>('/quotations', { ...q }),
+  flow: () => api.get<QuotationFlow>('/quotations/flow'),
+  client: (customerId: string) => api.get<QuotationClientInfo>(`/quotations/clients/${customerId}`),
+  requestResearch: (customerId: string) => api.post<BaResearchJob>(`/quotations/clients/${customerId}/research`),
   get: (id: string) => api.get<QuotationDetail>(`/quotations/${id}`),
   create: (customerId: string, body: BaQuotationBody) => api.post<QuotationDetail>('/quotations', { customerId, ...body }),
   save: (id: string, body: BaQuotationBody) => api.patch<QuotationDetail>(`/quotations/${id}`, body),
