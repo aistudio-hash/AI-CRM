@@ -38,10 +38,6 @@ export const candidateRoutes: CandidateRoute[] = [
   { method: 'POST', path: '/candidate/talent-pool', handler: career.setTalentPool },
   { method: 'POST', path: '/candidate/applications/:id/interview-proposals', handler: career.proposeInterview },
   { method: 'POST', path: '/candidate/interview-proposals/:id/reply', handler: career.replyInterview },
-  // voice test for telecalling: the candidate records one short sample; the server verifies the stored file before it counts
-  { method: 'GET', path: '/candidate/voice-tests', handler: career.voiceTests },
-  { method: 'POST', path: '/candidate/voice-tests/:id/upload', handler: career.beginVoiceUpload },
-  { method: 'POST', path: '/candidate/voice-tests/:id/complete', handler: career.completeVoiceUpload },
   { method: 'GET', path: '/candidate/offers', handler: career.offers },
   { method: 'POST', path: '/candidate/offers/:id', handler: career.offerReply },
   { method: 'GET', path: '/candidate/documents', handler: career.documents },

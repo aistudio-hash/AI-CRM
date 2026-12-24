@@ -17,10 +17,6 @@ import type {
   CareerOffer,
   CareerDocument,
   CareerTraining,
-  CandidateVoiceTest,
-  CandidateVoiceTests,
-  RecruiterVoiceTest,
-  RecruiterVoiceTests,
 } from '../../shared/contracts.js';
 import { unwrap } from './base.js';
 
@@ -201,35 +197,9 @@ export class CareerRepository {
   async call<T>(name: string, args: Record<string, unknown>): Promise<T> {
     return unwrap(await this.db.rpc(name, args)) as T;
   }
-  /** Voice test for telecalling: the candidate's own tests (no id), or one test with its reserved upload (BEGIN / READ_UPLOAD). */
-  voiceTests(): Promise<CandidateVoiceTests> {
-    return this.call('career_voice_test', {});
-  }
-  voiceTest(id: string, data: Record<string, unknown>): Promise<CandidateVoiceTest & { upload: VoiceUploadRow }> {
-    return this.call('career_voice_test', { p_id: id, p_data: data });
-  }
-  /** Server-only: the stored recording was checked and sealed in the service. */
-  async recordVerifiedVoiceTest(id: string, size: number, path: string): Promise<{ id: string; status: string; path: string | null }> {
-    return unwrap(await getServiceClient().rpc('career_voice_test_verified', { p_id: id, p_size: size, p_path: path })) as { id: string; status: string; path: string | null };
-  }
-  recruiterVoiceTests(application: string): Promise<RecruiterVoiceTests> {
-    return this.call('recruiter_voice_tests', { p_application: application });
-  }
-  requestVoiceTest(application: string, prompt: string): Promise<RecruiterVoiceTest> {
-    return this.call('recruiter_voice_test_request', { p_application: application, p_prompt: prompt });
-  }
-  reviewVoiceTest(id: string, action: string, note: string | null): Promise<RecruiterVoiceTest> {
-    return this.call('recruiter_voice_test_review', { p_id: id, p_action: action, p_note: note });
-  }
-  voiceTestAudio(id: string): Promise<{ provider: 'SUPABASE' | 'R2' | null; bucket: string; path: string; fileName: string }> {
-    return this.call('recruiter_voice_test_audio', { p_id: id });
-  }
   /** Server-only completion after ownership and stored-content verification in the service. */
   async recordVerifiedFile(id: string, size: number, path: string): Promise<CareerFile> {
     return unwrap(await getServiceClient().rpc('career_file_verified', { p_id: id, p_size: size, p_path: path })) as CareerFile;
   }
 
 }
-
-/** The upload a candidate reserved for a voice test: read by the service only, to verify the stored file. */
-export interface VoiceUploadRow { provider: 'SUPABASE' | 'R2' | null; bucket: string; path: string | null; size: number | null }
