@@ -40,7 +40,7 @@ const CANDIDATE_MAILS: Record<string, { template: string; subject: string; lines
   CAREER_APPLICATION_SUBMITTED: {
     template: 'candidate-application-received', subject: 'We have received your application – Amuwa Corporation', page: '/applications', action: 'See my application',
     lines: ['Thank you for applying to Amuwa Corporation. We have received your application{role}.',
-      'What happens next: our recruitment team will read your application carefully. If it moves ahead, you may get a call, an online test or a voice test, and then an interview.',
+      'What happens next: our recruitment team will read your application carefully. If it moves ahead, you may get a call or an online test, and then an interview.',
       'We will e-mail you at every step, so there is nothing more you need to do right now.'],
   },
   CAREER_CALL_SCHEDULED: {
@@ -59,21 +59,10 @@ const CANDIDATE_MAILS: Record<string, { template: string; subject: string; lines
     lines: ['Thank you for taking the online test for your application{role}. We have received your answers.',
       'What happens next: our recruitment team will look at your test together with your application, and we will e-mail you about the next step.'],
   },
-  CAREER_VOICE_TEST_REQUESTED: {
-    template: 'candidate-voice-test', subject: 'You have a voice test to record – Amuwa Corporation', page: '/assessments', action: 'Record my voice test',
-    lines: ['The next step of your application{role} is a short voice test. We would like to hear how you speak, and it takes about one minute.',
-      'Sign in to read what to say, then record it on your phone or computer in a quiet place. You can listen to your recording before you send it.',
-      'Speak naturally and take your time. All the best!'],
-  },
-  CAREER_VOICE_TEST_SUBMITTED: {
-    template: 'candidate-voice-test-received', subject: 'We have received your voice recording – Amuwa Corporation', page: '/assessments', action: 'See my tests',
-    lines: ['Thank you for recording your voice test for your application{role}. We have received it.',
-      'What happens next: our recruitment team will listen to it, and we will e-mail you about the next step. You do not need to do anything now.'],
-  },
   'CAREER_STAGE_CHANGED:SCREENING': {
     template: 'candidate-in-review', subject: 'Your application is being reviewed – Amuwa Corporation', page: '/applications', action: 'See my application',
     lines: ['Your application{role} has moved forward: our recruitment team is now reviewing it.',
-      'What happens next: you may get a call from us, or an online test or voice test to complete. Please keep your phone reachable and check your e-mail.'],
+      'What happens next: you may get a call from us, or an online test to complete. Please keep your phone reachable and check your e-mail.'],
   },
   'CAREER_STAGE_CHANGED:INTERVIEW': {
     template: 'candidate-interview-stage', subject: 'Your application has moved to the interview stage – Amuwa Corporation', page: '/applications', action: 'See my application',
