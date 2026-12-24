@@ -307,6 +307,21 @@ export const STYLE = `
 .pp-shade-middle{background:radial-gradient(ellipse at 50% 46%,var(--pp-dark) 34%,transparent 96%);opacity:.66}
 .pp-shade-even{background:var(--pp-dark);opacity:.6}
 @media (min-width:768px){.pp-shade-side{background:linear-gradient(90deg,var(--pp-dark) 26%,transparent 74%),linear-gradient(180deg,var(--pp-dark) 7%,transparent 26%);opacity:.83}.pp-shade-even{background:linear-gradient(100deg,var(--pp-dark) 46%,transparent 100%);opacity:.76}}
+.pp-bd{container-type:size}
+.pp-bd-in{position:absolute;top:50%;--pp-w:max(100cqw,416.67cqh);width:var(--pp-w);aspect-ratio:25/6;left:calc((100cqw - var(--pp-w))*var(--pp-bx,.72));transform:translateY(-50%)}
+.pp-bd-l,.pp-bd-drift,.pp-bd-steam,.pp-bd-glint{position:absolute;max-width:none}
+.pp-bd-drift{width:auto;aspect-ratio:1}
+.pp-bd-steam{width:9%;height:76%;transform:translate(-50%,-78%);opacity:0}
+.pp-bd-glint{width:2.6%;aspect-ratio:1;translate:-50% -50%;opacity:0;filter:drop-shadow(0 0 3px #FFE9C4)}
+.pp-bd-sweep{position:absolute;inset:0;opacity:0;mix-blend-mode:soft-light}
+.pp-bd-wash{background:linear-gradient(90deg,var(--pp-wash) 24%,transparent 72%);opacity:.86}
+.pp-bd[data-trade=retail] .pp-bd-in{top:auto;bottom:0;transform:none}
+.pp-pic[data-light] .pp-bd-wash{background:linear-gradient(90deg,var(--pp-wash) 42%,transparent 82%);opacity:.92}
+@media (min-width:768px){.pp-bd-in{--pp-bx:1}.pp-bd-wash,.pp-pic[data-light] .pp-bd-wash{background:linear-gradient(90deg,var(--pp-wash) 12%,transparent 54%);opacity:.72}}
+@media (min-width:1440px){.pp-bd-in{--pp-w:max(1400px,416.67cqh);-webkit-mask-image:linear-gradient(90deg,transparent,#000 36%);mask-image:linear-gradient(90deg,transparent,#000 36%)}}
+.pp-ref{border-radius:999px;padding:.3rem .65rem;background:rgba(10,10,10,.62)}
+.pp-pic[data-light] .pp-ref{background:rgba(255,255,255,.84)}
+.pp-pic[data-light] .pp-hero{text-shadow:none}
 .pp-edge{position:relative}
 .pp-edge::before,.pp-halo::before{content:"";position:absolute;inset:-1.5px;border-radius:inherit;padding:2px;pointer-events:none;opacity:0;background:conic-gradient(from var(--pp-a),transparent 0 48%,var(--pp-accent) 70%,var(--pp-light) 82%,var(--pp-accent) 88%,transparent 97%);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
 .pp-halo::before{inset:0}
@@ -358,6 +373,15 @@ export const STYLE = `
 .pp-hero a,.pp-hero .pp-shimmer,.pp-stage .pp-shimmer{text-shadow:none}
 @media (prefers-reduced-motion: no-preference){
   .pp-scene{opacity:0;animation:pp-fade 1.4s .15s ease-out forwards}
+  .pp-bd{animation:pp-fade .9s ease-out both}
+  .pp-bd-drift{animation:pp-bd-drift 15s ease-in-out infinite}
+  .pp-bd-steam{animation:pp-bd-steam 8.1s linear infinite}
+  .pp-bd-glint{animation:pp-bd-glint 4.2s ease-in-out infinite}
+  .pp-bd-sweep{opacity:1;background-size:260% 100%;animation:pp-bd-sweep 7.5s cubic-bezier(.45,0,.4,1) 1s infinite both}
+  .pp-bd-chalk{-webkit-mask-image:linear-gradient(105deg,#000 40%,transparent 60%);mask-image:linear-gradient(105deg,#000 40%,transparent 60%);-webkit-mask-size:320% 100%;mask-size:320% 100%;animation:pp-bd-chalk 1.5s var(--pp-at) ease-in-out both,pp-bd-float 7s calc(var(--pp-at) + 1.5s) ease-in-out infinite}
+  .pp-bd-shop{animation:pp-bd-shop 1s .1s cubic-bezier(.2,.9,.25,1.15) both}
+  .pp-bd-bag{animation:pp-bd-drop .8s var(--pp-at) cubic-bezier(.25,.9,.3,1.25) both,pp-bd-sway 5.2s calc(var(--pp-at) + .8s) ease-in-out infinite}
+  .pp-bd-rock{animation:pp-bd-rock 6.5s var(--pp-at) ease-in-out infinite}
   .pp-depth{transform:translate3d(0,calc(var(--pp-sy,0) * .2px),0);opacity:calc(1 - var(--pp-sy,0) / 560)}
   .pp-reveal{opacity:0;transform:translateY(18px);transition:opacity var(--pp-dur,.6s) ease,transform var(--pp-dur2,.75s) var(--pp-ease,cubic-bezier(.2,.8,.2,1))}
   .pp-reveal.pp-in{opacity:1;transform:none}
@@ -427,7 +451,7 @@ export const STYLE = `
   .pp-flashout{animation:pp-flashout .65s ease-out both}
   .pp-slam{transform-origin:0 60%;animation:pp-slam .85s .15s cubic-bezier(.16,1,.3,1) both}
   .pp-ink{background-size:240% 100%;-webkit-background-clip:text;background-clip:text;color:transparent!important;animation:pp-flowbg 3.2s ease-in-out infinite alternate}
-  .pp-shimmer{background:linear-gradient(110deg,#fff 36%,var(--pp-shine) 46%,var(--pp-shine2,var(--pp-shine)) 54%,#fff 64%);background-size:320% 100%;background-position:100% 0;-webkit-background-clip:text;background-clip:text;color:transparent;animation:pp-shine 5.5s cubic-bezier(.4,0,.3,1) infinite}
+  .pp-shimmer{background:linear-gradient(110deg,var(--pp-name,#fff) 36%,var(--pp-shine) 46%,var(--pp-shine2,var(--pp-shine)) 54%,var(--pp-name,#fff) 64%);background-size:320% 100%;background-position:100% 0;-webkit-background-clip:text;background-clip:text;color:transparent;animation:pp-shine 5.5s cubic-bezier(.4,0,.3,1) infinite}
   .pp-cine-ch{transform-origin:50% 100%;animation:pp-cine .85s cubic-bezier(.16,1,.3,1) both}
   .pp-flare{animation:pp-flare 1.5s .35s cubic-bezier(.4,0,.2,1) both}
   .pp-marquee{will-change:transform}
@@ -465,6 +489,16 @@ export const STYLE = `
   .pp-wash{width:150vmax;height:150vmax}
 }
 @media (prefers-reduced-motion: reduce){.pp-marquee{flex-wrap:wrap;justify-content:center;width:100%!important}.pp-logo{margin-bottom:.75rem}.pp-dupe{display:none}}
+@keyframes pp-bd-drift{0%,100%{transform:translate(0,0) rotate(-6deg)}33%{transform:translate(26%,-46%) rotate(16deg)}66%{transform:translate(-22%,-16%) rotate(-20deg)}}
+@keyframes pp-bd-steam{0%{opacity:0;transform:translate(-50%,-62%) scale(.7,.62)}22%{opacity:.62}60%{opacity:.36}100%{opacity:0;transform:translate(-38%,-104%) scale(1.25,1.12)}}
+@keyframes pp-bd-glint{0%,58%,100%{opacity:0;transform:scale(.2) rotate(0)}78%{opacity:1;transform:scale(1) rotate(42deg)}}
+@keyframes pp-bd-sweep{0%{background-position:130% 0}46%,100%{background-position:-30% 0}}
+@keyframes pp-bd-chalk{from{-webkit-mask-position:100% 0;mask-position:100% 0}to{-webkit-mask-position:0 0;mask-position:0 0}}
+@keyframes pp-bd-float{0%,100%{transform:none}50%{transform:translateY(-3%) rotate(1.4deg)}}
+@keyframes pp-bd-shop{from{opacity:0;transform:translateY(7%) scale(.93)}60%{opacity:1}to{opacity:1;transform:none}}
+@keyframes pp-bd-drop{from{opacity:0;transform:translateY(-34%)}55%{opacity:1}to{opacity:1;transform:none}}
+@keyframes pp-bd-sway{0%,100%{transform:rotate(0)}30%{transform:rotate(1.5deg)}70%{transform:rotate(-1.5deg)}}
+@keyframes pp-bd-rock{0%,100%{transform:none}50%{transform:translate(.7%,-1.6%) rotate(1.8deg)}}
 @keyframes pp-shine{0%{background-position:100% 0}38%,100%{background-position:0 0}}
 @keyframes pp-rise{from{opacity:0;transform:translateY(115%) rotate(6deg)}30%{opacity:1}to{opacity:1;transform:none}}
 @keyframes pp-cine{from{opacity:0;filter:blur(14px);transform:translateY(.55em) rotateX(-82deg) scale(1.5)}55%{opacity:1}to{opacity:1;filter:none;transform:none}}
