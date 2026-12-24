@@ -8,6 +8,7 @@ import { mobileTabItems, pageFromPath, pageOfNav, pathOfPage, resolvePage, searc
 import type { WorkspaceId } from '../layout/workspaces';
 import { WorkspaceTabs } from '../layout/WorkspaceTabs';
 import { LeaveCenter } from '../leave/LeaveCenter';
+import { useOpenNotificationCenterRequest } from '../notifications/notificationCenterEvents';
 import { NotificationBell } from '../notifications/NotificationBell';
 import { ChatRoute, useChatNavBadge } from '../chat/ChatRoute';
 import { takePendingNegotiation, useOpenNegotiationRequest } from '../quotations/negotiationShared';
@@ -129,6 +130,8 @@ export const BusinessAssociateDashboard: React.FC = () => {
   const openNav = (id: string) => open(pageOfNav(menu, id, 'home'));
   const go: BaNavigate = (next, t) => open(next, t);
   useOpenIssuesRequest(React.useCallback(() => open('raise-issue'), [userId, menu])); // eslint-disable-line react-hooks/exhaustive-deps
+  // a tapped Sales Motivation push opens the Notification Center (stage 6)
+  useOpenNotificationCenterRequest(React.useCallback(() => open('notifications'), [userId, menu])); // eslint-disable-line react-hooks/exhaustive-deps
   useOpenChatRequest(React.useCallback(() => open('chat'), [userId, menu])); // eslint-disable-line react-hooks/exhaustive-deps
   useOpenReportsRequest(React.useCallback(() => open('work-reports'), [userId, menu])); // eslint-disable-line react-hooks/exhaustive-deps
   useOpenSyncRequest('ba', React.useCallback(d => open(d.page === 'demo-management' ? 'demo-management' : 'assigned-leads', { contactId: d.contactId }), [userId, menu])); // eslint-disable-line react-hooks/exhaustive-deps

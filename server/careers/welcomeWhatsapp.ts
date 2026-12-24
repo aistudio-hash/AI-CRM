@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { automationSettings } from '../automations/config.js';
 import type { MessageOutcome } from '../automations/subscriptionMessages.js';
 import { getServiceClient, hasServiceClient } from '../db/supabase.js';
+import { whatsAppApi, WhatsAppApiSender, type WhatsAppApi } from '../demos/whatsapp.js';
 import { guardPhone } from '../security/stagingGuard.js';
 
 /**
@@ -10,7 +11,8 @@ import { guardPhone } from '../security/stagingGuard.js';
  * after 10 and 30 minutes, a lost live attempt never repeated); this module only posts what it hands over.
  *
  * It has its OWN webhook (CAREERS_WHATSAPP_WEBHOOK_URL): never the onboarding / invoice one (WHATSAPP_WEBHOOK_URL) and never the demo one (`business`).
- * The automation routes on stage_code = CANDIDATE_WELCOME and sends the Meta template named in the payload.
+ * The automation routes on stage_code = CANDIDATE_WELCOME and sends the Meta template named in the payload. Without that webhook it goes straight through
+ * the WhatsApp API the demo messages use, once CAREERS_WELCOME_TEMPLATE names the approved template (careerWelcomeSender).
  *
  * AUTOMATION_MODE_CAREERS_WELCOME_WHATSAPP (when not set, AUTOMATION_MODE): off | dry_run (default: decided and logged, nothing sent) | live.
  * On staging only the numbers in AUTOMATION_TEST_RECIPIENTS are ever sent to (guardPhone), so no real candidate is messaged from the test site.
@@ -42,6 +44,8 @@ export const CAREER_WELCOME_HR_NAME = 'The Amuwa HR team';
 // no leading space: the template has the space before {{3}} (WhatsApp may trim a space at the start of a variable)
 export const CAREER_WELCOME_TAIL = 'as you get started';
 
+const parameters = (job: CareerWelcomeJob) => [job.firstName, CAREER_WELCOME_HR_NAME, CAREER_WELCOME_TAIL];
+
 /** The builder event: the onboarding keys (so the router reads it the same way) plus the template and its variables. Route on stage_code = CANDIDATE_WELCOME. */
 export function careerWelcomePayload(job: CareerWelcomeJob, env: NodeJS.ProcessEnv = process.env, now = new Date()): Record<string, unknown> {
   const ten = job.to.replace(/\D/g, '').slice(-10);
@@ -51,7 +55,7 @@ export function careerWelcomePayload(job: CareerWelcomeJob, env: NodeJS.ProcessE
     status: 'Candidate Registered', stage_code: 'CANDIDATE_WELCOME', source: 'Careers website', automation: 'Careers Welcome',
     event_key: key,
     template_name: (env.CAREERS_WELCOME_TEMPLATE ?? '').trim() || 'careers_welcome_v1', template_language: 'en',
-    template_parameters: [job.firstName, CAREER_WELCOME_HR_NAME, CAREER_WELCOME_TAIL],
+    template_parameters: parameters(job),
     event: 'candidate.registered', eventId: job.id, idempotencyKey: key, attempt: job.attempts, sentAt: now.toISOString(),
     customer: { name: job.firstName, company: '', phone: `+91${ten}`, email: null }
   };
@@ -59,15 +63,22 @@ export function careerWelcomePayload(job: CareerWelcomeJob, env: NodeJS.ProcessE
 
 export type WebhookFetch = (url: string, init: RequestInit) => Promise<Response>;
 
+/** Why this welcome may not be sent at all, or null. */
+function refusal(job: CareerWelcomeJob): MessageOutcome | null {
+  if (!/^\+91[6-9]\d{9}$/.test(job.to)) return { outcome: 'FAILED', detail: 'The candidate has no valid Indian mobile number, so nothing was sent.' };
+  const s = automationSettings();
+  const staging = guardPhone(job.to, s.testRecipients);
+  if (!staging.allowed) return { outcome: 'SKIPPED', detail: staging.detail };
+  if (s.testRecipients && !s.testRecipients.phones.has(job.to.slice(-10))) return { outcome: 'SKIPPED', detail: 'Not sent: this number is not in AUTOMATION_TEST_RECIPIENTS.' };
+  return null;
+}
+
 /** 2xx accepted; 408 / 429 / 5xx / timeout / no answer: retried; other 4xx: failed. The reply may echo the message: only its status is kept. */
 export class CareerWelcomeSender {
   constructor(private readonly url: string, private readonly doFetch: WebhookFetch = (u, i) => fetch(u, i), private readonly timeoutMs = 10_000) {}
   async send(job: CareerWelcomeJob): Promise<MessageOutcome> {
-    if (!/^\+91[6-9]\d{9}$/.test(job.to)) return { outcome: 'FAILED', detail: 'The candidate has no valid Indian mobile number, so nothing was sent.' };
-    const s = automationSettings();
-    const staging = guardPhone(job.to, s.testRecipients);
-    if (!staging.allowed) return { outcome: 'SKIPPED', detail: staging.detail };
-    if (s.testRecipients && !s.testRecipients.phones.has(job.to.slice(-10))) return { outcome: 'SKIPPED', detail: 'Not sent: this number is not in AUTOMATION_TEST_RECIPIENTS.' };
+    const refused = refusal(job);
+    if (refused) return refused;
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), this.timeoutMs);
     try {
@@ -87,6 +98,25 @@ export class CareerWelcomeSender {
       clearTimeout(timer);
     }
   }
+}
+
+export class CareerWelcomeApiSender extends WhatsAppApiSender {
+  constructor(api: WhatsAppApi, private readonly template: string, doFetch?: WebhookFetch, timeoutMs?: number) { super(api, doFetch, timeoutMs); }
+  async send(job: CareerWelcomeJob): Promise<MessageOutcome> {
+    return refusal(job) ?? this.sendTemplate(job.to, this.template, 'en', parameters(job));
+  }
+}
+
+/**
+ * The careers webhook when it is set (the owner's choice, 18 Dec 2026), else the WhatsApp API. The API only when CAREERS_WELCOME_TEMPLATE is set: naming the
+ * template says Meta approved it. Before that WhatsApp would refuse it, and a refused welcome is never sent again.
+ */
+export function careerWelcomeSender(env: NodeJS.ProcessEnv = process.env): Pick<CareerWelcomeSender, 'send'> | null {
+  const url = careerWelcomeWebhookUrl(env);
+  if (url) return new CareerWelcomeSender(url);
+  const api = whatsAppApi(env);
+  const template = env.CAREERS_WELCOME_TEMPLATE?.trim();
+  return api && template ? new CareerWelcomeApiSender(api, template) : null;
 }
 
 export interface CareerWelcomeSummary { mode: CareerWelcomeMode; claimed: number; dryRun: number; accepted: number; retrying: number; failed: number; skipped: number; note?: string; error?: string }
@@ -113,9 +143,8 @@ export async function runCareerWelcomeWhatsApp(opts: { db?: SupabaseClient; send
   const out: CareerWelcomeSummary = { mode, claimed: 0, dryRun: 0, accepted: 0, retrying: 0, failed: 0, skipped: 0 };
   if (mode === 'off') return { ...out, note: 'The careers welcome WhatsApp is switched off.' };
   if (!opts.db && !hasServiceClient()) return { ...out, note: 'The server has no service key.' };
-  const url = careerWelcomeWebhookUrl();
-  const sender = opts.sender === undefined ? (url ? new CareerWelcomeSender(url) : null) : opts.sender;
-  if (mode === 'live' && !sender) return { ...out, mode: 'off', note: 'No careers WhatsApp webhook is connected (CAREERS_WHATSAPP_WEBHOOK_URL). Nothing was sent.' };
+  const sender = opts.sender === undefined ? careerWelcomeSender() : opts.sender;
+  if (mode === 'live' && !sender) return { ...out, mode: 'off', note: 'No careers WhatsApp sender is connected (CAREERS_WHATSAPP_WEBHOOK_URL, or the WhatsApp API with CAREERS_WELCOME_TEMPLATE). Nothing was sent.' };
   const db = opts.db ?? getServiceClient();
   try {
     const limit = opts.limit ?? 10;

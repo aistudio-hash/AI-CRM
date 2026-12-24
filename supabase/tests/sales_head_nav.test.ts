@@ -64,7 +64,7 @@ check(JSON.stringify(tabLabels({ crocodialTeam: true })) === JSON.stringify(['Ho
 check(JSON.stringify(tabLabels({})) === JSON.stringify(['Home', 'Leads', 'Assign', 'Tasks', 'Team']), 'without Crocodial the fourth phone tab is Team tasks', tabLabels({}));
 check(dh.every(id => (Object.keys(PATHS) as string[]).includes(id)), 'every page of the menu is a page of the dashboard with its own address', dh.filter(id => !(Object.keys(PATHS) as string[]).includes(id)));
 check(JSON.stringify(tabsOf({}, 'pipeline')) === JSON.stringify(['leads-list', 'my-leads', 'my-potential', 'my-onboarding', 'my-part-payments']), 'Sales pipeline: the department\'s leads, then the head\'s own steps');
-check(JSON.stringify(tabsOf({}, 'team')) === JSON.stringify(['team', 'telecallers', 'telecaller-performance', 'business-associates', 'performance', 'top-performers', 'employee-reviews']), 'Team: members, the role lists, performance, rankings, reviews');
+check(JSON.stringify(tabsOf({}, 'team')) === JSON.stringify(['team', 'telecallers', 'telecaller-performance', 'business-associates', 'performance', 'top-performers', 'motivation-board', 'employee-reviews']), 'Team: members, the role lists, performance, rankings, reviews');
 check(tabsOf({}, 'lead-assignment').includes('field-visit-leads') && tabsOf({}, 'sales-settings').includes('lead-whatsapp') && !tabsOf({}, 'sales-settings').includes('lead-tags'), 'Department Head: field leads waiting and Welcome WhatsApp, no Lead tags');
 
 // the CEO

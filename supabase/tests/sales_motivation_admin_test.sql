@@ -33,6 +33,8 @@ delete from departments where slug like 'sd-%';
 update sales_motivation_settings set enabled = true;
 -- (test data of other tests: removed, not ended, so no end date precedes a start date)
 delete from sales_motivation_targets where effective_to is null;
+-- (points that earlier tests of this suite left for their own people, such as the engine test's: ranks are counted over everybody the Managing Director sees)
+delete from sales_motivation_points where profile_id not in (select id from profiles where email like 'smd.%@example.com');
 insert into departments (slug, name) values ('sd-a', 'SMD Alpha'), ('sd-b', 'SMD Beta');
 insert into teams (department_id, name, division) select d.id, t.n, t.dv::team_division from departments d
   join (values ('sd-a', 'Sales One', 'SALES'), ('sd-a', 'Sales Two', 'SALES'), ('sd-a', 'Support', 'SUPPORT'), ('sd-b', 'Sales Beta', 'SALES')) t(s, n, dv) on t.s = d.slug;
@@ -82,7 +84,8 @@ create or replace function test.smdcount(p_list jsonb) returns integer language 
 create or replace function test.smdlead(p_name text, p_owner text, p_dept text, p_team text) returns uuid language sql as $$
   insert into public.customers (owner_id, team_id, department_id, name, phone, lifecycle_stage)
   values (test.id(p_owner), test.team(p_dept, p_team), test.dept(p_dept), p_name, '96' || lpad((random() * 99999999)::int::text, 8, '0'), 'LEAD') returning id $$;
-create or replace function test.smddemo(p_contact uuid, p_ba text, p_status text, p_attended boolean, p_no_show text default null, p_start timestamptz default now() - interval '2 hours')
+-- (today's demos start just after India's midnight, not "2 hours ago": in the first hours after midnight that is still yesterday)
+create or replace function test.smddemo(p_contact uuid, p_ba text, p_status text, p_attended boolean, p_no_show text default null, p_start timestamptz default ((now() at time zone 'Asia/Kolkata')::date)::timestamp at time zone 'Asia/Kolkata' + interval '1 minute')
 returns uuid language sql as $$
   insert into public.ba_demos (contact_id, title, starts_at, ends_at, mode, assigned_to, status, created_by, authorised_person_attended, no_show)
   values (p_contact, 'SMD demo', p_start, p_start + interval '1 hour', 'ONLINE', test.id(p_ba), p_status, test.id(p_ba), p_attended, p_no_show) returning id $$;
@@ -123,7 +126,7 @@ insert into telecaller_targets (scope_type, profile_id, daily_calls, effective_f
 create temp table smdl as select test.smdlead('SMD lead ' || g, 'sd_ba', 'sd-a', 'Sales One') as id from generate_series(1, 2) g;
 insert into ba_contacts (lead_id, department_id, assigned_to) select id, test.dept('sd-a'), test.id('sd_ba') from smdl;
 select test.smddemo(c.id, 'sd_ba', 'COMPLETED', true) from ba_contacts c where c.lead_id = (select id from smdl order by id limit 1) union all
-select test.smddemo(c.id, 'sd_ba', 'COMPLETED', true, null, now() - interval '3 hours') from ba_contacts c where c.lead_id = (select id from smdl order by id limit 1) union all
+select test.smddemo(c.id, 'sd_ba', 'COMPLETED', true, null, ((now() at time zone 'Asia/Kolkata')::date)::timestamp at time zone 'Asia/Kolkata' + interval '2 minutes') from ba_contacts c where c.lead_id = (select id from smdl order by id limit 1) union all
 select test.smddemo(c.id, 'sd_ba', 'SCHEDULED', false) from ba_contacts c where c.lead_id = (select id from smdl order by id limit 1) union all
 select test.smddemo(c.id, 'sd_ba', 'COMPLETED', true, 'CLIENT') from ba_contacts c where c.lead_id = (select id from smdl order by id limit 1) union all
 select test.smddemo(c.id, 'sd_ba', 'COMPLETED', true, null, now() - interval '40 days') from ba_contacts c where c.lead_id = (select id from smdl order by id limit 1);

@@ -90,6 +90,7 @@ const ReplyDialog: React.FC<{ req: InterviewRequest; kind: ReplyKind; onClose: (
       <form onSubmit={submit} className="space-y-3" aria-label={REPLY_TITLE[kind]}>
         <p className="text-xs text-slate-600">{req.side === 'CANDIDATE' ? 'The candidate asked for' : 'You proposed'} {fmtDateTime(req.startsAt)} (India time).</p>
         {kind === 'ACCEPT' && (<>
+          <p className="text-xs text-slate-600">If this round already has an interview booked, this time replaces it. If that interview has taken place, close this and press Complete on it first.</p>
           <RoundField value={round} onChange={setRound} />
           <ModeField value={mode} onChange={setMode} />
           <Field label="Location or meeting details">{id => <input id={id} className={inputCls} value={location} onChange={e => setLocation(e.target.value)} maxLength={1000} required placeholder="Office, room, or meeting link" />}</Field>

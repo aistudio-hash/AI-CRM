@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
-  RecruiterTalentPool,
+  RecruiterTalentPool, PartnerRequest, PartnerRequestPage,
   InterviewProposal, RecruiterInterviewProposals, RecruiterInterviewRequests,
   RecruiterApplicationDetail, RecruiterApplicationPage, RecruiterCall, RecruiterCallLists, RecruiterContext, RecruiterDecisionListItem, RecruiterDecisionResult,
   RecruiterFilterOptions, RecruiterInterview, RecruiterInterviewListItem, RecruiterOverview, RecruiterPerson, RecruiterAssessmentReview, RecruiterPipeline, RecruiterQuestionSet, RecruiterReports,
@@ -52,6 +52,8 @@ export class RecruiterRepository {
   interviewRequests() { return this.rpc<RecruiterInterviewRequests>('recruiter_interview_requests'); }
   // p_kind is sent only when a kind is chosen, so this works before migration 20270509000200 is run
   talentPool(search: string | null, page: number, kind?: string) { return this.rpc<RecruiterTalentPool>('recruiter_talent_pool', { p_search: search, p_page: page, ...(kind ? { p_kind: kind } : {}) }); }
+  partnerRequests(status: string | null, search: string | null, page: number) { return this.rpc<PartnerRequestPage>('partner_requests_list', { p_status: status, p_search: search, p_page: page }); }
+  updatePartnerRequest(id: string, status: string, note?: string) { return this.rpc<PartnerRequest>('partner_request_update', { p_id: id, p_status: status, p_note: note ?? null }); }
   interviewProposals(id: string) { return this.rpc<RecruiterInterviewProposals>('recruiter_interview_proposals', { p_application: id }); }
   proposeInterview(id: string, data: unknown) { return this.rpc<InterviewProposal>('recruiter_interview_propose', { p_application: id, p_data: data }); }
   replyInterview(id: string, action: string, data: unknown) { return this.rpc<InterviewProposal>('recruiter_interview_reply', { p_proposal: id, p_action: action, p_data: data }); }

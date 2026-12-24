@@ -539,6 +539,8 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
   double counts. Count the test's own people by name (the template database has other Sales employees) and read the day's events from the table instead of assuming them.
 * **Trap: a browser-test label is not unique.** `getByLabel('Department')` also matches a region whose `aria-label` starts with it, and a button named `... Emp 1` matches `... Emp 10`. Give filters their own
   `aria-label` ("Department filter") and use `getByRole(..., { name, exact: true })`.
+* **Trap: a plpgsql function cannot take a `record` parameter.** Pass the columns (`r.points, r.calls, ...`) or use a composite type. A `case ... end` inside an `if` condition needs parentheses to parse reliably.
+* **Trap: a push queued inside the 5-minute run waits one cycle** when the delivery step ran earlier in the same call. The motivation run sends its own queued pushes after it writes them (bounded to 30 and 7 seconds).
 
 ### L-42 A span inside a heading does not take the heading's font, and the first animation frame can run time backwards (verified, `ui_proposal_site.test.mjs` and screenshots)
 * **Trap: fonts.** `src/index.css` sets `*, ::before, ::after { font-family: var(--font-body) }` and gives headings `var(--font-heading) !important`. A

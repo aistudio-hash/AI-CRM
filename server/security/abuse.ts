@@ -235,7 +235,11 @@ export const ABUSE_LIMITS = {
   BOOKING_PER_IP_DAY: 20,
   BOOKING_PER_EMAIL_DAY: 5,
   BOOKING_SITE_HOUR: 200,
-  BOOKING_MANAGE_PER_IP_15MIN: 10
+  BOOKING_MANAGE_PER_IP_15MIN: 10,
+  // partner requests from the careers website
+  PARTNER_PER_IP_HOUR: 5,
+  PARTNER_PER_EMAIL_DAY: 3,
+  PARTNER_SITE_HOUR: 60
 } as const;
 export type AbuseLimit = keyof typeof ABUSE_LIMITS;
 

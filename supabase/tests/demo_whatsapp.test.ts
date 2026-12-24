@@ -6,13 +6,10 @@
 import { demoOfToken, demoRescheduleUrl, withoutOwnTime } from '../../server/demos/reschedule.js';
 import { manageToken } from '../../server/meetings/mail.js';
 import {
-  applyDemoDeliveryReport, demoWebhookPayload, demoWhatsAppDelivery, demoWhatsAppMode, demoWhatsAppParameters, demoWhatsAppPayload, demoWhatsAppSender,
-  runDemoWhatsApp, WebhookDemoSender, WhatsAppApiDemoSender, whatsAppApi, whatsAppWebhookUrl, type DemoWhatsAppJob, type DemoWhatsAppSender
+  applyDemoDeliveryReport, demoWhatsAppDelivery, demoWhatsAppMode, demoWhatsAppParameters, demoWhatsAppSender,
+  runDemoWhatsApp, WhatsAppApiDemoSender, whatsAppApi, type DemoWhatsAppJob, type DemoWhatsAppSender
 } from '../../server/demos/whatsapp.js';
 
-process.env.MEETING_LINK_SECRET = 's'.repeat(40);
-process.env.APP_URL = 'https://test.example.test';
-const DEMO = '0d0d0d0d-1111-4222-8333-444455556666';
 let passed = 0;
 function check(ok: unknown, label: string, extra?: unknown) {
   if (!ok) {
@@ -24,7 +21,7 @@ function check(ok: unknown, label: string, extra?: unknown) {
 }
 
 const job = (over: Partial<DemoWhatsAppJob> = {}): DemoWhatsAppJob => ({
-  id: 'w-1', attempts: 1, demoId: DEMO, kind: 'BOOKED', leadName: 'Ravi', baName: 'Priya', startsAt: '2026-12-15T09:30:00Z', timezone: 'Asia/Kolkata',
+  id: 'w-1', attempts: 1, demoId: 'd-1', kind: 'BOOKED', leadName: 'Ravi', baName: 'Priya', startsAt: '2026-12-15T09:30:00Z', timezone: 'Asia/Kolkata',
   meetLink: 'https://meet.google.com/abc-defg-hij', to: '+919820000123', template: { name: 'demo_confirmation_ba', language: 'en', approved: true }, ...over
 });
 
@@ -32,16 +29,28 @@ const job = (over: Partial<DemoWhatsAppJob> = {}): DemoWhatsAppJob => ({
 check(demoWhatsAppMode({} as any) === 'dry_run' && demoWhatsAppMode({ AUTOMATION_MODE_DEMO_WHATSAPP: 'yes' } as any) === 'dry_run', 'the default mode is dry run; an unknown value is never live');
 check(demoWhatsAppMode({ AUTOMATION_MODE: 'live', AUTOMATION_MODE_DEMO_WHATSAPP: 'off' } as any) === 'off' && demoWhatsAppMode({ AUTOMATION_MODE: 'live' } as any) === 'live',
   'its own variable wins over AUTOMATION_MODE');
-check(!demoWhatsAppDelivery({ AUTOMATION_MODE_DEMO_WHATSAPP: 'live' } as any).ready, 'live without Wabastore is not ready');
+check(!demoWhatsAppDelivery({ AUTOMATION_MODE_DEMO_WHATSAPP: 'live' } as any).ready, 'live without the WhatsApp API is not ready');
 
 // ---------------------------------------------------------------- the parameters
-check(JSON.stringify(demoWhatsAppParameters(job())) === JSON.stringify(['Ravi', '15 Dec 2026', '03:00 PM', 'Priya', 'https://meet.google.com/abc-defg-hij']),
-  'BOOKED: name, date, time, BA and link, in the client\'s time zone', demoWhatsAppParameters(job()));
+const NINE = ['Ravi', 'Your business demo with Amuwa Corporation is confirmed.', '📅 Date: 15 Dec 2026', '🕒 Time: 03:00 PM', '👤 Business Associate: Priya',
+  '🔗 Meeting Link: https://meet.google.com/abc-defg-hij', 'We look forward to discussing your business requirements and suitable solutions.', 'Regards,', 'Team Amuwa'];
+check(JSON.stringify(demoWhatsAppParameters(job())) === JSON.stringify(NINE), 'BOOKED: the nine lines of booking_system, in the client\'s time zone', demoWhatsAppParameters(job()));
+check(JSON.stringify(demoWhatsAppParameters(job({ kind: 'RESCHEDULED' }))) === JSON.stringify(NINE.map((v, i) => i === 1 ? 'Your business demo with Amuwa Corporation has been rescheduled.' : v)),
+  'RESCHEDULED: the same nine, saying it was rescheduled', demoWhatsAppParameters(job({ kind: 'RESCHEDULED' })));
 check(JSON.stringify(demoWhatsAppParameters(job({ kind: 'CANCELLED', meetLink: null }))) === JSON.stringify(['Ravi', '15 Dec 2026, 03:00 PM', 'Priya']),
   'CANCELLED: name, the time they were told, BA', demoWhatsAppParameters(job({ kind: 'CANCELLED' })));
-check(demoWhatsAppParameters(job({ timezone: 'Asia/Dubai' }))[2] === '01:30 PM', 'a client abroad gets their own time');
-// ---------------------------------------------------------------- the client's reschedule link
+check(demoWhatsAppParameters(job({ timezone: 'Asia/Dubai' }))[3] === '🕒 Time: 01:30 PM', 'a client abroad gets their own time');
+check(demoWhatsAppParameters(job({ startsAt: '2026-09-01T03:00:00Z' }))[2] === '📅 Date: 01 Sep 2026', 'September is written Sep');
 {
+  const p = demoWhatsAppParameters(job({ leadName: null, baName: '  ', meetLink: null }));
+  check(p.length === 9 && p[0] === 'there' && p[4] === '👤 Business Associate: our team' && /will share the link/.test(p[5]), 'a missing value is never sent empty', p);
+}
+
+// ---------------------------------------------------------------- the client's reschedule page link (server/demos/reschedule.ts)
+{
+  process.env.MEETING_LINK_SECRET = 's'.repeat(40);
+  process.env.APP_URL = 'https://test.example.test';
+  const DEMO = '0d0d0d0d-1111-4222-8333-444455556666';
   const url = demoRescheduleUrl(DEMO)!;
   const token = url.split('/book/demo/')[1];
   const refused = (t: string) => { try { demoOfToken(t); return false; } catch { return true; } };
@@ -55,12 +64,6 @@ check(demoWhatsAppParameters(job({ timezone: 'Asia/Dubai' }))[2] === '01:30 PM',
     === JSON.stringify([{ start: '2026-12-15T09:00:00.000Z', end: own.startsAt }, { start: own.endsAt, end: '2026-12-15T11:00:00.000Z' }, { start: '2026-12-16T09:00:00Z', end: '2026-12-16T10:00:00Z' }]),
     'the demo\'s own calendar event does not block it; everything around it still does');
 }
-check(demoWhatsAppParameters(job({ startsAt: '2026-09-01T03:00:00Z' }))[1] === '01 Sep 2026', 'September is written Sep');
-{
-  const p = demoWhatsAppParameters(job({ leadName: null, baName: '  ', meetLink: null }));
-  check(p[0] === 'there' && p[3] === 'our team' && p.every(v => v.trim().length > 0), 'a missing value is never sent empty', p);
-}
-check(demoWhatsAppPayload(job()).reference === 'demo-whatsapp:w-1' && demoWhatsAppPayload(job()).template === 'demo_confirmation_ba', 'the request names the message and the template');
 
 // ---------------------------------------------------------------- the run, against a stub database
 function stubDb(jobs: DemoWhatsAppJob[], opts: { missing?: boolean } = {}) {
@@ -104,105 +107,31 @@ const neverSender: DemoWhatsAppSender = { send: async () => { throw new Error('m
 }
 check((await runDemoWhatsApp({ mode: 'off' })).claimed === 0, 'off processes nothing');
 
-// ---------------------------------------------------------------- the WhatsApp automation webhook (WHATSAPP_WEBHOOK_URL)
-{
-  const HOOK = 'https://hooks.example.test/webhook/demo';
-  check(whatsAppWebhookUrl({ WHATSAPP_WEBHOOK_URL: HOOK } as any) === HOOK && whatsAppWebhookUrl({ WHATSAPP_WEBHOOK_URL: 'http://hooks.example.test/x' } as any) === null
-    && whatsAppWebhookUrl({} as any) === null, 'the webhook must be https (a plain http address is refused)');
-  check(demoWhatsAppSender({ WHATSAPP_WEBHOOK_URL: HOOK, WABASTORE_WEBHOOK_URL: 'https://wabastore.example.test/x' } as any) instanceof WebhookDemoSender,
-    'with the webhook set, it is the one sender (never Wabastore as well)');
-  check(demoWhatsAppDelivery({ AUTOMATION_MODE_DEMO_WHATSAPP: 'live', WHATSAPP_WEBHOOK_URL: HOOK } as any).ready, 'live with the webhook is ready');
-  const BIZ = 'https://hooks.example.test/webhook/business';
-  check(whatsAppWebhookUrl({ business: BIZ, WHATSAPP_WEBHOOK_URL: HOOK } as any) === BIZ && whatsAppWebhookUrl({ business: ' ', WHATSAPP_WEBHOOK_URL: HOOK } as any) === HOOK
-    && whatsAppWebhookUrl({ business: 'http://hooks.example.test/x' } as any) === null, 'the `business` variable wins over WHATSAPP_WEBHOOK_URL (one webhook only), https only');
-  check(/\(business\)/.test(demoWhatsAppDelivery({ AUTOMATION_MODE_DEMO_WHATSAPP: 'live', business: BIZ } as any).note), 'the settings page names the `business` webhook');
-  const APT = 'https://hooks.example.test/appointo';
-  check(whatsAppWebhookUrl({ APPOINTO_WHATSAPP_WEBHOOK_URL: APT, business: BIZ, WHATSAPP_WEBHOOK_URL: HOOK } as any) === APT
-    && whatsAppWebhookUrl({ APPOINTO_WHATSAPP_WEBHOOK_URL: 'http://hooks.example.test/x', WHATSAPP_WEBHOOK_URL: HOOK } as any) === HOOK,
-    'APPOINTO_WHATSAPP_WEBHOOK_URL wins over `business` and the shared WHATSAPP_WEBHOOK_URL, https only');
-  check(/APPOINTO_WHATSAPP_WEBHOOK_URL/.test(demoWhatsAppDelivery({ AUTOMATION_MODE_DEMO_WHATSAPP: 'live', APPOINTO_WHATSAPP_WEBHOOK_URL: APT } as any).note),
-    'the settings page names the Appointo webhook');
-
-  const full = job({ dedupeKey: 'k', company: 'Ravi Traders', email: null, endsAt: '2026-12-15T10:15:00Z', demoStatus: 'SCHEDULED', mode: 'ONLINE',
-    service: 'WHATSAPP_API', serviceName: 'WhatsApp API', baId: 'ba-1', requestedById: 'se-1', requestedByName: 'Sam', requestSource: 'SALES_EXECUTIVE',
-    departmentId: 'dep-1', departmentName: 'Wabastore' });
-  const p = demoWebhookPayload(full, new Date('2026-12-11T08:00:00Z')) as any;
-  check(p.customer_name && p.customer_whatsapp === p.whatsapp_number && p.business_name === 'Ravi Traders' && p.product === 'WhatsApp API'
-    && p.business_associate_name === p.ba_name && p.sent_on_behalf_of === p.ba_name && p.google_meet_link === p.meet_link, 'the Business Associate template fields are filled');
-  check(p.event === 'demo.booked' && p.idempotencyKey === 'demo-whatsapp:w-1' && p.eventId === 'w-1' && p.attempt === 1 && p.sentAt === '2026-12-11T08:00:00.000Z',
-    'the payload says what happened, once per message (the same key on every attempt)', p);
-  check(p.customer.name === 'Ravi' && p.customer.company === 'Ravi Traders' && p.customer.phone === '+919820000123' && p.customer.email === null, 'the customer', p.customer);
-  check(p.appointment.date === '15 Dec 2026' && p.appointment.time === '03:00 PM' && p.appointment.endTime === '03:45 PM' && p.appointment.meetLink === 'https://meet.google.com/abc-defg-hij'
-    && p.appointment.serviceName === 'WhatsApp API', 'the appointment, in the client\'s time zone, with the Meet link', p.appointment);
-  check(p.businessAssociate.name === 'Priya' && p.requestedBy.name === 'Sam' && p.requestSource === 'SALES_EXECUTIVE' && p.departmentInfo.name === 'Wabastore',
-    'the BA, who asked for it, from where, and the department');
-  check(p.template_name === 'demo_confirmation_ba' && p.template_parameters.length === 6 && p.template_parameters[5] === demoRescheduleUrl(DEMO)
-    && p.reschedule_link === p.template_parameters[5] && p.template_parameters.every((v: string) => v.trim()), 'and the template with its six parameters, the last the reschedule link', p);
-  check((demoWebhookPayload(job({ kind: 'RESCHEDULED' })) as any).template_parameters.length === 6, 'a moved demo carries the six parameters too');
-  check(p.stage_code === 'DEMO_BOOKED' && p.status === 'Demo Booked' && p.automation === 'Demo Booking' && p.phone === '919820000123' && p.whatsapp_number === '919820000123'
-    && p.number === '9820000123' && p.event_key === 'demo-whatsapp:w-1' && p.department === 'Wabastore' && p.name === 'Ravi',
-    'the Automation Builder keys the onboarding and invoice messages use, with a stage_code to route on', p);
-  check(p.demo_date === '15 Dec 2026' && p.demo_time === '03:00 PM' && p.ba_name === 'Priya' && p.meet_link === 'https://meet.google.com/abc-defg-hij'
-    && p.requested_by === 'Sam' && p.request_source === 'SALES_EXECUTIVE' && p.company === 'Ravi Traders', 'and the demo as flat fields for the template');
-  const c = demoWebhookPayload(job({ kind: 'CANCELLED' })) as any;
-  check(c.appointment.meetLink === null && c.meet_link === '' && c.event === 'demo.cancelled' && c.stage_code === 'DEMO_CANCELLED' && c.reschedule_link === '' && c.template_parameters.length === 3, 'a cancellation carries no link');
-
-  const calls: { url: string; init: RequestInit }[] = [];
-  const reply = (status: number) => async (url: string, init: RequestInit) => { calls.push({ url, init }); return new Response('{"ok":true}', { status }); };
-  const prev = process.env.AUTOMATION_TEST_RECIPIENTS;
-  process.env.AUTOMATION_TEST_RECIPIENTS = '9820000123';
-  const ok = await new WebhookDemoSender(HOOK, reply(200)).send(full);
-  check(ok.outcome === 'ACCEPTED' && ok.code === 200 && ok.ref === 'demo-whatsapp:w-1' && calls.length === 1 && calls[0].url === HOOK, 'HTTP 200: accepted', ok);
-  check((calls[0].init.headers as Record<string, string>)['idempotency-key'] === 'demo-whatsapp:w-1' && JSON.parse(String(calls[0].init.body)).event === 'demo.booked',
-    'posted as JSON with an Idempotency-Key header');
-  check((await new WebhookDemoSender(HOOK, reply(503)).send(full)).outcome === 'RETRY' && (await new WebhookDemoSender(HOOK, reply(429)).send(full)).outcome === 'RETRY',
-    'busy (429, 5xx): tried again');
-  check((await new WebhookDemoSender(HOOK, reply(404)).send(full)).outcome === 'FAILED', 'refused (404): failed, with the reason');
-  check((await new WebhookDemoSender(HOOK, async () => { throw new TypeError('fetch failed'); }).send(full)).outcome === 'RETRY', 'no answer: tried again');
-  calls.length = 0;
-  const secret = process.env.MEETING_LINK_SECRET;
-  delete process.env.MEETING_LINK_SECRET;
-  const unsigned = await new WebhookDemoSender(HOOK, reply(200)).send(full);
-  check(unsigned.outcome === 'FAILED' && /MEETING_LINK_SECRET/.test(unsigned.detail ?? '') && calls.length === 0, 'without a reschedule link the six-variable template is never posted', unsigned);
-  process.env.MEETING_LINK_SECRET = secret;
-  {
-    let claimed = false;
-    const db = { rpc: async (fn: string) => { if (fn === 'demo_whatsapp_claim') claimed = true;
-      return fn === 'demo_public_get' ? { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } } : { data: [], error: null }; } } as any;
-    const s = await runDemoWhatsApp({ db, mode: 'live', sender: new WebhookDemoSender(HOOK, reply(200)) });
-    check(!claimed && calls.length === 0 && /20270607000100/.test(s.note ?? ''), 'before the reschedule migration the messages wait: no client gets a link that does not open', s);
-  }
-  const other = await new WebhookDemoSender(HOOK, reply(200)).send(job({ to: '+919811111111' }));
-  check(other.outcome === 'SKIPPED' && calls.length === 0, 'a number not in AUTOMATION_TEST_RECIPIENTS is never posted', other);
-  check((await new WebhookDemoSender(HOOK, reply(200)).send(job({ to: '12345' }))).outcome === 'FAILED' && calls.length === 0, 'an invalid number is never posted');
-  // on the test site the demo confirmation goes to every client, as on the live CRM (owner's decision): the allow-list is not applied
-  const prevEnv = process.env.CRM_ENVIRONMENT;
-  process.env.CRM_ENVIRONMENT = 'staging';
-  const onStaging = await new WebhookDemoSender(HOOK, reply(200)).send(job({ to: '+919811111111' }));
-  check(onStaging.outcome === 'ACCEPTED' && calls.length === 1, 'staging: a number not on the testers\' list is posted (demo WhatsApp only)', onStaging);
-  check((await new WebhookDemoSender(HOOK, reply(200)).send(job({ to: '12345' }))).outcome === 'FAILED' && calls.length === 1, 'staging: an invalid number is still never posted');
-  if (prevEnv === undefined) delete process.env.CRM_ENVIRONMENT; else process.env.CRM_ENVIRONMENT = prevEnv;
-  if (prev === undefined) delete process.env.AUTOMATION_TEST_RECIPIENTS; else process.env.AUTOMATION_TEST_RECIPIENTS = prev;
-}
-
-// ---------------------------------------------------------------- the WhatsApp API (WhatsApp_Access_Token)
+// ---------------------------------------------------------------- the WhatsApp API, the only sender
 {
   const env = { WHATSAPP_API_URL: 'https://api.example.test/api/meta/v19.0/', WHATSAPP_PHONE_NUMBER_ID: '123', WhatsApp_Access_Token: 'test-token' };
+  const hooks = { business: 'https://hooks.example.test/b', WHATSAPP_WEBHOOK_URL: 'https://hooks.example.test/w', WABASTORE_WEBHOOK_URL: 'https://wabastore.example.test/x' };
   const api = whatsAppApi(env as any)!;
   check(api.url === 'https://api.example.test/api/meta/v19.0/123/messages', 'the address of the WhatsApp API', api.url);
-  check(demoWhatsAppSender({ ...env, APPOINTO_WHATSAPP_WEBHOOK_URL: 'https://hooks.example.test/x' } as any) instanceof WhatsAppApiDemoSender, 'the API is the one sender, before the webhook');
-  check(demoWhatsAppSender({ ...env, WhatsApp_Access_Token: '', APPOINTO_WHATSAPP_WEBHOOK_URL: 'https://hooks.example.test/x' } as any) instanceof WebhookDemoSender, 'without the token the webhook stays');
-  check(!JSON.stringify(demoWhatsAppDelivery({ ...env, AUTOMATION_MODE: 'live' } as any)).includes('test-token'), 'the settings never show the token');
+  check(whatsAppApi({ ...env, WHATSAPP_API_URL: 'http://api.example.test/v19.0' } as any) === null && whatsAppApi({ ...env, WHATSAPP_PHONE_NUMBER_ID: '12/x' } as any) === null,
+    'https and a numeric phone number id only');
+  check(demoWhatsAppSender({ ...env, ...hooks } as any) instanceof WhatsAppApiDemoSender, 'the API sends, whatever webhooks are set');
+  check(demoWhatsAppSender({ ...env, ...hooks, WhatsApp_Access_Token: '' } as any) === null, 'without the token no webhook takes over');
+  const d = demoWhatsAppDelivery({ ...env, ...hooks, WhatsApp_Access_Token: ' ', AUTOMATION_MODE: 'live' } as any);
+  check(!d.ready && /WhatsApp_Access_Token/.test(d.note), 'and the settings page names what is missing', d);
+  const on = demoWhatsAppDelivery({ ...env, AUTOMATION_MODE: 'live' } as any);
+  check(on.ready && !JSON.stringify(on).includes('test-token'), 'with it: ready, and the token is never shown', on);
+
   const calls: { url: string; init: RequestInit }[] = [];
   const reply = (status: number, body: unknown) => async (url: string, init: RequestInit) => { calls.push({ url, init }); return new Response(JSON.stringify(body), { status }); };
   const send = (status: number, body: unknown, over = {}) => new WhatsAppApiDemoSender(api, reply(status, body)).send(job(over));
   const sent = { messages: [{ id: 'wamid.1' }] };
-  const ok = await send(200, sent, { leadName: 'Ravi\n  Kumar' });
+  const ok = await send(200, sent, { leadName: 'Ravi\n  Kumar', template: { name: 'booking_system', language: 'ca', approved: true } });
   const b = JSON.parse(String(calls[0].init.body));
   const params = b.template.components[0].parameters;
-  check(ok.outcome === 'ACCEPTED' && ok.ref === 'wamid.1' && (calls[0].init.headers as Record<string, string>).authorization === 'Bearer test-token', 'a message id: accepted', ok);
-  check(b.to === '919820000123' && b.type === 'template' && b.template.name === 'demo_confirmation_ba' && b.template.language.code === 'en' && params.length === 6
-    && params[0].text === 'Ravi Kumar' && params[5].text === demoRescheduleUrl(DEMO), 'the template with its six variables, on one line each', b);
+  check(ok.outcome === 'ACCEPTED' && ok.ref === 'wamid.1' && calls[0].url === api.url && (calls[0].init.headers as Record<string, string>).authorization === 'Bearer test-token', 'a message id: accepted', ok);
+  check(b.to === '919820000123' && b.type === 'template' && b.template.name === 'booking_system' && b.template.language.code === 'ca' && params.length === 9
+    && params[0].text === 'Ravi Kumar' && params[8].text === 'Team Amuwa' && params.every((x: any) => x.type === 'text' && x.text && !/\n/.test(x.text)), 'the template with its nine variables, on one line each', b);
   await send(200, sent, { kind: 'CANCELLED' });
   check(JSON.parse(String(calls[1].init.body)).template.components[0].parameters.length === 3, 'a cancellation has three');
   const bad = await send(200, { error: { code: 132000, message: '(#132000) Number of parameters does not match for 919820000123' } });
@@ -211,8 +140,28 @@ check((await runDemoWhatsApp({ mode: 'off' })).claimed === 0, 'off processes not
   check((await send(200, { error: { code: 130429, message: 'Rate limit hit' } })).outcome === 'RETRY' && (await send(503, {})).outcome === 'RETRY', 'busy: tried again');
   const slow = await new WhatsAppApiDemoSender(api, (_u, i) => new Promise((_r, no) => i.signal!.addEventListener('abort', () => no(Object.assign(new Error(), { name: 'AbortError' })))), 5).send(job());
   check(slow.outcome === 'FAILED' && /may have been sent/.test(slow.detail ?? ''), 'no answer in time: never sent twice', slow);
+
   calls.length = 0;
+  const prev = process.env.AUTOMATION_TEST_RECIPIENTS, prevEnv = process.env.CRM_ENVIRONMENT;
+  process.env.AUTOMATION_TEST_RECIPIENTS = '9820000123';
+  const other = await send(200, sent, { to: '+919811111111' });
+  check(other.outcome === 'SKIPPED' && calls.length === 0, 'a number not in AUTOMATION_TEST_RECIPIENTS is never sent', other);
   check((await send(200, sent, { to: '12345' })).outcome === 'FAILED' && calls.length === 0, 'an invalid number is never sent');
+  // on the test site the demo confirmation goes to every client, as on the live CRM (owner's decision): the allow-list is not applied
+  process.env.CRM_ENVIRONMENT = 'staging';
+  check((await send(200, sent, { to: '+919811111111' })).outcome === 'ACCEPTED' && calls.length === 1, 'staging: a number not on the testers\' list is sent (demo WhatsApp only)');
+  if (prevEnv === undefined) delete process.env.CRM_ENVIRONMENT; else process.env.CRM_ENVIRONMENT = prevEnv;
+  if (prev === undefined) delete process.env.AUTOMATION_TEST_RECIPIENTS; else process.env.AUTOMATION_TEST_RECIPIENTS = prev;
+
+  // live with only webhooks set: nothing is claimed, so the messages wait for the API instead of being lost
+  const keep = { ...process.env };
+  for (const k of ['WHATSAPP_API_URL', 'WHATSAPP_PHONE_NUMBER_ID', 'WhatsApp_Access_Token']) delete process.env[k];
+  Object.assign(process.env, hooks);
+  let claimed = false;
+  const s = await runDemoWhatsApp({ db: { rpc: async () => { claimed = true; return { data: [], error: null }; } } as any, mode: 'live' });
+  for (const k of Object.keys(hooks)) delete process.env[k];
+  Object.assign(process.env, keep);
+  check(!claimed && s.claimed === 0 && /wait/.test(s.note ?? ''), 'live without the API: nothing is claimed, the messages wait', s);
 }
 
 // ---------------------------------------------------------------- a trace of every decision (Cloudflare logs), without personal data
@@ -230,7 +179,7 @@ check((await runDemoWhatsApp({ mode: 'off' })).claimed === 0, 'off processes not
     console.log = realLog;
   }
   const sent = lines.find(l => l.msg === 'demo whatsapp dispatch');
-  check(sent && sent.dispatch === 'w-1' && sent.demo === DEMO && sent.kind === 'BOOKED' && sent.outcome === 'ACCEPTED' && sent.responseCode === 200 && sent.hasMeetLink === true,
+  check(sent && sent.dispatch === 'w-1' && sent.demo === 'd-1' && sent.kind === 'BOOKED' && sent.outcome === 'ACCEPTED' && sent.responseCode === 200 && sent.hasMeetLink === true,
     'a sent message leaves a trace: which message, what the provider answered, and whether it had a Meet link', lines);
   const text = JSON.stringify(lines);
   check(!text.includes('9820000123') && !text.includes('meet.google.com') && !text.includes('Ravi'), 'the trace has no phone number, Meet link or client name', text);

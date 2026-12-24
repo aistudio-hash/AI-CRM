@@ -5677,6 +5677,8 @@ export interface CareerAttempt {
  id: string; application_id: string; title: string; available_until: string; duration_minutes?: number; question_count?: number;
  started_at: string | null; deadline: string | null; submitted_at: string | null; score: number | null; passed: boolean | null;
  version: number; answers?: Record<string,number>; questions?: CareerQuestion[]; server_time?: string;
+ /** HR's "Instructions for the candidate" of the question set (what to study, what to keep ready); null when none. Absent before migration 20270605000300. */
+ instructions?: string | null;
 }
 export interface CareerInterview {
  id: string; application_id: string; round: 'HR'|'DEPARTMENT_HEAD'|'MANAGEMENT'; scheduled_at: string; location: string;
@@ -11034,6 +11036,18 @@ export interface RecruiterTalentPool {
   kindCounts?: Record<TalentKind | 'NONE', number>;
 }
 
+// Business partner requests from the careers website (migration 20270608000200)
+// ---------------------------------------------------------------------------
+export type PartnerRequestStatus = 'NEW' | 'CALLED' | 'AGREED' | 'CLOSED';
+export interface PartnerRequest {
+  id: string; name: string; /** ten digits */ mobile: string; email: string | null; city: string;
+  who: 'AGENCY' | 'BUSINESS_OWNER' | 'NETWORK' | 'OTHER' | null; way: 'REFER' | 'SELL_SETUP' | 'NOT_SURE' | null;
+  status: PartnerRequestStatus; note: string; createdAt: string; handledAt: string | null; handledBy: string | null;
+  /** only in the answer to an update: the status is a new one */ changed?: boolean;
+}
+/** GET /recruiter/partner-requests */
+export interface PartnerRequestPage { items: PartnerRequest[]; total: number; page: number; counts: Record<PartnerRequestStatus, number> }
+
 // Developers > Bugs board, and the bug report sent to HR (20270504000100)
 // ---------------------------------------------------------------------------
 export interface BugBoardItem {
@@ -11749,6 +11763,9 @@ export interface SalesMotivationSettings {
   pushEnabled: boolean;
   emailEnabled: boolean;
   successfulCallSeconds: number;
+  /** Stage 5 (absent before its migration is run): when the daily reminder goes out, and the switch of the reminder and the summaries. */
+  reminderTime?: string;
+  summariesEnabled?: boolean;
   updatedAt: string;
 }
 export interface SalesMotivationTarget {
@@ -11835,6 +11852,8 @@ export interface SalesMotivationDelivery {
   reason: 'QUIET_HOURS' | 'DAILY_CAP' | 'COOLDOWN' | null;
   occurredAt: string;
   readAt: string | null;
+  /** Stage 5 (absent before its migration is run): what happened to the push of this notice, counted over the person's devices. */
+  push?: { devices: number; delivered: number; waiting: number; failed: number };
 }
 export interface SalesMotivationDeliveries {
   from: string;

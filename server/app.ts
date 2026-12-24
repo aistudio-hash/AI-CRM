@@ -1,4 +1,4 @@
-import {runCareerAutomation} from './automations/careerDispatcher.js';
+import {runCareerAutomation, runCareerMailDispatch, careerMailQuietly } from './automations/careerDispatcher.js';
 import { CareerRepository } from './repositories/CareerRepository.js';
 import { candidateRoutes } from './candidateRoutes.js';
 import { finishGoogleConnect } from './meetings/connect.js';
@@ -65,6 +65,7 @@ import { clientForgotPassword } from './services/CustomerImportService.js';
 import { runSheetSync, sheetSyncKeyFrom, sheetSyncKeyHash } from './services/SheetSyncService.js';
 import { staffForgotPassword } from './services/StaffPasswordService.js';
 import { registerCandidate } from './services/CandidateRegistrationService.js';
+import { partnerRequestMailQuietly, submitPartnerRequest } from './careers/partnerRequests.js';
 import { requestInfo } from './http/context.js';
 import { deviceLabel, recordSecurityEvent, sessionClaims } from './security/events.js';
 import { reportServerError } from './monitoring.js';
@@ -193,6 +194,15 @@ app.use('/users', async (c, next) => {
   await next();
   if (c.req.method === 'POST' && c.res.status < 300) await afterResponse(c, welcomeEmailQuietly());
 });
+
+// Candidates: a change by HR (screening, test, interview, call, offer ...) or by the candidate (applying, sending a test) queues the candidate's
+// e-mail in the database; it is sent right after the answer, not at the next 5-minute run. No database call while CAREER_EMAIL_MODE is off.
+for (const path of ['/recruiter/*', '/hr/recruitment/careers/*', '/candidate/*']) {
+  app.use(path, async (c, next) => {
+    await next();
+    if (c.req.method !== 'GET' && c.res.status < 300) await afterResponse(c, careerMailQuietly());
+  });
+}
 
 // An expense in Accounts' finance pages: its e-mails go out right away (on the Worker: right after the answer). A retry of a Department
 // Head e-mail (below) still waits for the send, because the person who pressed Retry is looking for its result.
@@ -359,7 +369,8 @@ app.post('/internal/attendance/reminders', async c => {
   requireDispatchSecret(c.req.header('authorization'));
   if (isPausedVercelCron(c.req.header('user-agent'))) return c.json(ok({ skipped: true, reason: 'VERCEL_CRON_PAUSED is true: the scheduled automations run on Cloudflare.' }));
   // meeting reminders (24 h, 1 h, 15 min, at the start; 20270208000100) are created first, so this run's delivery step sends them too
-  // (two database calls only: Google sync and e-mails stay with the dispatch, so the attendance reminders keep their request budget)
+  // (two database calls only: Google sync and meeting e-mails stay with the dispatch, so the attendance reminders keep their request budget;
+  // the candidate e-mails at the end of this run are at most 10, about 4 calls each, which needs the Workers Paid plan the CRM is set up for)
   const meetings = await runMeetingsDispatch({ budgetMs: 8_000, remindersOnly: true }).catch(e => {
     log('error', 'meeting reminders failed', c, { message: e instanceof Error ? e.message : 'error' });
     return { reminders: 0, error: 'FAILED' };
@@ -389,7 +400,13 @@ app.post('/internal/attendance/reminders', async c => {
   // minutes, not at the next morning's dispatch, when the demo may be over. The link first: it is what queues the message.
   if (demoWhatsAppMode() !== 'off') await runMeetingsDispatch({ budgetMs: 8_000, limit: 5 }).catch(() => undefined);
   const demoWhatsApp = await runDemoWhatsApp({ limit: 5, budgetMs: 8_000 });
-  return c.json(ok({ ...run, chatWaiting, salesMotivation, meetings, demos, mdSummaries, demoWhatsApp }));
+  // candidate e-mails that are waiting (at most 10): "we received your application" goes out within minutes, not at the next morning's
+  // dispatch. Last, so it never delays the reminders; nothing at all while CAREER_EMAIL_MODE is off; never stops the run.
+  const careerMail = await runCareerMailDispatch().catch(e => {
+    log('error', 'candidate e-mail run failed', c, { message: e instanceof Error ? e.message : 'error' });
+    return { error: 'FAILED' } as Record<string, unknown>;
+  });
+  return c.json(ok({ ...run, chatWaiting, salesMotivation, meetings, demos, mdSummaries, demoWhatsApp, careerMail }));
 });
 
 // Safety net + retries: call with "Authorization: Bearer <AUTOMATION_DISPATCH_SECRET>"
@@ -669,6 +686,24 @@ app.post('/candidate-auth/register', async c => {
   // the welcome WhatsApp goes out right after the response (best effort; the scheduled run sends the rest)
   await afterResponse(c, careerWelcomeQuietly());
   return c.json(ok(registered), 201);
+});
+
+// A business partner request from the careers website (no account, so public). Limited per address, per e-mail and for the whole site, because it
+// notifies HR and can send one confirmation. The answer never says whether the number was already known.
+app.post('/partner-requests', async c => {
+  const body = await readJson(c);
+  const email = emailKey((body as { email?: unknown } | undefined)?.email);
+  await enforce(
+    [
+      { key: `partner:ip:${clientIp(c)}`, limit: limitOf('PARTNER_PER_IP_HOUR'), window: 3600 },
+      ...(email ? [{ key: `partner:email:${email}`, limit: limitOf('PARTNER_PER_EMAIL_DAY'), window: 86400 }] : []),
+      { key: 'partner:site', limit: limitOf('PARTNER_SITE_HOUR'), window: 3600 }
+    ],
+    'shared'
+  );
+  const saved = await submitPartnerRequest(body);
+  await afterResponse(c, saved.created ? partnerRequestMailQuietly(saved, 'RECEIVED') : Promise.resolve());
+  return c.json(ok({ received: true }), 201);
 });
 
 // The Candidate Portal asks here before it signs a candidate in, sends a reset link (both go to Supabase directly) or submits an

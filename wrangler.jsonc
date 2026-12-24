@@ -29,7 +29,10 @@
     // Tells server/security/clientNetwork.ts that the caller's address and place come from Cloudflare (worker/index.ts).
     "CRM_PLATFORM": "cloudflare",
     // Names this deployment on Super Admin -> Crocodial Integration -> Connection health (a rehearsal copy may set its own name).
-    "CRM_ENVIRONMENT": "production"
+    "CRM_ENVIRONMENT": "production",
+    // demo WhatsApp through the API (docs/DEMO_WHATSAPP.md); it starts once the secret WhatsApp_Access_Token is set
+    "WHATSAPP_API_URL": "https://crmapi.1automations.com/api/meta/v19.0",
+    "WHATSAPP_PHONE_NUMBER_ID": "1562560603599465"
   },
   // The running deployment's id and tag, shown on the same page (never a secret).
   "version_metadata": { "binding": "CF_VERSION_METADATA" },

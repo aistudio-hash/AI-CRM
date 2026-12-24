@@ -86,3 +86,52 @@ not exist in its list branch since it was first written, so PostgreSQL answered 
 "This feature needs a database update that has not been applied yet" (503), so the whole dashboard failed for every candidate, with or without a verified e-mail,
 and the message pointed at the wrong cause. The migration corrects only that list branch (the upload branch and the grants are unchanged) and is safe to run twice.
 `supabase/tests/careers_test.sql` now lists documents for a candidate with none, with one, and for another candidate.
+
+## Waiting candidate e-mails go out every 5 minutes (23 Dec 2026)
+
+`runCareerMailDispatch` (`server/automations/careerDispatcher.ts`) sends the waiting candidate e-mails, at most 10 a run. The twice-daily
+dispatch still calls it, and now the 5-minute run (`/internal/attendance/reminders`) does too, last, so it never delays the attendance
+reminders. While `CAREER_EMAIL_MODE` is off it makes no database call. Two runs at once cannot take the same e-mail (`career_mail_claim` locks
+the rows it takes; it takes them by id, which is random, so not oldest first). A failed send is not retried automatically, as before.
+
+## Candidate e-mails say what happened (23 Dec 2026)
+
+Asked in the hiring meeting: a candidate should be told what happened, not only that "there is an update". `careerMailContent`
+(`server/automations/careerDispatcher.ts`) now has its own words for each career event that is e-mailed: application received, online test sent,
+status changed, interview booked or changed, document asked for or reviewed, offer updated, training set up, training test ready, placement
+approved. Each says what happened and what to do, links to the right page of the careers website when `CAREERS_SITE_URL` is set (otherwise it
+asks to sign in), is signed "HR Recruitment Team, Amuwa Corporation" and says it was sent automatically. No result, score, reason or date
+is put in any message (the first name and the role are, since `20270606000200`): those are read in the portal after signing in. An event without its own words keeps the general note; the talent pool
+alert is unchanged. No migration for the words: the mail job already carries the event kind. Tests: `supabase/tests/talent_pool_mail.test.ts`.
+
+## An e-mail for every step (23 Dec 2026)
+
+Migration `20270606000200_career_step_emails.sql` completes the list, so a candidate is told by e-mail from sign-up and the first screening to the decision:
+
+| Step | E-mail | Event |
+| --- | --- | --- |
+| Signed up | Welcome to Amuwa Careers (once per account, on the first signed-in request) | `CAREER_WELCOME` (not shown in the portal's updates) |
+| Applied | We have received your application | `CAREER_APPLICATION_SUBMITTED` |
+| Screening started, or resumed | Your application is being reviewed | `CAREER_STAGE_CHANGED` / `SCREENING` |
+| HR call planned | We will call you, with the day and time (migration `20270608000300`) | `CAREER_CALL_SCHEDULED` |
+| Put on hold | Your application is on hold | `CAREER_STAGE_CHANGED` / `ON_HOLD` |
+| Online test | You have an online test to take; We have received your online test | `CAREER_TEST_INVITED`, `CAREER_TEST_SUBMITTED` |
+| Interview | Please confirm a time; booked; cancelled; thank you for attending | `CAREER_INTERVIEW_UPDATED` / its status |
+| Selected or not selected | the decision letter, never a second e-mail | `recruitment_decision_emails` ([HR_RECRUITER.md](HR_RECRUITER.md)) |
+| Offer, documents, training, placement | as before | |
+
+`career_mail_claim` returns the stage or interview status as `step`, the candidate's `name` and the `role` applied for; `careerMailContent` uses the
+words of `KIND:STEP`, then of `KIND`, greets by first name and names the role. The name is typed at sign-up with an unverified address, so only a
+plain first name is ever used (`greeting`); anything else becomes "Dear candidate". Results,
+scores, reasons and notes are still never put in an e-mail. A planned call and an interview name their day and time, in the subject too:
+Gmail shows two e-mails with the same subject as one conversation. Since 23 Dec 2026 they are sent
+right after the change (`careerMailQuietly` in `server/app.ts`); the 5-minute run is the safety net.
+
+## Candidate and partner e-mails are no-reply (23 Dec 2026)
+Owner decision: these e-mails go out from the no-reply address (the live Worker's `EMAIL_FROM`, or `EMAIL_FROM_CAREERS`), and a person who needs
+to reach the company uses the phone number and the e-mail address on the careers website. So every candidate and partner e-mail ends with
+"Please do not reply to this e-mail ..." and a link to `<CAREERS_SITE_URL>/company` (`noReplyNote`, `server/automations/careerDispatcher.ts`), and
+its Reply-To is its own sender (`careersReplyTo`), not the general `EMAIL_REPLY_TO` (the client team's inbox). `EMAIL_REPLY_TO_CAREERS` can still
+name an inbox on purpose. Not changed: the selection and rejection letters, whose fixed wording ends with "Questions? Write to ..." (`HR_REPLY_TO`).
+Code only, no migration.
+

@@ -68,12 +68,13 @@ pull request into `staging`), merge that, and release the rest. The fixed versio
 On the test site (`CRM_ENVIRONMENT=staging`), every sender that reaches a person checks the testers' list `AUTOMATION_TEST_RECIPIENTS`
 (the code is in `server/security/stagingGuard.ts`):
 
-**Exception, the owner's decision (Dec 2026):** the demo confirmation WhatsApp (`server/demos/whatsapp.ts`, posted to the `business` webhook)
+**Exception, the owner's decision (Dec 2026):** the demo confirmation WhatsApp (`server/demos/whatsapp.ts`, sent through the WhatsApp API)
 does **not** check this list on the test site. Every demo booked, moved or cancelled there messages the client's real number, as on the live CRM.
 
 | What | On the test site |
 | --- | --- |
 | **E-mails** (welcome, password links, invoices, HR, meetings, quotations…) | To a tester on the list: delivered for real, with copies (CC / BCC) only to other testers. To anyone else: redirected to the shared test inbox `STAGING_CATCH_ALL_EMAIL`, with the real recipient in the subject (`[TEST → customer@…] Invoice …`) and no CC / BCC. With no test inbox set, not sent at all. |
+| **Candidate e-mails** (the careers website: application received, test invited, stage, interview, offer, new role) | Off until the test Worker has `CAREER_EMAIL_MODE=live` (`off` is the default, `dry_run` prepares without sending). Once on, they follow the same rule as every other e-mail: a tester on the list receives them, anyone else goes to the shared test inbox. They are sent by the 5-minute scheduled run, at most 10 a run and in no particular order, so with older ones waiting a new one can take a few runs (and by the 09:00 and 10:30 India time runs). On the live CRM a testers' list still holds all of them back. |
 | **Google Calendar invitations** (if Google is connected on staging) | Google is told not to e-mail the guests. The event is still made, so the meeting screens can be tested. |
 | **WhatsApp** (onboarding, invoices, subscription reminders, leads) | Only to numbers on the list. Every other one is skipped, and its record says "Staging: not a test recipient". |
 | **AI calls** (BolifyAI) and the Google Sheet automations | Only to numbers / e-mails on the list. |

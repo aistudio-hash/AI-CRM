@@ -9761,7 +9761,15 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await api('rrcand', 'GET', '/candidate/interviews');
   check(r.status === 200 && r.json.data.some((x: any) => x.id === r.json.data.find((y: any) => y.application_id === appA)?.id && x.status === 'SCHEDULED'), 'interview times: the candidate sees the interview in their interviews', r);
   r = await api('rrcand', 'POST', propUrl, { startsAt: slot(6) });
-  check(r.status === 409, 'interview times: nothing more can be proposed while an interview is scheduled (409)', r);
+  check(r.status < 300 && r.json.data.status === 'PENDING' && r.json.data.round === 'HR', 'interview times: while an interview is booked the candidate may ask for another time', r);
+  const booked = async () => (await db.query(`select id, scheduled_at from public.career_interviews where application_id = $1 and status = 'SCHEDULED'`, [appA])).rows;
+  let still = await booked();
+  check(still.length === 1 && new Date(still[0].scheduled_at).getTime() === new Date(iv.scheduled_at).getTime(), 'interview times: the booked interview stays until HR agrees', still);
+  r = await api('rrec1', 'POST', `/recruiter/interview-proposals/${r.json.data.id}/reply`, { action: 'ACCEPT', round: 'HR', location: 'Pune office' });
+  still = await booked();
+  check(r.status < 300 && still.length === 1 && new Date(still[0].scheduled_at).getTime() === new Date(slot(6)).getTime(), 'interview times: the agreed time replaces the booked one, there is still one interview', { r, still });
+  r = await api('rrec1', 'POST', `/recruiter/applications/${appA}/interviews`, { action: 'SCHEDULE', round: 'HR', scheduledAt: slot(8), location: 'Pune office' });
+  check(r.status === 409 && /Use Reschedule/.test(r.json.error.message), 'interview times: booking the same round a second time is refused', r);
   await db.query(`delete from public.career_interview_proposals where application_id = $1`, [appA]);
   await db.query(`delete from public.career_interviews where application_id = $1`, [appA]);
   await db.query(`update public.career_applications set stage = $2 where id = $1`, [appA, origA.stage]);
@@ -20536,28 +20544,35 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 404, 'recommendation prices API: an unknown proposal is not found (404)', r);
 }
 
-// 20270607000100: the whole demo confirmation: a Telecaller books, the Meet link arrives, the webhook gets the six template variables, the
-// client opens their own link without a login and moves the demo, and gets one new message. The webhook is a local stand-in.
+// 20270607000100: the whole demo confirmation: a Telecaller books, the Meet link arrives, the WhatsApp API gets the template, the client
+// opens their own link without a login and moves the demo, and gets one new message. The WhatsApp API is a local stand-in.
 {
-  const keys = ['AUTOMATION_MODE_DEMO_WHATSAPP', 'APPOINTO_WHATSAPP_WEBHOOK_URL', 'MEETING_LINK_SECRET', 'AUTOMATION_DISPATCH_SECRET', 'AUTOMATION_TEST_RECIPIENTS'];
+  const keys = ['AUTOMATION_MODE_DEMO_WHATSAPP', 'WHATSAPP_API_URL', 'WHATSAPP_PHONE_NUMBER_ID', 'WhatsApp_Access_Token', 'MEETING_LINK_SECRET', 'AUTOMATION_DISPATCH_SECRET', 'AUTOMATION_TEST_RECIPIENTS'];
   const before = Object.fromEntries(keys.map(k => [k, process.env[k]]));
   const hits: any[] = [];
   let answer = 200;
   const hook = http.createServer((req, res) => {
     let raw = '';
     req.on('data', d => (raw += d));
-    req.on('end', () => { hits.push(JSON.parse(raw)); res.writeHead(answer); res.end('{}'); });
+    req.on('end', () => {
+      const b = JSON.parse(raw);
+      hits.push({ to: b.to, name: b.template?.name, params: (b.template?.components?.[0]?.parameters ?? []).map((x: any) => x.text) });
+      res.writeHead(answer, { 'content-type': 'application/json' });
+      res.end(answer === 200 ? JSON.stringify({ messages: [{ id: `wamid.api-${hits.length}` }] }) : '{}');
+    });
   });
   await new Promise<void>(rs => hook.listen(0, '127.0.0.1', rs));
   process.env.AUTOMATION_MODE_DEMO_WHATSAPP = 'live';
-  process.env.APPOINTO_WHATSAPP_WEBHOOK_URL = `http://127.0.0.1:${(hook.address() as net.AddressInfo).port}/appointo`;
+  process.env.WHATSAPP_API_URL = `http://127.0.0.1:${(hook.address() as net.AddressInfo).port}/v19.0`;
+  process.env.WHATSAPP_PHONE_NUMBER_ID = '123';
+  process.env.WhatsApp_Access_Token = 'api-test-token';
   process.env.MEETING_LINK_SECRET = 'd'.repeat(40);
   process.env.AUTOMATION_DISPATCH_SECRET = 'dispatch-secret-0123456789';
   delete process.env.AUTOMATION_TEST_RECIPIENTS;
   const tick = () => fetch(`${base}/internal/attendance/reminders`, { method: 'POST', headers: { authorization: 'Bearer dispatch-secret-0123456789' } }).then(async x => ({ status: x.status, json: (await x.json()) as any }));
   const tpl = { templateName: 'amuwa_demo_confirmed', templateLanguage: 'en', templateApproved: true };
   let d = await api('sa', 'POST', '/sales/demo-whatsapp/settings', { enabled: true, booked: tpl, rescheduled: tpl, cancelled: { ...tpl, templateName: 'amuwa_demo_cancelled' } });
-  check(d.status === 200 && d.json.data.delivery?.ready === true && !JSON.stringify(d.json).includes('127.0.0.1'), 'demo confirmation: switched on; the settings never show the webhook address', d);
+  check(d.status === 200 && d.json.data.delivery?.ready === true && !JSON.stringify(d.json).includes('127.0.0.1') && !JSON.stringify(d.json).includes('api-test-token'), 'demo confirmation: switched on; the settings never show the API address or token', d);
 
   const tc = (await db.query(`select id from profiles where email = 'api.dp.tc1@example.com'`)).rows[0].id as string;
   const ba = (await db.query(`select id, full_name from profiles where email = 'api.dp.bahi@example.com'`)).rows[0] as { id: string; full_name: string };
@@ -20573,19 +20588,18 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   await db.query(`update meetings set meet_link = 'https://meet.google.com/api-move-one' where source_type = 'ba_demo' and source_id = $1`, [demo]); // what the Google sync writes
   answer = 503;
   d = await tick();
-  check(d.status === 200 && d.json.data.demoWhatsApp.retrying === 1 && hits.length === 1, 'demo confirmation: the 5-minute run sends it; a busy webhook is recorded to be tried again', d.json);
+  check(d.status === 200 && d.json.data.demoWhatsApp.retrying === 1 && hits.length === 1, 'demo confirmation: the 5-minute run sends it; a busy WhatsApp API is recorded to be tried again', d.json);
   answer = 200;
   await db.query(`update demo_whatsapp_dispatches set next_attempt_at = now() where demo_id = $1`, [demo]);
   await Promise.all([tick(), tick()]);
-  check(hits.length === 2 && hits[0].event_key === hits[1].event_key, 'demo confirmation: tried again once, with the same key, by two runs at the same time', hits.map(h => h.event_key));
+  check(hits.length === 2, 'demo confirmation: tried again once, by two runs at the same time', hits);
   const h = hits[1];
-  const url = h.template_parameters[5] as string;
-  check(h.stage_code === 'DEMO_BOOKED' && h.whatsapp_number === '919811100077' && h.template_parameters.length === 6 && h.template_parameters[0] === 'API Move Client'
-    && /^\d{2} \w{3} \d{4}$/.test(h.template_parameters[1]) && /^\d{2}:\d{2} [AP]M$/.test(h.template_parameters[2]) && h.template_parameters[3] === ba.full_name
-    && h.template_parameters[4] === 'https://meet.google.com/api-move-one' && /\/book\/demo\//.test(url) && h.reschedule_link === url,
-    'demo confirmation: the webhook gets all six variables', h.template_parameters);
+  check(h.name === 'amuwa_demo_confirmed' && h.to === '919811100077' && h.params.length === 9 && h.params[0] === 'API Move Client' && /confirmed/.test(h.params[1])
+    && /^📅 Date: \d{2} \w{3} \d{4}$/.test(h.params[2]) && /^🕒 Time: \d{2}:\d{2} [AP]M$/.test(h.params[3]) && h.params[4] === `👤 Business Associate: ${ba.full_name}`
+    && h.params[5] === '🔗 Meeting Link: https://meet.google.com/api-move-one', 'demo confirmation: the WhatsApp API gets the nine lines', h);
 
-  const token = url.split('/book/demo/')[1];
+  const { demoRescheduleUrl } = await import('../../server/demos/reschedule.js');
+  const token = demoRescheduleUrl(demo)!.split('/book/demo/')[1];
   d = await api(null, 'GET', `/public/demos/${token}`);
   check(d.status === 200 && d.json.data.clientName === 'API Move Client' && d.json.data.baName === ba.full_name && d.json.data.blockedReason === null && !('baId' in d.json.data)
     && !JSON.stringify(d.json).includes('9811100077'), 'client reschedule: the link opens the demo without a login, with no internal id or phone number', d);
@@ -20610,8 +20624,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(d.json.data.items.some((x: any) => x.id === demo && Date.parse(x.startsAt) === Date.parse(to)), 'client reschedule: the Telecaller sees the new time', d);
   await tick();
   const again = hits.slice(2);
-  check(again.length === 1 && again[0].stage_code === 'DEMO_RESCHEDULED' && again[0].template_parameters.length === 6 && again[0].template_parameters[5] === url && again[0].template_parameters[2] !== h.template_parameters[2],
-    'client reschedule: exactly one new confirmation, with the new time and the same link', again);
+  check(again.length === 1 && /rescheduled/.test(again[0].params[1]) && again[0].params.length === 9 && again[0].params[3] !== h.params[3],
+    'client reschedule: exactly one new confirmation, with the new time', again);
   await db.query(`update ba_demos set status = 'CANCELLED' where id = $1`, [demo]);
   d = await api(null, 'POST', `/public/demos/${token}/reschedule`, { startsAt: to });
   check(d.status === 409, 'client reschedule: a cancelled demo cannot be moved', d);
@@ -20891,6 +20905,137 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 422, 'sales motivation admin: an unknown status (422)', r);
   r = await api('sa', 'GET', '/sales-motivation/deliveries?from=2020-01-01&to=2027-01-01');
   check(r.status === 422, 'sales motivation admin: a range over 93 days (422)', r);
+}
+
+// ---- Sales Motivation stage 5: the reminder time, the summaries switch and the scheduled run (20270614000100)
+{
+  let r = await api('sa', 'GET', '/sales-motivation/settings');
+  check(r.status === 200 && /^\d\d:\d\d$/.test(r.json.data.reminderTime) && typeof r.json.data.summariesEnabled === 'boolean', 'sales motivation summaries: the settings carry the reminder time and the summaries switch', r);
+  const before = r.json.data;
+  r = await api('sa', 'PATCH', '/sales-motivation/settings', { reminderTime: '18:15', summariesEnabled: false });
+  check(r.status === 200 && r.json.data.reminderTime === '18:15' && r.json.data.summariesEnabled === false, 'sales motivation summaries: both are changed', r);
+  r = await api('sa', 'PATCH', '/sales-motivation/settings', { reminderTime: before.reminderTime, summariesEnabled: before.summariesEnabled });
+  check(r.status === 200 && r.json.data.reminderTime === before.reminderTime && r.json.data.summariesEnabled === before.summariesEnabled, 'sales motivation summaries: and put back', r);
+  r = await api('sa', 'PATCH', '/sales-motivation/settings', { reminderTime: '25:00' });
+  check(r.status === 422, 'sales motivation summaries: a time that is not a time (422)', r);
+  r = await api('sa', 'PATCH', '/sales-motivation/settings', { reminderTime: before.quietStart });
+  check(r.status === 422 && /quiet hours/i.test(JSON.stringify(r.json)), 'sales motivation summaries: a reminder time inside the quiet hours is refused with the reason (422)', r);
+  r = await api('dh', 'PATCH', '/sales-motivation/settings', { reminderTime: '17:00' });
+  check(r.status === 403, 'sales motivation summaries: a Department Head cannot change the reminder time (403)', r);
+  r = await api('sa', 'GET', '/sales-motivation/deliveries');
+  check(r.status === 200 && r.json.data.items.every((i: any) => i.push === undefined || (typeof i.push.devices === 'number' && typeof i.push.delivered === 'number'
+    && typeof i.push.waiting === 'number' && typeof i.push.failed === 'number')), 'sales motivation summaries: each notice carries its push counts', r);
+
+  // the 5-minute run asks for the reminder and the summaries too, and reports them
+  const secretBefore = process.env.AUTOMATION_DISPATCH_SECRET;
+  process.env.AUTOMATION_DISPATCH_SECRET = 'dispatch-secret-0123456789';
+  try {
+    await db.query(`update public.sales_motivation_settings set enabled = true`);
+    r = await fetch(`${base}/internal/attendance/reminders`, { method: 'POST', headers: { authorization: 'Bearer dispatch-secret-0123456789' } })
+      .then(async x => ({ status: x.status, json: (await x.json()) as any }));
+    const sch = r.json.data.salesMotivation?.schedule;
+    check(r.status === 200 && sch && typeof sch.reminders === 'number' && typeof sch.weekly === 'number' && typeof sch.monthly === 'number',
+      'sales motivation summaries: the 5-minute run reports the reminders and the summaries it wrote', r.json);
+    check(typeof r.json.data.due === 'number', 'sales motivation summaries: the attendance reminders still ran in the same call', r.json);
+  } finally {
+    await db.query(`update public.sales_motivation_settings set enabled = false`);
+    if (secretBefore === undefined) delete process.env.AUTOMATION_DISPATCH_SECRET; else process.env.AUTOMATION_DISPATCH_SECRET = secretBefore;
+  }
+}
+
+// Test instructions for the candidate (migration 20270605000300): what HR writes in the question bank reaches the candidate, and nothing else does.
+{
+  const text='Read the product guide first.\nKeep a pen ready.';
+  let q=await api('hr','POST','/recruiter/question-bank',{title:'Instructions API set',durationMinutes:10,passPercent:50,description:'HR only note',instructions:text,
+    questions:[{prompt:'Pick the second option',options:['First','Second'],correct:1}]});
+  check(q.status===200,'test instructions: HR saves a question set with instructions for the candidate',q);
+  const setId=(await db.query(`select id from career_tests where title='Instructions API set' order by created_at desc limit 1`)).rows[0].id;
+  check((await api('career1','POST','/recruiter/question-bank',{title:'x',durationMinutes:10,passPercent:50,questions:[{prompt:'a',options:['b','c'],correct:0}]})).status===401,'test instructions: a candidate cannot write question sets');
+  // candidate one applies to a job of its own (candidate two is the other candidate here)
+  const pos=(await db.query(`insert into hr_positions(title,is_open) values ('Instructions Position',true) returning id`)).rows[0].id;
+  q=await api('hr','POST','/hr/recruitment/careers/postings',{position_id:pos,title:'Instructions Telecaller',description:'A telecalling opportunity for the test instructions integration test.',location:'Navi Mumbai',employment_type:'FULL_TIME',published:true,closes_at:null});
+  check(q.status===200,'test instructions: HR publishes a job',q);
+  const job=q.json.data.find((j:{title:string})=>j.title==='Instructions Telecaller').id;
+  q=await api('career1','GET','/candidate/resumes');
+  const resume=q.json.data[0].id;
+  q=await api('career1','POST','/candidate/applications',{posting_id:job,resume_id:resume});
+  check(q.status===200,'test instructions: the candidate applied',q);
+  const app=q.json.data.id;
+  q=await api('hr','POST','/hr/recruitment/careers/invitations',{application_id:app,test_id:setId,available_until:new Date(Date.now()+3*86400000).toISOString()});
+  check(q.status===200,'test instructions: HR sends the test with three days to take it',q);
+  const attempt=q.json.data.id;
+  q=await api('career1','GET','/candidate/assessments');
+  const mine=q.status===200?q.json.data.find((a:{id:string})=>a.id===attempt):null;
+  check(!!mine && mine.instructions===text,'test instructions: the list carries what HR wrote, line break included',q);
+  check(q.json.data.some((a:{instructions?:unknown})=>a.instructions===null),'test instructions: a test without instructions says null',q);
+  check(!JSON.stringify(q.json.data).includes('HR only note') && !JSON.stringify(q.json.data).includes('"correct"'),'test instructions: the list never carries HR\'s own note or an answer key');
+  q=await api('career1','GET',`/candidate/assessments/${attempt}`);
+  check(q.status===200 && q.json.data.instructions===text && q.json.data.questions.length===0 && q.json.data.started_at===null,'test instructions: before starting the candidate reads the instructions and sees no question',q);
+  check((await api('career2','GET',`/candidate/assessments/${attempt}`)).status===404,'test instructions: another candidate cannot open the test');
+  check((await api(null,'GET','/candidate/assessments')).status===401,'test instructions: signed out is refused');
+  q=await api('career1','POST',`/candidate/assessments/${attempt}`,{action:'START'});
+  check(q.status===200 && q.json.data.questions.length===1 && q.json.data.instructions===text && !JSON.stringify(q.json.data).includes('"correct"') && !JSON.stringify(q.json.data).includes('HR only note'),
+    'test instructions: the started test still carries them, without the answer key',q);
+  q=await api('career1','POST',`/candidate/assessments/${attempt}`,{action:'SUBMIT',version:q.json.data.version,answers:{'0':1}});
+  check(q.status===200 && q.json.data.passed===true && q.json.data.instructions===text,'test instructions: the test is graded as before',q);
+}
+
+// Candidate e-mails on the 5-minute run (23 Dec 2026): the waiting ones are taken by /internal/attendance/reminders too, at most 10 a run; nothing while off.
+{
+  const keep = { secret: process.env.AUTOMATION_DISPATCH_SECRET, mode: process.env.CAREER_EMAIL_MODE };
+  process.env.AUTOMATION_DISPATCH_SECRET = 'dispatch-secret-0123456789';
+  const tick = () => fetch(`${base}/internal/attendance/reminders`, { method: 'POST', headers: { authorization: 'Bearer dispatch-secret-0123456789' } }).then(async x => ({ status: x.status, json: await x.json() }));
+  const count = async (status: string) => Number((await db.query('select count(*)::int as n from career_mail_jobs where status = $1', [status])).rows[0].n);
+  const waiting = await count('PENDING');
+  check(waiting >= 1, 'candidate e-mails every 5 minutes: fixture, at least one candidate e-mail is waiting', waiting);
+  delete process.env.CAREER_EMAIL_MODE;
+  let r = await tick();
+  check(r.status === 200 && r.json.data.careerMail.mode === 'off' && (await count('PENDING')) === waiting, 'candidate e-mails every 5 minutes: while off the run takes nothing', r.json.data.careerMail);
+  process.env.CAREER_EMAIL_MODE = 'dry_run';
+  const dry = await count('DRY_RUN');
+  r = await tick();
+  const took = Math.min(waiting, 10);
+  check(r.status === 200 && r.json.data.careerMail.mode === 'dry_run' && r.json.data.careerMail.prepared === took, 'candidate e-mails every 5 minutes: the run takes the waiting ones, at most 10', r.json.data.careerMail);
+  check((await count('PENDING')) === waiting - took && (await count('DRY_RUN')) === dry + took, 'candidate e-mails every 5 minutes: each is taken once (dry run: prepared, not sent)');
+  r = await tick();
+  check(r.status === 200 && r.json.data.careerMail.prepared === Math.min(waiting - took, 10), 'candidate e-mails every 5 minutes: the next run takes only what is still waiting', r.json.data.careerMail);
+  check((await fetch(`${base}/internal/attendance/reminders`, { method: 'POST' })).status === 401, 'candidate e-mails every 5 minutes: the run still needs its secret');
+  if (keep.mode === undefined) delete process.env.CAREER_EMAIL_MODE; else process.env.CAREER_EMAIL_MODE = keep.mode;
+  if (keep.secret === undefined) delete process.env.AUTOMATION_DISPATCH_SECRET; else process.env.AUTOMATION_DISPATCH_SECRET = keep.secret;
+}
+
+// Business partner requests (migration 20270608000200): the website's form without a login -> the HR Assistant's list; limits; who is refused.
+{
+  const SECRET = 'portal-forward-secret-for-api-tests-0123456789';
+  const keepSecret = process.env.PORTAL_FORWARD_SECRET;
+  process.env.PORTAL_FORWARD_SECRET = SECRET;
+  const signedFor = (ip: string) => {
+    const ts = Math.floor(Date.now() / 1000);
+    return { 'x-portal-client-ip': ip, 'x-portal-client-ts': String(ts), 'x-portal-client-sig': crypto.createHmac('sha256', SECRET).update(`${ip}.${ts}`).digest('hex') };
+  };
+  const send = (body: unknown, ip = '203.0.113.211') => fetch(`${base}/partner-requests`, { method: 'POST', headers: { 'content-type': 'application/json', ...signedFor(ip) }, body: JSON.stringify(body) }).then(async x => ({ status: x.status, json: await x.json() }));
+  const good = { name: 'Partner Test', mobile: '9876501234', email: 'partner.test@example.com', city: 'Pune', who: 'AGENCY', way: 'REFER' };
+  let q = await send(good);
+  check(q.status === 201 && JSON.stringify(q.json.data) === '{"received":true}', 'partner requests: a visitor without an account sends one, and learns nothing but that it was received', q);
+  q = await send(good);
+  check(q.status === 201 && Number((await db.query(`select count(*)::int as n from partner_requests where mobile='9876501234'`)).rows[0].n) === 1, 'partner requests: a double click is one request', q);
+  // without the e-mail: one address may be used 3 times a day, and that limit answers first
+  check((await send({ ...good, email: null, mobile: '12345' })).status === 422, 'partner requests: a mobile number that is not real is refused');
+  check((await send({ ...good, email: null, status: 'AGREED' })).status === 422, 'partner requests: no field beyond the form is accepted');
+  q = await api('rasst', 'GET', '/recruiter/partner-requests?status=NEW&q=partner%20test');
+  const row = q.json.data?.items?.[0];
+  check(q.status === 200 && q.json.data.total === 1 && row.mobile === '9876501234' && row.city === 'Pune' && q.json.data.counts.NEW === 1, 'partner requests: the HR Assistant sees it', q);
+  check(Number((await db.query(`select count(*)::int as n from notifications where type='PARTNER_REQUEST_NEW' and entity_id=$1`, [row.id])).rows[0].n) >= 1, 'partner requests: HR was notified');
+  for (const who of ['rrec1', 'a']) check((await api(who, 'GET', '/recruiter/partner-requests')).status === 403, `partner requests: ${who} is refused`);
+  check((await api('career1', 'GET', '/recruiter/partner-requests')).status === 401 && (await api(null, 'GET', '/recruiter/partner-requests')).status === 401, 'partner requests: candidates and signed-out visitors cannot read them');
+  check((await api('rrec1', 'PATCH', `/recruiter/partner-requests/${row.id}`, { status: 'CLOSED' })).status === 403, 'partner requests: an HR Recruiter cannot change one');
+  check((await api('rasst', 'PATCH', `/recruiter/partner-requests/${row.id}`, { status: 'PAID' })).status === 422, 'partner requests: an unknown status is refused');
+  q = await api('rasst', 'PATCH', `/recruiter/partner-requests/${row.id}`, { status: 'CALLED', note: 'Call again on Monday' });
+  check(q.status === 200 && q.json.data.status === 'CALLED' && q.json.data.note === 'Call again on Monday' && !!q.json.data.handledBy, 'partner requests: the HR Assistant records the call', q);
+  let last = 0;
+  for (let i = 0; i < 6; i++) last = (await send({ name: 'Flood Test', mobile: `98765012${40 + i}` }, '203.0.113.212')).status;
+  check(last === 429, 'partner requests: one address is limited to 5 an hour', last);
+  if (keepSecret === undefined) delete process.env.PORTAL_FORWARD_SECRET; else process.env.PORTAL_FORWARD_SECRET = keepSecret;
 }
 
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
