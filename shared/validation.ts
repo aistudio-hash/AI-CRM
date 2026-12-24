@@ -6510,12 +6510,6 @@ export const salesAutomationIntegrationUpdateSchema = z.object({
 export const salesAutomationAuditQuerySchema = z.object({ limit: z.coerce.number().int().min(1).max(200).default(50) }).strict();
 export const salesAutomationIntegrationIdSchema = z.object({ id: uuidSchema }).strict();
 
-// ---- Voice test for telecalling (migration 20270605000100): HR asks, the candidate records one short WAV, HR listens and records the result ----
-export const CAREER_VOICE_MAX_BYTES = 3145728;
-export const careerVoiceUploadSchema = z.object({ size_bytes: z.number().int().min(1).max(CAREER_VOICE_MAX_BYTES) }).strict();
-export const recruiterVoiceRequestSchema = z.object({ prompt: trimmed(1000).min(10, 'Write what the candidate should say (at least 10 characters).') }).strict();
-export const recruiterVoiceReviewSchema = z.object({ action: z.enum(['PASSED', 'FAILED', 'CANCEL']), note: trimmed(1000).optional() }).strict();
-
 // ---- Demo meeting notes: Google Meet's Gemini notes of a Business Associate demo (migration 20270608000100; docs/DEMO_MEETING_NOTES.md) ----
 export const googleConnectSchema = z.object({ notes: z.boolean().default(false) }).strict();
 export const DEMO_NOTES_STATUSES = ['SCHEDULED', 'IN_PROGRESS', 'AWAITING_NOTES', 'SYNCED', 'NOTES_UNAVAILABLE', 'PERMISSION_REQUIRED', 'SYNC_FAILED'] as const;

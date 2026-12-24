@@ -36,7 +36,7 @@ for (const job of [{ id: 'm4', recipient: 'a@b.co' }, { id: 'm5', recipient: 'a@
 const PAGES: Record<string, string> = {
   CAREER_APPLICATION_SUBMITTED: '/applications', CAREER_TEST_INVITED: '/assessments', CAREER_STAGE_CHANGED: '/applications', CAREER_INTERVIEW_UPDATED: '/interviews',
   CAREER_DOCUMENT_UPDATED: '/documents', CAREER_OFFER_UPDATED: '/offers', CAREER_TRAINING_ENROLLED: '/training', CAREER_TRAINING_TEST_INVITED: '/assessments',
-  CAREER_PLACEMENT_APPROVED: '/offers', CAREER_VOICE_TEST_REQUESTED: '/assessments', CAREER_VOICE_TEST_SUBMITTED: '/assessments',
+  CAREER_PLACEMENT_APPROVED: '/offers',
   CAREER_CALL_SCHEDULED: '/applications', CAREER_WELCOME: '/jobs', CAREER_TEST_SUBMITTED: '/assessments', 'CAREER_STAGE_CHANGED:SCREENING': '/applications', 'CAREER_STAGE_CHANGED:INTERVIEW': '/applications', 'CAREER_STAGE_CHANGED:ON_HOLD': '/applications',
   'CAREER_INTERVIEW_UPDATED:PROPOSED': '/interviews', 'CAREER_INTERVIEW_UPDATED:SCHEDULED': '/interviews', 'CAREER_INTERVIEW_UPDATED:CANCELLED': '/interviews',
   'CAREER_INTERVIEW_UPDATED:COMPLETED': '/applications',

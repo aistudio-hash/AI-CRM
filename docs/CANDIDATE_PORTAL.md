@@ -116,7 +116,6 @@ Migration `20270606000200_career_step_emails.sql` completes the list, so a candi
 | HR call planned | We will call you, with the day and time (migration `20270608000300`) | `CAREER_CALL_SCHEDULED` |
 | Put on hold | Your application is on hold | `CAREER_STAGE_CHANGED` / `ON_HOLD` |
 | Online test | You have an online test to take; We have received your online test | `CAREER_TEST_INVITED`, `CAREER_TEST_SUBMITTED` |
-| Voice test | You have a voice test to record; We have received your voice recording | `CAREER_VOICE_TEST_REQUESTED`, `CAREER_VOICE_TEST_SUBMITTED` |
 | Interview | Please confirm a time; booked; cancelled; thank you for attending | `CAREER_INTERVIEW_UPDATED` / its status |
 | Selected or not selected | the decision letter, never a second e-mail | `recruitment_decision_emails` ([HR_RECRUITER.md](HR_RECRUITER.md)) |
 | Offer, documents, training, placement | as before | |

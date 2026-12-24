@@ -15,7 +15,7 @@ import {
 } from '../../shared/validation.js';
 import { randomUUID } from 'node:crypto';
 import { matchesSignature } from '../storage/signature.js';
-import type { CandidateVoiceTest, CandidateVoiceUpload, CareerFile, CareerUpload } from '../../shared/contracts.js';
+import type { CareerFile, CareerUpload } from '../../shared/contracts.js';
 import {
   candidateInterviewProposeSchema,
   candidateInterviewReplySchema,
@@ -24,9 +24,6 @@ import {
   careerPostingSchema,
   careerProfileSchema,
   careerUploadSchema,
-  careerVoiceUploadSchema,
-  recruiterVoiceRequestSchema,
-  recruiterVoiceReviewSchema,
   uuidSchema,
 } from '../../shared/validation.js';
 import { parse } from '../http/validate.js';
@@ -253,71 +250,6 @@ export class CareerService {
         .catch(() => undefined);
       throw e;
     }
-  }
-  // ---- Voice test for telecalling: HR asks, the candidate records one short WAV, HR listens and records the result ----
-  voiceTests() {
-    return this.repo.voiceTests();
-  }
-  async beginVoiceUpload(id: string, body: unknown): Promise<CandidateVoiceUpload> {
-    const i = parse(careerVoiceUploadSchema, body);
-    const testId = parse(uuidSchema, id);
-    const driver = this.storage.active();
-    const before = await this.repo.voiceTest(testId, { action: 'READ_UPLOAD' });
-    const { upload, ...test } = await this.repo.voiceTest(testId, { action: 'BEGIN', size_bytes: i.size_bytes, storage_provider: driver.provider });
-    // a recording that was reserved earlier and never finished is removed, so abandoned uploads do not pile up
-    if (before.upload.path) await this.storage.remove(before.upload.bucket, [before.upload.path], before.upload.provider).catch(() => undefined);
-    const t = await driver.createUploadTarget(upload.bucket, upload.path!, 'audio/wav');
-    return {
-      test,
-      bucket: upload.bucket,
-      path: upload.path!,
-      provider: t.provider,
-      token: t.token,
-      ...(t.url ? { upload: { url: t.url, headers: t.headers ?? {} } } : {}),
-    };
-  }
-  async completeVoiceUpload(id: string): Promise<CandidateVoiceTest> {
-    const testId = parse(uuidSchema, id);
-    const { upload, ...test } = await this.repo.voiceTest(testId, { action: 'READ_UPLOAD' });
-    if (test.status !== 'REQUESTED') return test;
-    if (!upload.path || !upload.size) throw new AppError('CONFLICT', 'Record your voice sample first.');
-    const result = await this.storage.inspectFile(upload.provider, upload.bucket, upload.path, 'audio/wav');
-    if (!result.exists || !result.matches || result.size !== Number(upload.size)) {
-      await this.storage.remove(upload.bucket, [upload.path], upload.provider).catch(() => undefined);
-      throw new AppError('VALIDATION_ERROR', 'The recording did not finish uploading or is not a valid audio file. Record it again.');
-    }
-    // Seal a new object never exposed by an upload URL, as for a resume: reusing the upload link cannot change what HR hears.
-    const bytes = await this.storage.readStored(upload.provider, upload.bucket, upload.path);
-    if (bytes.length !== Number(upload.size) || !matchesSignature(Buffer.from(bytes.subarray(0, 1024)), 'audio/wav')) {
-      throw new AppError('VALIDATION_ERROR', 'The recording changed during upload. Record it again.');
-    }
-    const sealed = `${upload.path.split('/')[0]}/voice/sealed/${randomUUID()}.wav`;
-    await this.storage.driver(upload.provider).put(upload.bucket, sealed, bytes, 'audio/wav');
-    try {
-      const done = await this.repo.recordVerifiedVoiceTest(testId, bytes.length, sealed);
-      if (done.path !== sealed) await this.storage.remove(upload.bucket, [sealed], upload.provider).catch(() => undefined);
-    } catch (e) {
-      await this.storage.remove(upload.bucket, [sealed], upload.provider).catch(() => undefined);
-      throw e;
-    }
-    await this.storage.remove(upload.bucket, [upload.path], upload.provider).catch(() => undefined);
-    const { upload: _upload, ...after } = await this.repo.voiceTest(testId, { action: 'READ_UPLOAD' });
-    return after;
-  }
-  recruiterVoiceTests(application: string) {
-    return this.repo.recruiterVoiceTests(parse(uuidSchema, application));
-  }
-  requestVoiceTest(application: string, body: unknown) {
-    return this.repo.requestVoiceTest(parse(uuidSchema, application), parse(recruiterVoiceRequestSchema, body).prompt);
-  }
-  reviewVoiceTest(id: string, body: unknown) {
-    const i = parse(recruiterVoiceReviewSchema, body);
-    return this.repo.reviewVoiceTest(parse(uuidSchema, id), i.action, i.note ?? null);
-  }
-  /** A two-minute link to the sealed recording, for the people the database lets work on this application. */
-  async voiceTestAudioUrl(id: string) {
-    const f = await this.repo.voiceTestAudio(parse(uuidSchema, id));
-    return { url: await this.storage.signedDownloadUrl(f.bucket, f.path, 120, f.fileName, f.provider) };
   }
   async fileUrl(id: string, scope: boolean | 'RECRUITER' | 'TALENT' = false) {
     const f = scope === 'TALENT'
