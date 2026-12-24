@@ -528,11 +528,25 @@ Where an earlier section describes the introduction, the research or the recomme
 * **Your Business at a Glance:** "What's Working" and "Room to Grow" (3 points each, 2 on a phone), "Meanwhile, Nearby" (2 competitors, 1 on a phone) and
   "You Asked For". `brief()` in `proposalHooks.ts` shortens a saved point to about 12 of its own words when the page is drawn, never past a "but" or "unless"; the
   full point stays saved and is the row's tooltip. Research recommendations are not listed here: they are the cards below.
-* **Your Challenges. Our Smart Solutions:** each recommended service has a hookline (5 to 12 words) and a solution line (5 to 10) from the table in
+* **Your Challenges. Our Smart Solutions:** each recommended service has a hookline (5 to 12 words) from the table in
   `proposalHooks.ts`, by service and trade. A recommendation may come from the catalogue without a researched problem, so **a hookline only asks or states
   something generally true; it never says this business does something badly**. The researched problem is the line's tooltip. No line is used twice on a
   page; a service without a line, or a problem without a product, shows the research's own words.
 * **A new service or trade:** add one row, or one key to a row; `proposal_hooks.test.ts` checks the lengths and that no line repeats.
+
+## A quotation, not a brochure (24 Dec 2026)
+
+The owner's rule: no subtitles and no explaining sentences. Do not add any back. Where an earlier section differs, this one is right.
+
+* **Recommendation card:** the hookline, the service, its price (GST and billing period in small print) and "Add to Cart" or "Request price". No labels, no
+  description, no offer percentage.
+* **On a phone** the glance shows its first two groups, two points each. Competitors and what the client asked for show from 640 px up.
+* **Final Quotation:** only the heading. One row per service: name, billing period, quantity, price before discount and GST (a line discount as "10% off"), so the rows
+  add up to the Subtotal; then discounts, GST, the final total, the offer price if one is live, and the validity.
+* **One total:** the amount stands in the quotation and in the bar at the bottom, nowhere else. "View Your Offer" is in that bar; the preview in the CRM has no bar and
+  shows the button above Accept.
+* **The bar** is 57 px high and spans the screen on every width. It is sticky, not fixed: at the end of the page it takes its own room, so it covers nothing however
+  tall its text gets (a wider font wraps it on a 320 px phone).
 
 ## The same flow for every Sales role (migration `20270616000100_quotation_research_all_sales.sql`)
 
@@ -550,5 +564,5 @@ triggers for the Business Associate's own path), and one report serves everyone 
 * **Prices and terms:** for these roles a company quotation follows the Business Associate page's rules: sell at or above the sheet price, type a price for a package
   that has none, no terms form (valid 15 days). Discounts still need approval as before.
 * **Settings:** `N8N_RESEARCH_WEBHOOK_URL`, `N8N_RESEARCH_SECRET`, `N8N_RESEARCH_CALLBACK_URL` on the live Worker, and the live host in the n8n node "Check the
-  request" (`BA_RESEARCH_N8N.md`). Without them the button says so and nothing is queued. WhatsApp: see "Send via WhatsApp" above.
+  request" (`BA_RESEARCH_N8N.md`). Without them the button says so and nothing is queued. WhatsApp: see "WhatsApp" above.
 * **Tests:** `quotation_research_all_sales_test.sql`, `ui_quotation_web_flow.test.mjs`, `quotation_service.test.ts`, and a block in `api_integration.test.ts`.
