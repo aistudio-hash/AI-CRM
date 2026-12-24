@@ -68,9 +68,8 @@ export const TrustedBrands: React.FC<{ theme: ProposalTheme; heading: React.CSSP
     </li>
   ));
   return (
-    <section id="brands" aria-labelledby="brands-title" className="pp-reveal mt-6">
+    <section id="brands" aria-labelledby="brands-title" className="pp-reveal mt-5">
       <h3 id="brands-title" className="text-center text-[18px] sm:text-[20px]" style={{ ...heading, color: t.primary }}>Trusted by Leading Brands</h3>
-      <p className="mx-auto mt-0.5 max-w-2xl text-center text-[13px] leading-relaxed" style={{ color: t.muted }}>Building trust. Empowering businesses. Transforming growth through intelligent automation.</p>
       <div className="mt-2 overflow-hidden" style={edgeFade}>
         <ul ref={rowRef} className="pp-marquee flex w-max py-2">{row(false)}{row(true)}</ul>
       </div>
