@@ -114,6 +114,27 @@ try {
     check(errors.length === 0, `${label}: no page errors`, errors);
     await page.close();
   }
+  // the notice in the dashboard of another Sales role: Quotations › Negotiations, on the quotation it is about; forgotten once the page is left
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const errors = []; page.on('pageerror', e => errors.push(String(e)));
+  await page.route('**/api/v1/**', route => {
+    const p = new URL(route.request().url()).pathname.replace('/api/v1', '');
+    const ok = data => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data }) });
+    if (p === '/negotiations') return ok({ total: 2, pending: 2, items: all });
+    if (p === '/negotiations/n2' || p === '/negotiations/n2/review') return ok(all[1]);
+    if (p === '/quotations') return ok({ total: 0, items: [] });
+    if (p === '/quotation-clients/workflow') return ok({ webProposal: true });
+    return route.fulfill({ status: 404, contentType: 'application/json', body: '{"success":false}' });
+  });
+  await page.goto(base); await page.evaluate(() => window.mountOther());
+  await page.getByRole('button', { name: 'Tap the notice' }).click();
+  await page.getByText('Looking for a more affordable package.').first().waitFor();
+  check(await page.getByRole('tab', { name: /Negotiations/ }).getAttribute('aria-selected') === 'true', 'another Sales role: the notice opens Negotiations');
+  await page.evaluate(() => [...document.querySelectorAll('button')].find(b => b.textContent === 'Home').click());
+  await page.evaluate(() => [...document.querySelectorAll('button')].find(b => b.textContent === 'Quotations page').click());
+  await page.getByText('No quotation yet').waitFor();
+  check(errors.length === 0, 'another Sales role: opening the page later starts on the list, no page errors', errors);
+  await page.close();
 } finally {
   await browser.close();
   srv.close();

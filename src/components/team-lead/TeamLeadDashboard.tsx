@@ -6,6 +6,7 @@ import { ActiveFieldVisits } from '../field-visit/ActiveFieldVisits';
 import { ScopeOverviewPanel } from '../common/ScopeOverviewPanel';
 import { CHAT_NAV, ChatRoute, useChatNavBadge } from '../chat/ChatRoute';
 import { useOpenChatRequest } from '../chat/chatEvents';
+import { useNegotiationPage } from '../quotations/negotiationShared';
 import { ISSUES_NAV, IssuesRoute } from '../issues/IssuesRoute';
 import { useOpenIssuesRequest } from '../issues/issueEvents';
 import { DashboardShell, PageTitle, type ShellNavGroup } from '../layout/shell';
@@ -69,6 +70,7 @@ export const TeamLeadDashboard: React.FC<TeamLeadDashboardProps> = ({ userName }
   const crocodial = useCrocodialNav();
   useOpenReportsRequest(React.useCallback(() => setNav('work-reports'), []));
   useOpenWorkUpdateRequest(React.useCallback(() => setNav('assigned-tasks'), []));
+  const negotiation = useNegotiationPage(nav === 'quotations', React.useCallback(() => setNav('quotations'), []));
 
   const sales = profile?.team?.division === 'SALES';
   // Support Team Leads pass Support incentive amounts down too (20270314000100); My Income stays a Sales page
@@ -189,7 +191,7 @@ export const TeamLeadDashboard: React.FC<TeamLeadDashboardProps> = ({ userName }
       {nav === 'work-reports' && <ReportsRoute />}
       {nav === 'notifications' && <NotificationsPage />}
       {nav === 'my-income' && sales && <OpenWalletInstead />}
-      {nav === 'quotations' && sales && <QuotationsPage key={navNonce} />}
+      {nav === 'quotations' && sales && <QuotationsPage key={`${navNonce}-${negotiation.key}`} negotiationFor={negotiation.negotiationFor} />}
       {nav === 'demo-performance' && sales && <DemoPerformancePage key={navNonce} />}
       {nav === 'incentive-setup' && (sales || support) && <IncentiveSetup side={support ? 'SUPPORT' : 'SALES'} />}
       {nav === 'crocodial' && <CrocodialTeamPanel title="Team Crocodial Activity" />}

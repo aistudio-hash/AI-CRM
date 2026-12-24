@@ -11,7 +11,7 @@ import { ClientResearchPanel } from '../quotations/ClientResearchPanel';
 import { publishProposal } from '../../lib/proposalFlow';
 import { errorMessage } from '../../lib/api/client';
 import { businessAssociateApi, quotationsApi, type BaQuotationBody } from '../../lib/api/endpoints';
-import { baQuotationSource, type QuotationClient, type QuotationSource } from '../quotations/sources';
+import { baQuotationSource, companyWebQuotationSource, type QuotationClient, type QuotationSource } from '../quotations/sources';
 import { PageTitle } from '../layout/shell';
 import { Card, CardHead } from '../tasks/head/headParts';
 import { Avatar, ErrorBanner, Field, Spinner } from '../team-member/pipeline/shared';
@@ -93,14 +93,14 @@ function estimate(f: Form, catalog?: Map<string, CatalogPackage>) {
 }
 
 export const QuotationPage: React.FC<{ go: BaNavigate; initialContactId?: string; initialQuotationId?: string; negotiationFor?: string }> = ({ go, initialContactId, initialQuotationId, negotiationFor }) => {
-  const [view, setView] = useState<{ kind: 'list' } | { kind: 'edit'; id: string | null; contactId: string | null }>(
+  const [view, setView] = useState<{ kind: 'list' } | { kind: 'edit'; id: string | null; contactId: string | null; company?: boolean }>(
     initialQuotationId ? { kind: 'edit', id: initialQuotationId, contactId: null } : initialContactId ? { kind: 'edit', id: null, contactId: initialContactId } : { kind: 'list' }
   );
-  if (view.kind === 'edit') return <QuotationEditor source={baQuotationSource} id={view.id} contactId={view.contactId} onResearch={id => go('research', { contactId: id })} onClose={() => setView({ kind: 'list' })} onOpen={id => setView({ kind: 'edit', id, contactId: null })} />;
-  return <QuotationList negotiationFor={negotiationFor} onNew={() => setView({ kind: 'edit', id: null, contactId: null })} onOpen={id => setView({ kind: 'edit', id, contactId: null })} />;
+  if (view.kind === 'edit') return <QuotationEditor source={view.company ? companyWebQuotationSource : baQuotationSource} id={view.id} contactId={view.contactId} onResearch={view.company ? undefined : id => go('research', { contactId: id })} onClose={() => setView({ kind: 'list' })} onOpen={id => setView({ kind: 'edit', id, contactId: null, company: view.company })} />;
+  return <QuotationList negotiationFor={negotiationFor} onNew={() => setView({ kind: 'edit', id: null, contactId: null })} onOpen={(id, company) => setView({ kind: 'edit', id, contactId: null, company })} />;
 };
 
-const QuotationList: React.FC<{ negotiationFor?: string; onNew: () => void; onOpen: (id: string) => void }> = ({ negotiationFor, onNew, onOpen }) => {
+const QuotationList: React.FC<{ negotiationFor?: string; onNew: () => void; onOpen: (id: string, company?: boolean) => void }> = ({ negotiationFor, onNew, onOpen }) => {
   const [tab, setTab] = useState<QuotationTab>(negotiationFor ? 'negotiations' : 'all');
   const { data: negotiations, load: recount } = useNegotiations(true);
   const [all, setRows] = useState<BaQuotationRow[] | null>(null);
@@ -109,11 +109,13 @@ const QuotationList: React.FC<{ negotiationFor?: string; onNew: () => void; onOp
   const load = useCallback(() => { setError(null); businessAssociateApi.quotations().then(setRows, err => (setError(errorMessage(err)), setRows([]))); }, []);
   useEffect(load, [load]);
   const download = async (id: string) => { const m = await openFile(() => businessAssociateApi.quotationFile(id, 'download')); if (m) setError(m); };
+  // a negotiation can also be about a quotation made for a lead without a contact: that one is saved as the company's
+  const openNegotiated = (id: string) => quotationsApi.get(id).then(q => onOpen(id, !q.contactId), () => onOpen(id));
   return (
     <div className="space-y-5">
       <PageTitle title="Quotation" subtitle="Build client quotations from the price list, then share them as a personalised web proposal." actions={<button type="button" className={tcBtn.primary} onClick={onNew}><Plus className="w-4 h-4" aria-hidden="true" /> New quotation</button>} />
       <QuotationTabs tab={tab} pending={negotiations?.pending ?? 0} onSelect={setTab} />
-      {tab === 'negotiations' ? <NegotiationsPanel mine openFor={negotiationFor} onEdit={onOpen} onChanged={recount} /> : <>
+      {tab === 'negotiations' ? <NegotiationsPanel mine openFor={negotiationFor} onEdit={id => void openNegotiated(id)} onChanged={recount} /> : <>
       {error && <ErrorBanner message={error} onRetry={load} />}
       <Card>
         {rows === null ? <Spinner label="Loading quotations…" /> : rows.length === 0 && tab !== 'all' ? <EmptyState title="Nothing here yet">No quotation has this status.</EmptyState> : rows.length === 0 ? (
