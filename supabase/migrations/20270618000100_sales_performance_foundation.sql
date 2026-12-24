@@ -670,23 +670,25 @@ declare
   v_source text := case tg_table_name when 'customer_payments' then 'CUSTOMER_PAYMENT' else 'INVOICE_PAYMENT' end;
 begin
   begin
-    if new.status = 'VERIFIED' and (tg_op = 'INSERT' or old.status is distinct from 'VERIFIED') then
+    if tg_op = 'DELETE' then   -- a payment that is gone (with its customer, or a wrong entry removed by hand) was never earned
+      delete from public.sales_performance_credits x where x.payment_source = v_source and x.payment_id = old.id;
+    elsif new.status = 'VERIFIED' and (tg_op = 'INSERT' or old.status is distinct from 'VERIFIED') then
       perform private.sp_credit(v_source, new.id, 'VERIFIED', now());
     elsif tg_op = 'UPDATE' and old.status = 'VERIFIED' and new.status <> 'VERIFIED' then
       perform private.sp_credit(v_source, new.id, 'REVERSED', now());
     end if;
   exception when others then   -- the money of the company comes first: a payment is never refused because of a report
     insert into public.audit_logs (action, entity_type, entity_id, metadata)
-    values ('SP_ERROR', 'sales_performance', new.id, jsonb_build_object('job', 'CREDIT', 'error', left(sqlerrm, 300)));
+    values ('SP_ERROR', 'sales_performance', case when tg_op = 'DELETE' then old.id else new.id end, jsonb_build_object('job', 'CREDIT', 'error', left(sqlerrm, 300)));
   end;
   return null;
 end $$;
 revoke all on function private.tg_sp_payment_credit() from public, anon, authenticated;
 -- (triggers of one event run in the order of their names: these come after customer_payments_attribution and invoice_payments_attribution, which decide the department)
 drop trigger if exists sp_payment_credit on public.customer_payments;
-create trigger sp_payment_credit after insert or update of status on public.customer_payments for each row execute function private.tg_sp_payment_credit();
+create trigger sp_payment_credit after insert or delete or update of status on public.customer_payments for each row execute function private.tg_sp_payment_credit();
 drop trigger if exists sp_payment_credit on public.invoice_payments;
-create trigger sp_payment_credit after insert or update of status on public.invoice_payments for each row execute function private.tg_sp_payment_credit();
+create trigger sp_payment_credit after insert or delete or update of status on public.invoice_payments for each row execute function private.tg_sp_payment_credit();
 
 -- A payment Accounts recorded before anybody submitted the sale has no closer; the first request names them, as in the business ledger
 create or replace function private.tg_sp_request_closer()
@@ -705,7 +707,8 @@ revoke all on function private.tg_sp_request_closer() from public, anon, authent
 drop trigger if exists sp_request_closer on public.payment_requests;
 create trigger sp_request_closer after insert on public.payment_requests for each row execute function private.tg_sp_request_closer();
 
--- Fill in what is missing: the payments from before this migration, and any the trigger failed on. Nothing that is there is touched. Two statements for all the
+-- Fill in what is missing: the payments from before this migration, and any the trigger failed on. A credit whose payment no longer exists goes; nothing else that is
+-- there is touched. Two statements for all the
 -- payments, not private.sp_credit() for each (20,000 payments: 47 seconds one by one); the rules are the same and the test compares the two.
 create or replace function private.sp_credits_sync()
 returns integer language plpgsql security definer set search_path = '' as $$
@@ -713,6 +716,10 @@ declare
   n integer;
   m integer;
 begin
+  delete from public.sales_performance_credits x
+   where (x.payment_source = 'CUSTOMER_PAYMENT' and not exists (select 1 from public.customer_payments p where p.id = x.payment_id))
+      or (x.payment_source = 'INVOICE_PAYMENT' and not exists (select 1 from public.invoice_payments p where p.id = x.payment_id));
+
   with done as (
     select x.payment_source, x.payment_id, count(*) filter (where x.kind = 'VERIFIED') as v, count(*) filter (where x.kind = 'REVERSED') as r
       from public.sales_performance_credits x group by 1, 2),

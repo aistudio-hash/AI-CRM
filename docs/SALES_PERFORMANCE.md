@@ -28,6 +28,7 @@ Nothing a user can see changes, and there is no API route or screen yet. **The r
 * **Credit does not move.** A new lead owner, or a transfer of the employee, changes nothing that was recorded. The database refuses an edit of a credit; only an empty closer may be
   filled in, by the first request to Accounts.
 * **A reversal** is a negative row on the day it is reversed, for the same people. The day is the India day.
+* **A payment that is deleted** (with its customer, or by hand in the SQL editor) takes its credit with it. Accounts can only reverse a payment, never delete it.
 * **Not a sale:** add-ons, renewals and additional invoices are not recorded. A customer Support acquired is recorded with division `SUPPORT`, and will not count for Sales.
 * **Payments come first.** If a credit cannot be written, the payment is still verified and the failure is in the audit log (`SP_ERROR`). `private.sp_credits_sync()` fills it in.
 

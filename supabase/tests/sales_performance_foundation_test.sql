@@ -323,6 +323,18 @@ select test.check((select count(*) from spsame) = 4 and not exists (
                  from sales_performance_credits where customer_id in (select id from spc where k in ('B', 'E')) except select * from spsame)),
   'the repair writes exactly what the payment itself wrote', (select count(*) from spsame));
 
+-- a payment that is removed altogether (Accounts cannot do that; the owner's SQL editor can)
+insert into customer_payments (customer_id, payment_type, amount, method, status, source, recorded_by, verified_at, reference)
+  select id, 'PART', v.a, 'CASH', 'VERIFIED', 'ACCOUNTS', test.id('acc_m'), now(), v.r from spc, (values (111, 'SPF-X1'), (222, 'SPF-X2')) v(a, r) where k = 'E';
+select test.check((select sum(amount) from sales_performance_credits where customer_id = (select id from spc where k = 'E')) = 333, 'two wrong entries are credited', test.sprows('E'));
+delete from customer_payments where reference = 'SPF-X1';
+select test.check((select sum(amount) from sales_performance_credits where customer_id = (select id from spc where k = 'E')) = 222, 'removing one removes its credit', test.sprows('E'));
+set session_replication_role = replica;   -- (no trigger runs)
+delete from customer_payments where reference = 'SPF-X2';
+set session_replication_role = origin;
+select private.sp_credits_sync();
+select test.check((select sum(amount) from sales_performance_credits where customer_id = (select id from spc where k = 'E')) = 0, 'and the repair removes a credit whose payment is gone', test.sprows('E'));
+
 -- a deleted employee
 delete from auth.users where id = test.id('sp_tc');
 select test.check((select count(*) from profiles where id = test.id('sp_tc')) = 0 and (select sum(amount) from sales_performance_credits where customer_id = (select id from spc where k = 'A')) = 8000
