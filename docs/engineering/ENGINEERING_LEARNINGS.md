@@ -560,6 +560,8 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
   sent along.
 * **Trap: "today" in a test.** `now() - interval '2 hours'` is yesterday just after India's midnight; start today's rows at India's midnight plus a minute.
 * **Trap: a scheduled run with a cap per call** (300 people in the motivation run) does not reach everybody in one call on the database of the full suite, which holds more people: call it until all were seen.
+* **Trap: an `sr-only` text in a table that scrolls sideways can widen the whole page.** It is absolutely positioned, so an `overflow-x-auto` box without `relative` does not contain it. It shows only where the text is wide enough
+  (22 px on GitHub's fonts, nothing locally). Put `relative` on the box; test with wider text (`letter-spacing`).
 * **Pattern: put what was said in the dedupe key.** The new-target message keeps the number and the start in its key, so the next change can tell whether the person already knows it.
 
 ### L-42 A span inside a heading does not take the heading's font, and the first animation frame can run time backwards (verified, `ui_proposal_site.test.mjs` and screenshots)

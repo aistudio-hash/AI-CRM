@@ -203,6 +203,10 @@ try {
     const sent = calls.find(c => c.path === '/sales-motivation/demo-targets' && c.method === 'POST').body;
     check(JSON.stringify(sent) === JSON.stringify({ scopeType: 'EMPLOYEE', dailyDemos: 4, effectiveFrom: '2026-11-28', profileId: 'b1' }), `${label}: the demo target is sent for the person, from today, with only that person's id`, sent);
     await noSideways('demo targets');
+    // with wider text (another machine's fonts) the table scrolls in its own box and nothing in it widens the page
+    const wider = await page.addStyleTag({ content: '*{letter-spacing:.05em}' });
+    await noSideways('demo targets, wider text');
+    await wider.evaluate(el => el.remove());
     await dt.locator('select').first().selectOption('TEAM');
     await dt.locator('select').nth(1).selectOption('tm1');
     await dt.getByLabel('Demos a day').fill('99');

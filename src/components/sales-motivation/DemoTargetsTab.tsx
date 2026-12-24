@@ -81,7 +81,7 @@ export const DemoTargetsTab: React.FC = () => {
         </div>
       )}
       {data.items.length === 0 ? <p className="text-sm text-slate-500 rounded-2xl border border-dashed border-slate-200 p-4 text-center">No demo targets are set yet.</p> : (
-        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+        <div className="relative overflow-x-auto rounded-2xl border border-slate-200 bg-white">
           <table className="min-w-full text-xs">
             <thead className="bg-slate-50 text-slate-500"><tr><th className="text-left p-2">Applies to</th><th className="text-right p-2">Demos a day</th><th className="text-left p-2">From</th>
               <th className="text-left p-2">To</th><th className="text-left p-2">Set by</th><th className="text-left p-2">Note</th><th className="p-2"><span className="sr-only">Actions</span></th></tr></thead>
