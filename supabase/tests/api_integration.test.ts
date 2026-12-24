@@ -20397,6 +20397,43 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(q.status === 403 && (await db.query(`select count(*)::int n from public.customers where phone = '9777100010'`)).rows[0].n === 0, 'lead sheet: a disconnected sheet cannot send anything', q);
 }
 
+// --- The 11-stage Sales pipeline (docs/LEAD_SALES_STAGE.md, migration 20270617000100) ---
+{
+  let q: any = await api('a', 'POST', '/pipeline/leads', { name: 'Stage API Lead', company: 'Stage API Co', phone: '+91 97214 00001', leadSource: 'Referral', services: ['AI_CALLING'] });
+  const leadId = q.json.data?.id as string;
+  check(q.status === 201 && !!leadId, 'sales stage: a lead is created', q);
+  q = await api('a', 'GET', `/pipeline/leads/${leadId}/stage`);
+  check(q.status === 200 && q.json.data.stage === 'NEW' && q.json.data.canChange === true && q.json.data.history.length === 0, 'sales stage: a new lead is NEW and the owner may move it', q);
+  q = await api('a', 'POST', `/pipeline/leads/${leadId}/stage`, { stage: 'WON' });
+  check(q.status === 422, 'sales stage: WON cannot be set by hand (422)', q);
+  q = await api('a', 'POST', `/pipeline/leads/${leadId}/stage`, { stage: 'LOST' });
+  check(q.status === 422, 'sales stage: LOST needs a reason (422)', q);
+  q = await api('a', 'POST', `/pipeline/leads/${leadId}/stage`, { stage: 'CONTACTED', ownerId: memberA });
+  check(q.status === 422, 'sales stage: an owner id in the request is refused, not trusted', q);
+  q = await api('a', 'POST', `/pipeline/leads/${leadId}/stage`, { stage: 'PITCH_IN_PROGRESS', reason: 'Sent the AI Calling pitch' });
+  check(q.status === 200 && q.json.data.stage === 'PITCH_IN_PROGRESS' && q.json.data.history.length === 1 && q.json.data.history[0].source === 'MANUAL' && q.json.data.history[0].reason === 'Sent the AI Calling pitch', 'sales stage: a move is saved with its history', q);
+  const row = (await db.query(`select lead_status, sales_stage from public.customers where id = $1`, [leadId])).rows[0];
+  check(row.lead_status === 'CONTACTED' && row.sales_stage === 'PITCH_IN_PROGRESS', 'sales stage: the existing lead status follows (CONTACTED)', row);
+  q = await api('a', 'PATCH', `/pipeline/leads/${leadId}`, { leadStatus: 'INTERESTED' });
+  q = await api('a', 'GET', `/pipeline/leads/${leadId}/stage`);
+  check(q.status === 200 && q.json.data.stage === 'PITCH_IN_PROGRESS', 'sales stage: the existing status change keeps a stage that still fits', q);
+  q = await api('a', 'POST', `/pipeline/leads/${leadId}/stage`, { stage: 'LOST', reason: 'Chose a competitor' });
+  check(q.status === 200 && q.json.data.stage === 'LOST' && q.json.data.lossReason === 'Chose a competitor', 'sales stage: LOST with a reason', q);
+  check((await db.query(`select lifecycle_stage from public.customers where id = $1`, [leadId])).rows[0].lifecycle_stage === 'LOST', 'sales stage: the lead is Lost');
+  q = await api('a', 'POST', `/pipeline/leads/${leadId}/stage`, { stage: 'CONTACTED', reason: 'Customer came back' });
+  check(q.status === 200 && q.json.data.stage === 'CONTACTED' && q.json.data.lossReason === null, 'sales stage: a lost lead is reopened', q);
+  for (const who of ['sm', 'accm']) {
+    q = await api(who, 'GET', `/pipeline/leads/${leadId}/stage`);
+    check(q.status === 404, `sales stage: ${who} (not in the lead's scope) cannot read it (404)`, q);
+    q = await api(who, 'POST', `/pipeline/leads/${leadId}/stage`, { stage: 'INTERESTED' });
+    check(q.status === 404, `sales stage: ${who} cannot move it (404)`, q);
+  }
+  q = await api(null, 'GET', `/pipeline/leads/${leadId}/stage`);
+  check(q.status === 401, 'sales stage: nobody signed out can read it (401)', q);
+  q = await api('a', 'GET', '/pipeline/leads/not-an-id/stage');
+  check(q.status === 422 || q.status === 400, 'sales stage: a bad id is refused', q);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

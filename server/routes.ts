@@ -43,6 +43,7 @@ import {
   supportAllocationController as supportAllocation,
   employeeTransferController as employeeTransfer,
   leadTagsController as leadTags,
+  leadStageController as leadStage,
   searchController as search,
   workReportsController as workReports,
   previousReportsController as previousReports,
@@ -242,6 +243,9 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/lead-tags', handler: leadTags.save, options: S },
   { method: 'POST', path: '/lead-tags/:id/retire', handler: leadTags.retire, options: S },
   { method: 'POST', path: '/pipeline/leads/:id/tag', handler: leadTags.setOnLead, options: S },
+  // The 11-stage Sales pipeline (20270617000100): read the stage and its history; move a lead (the database checks who may; WON is never set by hand)
+  { method: 'GET', path: '/pipeline/leads/:id/stage', handler: leadStage.get },
+  { method: 'POST', path: '/pipeline/leads/:id/stage', handler: leadStage.set, options: S },
   { method: 'POST', path: '/pipeline/customers/:id/ai-website-onboarding', handler: pipeline.saveAiWebsiteOnboarding },
   // Upload Leads: preview, then start / send the rows in chunks / finish; history and the rows that were not created
   { method: 'POST', path: '/lead-uploads/check', handler: leadUploads.check },

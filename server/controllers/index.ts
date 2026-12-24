@@ -202,6 +202,12 @@ export const leadTagsController = {
   setOnLead: (async ctx => ok(await svc(ctx).leadTags.setOnLead(ctx.params.id, ctx.req.body))) as Handler
 };
 
+// Sales pipeline stage of a lead (20270617000100)
+export const leadStageController = {
+  get: (async ctx => ok(await svc(ctx).leadStage.get(ctx.params.id))) as Handler,
+  set: (async ctx => ok(await svc(ctx).leadStage.set(ctx.params.id, ctx.req.body))) as Handler
+};
+
 export const crocodialController = {
   overview: (async ctx => ok(await svc(ctx).crocodial.overview())) as Handler,
   rolloutSet: (async ctx => ok(await svc(ctx).crocodial.rolloutSet(ctx.req.body))) as Handler,

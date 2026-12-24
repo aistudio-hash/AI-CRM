@@ -9,6 +9,7 @@ import { fmtDate, fmtDateTime, MoneyTiles, PaymentHistory, PaymentStatusBadge, W
 import { ErrorBanner, Loading, Modal } from '../../support-member/SupportParts';
 import { ActivityCard } from './LeadForms';
 import { LeadWhatsAppStatus } from '../../leads/LeadWhatsApp';
+import { LeadStageCard } from '../../leads/LeadStageCard';
 import { CrocodialLeadActivityCard } from '../../crocodial/CrocodialLeadActivityCard';
 import { ServiceChips, useServiceCatalog } from './shared';
 
@@ -36,6 +37,7 @@ export const CustomerQuickView: React.FC<{ id: string; title?: string; onClose: 
             <PaymentStatusBadge status={c.paymentStatus} />
             <WorkflowBadge workflow={c.paymentWorkflow} />
           </div>
+          {c.lifecycleStage !== 'CUSTOMER' && <LeadStageCard leadId={id} />}
           <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
             {(
               [
