@@ -403,7 +403,7 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
           {contact && (
             <dl className="grid grid-cols-2 gap-3 text-sm">
               <div><dt className="text-xs font-medium text-slate-500">Company</dt><dd>{contact.company || '-'}</dd></div>
-              <div><dt className="text-xs font-medium text-slate-500">Contact</dt><dd>{contact.phone || '-'}{contact.email ? ` · ${contact.email}` : ''}</dd></div>
+              <div className="min-w-0"><dt className="text-xs font-medium text-slate-500">Contact</dt><dd className="[overflow-wrap:anywhere]">{contact.phone || '-'}{contact.email ? ` · ${contact.email}` : ''}</dd></div>
               {contact.context ? contact.context.map(r => (
                 <div key={r.label} className="col-span-2 sm:col-span-1"><dt className="text-xs font-medium text-slate-500">{r.label}</dt>
                   <dd className="break-words">{r.href ? <a href={r.href} target="_blank" rel="noopener noreferrer" className="text-blue-700 underline">{r.value}</a> : r.value}</dd></div>
