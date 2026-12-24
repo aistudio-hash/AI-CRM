@@ -20710,8 +20710,11 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(q.status===200,'test instructions: HR saves a question set with instructions for the candidate',q);
   const setId=(await db.query(`select id from career_tests where title='Instructions API set' order by created_at desc limit 1`)).rows[0].id;
   check((await api('career1','POST','/recruiter/question-bank',{title:'x',durationMinutes:10,passPercent:50,questions:[{prompt:'a',options:['b','c'],correct:0}]})).status===401,'test instructions: a candidate cannot write question sets');
-  // candidate one applies to the job of the voice test block (candidate two is the other candidate here)
-  const job=(await db.query(`select id from career_postings where title='Voice Test Telecaller'`)).rows[0].id;
+  // candidate one applies to a job of its own (candidate two is the other candidate here)
+  const pos=(await db.query(`insert into hr_positions(title,is_open) values ('Instructions Position',true) returning id`)).rows[0].id;
+  q=await api('hr','POST','/hr/recruitment/careers/postings',{position_id:pos,title:'Instructions Telecaller',description:'A telecalling opportunity for the test instructions integration test.',location:'Navi Mumbai',employment_type:'FULL_TIME',published:true,closes_at:null});
+  check(q.status===200,'test instructions: HR publishes a job',q);
+  const job=q.json.data.find((j:{title:string})=>j.title==='Instructions Telecaller').id;
   q=await api('career1','GET','/candidate/resumes');
   const resume=q.json.data[0].id;
   q=await api('career1','POST','/candidate/applications',{posting_id:job,resume_id:resume});
