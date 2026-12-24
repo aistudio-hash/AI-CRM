@@ -20024,6 +20024,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await api('sa', 'POST', '/sales-automation/integrations', { name: 'Slow lane', departmentIds: [wab.id], rateLimitPerMinute: 10 });
   const slow: string = r.json.data.key;
   const codes: number[] = [];
+  // the limit counts per clock minute: a burst that crosses one starts again from zero, so start it early in a minute
+  if (new Date().getSeconds() > 40) await new Promise(rs => setTimeout(rs, (61 - new Date().getSeconds()) * 1000));
   for (let i = 0; i < 13; i++) codes.push((await sak(slow, '/departments')).status);
   const limited = await sak(slow, '/departments');
   check(codes.slice(0, 10).every(c => c === 200) && limited.status === 429 && !!limited.headers.get('retry-after') && limited.json.error.code === 'RATE_LIMITED', 'sales automation API: an integration\'s own request limit holds (429 with Retry-After)', { codes, limited: limited.status });
@@ -20530,6 +20532,58 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 
   await db.query(`delete from public.customers where name like 'SPR Api %'`);
 }
+// ---------------------------------------------------------------------------
+// Change role / team: the Sales job role of a Team Lead or Department Head (migration 20270615000100)
+// ---------------------------------------------------------------------------
+{
+  const add = async (key: string, role: string, teamId: string) => {
+    const made = await api('sa', 'POST', '/users', { email: `jobrole.${key}@amuwa.com`, fullName: `Job Role ${key}`, password: 'Sup3rSecret!', role, teamId });
+    check(made.status === 201, `job role API: a ${key} to work with`, made);
+    return made.json.data.id as string;
+  };
+  const lead = await add('lead', 'TEAM_HEAD', sales.id);
+  const supportLead = await add('support.lead', 'TEAM_HEAD', support.id);
+  const member = await add('member', 'TEAM_MEMBER', sales.id);
+  const listed = async (id: string) => ((await api('sa', 'GET', '/users?pageSize=100&search=jobrole.')).json.data.items as { id: string; jobRole?: string | null }[]).find(u => u.id === id);
+  check((await listed(lead))?.jobRole === null && (await listed(member))?.jobRole === null, 'job role API: the staff list has the job role; nobody new has one');
+
+  r = await api('sa', 'POST', `/users/${lead}/job-role`, { role: 'BUSINESS_ASSOCIATE' });
+  check(r.status === 200 && r.json.data.id === lead && r.json.data.jobRole === 'BUSINESS_ASSOCIATE' && r.json.data.changed === true, 'job role API: the Managing Director makes a Sales Team Lead a Business Associate', r);
+  check((await listed(lead))?.jobRole === 'BUSINESS_ASSOCIATE', 'job role API: and the staff list shows it');
+  r = await api('sa', 'POST', `/users/${lead}/job-role`, { role: 'BUSINESS_ASSOCIATE' });
+  check(r.status === 200 && r.json.data.changed === false, 'job role API: a second click changes nothing', r);
+  const audits = (await db.query(`select actor_id, metadata from audit_logs where action = 'SALES_SUB_ROLE_SET' and entity_id = $1`, [lead])).rows;
+  check(audits.length === 1 && audits[0].actor_id === sa.id && audits[0].metadata.jobRole === 'BUSINESS_ASSOCIATE' && audits[0].metadata.previousJobRole === null, 'job role API: one audit record, with who and the job role before and after', audits);
+  check(Number((await db.query(`select count(*) from notifications where recipient_id = $1 and type = 'USER_JOB_ROLE_CHANGED'`, [lead])).rows[0].count) === 1, 'job role API: the person is told once');
+
+  for (const [who, status, label] of [['dh', 403, 'not a Department Head, even of that department'], ['a', 403, 'nor a Team Member'], [null, 401, 'nor a signed-out caller']] as const) {
+    r = await api(who, 'POST', `/users/${lead}/job-role`, { role: 'TELECALLER' });
+    check(r.status === status, `job role API: ${label}`, r);
+  }
+  for (const [id, body, words, label] of [
+    [member, { role: 'TELECALLER' }, /Sales role/, 'a Team Member has a Sales role instead'],
+    [supportLead, { role: 'TELECALLER' }, /Only Sales people/, 'a Support Team Lead has none'],
+    [lead, { role: 'INFLUENCER' }, /Choose Business Associate/, 'only the three job roles'],
+    [lead, {}, /./, 'an empty request changes nothing']
+  ] as const) {
+    r = await api('sa', 'POST', `/users/${id}/job-role`, body);
+    check(r.status === 422 && words.test(r.json.error.message), `job role API: ${label}`, r);
+  }
+  check((await listed(lead))?.jobRole === 'BUSINESS_ASSOCIATE', 'job role API: none of the refusals changed it');
+  r = await api('sa', 'POST', `/users/${lead}/job-role`, { role: null, note: ' Left the Sales team ' });
+  check(r.status === 200 && r.json.data.changed === true && (await listed(lead))?.jobRole === null, 'job role API: back to "Not assigned"', r);
+  const notes = (await db.query(`select metadata ->> 'note' as note from audit_logs where action = 'SALES_SUB_ROLE_SET' and entity_id = $1 order by created_at`, [lead])).rows;
+  check(notes.length === 2 && notes[0].note === null && notes[1].note === 'Left the Sales team', 'job role API: the note is in the audit record', notes);
+
+  // Make Team Lead (another screen and another database function than Change role / team) keeps it too
+  r = await api('sa', 'POST', `/users/${member}/sales-sub-role`, { role: 'BUSINESS_ASSOCIATE' });
+  check(r.status === 200 && r.json.data.salesSubRole === 'BUSINESS_ASSOCIATE', 'job role API: a Business Associate', r);
+  r = await api('dh', 'PATCH', `/users/${member}`, { role: 'TEAM_HEAD', teamId: sales.id });
+  check(r.status === 200 && r.json.data.role === 'TEAM_HEAD' && (await listed(member))?.jobRole === 'BUSINESS_ASSOCIATE', 'job role API: made Team Lead, still a Business Associate', r);
+  r = await api('sa', 'GET', `/users/department-heads?departmentId=${wab.id}`);
+  check(r.status === 200 && r.json.data.length > 0 && r.json.data.every((h: { profile: { jobRole?: string | null } }) => h.profile.jobRole === null), 'job role API: the Department Heads of a department come with their job role (none here)', r);
+}
+
 
 // Recommended services the Business Associate prices (20270602000100): a session, a valid body, and a proposal the caller may see
 {

@@ -33,6 +33,10 @@ The other Sales roles are unchanged: **Telecaller** (own dashboard), **Sales Tea
 
 Super Admin / the people allowed to manage staff: *Staff Management* → the employee's *Sales role* dropdown → *Business Associate* (or *Sales Executive* to remove the role). The change takes effect on their next page load.
 
+The Managing Director and a CEO can also choose it in **Change role / team** → *Job role*, together with a new position or team. There a **Team Lead** or
+**Department Head** of Sales can be a Business Associate too: for them it decides only what HR's reports list them as, and they receive no demos or
+hand-overs (`SALES_TEAM_JOB_ROLES.md`).
+
 ## Tests
 
 `supabase/tests/sales_dashboard_routing.test.ts` (27 checks: both roles open the same dashboard, the labels, "Sales Executive is not a stored role"), `ui_designstudio_roles.test.mjs`

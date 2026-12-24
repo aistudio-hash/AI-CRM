@@ -89,6 +89,7 @@ const TYPE_LABELS: Record<string, string> = {
   USER_REVOKED: 'Account update',
   USER_REINSTATED: 'Account update',
   ROLE_CHANGED: 'Account update',
+  USER_JOB_ROLE_CHANGED: 'Account update',
   CUSTOMER_CREATED: 'Customer activity',
   CUSTOMER_UPDATED: 'Customer activity',
   CUSTOMER_ASSIGNED: 'Customer activity',
