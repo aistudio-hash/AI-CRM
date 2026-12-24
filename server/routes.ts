@@ -1160,11 +1160,6 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/recruiter/decisions', handler: recruiter.decisions },
   { method: 'GET', path: '/recruiter/reports', handler: recruiter.reports },
   { method: 'GET', path: '/recruiter/resumes/:id/url', handler: career.recruiterFileUrl },
-  // voice test for telecalling: HR asks, listens and records the result (the database decides who may)
-  { method: 'GET', path: '/recruiter/applications/:id/voice-tests', handler: career.recruiterVoiceTests },
-  { method: 'POST', path: '/recruiter/applications/:id/voice-tests', handler: career.requestVoiceTest, options: S },
-  { method: 'POST', path: '/recruiter/voice-tests/:id/review', handler: career.reviewVoiceTest, options: S },
-  { method: 'GET', path: '/recruiter/voice-tests/:id/url', handler: career.voiceTestAudioUrl },
   // technical delivery records of the candidate decision e-mails: Super Admin only, no screen
   { method: 'GET', path: '/recruitment-emails', handler: recruiter.emailRecords },
   { method: 'POST', path: '/recruitment-emails/:id/requeue', handler: recruiter.emailRequeue, options: S },
