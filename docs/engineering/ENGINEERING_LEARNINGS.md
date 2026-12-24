@@ -587,3 +587,9 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
   A Meet link that came late, or a webhook that answered 503 ("try again in 10 minutes"), therefore waited until the next morning, often after
   the demo. The document said a 5-minute run sent it; the 5-minute route ran reminders only.
 * **Rule:** a retry delay in minutes needs a run every few minutes. `/internal/attendance/reminders` now retries the Google sync and the demo messages.
+
+### L-45 A SQL function called once per row from plpgsql is planned again every time (verified, 24 Dec 2026)
+* **Trap:** `private.sp_payment_facts` takes 0.07 ms per payment inside one statement and about 1 ms when a plpgsql loop calls it: a `language sql` function keeps its plan only for
+  the statement that calls it. A backfill of 20,000 payments took 47 s in a loop and 3 s as two `insert ... select`.
+* **Rule:** write a backfill as one statement over all rows (`cross join lateral`), and keep the per-row function for the trigger. Test that both write the same rows.
+* **Trap:** `case when ... then` inside a plpgsql `if ... then` needs brackets: the first `then` ends the condition.

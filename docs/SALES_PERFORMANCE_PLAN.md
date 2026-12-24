@@ -1,7 +1,7 @@
 # Sales performance evaluation: plan
 
-Status: **proposal, waiting for the owner's approval. Nothing here is built.** Written 24 Dec 2026.
-Marks: **decision** (the owner chose it), **proposal** (needs approval with this plan), **verified** (read in the code or the latest migration).
+Status: **approved by the owner on 24 Dec 2026.** Stage 1 is built ([SALES_PERFORMANCE.md](SALES_PERFORMANCE.md)); stages 2 to 7 are not.
+Marks: **decision** (the owner chose it), **proposal** (approved with this plan), **verified** (read in the code or the latest migration).
 
 ## 1. What the owner decided (decision, 24 Dec 2026)
 
@@ -100,7 +100,7 @@ Heads, Influencers and Visit Sales are not scored.
 | --- | --- |
 | `sales_motivation_targets`: optional weekly value and department, and the metrics leads contacted and leads pitched | One place for targets. A department target wins over the role's. Existing rows keep their meaning. |
 | `sales_performance_policies` | Weights and rating limits, with dates and history |
-| `sales_performance_credits` | One row per payment and credited person, one negative row per reversal, unique keys, append-only |
+| `sales_performance_credits` | One row per payment with both credited people, one negative row per reversal, unique keys, append-only |
 | `lead_owner_history` | Assigned leads per period after a transfer |
 | `sales_performance_reports` | Stored daily, weekly and monthly reports with versions |
 
