@@ -17,6 +17,11 @@ Management, attendance, notifications and mobile-first UI upgrade (Tasks 01-08).
 changed, and nothing existing was removed. It is therefore a **minor** release.
 
 ### Added
+* **Sales performance evaluation, stage 2: the calculation** (docs/SALES_PERFORMANCE.md). Migration `20270619000100_sales_performance_score.sql` (database only, read functions): the figures, targets, score out of
+  100 and rating of a Sales employee for a day, a week, a month or a range, and the list for managers with totals that count a sale once. No screen yet. Needs migration `20270618000100` first.
+* **Sales performance evaluation, stage 1: foundation** (docs/SALES_PERFORMANCE.md, plan in docs/SALES_PERFORMANCE_PLAN.md). Migration `20270618000100_sales_performance_foundation.sql` (database only):
+  weekly and department targets, weights and rating limits with history, a ledger of verified and reversed sale payments with the closer and the Telecaller, and the history of lead owners. Nothing
+  a user can see changes. Needs migration `20270617000100` first.
 * **Job role in "Change role / team"** (docs/SALES_TEAM_JOB_ROLES.md). The Managing Director, and a CEO for their departments, chooses what a person works as next to the position: Business Associate, Telecaller or Sales Executive for Sales Team Members, Team Leads and Department Heads, the heads of International and Reseller included (Team Members also Influencer, Visit Sales, Business Partner), Technical Consultant or Meta Verifier for Support Team Members (moved from the *New role* list). A promotion keeps the job role, the staff list shows it, and HR's Employee Performance report of a department also lists the Department Heads who have one. For Team Leads and Department Heads it changes no permission or dashboard. New: `POST /users/:id/job-role`. Migration `20270615000100_job_role_choice.sql`.
 * **Sales Motivation, stage 7: demo targets for Business Associates, a morning message and a new-target message** (docs/SALES_MOTIVATION.md). Migration `20270617000100_sales_demo_targets.sql`: a daily demo
   target for a department, a team or one Business Associate (set by whoever sets the call targets, "Demo targets" tab of Telecaller Performance), progress notices that follow it, "Good morning! Today's target

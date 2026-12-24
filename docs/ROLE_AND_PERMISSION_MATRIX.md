@@ -233,6 +233,16 @@ Read only, through `sales_pipeline_report`; the lead reports use the same row so
 | CEO-wise pipeline | yes | no (`restricted`) | no | no | no |
 | Google Sheets import history | every import | own department's imports | no (`restricted`) | no (`restricted`) | no |
 
+### Sales performance settings (migration 20270618000100, docs/SALES_PERFORMANCE.md)
+
+| Action | Managing Director | Everybody else (CEO, Department Head, Team Lead, HR, Accounts, employees) |
+| --- | --- | --- |
+| See and change the weights, the rating limits and the role and department targets | yes | no (`FORBIDDEN`) |
+| Read or write a payment credit or a lead's owner history directly | no (no grant) | no (no grant) |
+
+Reading the score (migration 20270619000100): an employee their own; a Team Lead their people; a Department Head the department; a CEO the departments they manage; HR and the Managing Director
+everybody; Accounts, Support and the rest nobody else (`NOT_FOUND`, the same answer as for a person who does not exist).
+
 ### Sales Motivation settings (migration 20270608000100, docs/SALES_MOTIVATION.md)
 
 Stage 1 has no screen: only database functions. Points and notices are written by the server only.
