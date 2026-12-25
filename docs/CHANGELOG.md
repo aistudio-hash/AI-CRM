@@ -17,6 +17,9 @@ Management, attendance, notifications and mobile-first UI upgrade (Tasks 01-08).
 changed, and nothing existing was removed. It is therefore a **minor** release.
 
 ### Added
+* **Sales performance evaluation, stage 4: stored reports, history and corrections** (docs/SALES_PERFORMANCE.md). Migration `20270620000100_sales_performance_reports.sql` (needs `20270619000100` first): the
+  5-minute run stores everybody's report for each day, week and month that is over; a stored report is never edited, only corrected by the Managing Director as a new version with a reason. A sale that Accounts
+  moves between Sales and Support now moves its credit too. No screen yet, and nobody is messaged.
 * **Sales performance evaluation, stage 3: the settings screen** (docs/SALES_PERFORMANCE.md). No migration. The Managing Director sets the targets per Sales role and department (day, week, month), the six weights,
   the rating limits and the least points for a rating, sees how many of the 100 points can count, and the history (Super Admin, Management, Automations, Sales performance). Needs migration `20270618000100`.
 * **Sales performance evaluation, stage 2: the calculation** (docs/SALES_PERFORMANCE.md). Migration `20270619000100_sales_performance_score.sql` (database only, read functions): the figures, targets, score out of

@@ -53,7 +53,7 @@ An upload of 2,000 leads: 2.1 to 2.4 s without the trigger, 2.1 to 2.2 s with it
 
 ### Known limits
 
-* If Accounts later moves a sale between Sales and Support (revenue attribution), a credit that is already recorded keeps its division. Stage 4 brings the correction.
+* If Accounts later moves a sale between Sales and Support (revenue attribution), a credit that is already recorded keeps its division until the stage 4 migration is run; from then on it moves along.
 * A field Sales Executive who found a lead that a Business Associate closed gets no sale credit: the owner's decision names the closer and the Telecaller.
 * Not run: the live or the testing database.
 
@@ -109,7 +109,7 @@ HR and the Managing Director everybody. Anybody else gets "not found", also for 
 
 ### Known limits
 
-* Interested, not interested and the agreed amounts are read as they are now: until stage 4 stores reports, those side figures of an old month can still change. The score does not use them.
+* Interested, not interested and the agreed amounts are read as they are now: in a period without a stored report (stage 4), those side figures can still change. The score does not use them.
 * An event recorded late, and an approved leave or a lead contacted entered later, changes an earlier period for the same reason.
 * A payment recorded before stage 1 has the team and Telecaller of the day the stage 1 migration was run (see "What the migration fills in").
 * Not run: the live or the testing database. The Crocodial figures were tested with made-up calls.
@@ -140,3 +140,62 @@ Team Lead, an employee, a Support member and a Technical Consultant; `api_integr
 * **Known limit:** the "points that can count" line looks at the targets of this screen. It cannot see a demo target set for one team or person, and counts a Telecaller's lead contact as if a call
   target exists.
 * Two metrics of the motivation system (successful calls, qualified leads) are not part of the score and stay in the Sales motivation settings.
+
+## Stage 4: stored reports, history and corrections (migration `20270620000100_sales_performance_reports.sql`, database and the 5-minute run)
+
+Nothing a user can see changes yet: the screens are stages 5 and 6. It needs `20270619000100` first, is safe to run twice, and **the first reports are of the day it is run**
+(the week and the month that day belongs to are stored whole when they are over). No message is sent to anybody, and it does not depend on the Sales motivation switch.
+
+### When a report is stored
+
+The 5-minute scheduled run (`server/automations/salesPerformance.ts`, called in `/internal/attendance/reminders`) calls `sales_performance_reports_run`, service role only:
+
+| Report | Stored | For |
+| --- | --- | --- |
+| Day | the next morning from 6:00 (India) | every working day; a Sunday or office holiday has none |
+| Week, Monday to Sunday | Monday from 6:00 | everybody with a scored Sales role at that moment |
+| Month | the 1st from 6:00 | the same |
+
+* 6:00, not midnight (**decision**): the calls of the evening are still being synchronised at midnight.
+* At most 40 people a call, no new period after 2 seconds, at most 5 calls or about 6 seconds a run. What is left is done 5 minutes later. If the scheduled run was down, everything since is caught up,
+  the oldest first (**verified**).
+* One report per person and period, whatever runs twice (unique key, and one run at a time).
+* If one person's report cannot be calculated, the others are stored; the person is noted in `sales_performance_runs.failed` and in the audit log (`SP_ERROR`) and not tried again.
+  Reading that person's period then calculates it.
+
+### What is stored, and what can change it
+
+`sales_performance_reports`: the figures, each category with its target, weight and points, the weights and rating limits, the score, and the role, department and team **with their names of that time**.
+New targets, new weights, a renamed department, a transfer, a promotion or somebody leaving change no stored report (**verified**). The table refuses every edit, also from the database's own functions;
+nobody has a grant on it.
+
+**Correction** (`sales_performance_report_correct`, Managing Director only): the report is calculated again from what the CRM knows now, for example after a leave that was approved late, with the targets and
+weights that were in force in the period. It needs a reason, can be previewed, and makes a new version; the old one stays readable. Nobody can type in a figure or a score. Refused when nothing would
+change, and when the person has another role, department or team by now or has left (**known limit**: the calculation reads those as they are today, so the result would be wrong). Audit: `SP_REPORT_CORRECTED`.
+
+**A sale that Accounts moves between Sales and Support** (`set_order_attribution`) now moves its credit at once, so open periods and totals are right. A report that is already stored keeps the sale until it is
+corrected. A payment that is reversed is deducted in the month of the reversal (the owner's decision), so it needs no correction.
+
+### Reading
+
+| Function | Answers |
+| --- | --- |
+| `sales_performance_get` | as in stage 2; a stored period is answered from the report, with `report` (id, version, correction). A range of one's own choice is always calculated |
+| `sales_performance_list` | as in stage 2; `stored` says that the period is answered from its reports, `failed` how many are missing. Departments, teams and roles are those of that time |
+| `sales_performance_history` | a person's stored days, weeks or months, the newest first |
+| `sales_performance_report_get` | one report, also an old version, with the list of versions |
+
+Who sees what is the rule of stage 2, and in addition: whoever may see the department a report was made in may read that report after the person has moved, but nothing from after the move. A Team Lead sees
+the earlier reports of the people they lead today. There is no API route yet; stages 5 and 6 add them with their screens.
+
+### Performance (measured on a scratch database, not the live one)
+
+A run with nothing to do: 1 ms. With 7 scored people and 300,000 calls, one period takes about 0.3 to 0.8 s; the time limit kept every catch-up call at 1.7 to 2.4 s.
+
+### Known limits
+
+* The totals of a list (conversions, revenue) come from the payment credits, not from the stored reports, so that a sale is counted once. After a sale is moved to Support they differ from the
+  stored reports of that period until those are corrected.
+* Somebody who left, or lost the Sales role, before a week or month was over has their daily reports, but none for that week or month.
+* Running an older sales performance migration again afterwards brings back its older functions: run this one again after it.
+* Not run: the live or the testing database.
