@@ -75,6 +75,13 @@ const NONE = { summary: null, requirements: null, discussion: null, actionItems:
   const g = demosByDay([demo(2, { heldAt: '2026-12-23T13:00:00Z' }), demo(1), demo(1), demo(3, { leadId: 'l1', heldAt: '2026-12-23T14:00:00Z' }), demo(4, { day: '2026-12-22' })]);
   check(g.map(d => d.day).join() === '2026-12-23,2026-12-22' && g[0].clients.map(c => `${c.name}:${c.demos.length}`).join() === 'Business 1:2,Business 2:1', 'date by date, latest first; client by client in the order met; each demo once', g);
   check(demosByDay([late])[0].day === '2026-12-23', '00:30 in India belongs to the Indian day');
+  // HR: within a day the longest meeting first (29, 5, 2 minutes), one with no recorded length last; the days stay latest first
+  const len = demosByDay([demo(11, { businessName: 'The Courtyard Cafe', durationSeconds: 120, heldAt: '2026-12-23T09:00:00Z' }), demo(12, { businessName: 'Unknown Length', durationSeconds: null, heldAt: '2026-12-23T08:00:00Z' }),
+    demo(13, { businessName: 'Mayuri Jewellers', durationSeconds: 1740, heldAt: '2026-12-23T13:00:00Z' }), demo(14, { businessName: 'Bella Crosta Cafe', durationSeconds: 300, heldAt: '2026-12-23T10:00:00Z' }),
+    demo(15, { businessName: 'Old Day', durationSeconds: 9000, day: '2026-12-22' })], { order: 'duration' });
+  check(len.map(d => d.day).join() === '2026-12-23,2026-12-22' && len[0].clients.map(c => c.name).join() === 'Mayuri Jewellers,Bella Crosta Cafe,The Courtyard Cafe,Unknown Length', 'HR: longest meeting first within each day, dates kept', len[0].clients.map(c => c.name));
+  const two = demosByDay([demo(16, { leadId: 'same', durationSeconds: 60, heldAt: '2026-12-23T08:00:00Z' }), demo(17, { leadId: 'same', durationSeconds: 900, heldAt: '2026-12-23T09:00:00Z' })], { order: 'duration' });
+  check(two[0].clients[0].demos.map(d => d.demoId).join() === 'd17,d16', 'HR: a client\'s two demos, the longer first');
 }
 
 // ---- the PDFs ----------------------------------------------------------------------------------------------------------------------------------------
@@ -101,6 +108,14 @@ const reports = (o: Partial<BaDemoReports> = {}): BaDemoReports => ({ from: '202
   check(groupedReport(reports(), 'TEAM').sections[0].figures?.demosConducted === 4 && groupedReport(reports(), 'DATE').sections[0].figures?.durationSeconds === 3480, 'each part has its own two totals');
   const one = groupedReport(reports({ associates: [reports().associates[0]] }), 'ASSOCIATE');
   check(one.fileName === 'Demo-Report-Bina-Associate-2026-12-22-to-2026-12-23.pdf' && one.sections[0].heading === '23 Dec 2026' && one.facts[0][1] === 'Bina Associate', 'one Business Associate: their individual report, date by date', one.fileName);
+  {
+    const r = reports({ items: [demo(21, { durationSeconds: 120 }), demo(22, { durationSeconds: 1740 }), demo(23, { durationSeconds: 300 }), demo(24, { durationSeconds: 9000, day: '2026-12-22' })] });
+    for (const g of DEMO_REPORT_GROUPS) {
+      const order = groupedReport(r, g).sections.flatMap(s => s.demos).filter(d => d.businessAssociate?.id === 'b1').map(d => d.demoId).join();
+      check(g === 'CLIENT' || order === 'd22,d23,d21,d24', `${g} PDF: the latest day first, the longest meeting first within it`, order);
+    }
+    check(groupedReport(r, 'DATE').sections[0].demos.map(d => d.durationSeconds).join() === '1740,300,120', 'the Date PDF lists 29, 5 and 2 minutes in that order');
+  }
   check(groupedReport(reports({ total: 900 }), 'DATE').note!.startsWith('Only the latest 5 of 900'), 'a PDF that leaves demos out says so');
   const long = Array.from({ length: 1500 }, (_, i) => `word${i}`).join(' ');
   const own: BaDemoReport = { reportId: null, from: '2026-12-23', to: '2026-12-23', status: null, submittedAt: null, reviewComment: null, associate: { id: 'b1', name: 'QA Business Associate' }, asSent: false, summary: figures, demos: [demo(1, { discussion: long }), demo(2, { ...NONE, summary: 'ग्राहक' }), MISSED] };

@@ -1,15 +1,15 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, ExternalLink, FileDown, Pencil } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ExternalLink, FileDown, Pencil, X } from 'lucide-react';
 import type { BaDemoFigures, BaDemoReport, CrocReportFile, ReportDemo } from '../../../shared/contracts';
 import { conductedOnly, demoState, figuresOf, hasNotes, minutesText, reportFigures } from '../../../shared/baDemoReport';
-import { allPoints, demosByDay, mainPoints, noteSections, sameWords, type NotePoint } from '../../../shared/demoNotesView';
+import { allPoints, demosByDay, heldAt, mainPoints, noteSections, sameWords, type NotePoint, type NoteSection } from '../../../shared/demoNotesView';
 import { errorMessage } from '../../lib/api/client';
 import { demoNotesApi } from '../../lib/api/demoNotes';
 import { savePdf } from '../../lib/api/designStudioWeekly';
 import { rangeOf, stepAnchor, todayIst, type PeriodMode } from '../crocodial/reports/period';
 import { toast } from '../feedback/AppFeedback';
-import { btn, ErrorBanner, inputCls } from '../team-member/pipeline/shared';
-import { dateLabel, longDateLabel } from './reportUi';
+import { btn, Dialog, ErrorBanner, inputCls } from '../team-member/pipeline/shared';
+import { dateLabel, longDateLabel, timeLabel } from './reportUi';
 
 /**
  * The parts every demo report shares (Business Associate, HR, beside a submitted daily report): the period, the two totals, and the demos that took place, date by
@@ -163,10 +163,77 @@ const DemoEntry: React.FC<{ demo: ReportDemo; name: string; chip: boolean; showA
   );
 };
 
+const clientLabel = (d: ReportDemo) => d.businessName || d.clientName || 'Client';
+const clockIst = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true });
+const clock = (iso: string) => clockIst.format(new Date(iso)).toUpperCase();
+const DETAIL_PARTS: [NoteSection['key'], string][] = [['summary', 'Meeting summary'], ['discussion', 'Discussion points'], ['requirements', 'Client requirements'], ['actions', 'Action items']];
+
+/** HR: everything about one demo, in a pop-up. Gemini's complete notes part by part; the Google Docs original only when the database gave it to this reader. */
+const DemoDetailsDialog: React.FC<{ demo: ReportDemo; onClose: () => void }> = ({ demo: d, onClose }) => {
+  const sections = noteSections(d), { message } = demoState(d);
+  const facts: [string, string | null][] = [
+    ['Business', d.businessName], ['Contact person', d.clientName], ['Service', d.service], ['Business Associate', d.businessAssociate?.name ?? null],
+    ['Mode', d.mode === 'IN_PERSON' ? 'In person' : 'Online'],
+    ['Date and time', timeLabel(heldAt(d))],
+    ['Meeting duration', `${minutesText(d.durationSeconds)}${d.actualStart && d.actualEnd ? ` (${clock(d.actualStart)} - ${clock(d.actualEnd)})` : ''}`]
+  ];
+  return (
+    <Dialog title={clientLabel(d)} description={d.businessName && d.clientName && d.clientName !== d.businessName ? d.clientName : undefined} onClose={onClose} size="xl">
+      <div className="space-y-4" data-testid="demo-details">
+        <div className="flex items-center justify-between gap-2">
+          <Chip demo={d} />
+          <button type="button" className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100" aria-label="Close meeting details" onClick={onClose}><X className="h-4 w-4" aria-hidden="true" /></button>
+        </div>
+        <section aria-label="Client and meeting">
+          <dl className="grid grid-cols-1 gap-x-4 gap-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm sm:grid-cols-2">
+            {facts.filter((f): f is [string, string] => !!f[1]).map(([k, v]) => <div key={k} className="min-w-0"><dt className="text-xs text-slate-500">{k}</dt><dd className="break-words font-medium text-slate-900">{v}</dd></div>)}
+          </dl>
+        </section>
+        <section aria-label="Meeting notes" className="space-y-3">
+          <h3 className="text-sm font-bold text-slate-800">Meeting notes</h3>
+          {message ? <p className="text-sm text-slate-500">{message}</p> : null}
+          {sections.length ? DETAIL_PARTS.map(([key, label]) => {
+            const part = sections.find(x => x.key === key);
+            if (!part && (key === 'summary' || key === 'requirements')) return null;
+            return (
+              <div key={key}>
+                <h4 className="text-xs font-semibold text-slate-500">{label}</h4>
+                {part ? <Points points={part.points} all /> : <p className="mt-0.5 text-sm text-slate-500">None recorded.</p>}
+              </div>
+            );
+          }) : null}
+          {d.edited ? <p className="text-xs text-slate-500">{d.source === 'MANUAL' ? 'Written by the Business Associate' : 'Corrected by the Business Associate'}</p> : null}
+        </section>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+          {d.documentUrl ? <a className={linkCls} href={d.documentUrl} target="_blank" rel="noopener noreferrer">Original in Google Docs <ExternalLink className="h-3 w-3" aria-hidden="true" /></a> : <span />}
+          <button type="button" className={btn.secondary} onClick={onClose}>Close</button>
+        </div>
+      </div>
+    </Dialog>
+  );
+};
+
+/** HR: one demo kept short (service, length, who, status, a line of the notes); the rest is behind View Meeting Details. */
+const CompactDemoEntry: React.FC<{ demo: ReportDemo; chip: boolean; showAssociate: boolean }> = ({ demo: d, chip, showAssociate }) => {
+  const [open, setOpen] = useState(false);
+  const preview = mainPoints(noteSections(d)).slice(0, 2).map(p => p.text).join(' '), { message } = demoState(d);
+  return (
+    <div className="space-y-1.5" data-testid="demo-entry">
+      <div className="flex items-start justify-between gap-2">
+        <p className="text-xs text-slate-500">{[d.service, minutesText(d.durationSeconds), showAssociate ? d.businessAssociate?.name : null].filter(Boolean).join(' · ')}</p>
+        {chip ? <Chip demo={d} /> : null}
+      </div>
+      <p className={`line-clamp-2 break-words text-sm leading-snug ${preview ? 'text-slate-700' : 'text-slate-500'}`} data-testid="demo-notes-preview">{preview || message}</p>
+      <button type="button" className={btn.secondary} onClick={() => setOpen(true)} aria-label={`View meeting details of ${clientLabel(d)}`}>View Meeting Details</button>
+      {open ? <DemoDetailsDialog demo={d} onClose={() => setOpen(false)} /> : null}
+    </div>
+  );
+};
+
 /** The demos that took place, date by date, and within a date client by client. */
-export const DemoDays: React.FC<{ items: ReportDemo[]; showDates?: boolean; showAssociate?: boolean; onCorrected?: () => void }> = ({ items, showDates = true, showAssociate = false, onCorrected }) => (
+export const DemoDays: React.FC<{ items: ReportDemo[]; showDates?: boolean; showAssociate?: boolean; onCorrected?: () => void; /** HR: longest meeting first, short entries with a details pop-up */ compact?: boolean }> = ({ items, showDates = true, showAssociate = false, onCorrected, compact = false }) => (
   <div className="space-y-4" data-testid="demo-days">
-    {demosByDay(conductedOnly(items)).map(({ day, clients }) => (
+    {demosByDay(conductedOnly(items), { order: compact ? 'duration' : 'time' }).map(({ day, clients }) => (
       <section key={day} className="space-y-2" aria-label={`Demos of ${dateLabel(day)}`}>
         {showDates ? <h3 className="text-sm font-bold text-slate-800">{longDateLabel(day)} <span className="font-normal text-slate-500">· {clients.length} client{clients.length === 1 ? '' : 's'}</span></h3> : null}
         <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">
@@ -176,7 +243,8 @@ export const DemoDays: React.FC<{ items: ReportDemo[]; showDates?: boolean; show
                 <h4 className="min-w-0 break-words text-sm font-bold text-slate-900">{c.name}{c.person && c.person !== c.name ? <span className="font-normal text-slate-500"> · {c.person}</span> : null}</h4>
                 {c.demos.length === 1 ? <Chip demo={c.demos[0]} /> : null}
               </div>
-              {c.demos.map(d => <DemoEntry key={d.demoId} demo={d} name={c.name} chip={c.demos.length > 1} showAssociate={showAssociate} onCorrected={onCorrected} />)}
+              {c.demos.map(d => compact ? <CompactDemoEntry key={d.demoId} demo={d} chip={c.demos.length > 1} showAssociate={showAssociate} />
+                : <DemoEntry key={d.demoId} demo={d} name={c.name} chip={c.demos.length > 1} showAssociate={showAssociate} onCorrected={onCorrected} />)}
             </li>
           ))}
         </ul>
