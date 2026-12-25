@@ -20434,6 +20434,39 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(q.status === 422 || q.status === 400, 'sales stage: a bad id is refused', q);
 }
 
+// --- Contact history of a lead (docs/LEAD_WORKSPACE.md, migration 20270618000100) ---
+{
+  let q: any = await api('a', 'POST', '/pipeline/leads', { name: 'Contact API Lead', company: 'Contact API Co', phone: '+91 97214 00002', leadSource: 'Referral', services: ['AI_CALLING'] });
+  const leadId = q.json.data?.id as string;
+  check(q.status === 201 && !!leadId, 'contact history: a lead is created', q);
+  q = await api('a', 'GET', `/pipeline/leads/${leadId}/interactions`);
+  check(q.status === 200 && q.json.data.count === 0 && q.json.data.canLog === true && q.json.data.items.length === 0, 'contact history: a new lead has no contacts and its owner may log one', q);
+  const good = { channel: 'CALL', outcome: 'CONNECTED', summary: 'Explained AI Calling, wants a demo', requirements: 'Hindi calls', objections: 'Price', nextAction: 'Send the demo link' };
+  for (const bad of [{ ...good, channel: 'PIGEON' }, { ...good, outcome: 'LOVELY' }, { ...good, summary: '  ' }, { ...good, nextActionAt: 'tomorrow' }, { ...good, ownerId: memberA }, { ...good, leadStatus: 'INTERESTED' }]) {
+    q = await api('a', 'POST', `/pipeline/leads/${leadId}/interactions`, bad);
+    check(q.status === 422, `contact history: a bad request is refused (${JSON.stringify(bad).slice(0, 60)}...)`, q);
+  }
+  q = await api('a', 'POST', `/pipeline/leads/${leadId}/interactions`, { ...good, nextActionAt: '2020-01-01T10:00' });
+  check(q.status === 422, 'contact history: a next action in the past is refused', q);
+  check((await db.query(`select count(*)::int n from public.lead_interactions where customer_id = $1`, [leadId])).rows[0].n === 0, 'contact history: nothing was saved by the refused ones');
+  const later = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 16);
+  q = await api('a', 'POST', `/pipeline/leads/${leadId}/interactions`, { ...good, nextActionAt: later });
+  check(q.status === 201 && q.json.data.count === 1 && q.json.data.items[0].outcome === 'CONNECTED' && q.json.data.items[0].objections === 'Price' && q.json.data.lastContactedAt, 'contact history: a contact is logged and returned', q);
+  const row = (await db.query(`select lead_status, sales_stage, next_follow_up_at from public.customers where id = $1`, [leadId])).rows[0];
+  check(row.lead_status === 'CONTACTED' && row.sales_stage === 'CONTACTED' && !!row.next_follow_up_at, 'contact history: a connected contact moves a NEW lead to CONTACTED and sets the follow-up', row);
+  check((await db.query(`select count(*)::int n from public.customer_activities where customer_id = $1 and type = 'CONTACT_LOGGED'`, [leadId])).rows[0].n === 1, 'contact history: the timeline has the contact');
+  for (const who of ['sm', 'accm']) {
+    q = await api(who, 'GET', `/pipeline/leads/${leadId}/interactions`);
+    check(q.status === 404, `contact history: ${who} (not in the lead's scope) cannot read it (404)`, q);
+    q = await api(who, 'POST', `/pipeline/leads/${leadId}/interactions`, good);
+    check(q.status === 404, `contact history: ${who} cannot log a contact (404)`, q);
+  }
+  q = await api(null, 'GET', `/pipeline/leads/${leadId}/interactions`);
+  check(q.status === 401, 'contact history: signed out: 401', q);
+  q = await api('a', 'GET', '/pipeline/leads/not-an-id/interactions');
+  check(q.status === 422 || q.status === 400, 'contact history: a bad id is refused', q);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();
