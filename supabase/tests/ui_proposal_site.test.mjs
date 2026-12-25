@@ -351,6 +351,8 @@ try {
     await p.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += 500) { scrollTo(0, y); await new Promise(r => setTimeout(r, 40)); } });
     await p.waitForTimeout(900);
     const m = await p.evaluate(() => {
+      // the page can still change height after the scrolling above, which leaves it a pixel or two short of its end: measure at the end itself
+      scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
       const px = el => parseFloat(getComputedStyle(el).fontSize);
       const box = el => el.getBoundingClientRect();
       const over = [...document.querySelectorAll('main button, main a, [data-testid="cart-dock"] button')].filter(b => b.offsetParent && [...b.parentElement.children].some(x => {
