@@ -20819,6 +20819,36 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   }
 }
 
+// ---- Sales performance stage 4: the 5-minute run stores the reports of what is over (20270621000100)
+{
+  const secretBefore = process.env.AUTOMATION_DISPATCH_SECRET;
+  process.env.AUTOMATION_DISPATCH_SECRET = 'dispatch-secret-0123456789';
+  const spRun = () => fetch(`${base}/internal/attendance/reminders`, { method: 'POST', headers: { authorization: 'Bearer dispatch-secret-0123456789' } })
+    .then(async x => ({ status: x.status, json: (await x.json()) as any }));
+  const who = (await db.query(`select p.id, p.approved_at, p.created_at, extract(hour from now() at time zone 'Asia/Kolkata')::int as hour from public.profiles p
+    where p.status = 'ACTIVE' and p.role = 'TEAM_MEMBER' and private.sm_role_of(p.id) is not null order by p.id limit 1`)).rows[0];
+  const start = (await db.query(`select from_day::text as d from public.sales_performance_runs where kind = 'START'`)).rows[0]?.d;
+  try {
+    check(!!start && !!who, 'sales performance run: the migration noted the day the recording begins', { start, who });
+    let r = await spRun();
+    check(r.status === 200 && r.json.data.salesPerformance?.stored === 0 && r.json.data.salesPerformance.failed === 0, 'sales performance run: nothing is stored for the days before that', r.json.data.salesPerformance);
+    await db.query(`update public.sales_performance_runs set from_day = from_day - 3 where kind = 'START'`);
+    await db.query(`update public.profiles set approved_at = now() - interval '60 days', created_at = now() - interval '60 days' where id = $1`, [who.id]);
+    for (let i = 0; i < 4; i++) r = await spRun();
+    const n = (await db.query(`select count(*)::int as n, count(distinct (kind, from_day))::int as d from public.sales_performance_reports where profile_id = $1`, [who.id])).rows[0];
+    // three days hold at least two working days; before 6:00 in India the run waits
+    check(r.status === 200 && r.json.data.salesPerformance?.failed === 0 && n.n === n.d && (who.hour < 6 ? r.json.data.salesPerformance.skipped === 'TOO_EARLY' || n.n >= 1 : n.n >= 1 && r.json.data.salesPerformance.stored === 0),
+      'sales performance run: the days that are over are stored, each once, and the next run finds nothing to do', { run: r.json.data.salesPerformance, n, hour: who.hour });
+    check(typeof r.json.data.due === 'number' && 'salesMotivation' in r.json.data, 'sales performance run: the other steps of the same call still ran', r.json.data);
+  } finally {
+    await db.query(`delete from public.sales_performance_reports`);
+    await db.query(`delete from public.sales_performance_runs where kind <> 'START'`);
+    if (start) await db.query(`update public.sales_performance_runs set from_day = $1 where kind = 'START'`, [start]);
+    if (who) await db.query(`update public.profiles set approved_at = $2, created_at = $3 where id = $1`, [who.id, who.approved_at, who.created_at]);
+    if (secretBefore === undefined) delete process.env.AUTOMATION_DISPATCH_SECRET; else process.env.AUTOMATION_DISPATCH_SECRET = secretBefore;
+  }
+}
+
 // ---- Sales Motivation stage 3: the employee's own notices (20270609000200)
 {
   const aId = (await db.query(`select id from public.profiles where email = 'a@amuwa.com'`)).rows[0].id as string;

@@ -245,6 +245,9 @@ Screen: Super Admin, Management, Automations, Sales performance. Routes: `/sales
 Reading the score (migration 20270619000100): an employee their own; a Team Lead their people; a Department Head the department; a CEO the departments they manage; HR and the Managing Director
 everybody; Accounts, Support and the rest nobody else (`NOT_FOUND`, the same answer as for a person who does not exist).
 
+Stored reports and history (migration 20270621000100): the same, and who may see the department a report was made in may also read that report after the person has moved. Correcting a report: the Managing
+Director only (`FORBIDDEN` for everybody else, also for the preview). Storing reports: the server only. Editing or deleting one: nobody.
+
 ### Sales Motivation settings (migration 20270608000100, docs/SALES_MOTIVATION.md)
 
 Stage 1 has no screen: only database functions. Points and notices are written by the server only.
