@@ -4514,6 +4514,23 @@ export interface BaResearchStatus {
   job: BaResearchJob | null;
   report: BaResearchReportRow | null;
 }
+// ---- The quotation page of every Sales role (20270616000100): what the CRM knows about the client, and its one saved research ----
+/** webProposal: this person makes the personalised web proposal (research, cart, link); false before the migration is run or for a role without the Sales prices. */
+export interface QuotationWorkflow { webProposal: boolean }
+export interface QuotationClientDetails {
+  id: string; name: string; company: string | null; phone: string | null; whatsapp: string | null; email: string | null;
+  industry: string | null; address: string | null; city: string | null; pincode: string | null; website: string | null; instagram: string | null;
+  leadSource: string | null; telecaller: string | null; owner: string | null;
+  appointment: { title: string; startsAt: string; status: string; mode: string; meetingLink: string | null; with: string | null } | null;
+  requirements: string | null; notes: string | null; services: { code: string; name: string }[]; researchedAt: string | null;
+}
+/** insights: the points a person reviewed and edited for the current report (null: not edited yet, they are drafted from the report). */
+export interface ClientResearch extends BaResearchStatus {
+  insights: ProposalInsights | null;
+  insightsUpdatedAt: string | null;
+  insightsUpdatedBy: string | null;
+  requirements: string | null;
+}
 /** The sales pitch the Business Associate saved (20270403000500). reportId: the research report it was written from. */
 export interface BaResearchPitch {
   contactId: string;
@@ -11775,6 +11792,8 @@ export interface SalesMotivationSettings {
   /** Stage 5 (absent before its migration is run): when the daily reminder goes out, and the switch of the reminder and the summaries. */
   reminderTime?: string;
   summariesEnabled?: boolean;
+  /** Stage 7 (absent before its migration is run): when the morning message with today's target goes out. */
+  morningTime?: string;
   updatedAt: string;
 }
 export interface SalesMotivationTarget {
@@ -11785,6 +11804,28 @@ export interface SalesMotivationTarget {
   monthlyValue: number | null;
   effectiveFrom: string;
   effectiveTo: string | null;
+}
+/** Stage 7 (20270617000100): the demo targets of Business Associates for a department, a team or one person, as the call targets of the Telecallers. */
+export interface SalesDemoTarget {
+  id: string;
+  scopeType: 'DEPARTMENT' | 'TEAM' | 'EMPLOYEE';
+  name: string | null;
+  dailyDemos: number;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  state: 'CURRENT' | 'PLANNED' | 'ENDED';
+  note: string | null;
+  by: string | null;
+  at: string;
+  canManage: boolean;
+}
+export interface SalesDemoTargets {
+  /** false before the migration is run */
+  available: boolean;
+  today: string;
+  canManage: boolean;
+  options: { departments: { id: string; name: string }[]; teams: { id: string; name: string; department: string }[]; people: { id: string; name: string; team: string }[] };
+  items: SalesDemoTarget[];
 }
 export interface SalesMotivationRule {
   code: string;

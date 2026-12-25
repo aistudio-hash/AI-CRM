@@ -10,6 +10,7 @@ import { LeaveCenter } from '../leave/LeaveCenter';
 import { NotificationBell } from '../notifications/NotificationBell';
 import { ChatRoute, useChatNavBadge } from '../chat/ChatRoute';
 import { useOpenChatRequest } from '../chat/chatEvents';
+import { useNegotiationPage } from '../quotations/negotiationShared';
 import { IssuesRoute } from '../issues/IssuesRoute';
 import { useOpenIssuesRequest } from '../issues/issueEvents';
 import { ReportsRoute } from '../reports/ReportsRoute';
@@ -127,6 +128,7 @@ export const SalesHeadDashboard: React.FC = () => {
   useOpenIssuesRequest(React.useCallback(() => go('raise-issue'), [userId])); // eslint-disable-line react-hooks/exhaustive-deps
   useOpenReportsRequest(React.useCallback(() => go('work-reports'), [userId])); // eslint-disable-line react-hooks/exhaustive-deps
   useOpenWorkUpdateRequest(React.useCallback(() => go('work-updates'), [userId])); // eslint-disable-line react-hooks/exhaustive-deps
+  const negotiation = useNegotiationPage(page === 'quotations', React.useCallback(() => go('quotations'), [userId])); // eslint-disable-line react-hooks/exhaustive-deps
   const updateCounts = useWorkUpdateCounts();
 
   // the menu: workspaces with tabs and five phone tabs (salesHeadNav.ts); every page keeps its own address (salesHeadPaths.ts)
@@ -204,7 +206,7 @@ export const SalesHeadDashboard: React.FC = () => {
       {page === 'income' && <SalesIncomePage />}
       {page === 'demo-setup' && <DemoSetupPage manage />}
       {page === 'demo-performance' && <DemoPerformancePage showGap={operationsHead} />}
-      {page === 'quotations' && <QuotationsPage canApprove={operationsHead} />}
+      {page === 'quotations' && <QuotationsPage key={negotiation.key} canApprove={operationsHead} negotiationFor={negotiation.negotiationFor} />}
       {page === 'my-income' && <OpenWalletInstead />}
       {page === 'incentive-setup' && <IncentiveSetup />}
       {page === 'reports' && <SalesReports />}

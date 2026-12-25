@@ -9,6 +9,7 @@ import type { TelecallerHandoverDetailsResult } from '../../../shared/contracts'
 import type { SalesAutomationAuditEntry, SalesAutomationIntegration, SalesAutomationKeyResult } from '../../../shared/contracts';
 import type { NotificationHealthDetail, NotificationHealthReport, NotificationTestResult } from '../../../shared/contracts';
 import type {
+  SalesDemoTargets,
   SalesMotivationBoard,
   SalesMotivationDeliveries,
   SalesMotivationMe,
@@ -54,7 +55,7 @@ import type {
   ClientAccessMethod, PanelDetails, TcFollowUp, VerificationNote, VerificationRouteReviewItem, WorkflowSettings,
   BaAssignee, BaHeldHandover, BaClientResearch, BaDigitalProfile, BaResearchJob, BaResearchPitch, BaVideoPrompt, BaResearchStatus, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ServicePrice, BaResearchGoogle, BaResearchPdf,
   CrocodialSchedulingRequest, DemoBaOptions, DemoBookingContext, DemoBusinessDetailsResult, DemoConfig, DemoDay, DemoDayItem, DemoLanguageGap, DemoPerformance, DemoSlots, PipelineDemo, StaffLocale,
-  QuotationDetail, QuotationList, QuotationSendResult,
+  QuotationDetail, QuotationList, QuotationSendResult, QuotationWorkflow, QuotationClientDetails, ClientResearch, ProposalInsights,
   SalesSubRole,
   HeadDivision,
   MyDepartmentScopes,
@@ -956,6 +957,16 @@ export const quotationsApi = {
   file: (id: string, action: 'view' | 'download') => api.get<ClientDocumentUrl>(`/quotations/${id}/file`, { action })
 };
 
+/** The client of a quotation, for every Sales role (20270616000100). Only requestResearch starts the paid research. */
+export const quotationClientsApi = {
+  workflow: () => api.get<QuotationWorkflow>('/quotation-clients/workflow'),
+  get: (customerId: string) => api.get<QuotationClientDetails>(`/quotation-clients/${customerId}`),
+  research: (customerId: string) => api.get<ClientResearch>(`/quotation-clients/${customerId}/research`),
+  requestResearch: (customerId: string) => api.post<BaResearchJob>(`/quotation-clients/${customerId}/research`),
+  cancelResearch: (customerId: string) => api.delete<BaResearchJob>(`/quotation-clients/${customerId}/research`),
+  saveInsights: (customerId: string, reportId: string, insights: ProposalInsights) => api.patch<ClientResearch>(`/quotation-clients/${customerId}/research-insights`, { reportId, insights })
+};
+
 export const businessAssociateApi = {
   home: () => api.get<BaHome>('/ba/home'),
   // Telecaller <-> Business Associate synchronisation (docs/TELECALLER_BA_SYNC.md)
@@ -1616,6 +1627,10 @@ export const salesMotivationAdminApi = {
   targets: (history = false) => api.get<SalesMotivationTarget[]>('/sales-motivation/targets', history ? { history: 'true' } : {}),
   setTarget: (body: { salesRole: string; metric: string; dailyValue?: number | null; monthlyValue?: number | null }) => api.post<SalesMotivationTarget>('/sales-motivation/targets', body),
   endTarget: (body: { salesRole: string; metric: string }) => api.post<{ ended: true }>('/sales-motivation/targets/end', body),
+  demoTargets: () => api.get<SalesDemoTargets>('/sales-motivation/demo-targets'),
+  setDemoTarget: (body: { scopeType: string; departmentId?: string; teamId?: string; profileId?: string; dailyDemos: number; effectiveFrom: string; note?: string }) =>
+    api.post<SalesDemoTargets>('/sales-motivation/demo-targets', body),
+  endDemoTarget: (id: string) => api.post<SalesDemoTargets>(`/sales-motivation/demo-targets/${id}/end`, {}),
   rules: () => api.get<SalesMotivationRule[]>('/sales-motivation/rules'),
   setRule: (code: string, body: Partial<Pick<SalesMotivationRule, 'name' | 'points' | 'threshold' | 'maxAwardsPerDay' | 'active' | 'salesRoles' | 'description'>>) => api.patch<SalesMotivationRule>(`/sales-motivation/rules/${code}`, body),
   leaderboard: (q: SalesMotivationBoardQuery = {}) => api.get<SalesMotivationBoard>('/sales-motivation/leaderboard', { ...q }),

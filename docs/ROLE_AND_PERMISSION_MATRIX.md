@@ -233,6 +233,16 @@ Read only, through `sales_pipeline_report`; the lead reports use the same row so
 | CEO-wise pipeline | yes | no (`restricted`) | no | no | no |
 | Google Sheets import history | every import | own department's imports | no (`restricted`) | no (`restricted`) | no |
 
+### Sales performance settings (migration 20270618000100, docs/SALES_PERFORMANCE.md)
+
+| Action | Managing Director | Everybody else (CEO, Department Head, Team Lead, HR, Accounts, employees) |
+| --- | --- | --- |
+| See and change the weights, the rating limits and the role and department targets | yes | no (`FORBIDDEN`) |
+| Read or write a payment credit or a lead's owner history directly | no (no grant) | no (no grant) |
+
+Reading the score (migration 20270619000100): an employee their own; a Team Lead their people; a Department Head the department; a CEO the departments they manage; HR and the Managing Director
+everybody; Accounts, Support and the rest nobody else (`NOT_FOUND`, the same answer as for a person who does not exist).
+
 ### Sales Motivation settings (migration 20270608000100, docs/SALES_MOTIVATION.md)
 
 Stage 1 has no screen: only database functions. Points and notices are written by the server only.
@@ -247,5 +257,8 @@ Stage 1 has no screen: only database functions. Points and notices are written b
 | Ask for another person's points or notices | no function or route takes a person's id | | | | |
 | Open the Sales Motivation settings screen (migration 20270613000100) | yes | no (403) | no (403) | no | no |
 | Change the reminder time and the summaries switch (migration 20270614000100) | yes | no (403) | no (403) | no | no |
+| Change the time of the morning message (migration 20270617000100) | yes | no (403) | no (403) | no | no |
+| Set or remove a demo target for a department, a Sales team or a Business Associate (migration 20270617000100) | yes, any department | yes: departments they cover (a CEO: their scope), as for the call targets | no (403) | no (403) | HR leadership: yes; others no (403) |
+| Read the demo targets | yes | their own departments | those that apply to their own team | no list (403); a Business Associate sees their own number as progress | HR staff: yes; others no (403) |
 | See the leaderboard, overview, notice delivery and any employee's points history | yes: everybody in Sales | yes: their own department, only if it covers Sales | yes: their own team | no (403) | no (403) |
 | An employee outside the caller's scope | n/a | `NOT_FOUND` | `NOT_FOUND` | | |

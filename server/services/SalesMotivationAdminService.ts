@@ -1,4 +1,5 @@
 import type {
+  SalesDemoTargets,
   SalesMotivationBoard,
   SalesMotivationDeliveries,
   SalesMotivationOverview,
@@ -8,6 +9,7 @@ import type {
   SalesMotivationTarget
 } from '../../shared/contracts.js';
 import {
+  salesDemoTargetSchema,
   salesMotivationBoardQuerySchema,
   salesMotivationDeliveriesQuerySchema,
   salesMotivationOverviewQuerySchema,
@@ -47,6 +49,16 @@ export class SalesMotivationAdminService {
     const b = parse(salesMotivationTargetEndSchema, body);
     await this.repo.endTarget(b.salesRole, b.metric);
     return { ended: true };
+  }
+  // stage 7: the demo targets of Business Associates (whoever sets the call targets; the database checks the caller and the scope)
+  demoTargets(): Promise<SalesDemoTargets> {
+    return this.repo.demoTargets();
+  }
+  setDemoTarget(body: unknown): Promise<SalesDemoTargets> {
+    return this.repo.setDemoTarget(parse(salesDemoTargetSchema, body));
+  }
+  endDemoTarget(id: string): Promise<SalesDemoTargets> {
+    return this.repo.endDemoTarget(parse(uuidSchema, id));
   }
   rules(): Promise<SalesMotivationRule[]> {
     return this.repo.rules();

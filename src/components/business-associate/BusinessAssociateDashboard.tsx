@@ -136,7 +136,7 @@ export const BusinessAssociateDashboard: React.FC = () => {
   useOpenReportsRequest(React.useCallback(() => open('work-reports'), [userId, menu])); // eslint-disable-line react-hooks/exhaustive-deps
   useOpenSyncRequest('ba', React.useCallback(d => open(d.page === 'demo-management' ? 'demo-management' : 'assigned-leads', { contactId: d.contactId }), [userId, menu])); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useOpenNegotiationRequest(React.useCallback(() => open('quotation', { negotiationFor: takePendingNegotiation() ?? undefined }), [userId, menu])); // eslint-disable-line react-hooks/exhaustive-deps
+  useOpenNegotiationRequest(React.useCallback(() => open(isBA ? 'quotation' : 'quotations', { negotiationFor: takePendingNegotiation() ?? undefined }), [userId, menu, isBA])); // eslint-disable-line react-hooks/exhaustive-deps
 
   const roleLabel = isBA ? SALES_ROLE_DEFINITIONS.BUSINESS_ASSOCIATE.label : SALES_EXECUTIVE_LABEL;
   const displayName = profile?.fullName || user?.name || roleLabel;
