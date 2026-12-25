@@ -56,6 +56,17 @@ Rules:
 
 A submitted **daily report** still keeps the day's demos as they were when it was submitted (`ba_demo_reports` the table, migration `20270611000100`), for whoever reviews it.
 
+### HR: longest meeting first, and the meeting details pop-up (no migration)
+
+* **Order.** HR > Reports > Business Associate Demo Reports keeps the days latest first, and within a day lists the client with the longest meeting
+  first (a client's own demos too); a demo whose length Google did not record goes last. The HR PDFs, in every arrangement, use the same order
+  (`longestFirst` / `latestDayLongestFirst` in `shared/demoNotesView.ts`). The Business Associate's own report keeps the order the meetings were held.
+  The order is applied to the demos loaded so far: with more than 50 demos, "Show more" can add a longer meeting to a day already shown.
+* **Compact entries.** Each demo shows its service, length, Business Associate, status and two lines of the notes, with a **View Meeting Details**
+  button. The pop-up shows the client, date and time (India), the actual duration, and Gemini's complete notes part by part (summary, discussion
+  points, client requirements, action items). The Google Docs link appears only when the database returns it to the reader; today the reports
+  function leaves `documentUrl` out for everyone but the demo's own Business Associate, so HR does not see it. Widening that is a permission change for the owner to decide.
+
 ## Set-up (administrator, once per environment)
 
 1. **Google Cloud console**, the project of `GOOGLE_CLIENT_ID` › APIs & Services › Library: enable **Google Meet API** and **Google Docs API**.

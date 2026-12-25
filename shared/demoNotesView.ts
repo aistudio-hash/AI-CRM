@@ -105,8 +105,16 @@ const istDay = (iso: string) => new Date(new Date(iso).getTime() + 330 * 60_000)
 export const dayOf = (d: ReportDemo): string => d.day ?? istDay(d.scheduledStart);
 export const heldAt = (d: ReportDemo): string => d.heldAt ?? d.actualStart ?? d.scheduledStart;
 
-/** Date by date (the latest first), and within a day client by client in the order they were met. Each demo once. */
-export function demosByDay(list: ReportDemo[]): DemoDay[] {
+/** Longest meeting first; a demo whose length Google did not record goes last; equal lengths in the order they were met. */
+export const longestFirst = (a: ReportDemo, b: ReportDemo): number => (b.durationSeconds ?? -1) - (a.durationSeconds ?? -1) || heldAt(a).localeCompare(heldAt(b));
+/** The latest day first, and within a day the longest meeting first: HR's demo reports and their PDFs. */
+export const latestDayLongestFirst = (a: ReportDemo, b: ReportDemo): number => dayOf(b).localeCompare(dayOf(a)) || longestFirst(a, b);
+
+/**
+ * Date by date (the latest first), and within a day client by client in the order they were met. Each demo once.
+ * `order: 'duration'` (HR > Business Associate Demo Reports): within a day the client with the longest meeting first, and a client's demos longest first.
+ */
+export function demosByDay(list: ReportDemo[], { order = 'time' }: { order?: 'time' | 'duration' } = {}): DemoDay[] {
   const days = new Map<string, Map<string, DemoClient>>();
   for (const d of new Map(list.map(x => [x.demoId, x])).values()) {
     const clients = days.get(dayOf(d)) ?? new Map<string, DemoClient>();
@@ -117,7 +125,8 @@ export function demosByDay(list: ReportDemo[]): DemoDay[] {
     c.demos.push(d);
     clients.set(key, c);
   }
+  const demoOrder = order === 'duration' ? longestFirst : (a: ReportDemo, b: ReportDemo) => heldAt(a).localeCompare(heldAt(b));
   return [...days].sort((a, b) => b[0].localeCompare(a[0])).map(([day, clients]) => ({
-    day, clients: [...clients.values()].map(c => ({ ...c, demos: c.demos.sort((a, b) => heldAt(a).localeCompare(heldAt(b))) })).sort((a, b) => heldAt(a.demos[0]).localeCompare(heldAt(b.demos[0])))
+    day, clients: [...clients.values()].map(c => ({ ...c, demos: c.demos.sort(demoOrder) })).sort((a, b) => demoOrder(a.demos[0], b.demos[0]))
   }));
 }

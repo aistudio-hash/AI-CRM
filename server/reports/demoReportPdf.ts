@@ -1,7 +1,7 @@
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import type { BaDemoAssociate, BaDemoFigures, BaDemoReport, BaDemoReports, ReportDemo } from '../../shared/contracts.js';
 import { conductedOnly, demoState, figuresOf, minutesText, reportFigures } from '../../shared/baDemoReport.js';
-import { allPoints, dayOf, demosByDay, noteSections } from '../../shared/demoNotesView.js';
+import { allPoints, dayOf, demosByDay, latestDayLongestFirst, noteSections } from '../../shared/demoNotesView.js';
 import type { DemoReportGroup } from '../../shared/validation.js';
 import { addFooters, AMBER, crocDayText, crocIstText, GREEN, GREY, INK, LINE, M, W, Writer } from '../crocodial/reportPdf.js';
 import { INVOICE_IMAGES } from '../invoices/assets.js';
@@ -16,8 +16,8 @@ export interface DemoReportDoc { title: string; period: string; fileName: string
 const periodOf = (r: { from: string; to: string }) => (r.from === r.to ? crocDayText(r.from) : `${crocDayText(r.from)} to ${crocDayText(r.to)}`);
 const slug = (t: string) => t.normalize('NFKD').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
 const fileName = (what: string, r: { from: string; to: string }) => `Demo-Report-${slug(what) || 'Associate'}-${r.from}${r.from === r.to ? '' : `-to-${r.to}`}.pdf`;
-const byDays = (demos: ReportDemo[], show: DemoReportSection['show'], figures = false): DemoReportSection[] =>
-  demosByDay(demos).map(d => { const list = d.clients.flatMap(c => c.demos); return { heading: crocDayText(d.day), demos: list, show, ...(figures ? { figures: figuresOf(list) } : {}) }; });
+const byDays = (demos: ReportDemo[], show: DemoReportSection['show'], figures = false, order: 'time' | 'duration' = 'time'): DemoReportSection[] =>
+  demosByDay(demos, { order }).map(d => { const list = d.clients.flatMap(c => c.demos); return { heading: crocDayText(d.day), demos: list, show, ...(figures ? { figures: figuresOf(list) } : {}) }; });
 
 /** People added up. */
 const addFigures = (list: BaDemoAssociate[]): Partial<BaDemoFigures> => ({ demosConducted: list.reduce((n, a) => n + Number(a.summary.demosConducted), 0), durationSeconds: list.reduce((n, a) => n + Number(a.summary.durationSeconds), 0) });
@@ -37,7 +37,8 @@ const NAMES: Record<DemoReportGroup, string> = { ASSOCIATE: 'Business Associate-
 
 /** HR's report of what the filters show, in the chosen arrangement. Only what the database answered for this person is in it. */
 export function groupedReport(r: BaDemoReports, group: DemoReportGroup, client?: string): DemoReportDoc {
-  const items = conductedOnly(r.items);
+  // as on the screen: the latest day first, and within a day the longest meeting first, in every arrangement
+  const items = conductedOnly(r.items).sort(latestDayLongestFirst);
   const one = r.associates.length === 1 ? r.associates[0] : null;
   const depts = [...new Set(r.associates.map(a => a.departmentName))];
   const of = (people: BaDemoAssociate[]) => { const ids = new Set(people.map(p => p.id)); return items.filter(d => d.businessAssociate && ids.has(d.businessAssociate.id)); };
@@ -47,12 +48,12 @@ export function groupedReport(r: BaDemoReports, group: DemoReportGroup, client?:
     return [...groups.values()].map(list => ({ heading: name(list[0]), figures: groups.size > 1 ? addFigures(list) : undefined, demos: of(list), show: { day: true, associate: list.length > 1 } }))
       .filter(s => s.demos.length).sort((a, b) => a.heading.localeCompare(b.heading));
   };
-  const sections = group === 'DATE' ? byDays(items, { associate: !one }, true)
+  const sections = group === 'DATE' ? byDays(items, { associate: !one }, true, 'duration')
     : group === 'CLIENT' ? [...items.reduce((m, d) => m.set(d.leadId, [...(m.get(d.leadId) ?? []), d]), new Map<string, ReportDemo[]>()).values()]
         .map((demos): DemoReportSection => ({ heading: clientOf(demos[0]), figures: figuresOf(demos), demos, show: { day: true, associate: !one, client: false } })).sort((a, b) => a.heading.localeCompare(b.heading))
     : group === 'TEAM' ? people(a => a.teamId ?? '', a => `${a.teamName ?? 'No team'} (${a.departmentName})`)
     : group === 'DEPARTMENT' ? people(a => a.departmentId, a => a.departmentName)
-    : one ? byDays(items, {}) : people(a => a.id, a => `${a.name} (${[a.teamName, a.departmentName].filter(Boolean).join(', ')})`);
+    : one ? byDays(items, {}, false, 'duration') : people(a => a.id, a => `${a.name} (${[a.teamName, a.departmentName].filter(Boolean).join(', ')})`);
   return {
     title: `Business Associate Demo Report`, period: periodOf(r), fileName: fileName(group === 'ASSOCIATE' && one ? one.name : `${NAMES[group]}${one ? ` ${one.name}` : ''}`, r), figures: r.totals,
     facts: [['Business Associate', one ? one.name : `${r.associates.length} people`], ['Date', periodOf(r)], ['Department', depts.length > 3 ? `${depts.length} departments` : depts.join(', ') || '-'], ['Arranged', NAMES[group]],
