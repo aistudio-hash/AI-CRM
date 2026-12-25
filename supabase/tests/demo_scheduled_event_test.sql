@@ -251,4 +251,7 @@ reset role;
 update demo_whatsapp_dispatches set status = 'SUPERSEDED' where status in ('PENDING', 'RETRY', 'PROCESSING');
 update demo_whatsapp_settings set enabled = false, booked_approved = false, rescheduled_approved = false, cancelled_approved = false where id;
 drop table dse_old;
+-- these people are not left in the staff lists of the suites after this one (sales_motivation_summaries_test reads the first page of a list);
+-- the top of this file makes them active again
+update profiles set status = 'SUSPENDED' where id in (select id from test.users where name like 'dse%');
 \echo 'DEMO_SCHEDULED CHECKS PASSED'
