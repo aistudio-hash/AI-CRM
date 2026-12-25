@@ -589,6 +589,8 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/ai-studio/hr-performance/access', handler: aiStudio.hrAccess },
   { method: 'POST', path: '/ai-studio/hr-performance/viewers', handler: aiStudio.setHrViewer, options: S },
   { method: 'GET', path: '/ai-studio/hr-performance', handler: aiStudio.hrPerformance },
+  { method: 'POST', path: '/ai-studio/hr-performance/reports/:id/reviews', handler: aiStudio.addHrReview, options: S },
+  { method: 'POST', path: '/ai-studio/hr-performance/tasks', handler: aiStudio.hrAssign, options: S },
   // the AI Studio weekly report: Team Lead -> the Super Admin (20270308000100)
   { method: 'GET', path: '/ai-studio/weekly-reports/week', handler: aiStudio.weeklyWeek },
   { method: 'POST', path: '/ai-studio/weekly-reports', handler: aiStudio.weeklySave, options: S },

@@ -44,10 +44,6 @@ const api = async (req, res) => {
   calls.push({ method: req.method, path: p, body: json });
   if (p === '/ai-studio/reports/context') return ok({ role: 'MEMBER', today: '2026-11-26', reviewer: 'AI Lead One', hasReviewer: true, route: 'TEAM_LEAD', projects: [], tasks: [] });
   if (p === '/ai-studio/daily-reports/options') return ok({ date: url.searchParams.get('date'), existingReportId: null, tasks: [], ...(migrated ? { ticketUpdatesOnDate: 3 } : {}) });
-  if (p === '/ai-studio/daily-reports/preview') {
-    const summary = { projects: 0, tasks: 0, completed: 0, inProgress: 0, onHold: 0, crossTeam: 0, updates: 0, links: 0, withoutUpdate: 0, byKind: {} };
-    return ok({ date: json.reportDate, work: [], summary, updateIds: ENTRIES.map(e => e.id), tickets: TICKETS });
-  }
   if (p === '/ai-studio/daily-reports' && req.method === 'POST') return ok({ id: id(500), status: 'PENDING_TL_APPROVAL' }, 201);
   res.writeHead(404, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ success: false, error: { code: 'NOT_FOUND', message: 'no fake' } }));
 };
@@ -72,26 +68,26 @@ try {
     const errors = [];
     page.on('pageerror', e => errors.push(String(e)));
 
-    // the form, no task: the ticket work is fetched and shown
+    // the form, no task: it says how many ticket updates join the report by themselves (20270620000100: no preview, no confirmation)
     migrated = true; calls.length = 0;
     await page.goto(origin);
     await page.evaluate(() => window.mountForm());
+    await page.getByTestId('report-tickets-count').waitFor();
+    check(await page.getByTestId('report-tickets-count').innerText() === '3 ticket updates of this day are added by themselves.', `${label}: the form says that the ticket work of the day is added`);
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${label}: no sideways scrolling`);
+    await page.getByLabel(/^Work Completed/).fill('Fixed the invoice total and checked the discount line on two tickets today');
+    await page.getByRole('button', { name: 'Submit Report' }).click();
+    await page.waitForTimeout(300);
+    const sent = calls.find(c => c.method === 'POST' && c.path === '/ai-studio/daily-reports');
+    check(sent && sent.body.taskIds.length === 0 && !JSON.stringify(sent.body).includes('BUG-2026'), `${label}: the submission sends no ticket text`, sent?.body);
+
+    // a report's ticket work, for the Developers team
+    await page.goto(origin);
+    await page.evaluate(t => window.mountTickets(t), TICKETS);
     await page.getByTestId('report-tickets').waitFor();
-    check(await page.getByTestId('report-tickets-count').innerText() === '3 ticket updates on 2 tickets', `${label}: the form shows the ticket work of the day without a task picked`);
     const lines = await page.getByTestId('report-ticket-entry').allInnerTexts();
     check(lines.length === 3 && /BUG-2026-00012 · Pending → In progress/.test(lines[0]) && /Fixed the total and added a test\./.test(lines[1])
       && /BUG-2026-00015 · In progress/.test(lines[2]) && !/→/.test(lines[2]), `${label}: each update with its reference, status and note`, lines);
-    check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${label}: no sideways scrolling`);
-    await page.getByLabel(/^Work Completed/).fill('Fixed the invoice total and checked the discount line on two tickets today');
-    await page.getByRole('button', { name: 'Submit Daily Report' }).click();
-    const confirm = page.getByTestId('confirm-dialog');
-    await confirm.waitFor();
-    check(/3 ticket updates on 2 tickets/.test(await confirm.innerText()), `${label}: the confirmation lists the ticket work`);
-    await page.getByTestId('confirm-dialog-confirm').click();
-    await page.waitForTimeout(300);
-    const sent = calls.find(c => c.method === 'POST' && c.path === '/ai-studio/daily-reports');
-    check(sent && JSON.stringify(sent.body.expectedUpdateIds) === JSON.stringify(ENTRIES.map(e => e.id)) && sent.body.taskIds.length === 0
-      && !JSON.stringify(sent.body).includes('BUG-2026'), `${label}: the submission sends the identifiers shown, never ticket text`, sent?.body);
 
     // before the migration: no ticket count, nothing fetched for an empty choice
     migrated = false; calls.length = 0;
@@ -99,8 +95,7 @@ try {
     await page.evaluate(() => window.mountForm());
     await page.getByText(/You have no task open/).waitFor();
     await page.waitForTimeout(400);
-    check(await page.getByTestId('report-tickets').count() === 0 && !calls.some(c => c.path === '/ai-studio/daily-reports/preview'),
-      `${label}: before the migration the form is as before`);
+    check(await page.getByTestId('report-tickets-count').count() === 0, `${label}: before the migration nothing is said about tickets`);
 
     // a reader outside the Developers team: the counts only
     await page.goto(origin);

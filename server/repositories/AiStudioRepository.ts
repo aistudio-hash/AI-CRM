@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { AiStudioHrAccess, AiStudioHrPerformance, AiStudioWeeklyReport, AiStudioWeeklyWeek,
+import type { AiStudioHrAccess, AiStudioHrAssigned, AiStudioHrPerformance, AiStudioHrReview, AiStudioWeeklyReport, AiStudioWeeklyWeek,
   AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioTaskTicket, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked, AiStudioHandoverSaved, AiStudioKbLink, AiStudioPage, AiStudioLearningSummary, AiStudioLearning, AiStudioKbSaved, AiStudioLearningSaved, AiStudioArchived,
   AiStudioPlan, AiStudioMilestone, AiStudioSprint, AiStudioTaskPlan, AiStudioBoard, AiStudioCapacity, AiStudioTaskReviews, AiStudioTaskSignoff, AiStudioTaskTests, AiStudioTestTemplate, AiStudioTestTemplates,
   AiStudioProjectReleases, AiStudioRelease,
@@ -8,7 +8,7 @@ import type { AiStudioHrAccess, AiStudioHrPerformance, AiStudioWeeklyReport, AiS
   AiStudioWorkSummaryPeriod, AiStudioScorecardPolicies, AiStudioScorecardPolicy, AiStudioScorecardPreview,
   AiStudioMyPerformance, AiStudioPerformanceAnswered, AiStudioCommandCentre, AiStudioAttentionPage, AiStudioProjectView, AiStudioPersonView, AiStudioLeaveRequest
 } from '../../shared/contracts.js';
-import type { AiStudioDailyReportInput, AiStudioProjectDetailsInput, AiStudioTaskCreateFullInput, AiStudioTaskDetailsInput, AiStudioTaskMoveInput, AiStudioTaskReassignInput, AiStudioTypeRuleInput, AiStudioBlockerRaiseInput, AiStudioBlockerResolveInput, AiStudioChecklistAddInput, AiStudioTaskNoteInput, AiStudioHandoverInput, AiStudioKbLinkInput, AiStudioKbQuery, AiStudioLearningInput, AiStudioLearningQuery, AiStudioTaskPersonInput,
+import type { AiStudioDailyReportInput, AiStudioHrAssignInput, AiStudioProjectDetailsInput, AiStudioTaskCreateFullInput, AiStudioTaskDetailsInput, AiStudioTaskMoveInput, AiStudioTaskReassignInput, AiStudioTypeRuleInput, AiStudioBlockerRaiseInput, AiStudioBlockerResolveInput, AiStudioChecklistAddInput, AiStudioTaskNoteInput, AiStudioHandoverInput, AiStudioKbLinkInput, AiStudioKbQuery, AiStudioLearningInput, AiStudioLearningQuery, AiStudioTaskPersonInput,
   AiStudioTaskLinkInput, AiStudioSubtaskCreateInput,
   AiStudioMilestoneInput, AiStudioMilestoneStatusInput, AiStudioSprintInput, AiStudioSprintCloseInput, AiStudioTaskPlanInput, AiStudioBoardQuery, AiStudioWorkloadQuery, AiStudioBacklogAddInput, AiStudioBacklogAssignInput,
   AiStudioReviewSubmitInput, AiStudioReviewDecisionInput,
@@ -25,6 +25,7 @@ const isMissingFunction = (error: { code?: string; message?: string }) => error.
 const RELEASES_OFF = 'Releases are not switched on yet. Ask the administrator to run the AI Studio releases migration.';
 
 const KB_OFF = 'The knowledge base is not switched on yet. Ask the administrator to run the AI Studio knowledge base migration.';
+const HR_REVIEWS_OFF = 'Daily Report Reviews are not switched on yet. Ask the administrator to run the AI Studio simple reports migration.';
 const HANDOVER_OFF = 'Handovers are not switched on yet. Ask the administrator to run the AI Studio handover migration.';
 const CANCEL_OFF = 'Cancelling tasks is not switched on yet. Ask the administrator to run the AI Studio cancelled tasks migration.';
 
@@ -444,7 +445,14 @@ export class AiStudioRepository {
     if (error && isMissingFunction(error)) return null;
     return unwrap({ data, error }) as AiStudioWorkSummaryPeriod;
   }
-  saveDailyReport(id: string | null, i: AiStudioDailyReportInput) {
+  async saveDailyReport(id: string | null, i: AiStudioDailyReportInput): Promise<AiStudioReportDetail> {
+    // 20270620000100: the report and its tasks' progress in one transaction (the form sends the progress only where the database asked for it)
+    if (i.submit && i.taskProgress) {
+      return this.rpc<AiStudioReportDetail>('ai_studio_daily_report_submit', {
+        p_id: id, p_date: i.reportDate, p_tasks: i.taskIds, p_work_completed: i.workCompleted ?? null, p_pending_work: i.pendingWork ?? null,
+        p_blockers: i.blockers ?? null, p_tomorrow_plan: i.tomorrowPlan ?? null, p_remarks: i.remarks ?? null, p_description: i.workDescription ?? null, p_progress: i.taskProgress
+      });
+    }
     return this.rpc<AiStudioReportDetail>('ai_studio_daily_report_save', {
       p_id: id, p_date: i.reportDate, p_tasks: i.taskIds, p_work_completed: i.workCompleted ?? null, p_pending_work: i.pendingWork ?? null,
       p_blockers: i.blockers ?? null, p_tomorrow_plan: i.tomorrowPlan ?? null, p_remarks: i.remarks ?? null, p_submit: i.submit, p_expected: i.expectedUpdateIds ?? null,
@@ -454,7 +462,22 @@ export class AiStudioRepository {
   // HR's AI Studio Performance (20270302000100): the database checks the caller (the HR employees the Super Admin named, or the Super Admin)
   hrAccess() { return this.rpc<AiStudioHrAccess>('ai_studio_hr_access_info'); }
   setHrViewer(profileId: string, allowed: boolean) { return this.rpc<AiStudioHrAccess>('ai_studio_hr_viewer_set', { p_profile: profileId, p_allowed: allowed }); }
-  hrPerformance(from: string | null, to: string | null) { return this.rpc<AiStudioHrPerformance>('ai_studio_hr_performance', { p_from: from, p_to: to }); }
+  /** With HR's reviews (20270620000100); before that migration is run, the same answer without them. */
+  async hrPerformance(from: string | null, to: string | null): Promise<AiStudioHrPerformance> {
+    const { data, error } = await this.db.rpc('ai_studio_hr_report_reviews', { p_from: from, p_to: to });
+    if (error && isMissingFunction(error)) return this.rpc<AiStudioHrPerformance>('ai_studio_hr_performance', { p_from: from, p_to: to });
+    return unwrap({ data, error }) as AiStudioHrPerformance;
+  }
+  async addHrReview(id: string, note: string, requestId: string): Promise<AiStudioHrReview[]> {
+    const { data, error } = await this.db.rpc('ai_studio_report_review_add', { p_report: id, p_note: note, p_request: requestId });
+    if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', HR_REVIEWS_OFF);
+    return unwrap({ data, error }) as AiStudioHrReview[];
+  }
+  async hrAssign(i: AiStudioHrAssignInput): Promise<AiStudioHrAssigned> {
+    const { data, error } = await this.db.rpc('ai_studio_hr_assign', { p: i });
+    if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', HR_REVIEWS_OFF);
+    return unwrap({ data, error }) as AiStudioHrAssigned;
+  }
   // AI Studio weekly report (20270308000100): Team Lead -> the Super Admin; the database checks the caller
   weeklyWeek(weekStart: string) { return this.rpc<AiStudioWeeklyWeek>('ai_studio_weekly_report_get', { p_week_start: weekStart }); }
   weeklySave(i: { weekStart: string; completedWork?: string | null; pendingWork?: string | null; achievements?: string | null; challenges?: string | null; remarks?: string | null; submit: boolean }) {
