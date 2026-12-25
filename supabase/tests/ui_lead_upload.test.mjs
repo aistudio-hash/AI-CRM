@@ -58,7 +58,20 @@ try {
     check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${width}px: no sideways scrolling`);
     if (shots) await page.screenshot({ path: path.join(shots, `lead-section-${width}.png`) });
     await up.click();
-    await page.getByRole('dialog', { name: 'Upload Leads' }).waitFor();
+    await page.getByRole('dialog', { name: 'Upload Leads from Google Sheets' }).waitFor();
+    // Google Sheets is the main screen: connection, status, totals, history; the Excel / CSV upload is one link away
+    check(await page.getByText('Connect your Google Spreadsheet and upload leads directly into Amuwa CRM.').isVisible()
+      && await page.getByTestId('lead-sheet-total').innerText() === '7' && await page.getByTestId('lead-sheet-failed').innerText() === '1'
+      && await page.getByTestId('lead-sheet-dups').innerText() === '1' && await page.getByTestId('lead-sheet-history').isVisible()
+      && await page.getByRole('button', { name: /download the template/ }).isVisible(), `${width}px: the Google Sheets screen shows status, totals and history`);
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${width}px: the Google Sheets screen has no sideways scrolling`);
+    await page.getByTestId('lead-sheet-replace').click();
+    await page.getByRole('button', { name: 'Yes, get a new script' }).click();
+    const script = await page.getByTestId('lead-sheet-script').inputValue();
+    check(script.includes('crmls_' + 'K'.repeat(43)) && script.includes('Upload All New Leads') && !/service_role|SUPABASE/i.test(script), `${width}px: the new script carries the key and no server secret`);
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.getByTestId('lead-upload-use-file').click();
+    await page.getByRole('dialog', { name: 'Upload Leads from a file' }).waitFor();
     check(await page.getByRole('button', { name: /Sample Excel Template/ }).isVisible() && await page.getByRole('button', { name: /Sample CSV Template/ }).isVisible()
       && await page.getByRole('button', { name: 'Browse Files' }).isVisible(), `${width}px: templates and Browse Files`);
     const dl = page.waitForEvent('download');

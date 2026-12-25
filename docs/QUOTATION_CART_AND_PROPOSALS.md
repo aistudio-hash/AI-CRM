@@ -547,3 +547,18 @@ The owner's rule: no subtitles and no explaining sentences. Do not add any back.
   shows the button above Accept.
 * **The bar** is 57 px high and spans the screen on every width. It is sticky, not fixed: at the end of the page it takes its own room, so it covers nothing however
   tall its text gets (a wider font wraps it on a 320 px phone).
+
+## The client's own world behind the name (24 Dec 2026)
+
+Cafe, education, jewellery, retail, restaurant, fitness and salon (also spa and beauty, the same server preset) have a picture in the hero instead of the drawn scene (`ProposalBackdrop.tsx`), and a palette
+taken from it for the rest of the page and the offer pop-up. Every other industry keeps its drawn scene. Only the hero has a picture.
+
+* **Which trade:** the server's preset, as before. `pageTheme` (`proposalPalette.ts`) separates a cafe from a restaurant in the page only: by the category, or, when
+  the category names both or only an eatery, by the business name ("Brew Coffee House"); otherwise it stays a restaurant.
+* **The pictures are original** (path-traced in Blender, the chalk drawn as SVG). Nothing is copied from the reference pictures, so no licence is
+  needed. Sources in `docs/assets/proposal-themes/`: `python <trade>.py final`, `node chalk.mjs`, then `python post.py public/proposal-themes` (writes the
+  WebP files and prints where each cut-out belongs).
+* **Format:** 25:6, objects on the right, the left calm for the name. On a phone `--pp-bx` chooses which part shows.
+* **Motion:** a moving object is cut from the same picture and laid back over its own shadow; only `transform`, `opacity` and the chalk's mask move. With
+  reduced motion it is the finished still picture.
+* **Text colour:** jewellery and retail are light pictures (`light`), so their name is dark. A wash of the picture's own colour lies under the text.

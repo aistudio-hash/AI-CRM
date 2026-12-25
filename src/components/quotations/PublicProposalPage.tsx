@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUpRight, Bot, Building2, CakeSlice, Car, ConciergeBell, Cpu, Factory, Check, CheckCircle2, Clock3, Dumbbell, Gem, Gift, GraduationCap, Handshake, Mail, MessageCircle, Phone, Plus, Shirt, ShoppingBag, Sparkles, Stethoscope, TrendingUp, Users, UtensilsCrossed, X } from 'lucide-react';
+import { ArrowDown, ArrowUpRight, Bot, Building2, CakeSlice, Car, Coffee, ConciergeBell, Cpu, Factory, Check, CheckCircle2, Clock3, Dumbbell, Gem, Gift, GraduationCap, Handshake, Mail, MessageCircle, Phone, Plus, Shirt, ShoppingBag, Sparkles, Stethoscope, TrendingUp, Users, UtensilsCrossed, X } from 'lucide-react';
 import type { ProposalOffer, ProposalTheme, PublicProposal, PublicProposalExpired } from '../../../shared/contracts';
 import { publicProposalApi } from '../../lib/api/proposals';
 import { Ambient, CineTitle, DrawnCheck, Magnet, Reveal, Roll, STYLE, Scene, Tilt, Words, deepWash, fill, loadFx, reduced } from './ProposalMotion';
 import { ProposalConversation } from './ProposalConversation';
 import { OfferSheet } from './ProposalOfferSheet';
+import { Backdrop, backdropOf } from './ProposalBackdrop';
 import { Emblem } from './ProposalEmblem';
 import { brief, hooksFor, punch } from './proposalHooks';
 import { dress, pageTheme } from './proposalPalette';
@@ -38,6 +39,7 @@ const LOOKS: Record<string, Look> = {
   jewellery: { display: '"Cormorant Garamond"', body: 'Manrope', load: 'Cormorant+Garamond:wght@500;600', motif: 'diamond', icon: Gem, weight: 600, skin: 'luxe', r: 10, br: 8, edge: 'notch' },
   fashion: { display: '"Bodoni Moda"', body: 'Manrope', load: 'Bodoni+Moda:opsz,wght@6..96,500;6..96,600', motif: 'lines', icon: Shirt, weight: 500, skin: 'luxe', r: 2, br: 2, edge: 'slant' },
   restaurant: { display: 'Fraunces', body: 'Manrope', load: 'Fraunces:opsz,wght@9..144,500;9..144,600', motif: 'dots', icon: UtensilsCrossed, weight: 500, skin: 'fresh', r: 16, br: 12, edge: 'wave' },
+  cafe: { display: '"Zilla Slab"', body: 'Manrope', load: 'Zilla+Slab:wght@500;600', motif: 'dots', icon: Coffee, weight: 600, skin: 'soft', r: 14, br: 12, edge: 'curve' },
   healthcare: { display: 'Figtree', body: 'Figtree', load: 'Figtree:wght@400;500;600;700', motif: 'plus', icon: Stethoscope, weight: 600, skin: 'fresh', r: 14, br: 12, edge: 'curve' },
   bakery: { display: '"DM Serif Display"', body: 'Manrope', load: 'DM+Serif+Display', motif: 'petal', icon: CakeSlice, weight: 400, skin: 'sweet', r: 18, br: 999, edge: 'scallop' },
   salon: { display: 'Lora', body: 'Manrope', load: 'Lora:wght@500;600', motif: 'petal', icon: Sparkles, weight: 500, skin: 'soft', r: 20, br: 999, edge: 'curve' },
@@ -146,6 +148,7 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
   const ba = a?.name ?? 'your Business Associate';
   const phone = a?.phone ? a.phone.replace(/\D/g, '').slice(-10) : '';
   const biz = data.business;
+  const picture = backdropOf(t);
   const display: React.CSSProperties = { fontFamily: stack(look.display, t.font === 'serif'), fontWeight: look.weight };
   const eyebrow = ink(t.accent, t.surface, t.primary);
   const strengths = ins.strengths ?? [];
@@ -166,7 +169,7 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
   // (20270602000100): never hidden for want of a price
   const unpriced: Row[] = shownOffers.filter((o: ProposalOffer) => o.price === null)
     .map(o => ({ key: o.key, challenge: o.challenge, service: o.service ?? 'Amuwa service', benefit: o.benefit || o.description, plan: o.plan, price: null, gstRate: null, included: false, noProduct: o.status === 'NO_PRODUCT' }));
-  const hooks = hooksFor([...addable, ...unpriced], t.preset);
+  const hooks = hooksFor([...addable, ...unpriced], t.preset === 'cafe' ? 'restaurant' : t.preset);
   const hookOf = new Map([...addable, ...unpriced].map((o, i) => [o.key, hooks[i]]));
   const answered = data.response === 'ACCEPTED';
 
@@ -357,21 +360,22 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
       {!preview && <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 z-30 h-[3px]"><div ref={barRef} className="pp-progress h-full origin-left" style={{ background: `linear-gradient(90deg, ${t.btn[1]}, ${t.accent}, ${t.glow})`, boxShadow: `0 0 12px ${t.accent}`, transform: 'scaleX(0)' }} /></div>}
       <div ref={rootRef} className="pp-go">
         {/* 1. Amuwa branding and the client's business, over the industry's own animated scene */}
-        <header className="relative overflow-hidden text-white" style={{ backgroundColor: t.deep[0], backgroundImage: deepWash(t) }}>
-          <Scene theme={t} shade="side" />
+        <header className={`relative overflow-hidden ${picture ? 'pp-pic' : ''}`} data-light={picture?.light || undefined}
+          style={picture ? { backgroundColor: picture.wash, color: picture.light ? t.text : '#FFFFFF', ['--pp-name' as string]: picture.light ? t.primary : '#FFFFFF' } : { color: '#FFFFFF', backgroundColor: t.deep[0], backgroundImage: deepWash(t) }}>
+          {picture ? <Backdrop theme={t} /> : <Scene theme={t} shade="side" />}
           <Wrap className="relative">
-            <div className="pp-topbar flex items-center gap-2.5 border-b border-white/15 py-2">
+            <div className={`pp-topbar flex items-center gap-2.5 py-2 ${picture ? '' : 'border-b border-white/15'}`}>
               <span className="mr-auto h-10 w-10 shrink-0 rounded-lg bg-white p-0.5"><img src="/amuwa-logo.png" alt="Amuwa Corporation" width={36} height={36} className="h-full w-full object-contain" /></span>
-              <p className="shrink-0 text-right text-xs leading-tight opacity-85">{data.quotationNo}{data.revision > 1 ? ` · rev. ${data.revision}` : ''}{preview ? ' · preview' : ''}</p>
+              <p className={`shrink-0 text-right text-xs leading-tight ${picture ? 'pp-ref' : 'opacity-85'}`}>{data.quotationNo}{data.revision > 1 ? ` · rev. ${data.revision}` : ''}{preview ? ' · preview' : ''}</p>
             </div>
             {/* who the quotation is for, and nothing else: name, place, trade */}
-            <div ref={heroRef} className="pp-depth relative flex items-center gap-6 pb-9 pt-5 sm:pb-12 sm:pt-7">
-              <div className="pp-hero min-w-0 flex-1">
+            <div ref={heroRef} className={`pp-depth relative flex items-center gap-6 ${picture ? 'pb-7 pt-3 sm:pb-16 sm:pt-11' : 'pb-7 pt-3 sm:pb-12 sm:pt-7'}`}>
+              <div className={`pp-hero min-w-0 ${picture ? 'max-w-[80%] sm:max-w-[48%]' : 'flex-1'}`}>
                 <h1 className={`${nameSize(biz.name)} leading-[1.15]`} style={{ ...display, ['--pp-shine' as string]: shine[0], ['--pp-shine2' as string]: shine[1] }}><CineTitle text={biz.name} delay={120} /></h1>
-                {(biz.city || biz.category) && <p className="mt-1.5 text-sm leading-snug opacity-90 sm:text-[15px]" data-testid="hero-facts">{[biz.city, biz.category].filter(Boolean).join(' · ')}</p>}
+                {(biz.city || biz.category) && <p className="mt-1 truncate text-sm leading-snug sm:mt-1.5 sm:whitespace-normal opacity-90 sm:text-[15px]" data-testid="hero-facts">{[biz.city, biz.category].filter(Boolean).join(' · ')}</p>}
               </div>
-              {/* the trade's own emblem, drawing itself, where there is room beside the name */}
-              <Emblem theme={t} className="pp-emblem hidden h-[104px] w-[104px] shrink-0 sm:-my-3 sm:mr-4 sm:block" />
+              {/* the trade's own emblem, drawing itself, where there is room beside the name (a picture needs none) */}
+              {!picture && <Emblem theme={t} className="pp-emblem hidden h-[104px] w-[104px] shrink-0 sm:-my-3 sm:mr-4 sm:block" />}
             </div>
           </Wrap>
           <svg aria-hidden="true" viewBox="0 0 1200 60" preserveAspectRatio="none" className="pointer-events-none absolute inset-x-0 -bottom-px block h-4 w-full sm:h-6">
@@ -385,10 +389,10 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
           <Wrap className="pp-reveal">
             <h2 className="leading-tight" style={{ color: t.primary, ...display }}>
               <span className="block text-[15px] sm:text-[17px]" style={{ color: t.muted }}><Words text="You're in the right place." delay={80} /></span>
-              <span className="mt-1 block text-[26px] sm:text-[36px]"><Words text="Meet Amuwa Corporation." delay={420} /></span>
+              <span className="mt-0.5 block text-[22px] min-[375px]:text-[26px] sm:mt-1 sm:text-[36px]"><Words text="Meet Amuwa Corporation." delay={420} /></span>
             </h2>
-            <Reveal fx="up" delay={820} className="mt-1.5 text-[11.5px] min-[375px]:text-xs sm:text-[15px]" style={{ color: t.muted }}>Smarter automation. Stronger connections. Effortless growth.</Reveal>
-            <ul className="mt-2.5 flex items-center justify-center sm:mt-4">
+            <Reveal fx="up" delay={820} className="mt-1.5 hidden sm:block sm:text-[15px]" style={{ color: t.muted }}>Smarter automation. Stronger connections. Effortless growth.</Reveal>
+            <ul className="mt-3 flex items-center justify-center sm:mt-4">
               {[{ icon: Bot, title: 'Automate' }, { icon: MessageCircle, title: 'Connect' }, { icon: TrendingUp, title: 'Grow' }].map((x, i) => (
                 <Reveal tag="li" fx="zoom" delay={1000 + i * 180} key={x.title} className="flex items-center">
                   {i > 0 && <svg viewBox="0 0 40 8" className="mx-1 h-2 w-3 min-[375px]:mx-2 min-[375px]:w-6 sm:mx-4 sm:w-10" fill="none" strokeLinecap="round" aria-hidden="true"><path d="M2 4H38" stroke={t.primary} strokeOpacity=".2" strokeWidth="1.5" /><path className="pp-beam" d="M2 4H38" pathLength={1} stroke={t.accent} strokeWidth="2.4" style={{ animationDelay: `${i * 500}ms` }} /></svg>}
@@ -401,9 +405,9 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
 
         {/* 3. The business at a glance: only what the research verified, as a few short points */}
         <Part theme={t} id="research" title="Your Business at a Glance" tint>
-          {glance.length > 0 ? <div className={`${cardCls} grid gap-x-6 gap-y-3 p-3.5 sm:p-5 ${['', '', 'sm:grid-cols-2', 'sm:grid-cols-2 lg:grid-cols-3', 'sm:grid-cols-2 lg:grid-cols-4'][glance.length]}`} style={card}>
+          {glance.length > 0 ? <div className={`${cardCls} grid gap-x-6 gap-2.5 max-sm:!border-0 max-sm:!bg-transparent max-sm:!shadow-none sm:gap-y-3 sm:p-5 ${['', '', 'sm:grid-cols-2', 'sm:grid-cols-2 lg:grid-cols-3', 'sm:grid-cols-2 lg:grid-cols-4'][glance.length]}`} style={card}>
             {glance.map((c, ci) => (
-              <Reveal key={c.title} fx="up" delay={ci * 120} className={ci > 1 ? 'hidden sm:block' : undefined}>
+              <Reveal key={c.title} fx="up" delay={ci * 120} className={`pp-card rounded-[14px] border p-3 sm:rounded-none sm:border-0 sm:!bg-transparent sm:p-0 sm:!shadow-none ${ci > 1 ? 'hidden sm:block' : ''}`} style={card}>
                 <h3 className="text-[15px] font-semibold leading-tight sm:text-base" style={{ color: t.primary }}>{c.title}</h3>
                 <ul className="mt-1 space-y-1">{c.items.slice(0, c.max).map((x, i) => (
                   <li key={i} title={x} className={`pp-pt items-start gap-2 text-sm leading-snug ${i > 1 ? 'hidden sm:flex' : 'flex'}`} style={{ color: t.text, transitionDelay: `${ci * 120 + 260 + i * 140}ms` }}>
@@ -422,18 +426,18 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
             {[...available, ...unpriced].map((o, i) => { const [setup, joke] = punch(hookOf.get(o.key)!); return (
               <Reveal tag="li" fx="flip" delay={i * 90} key={o.key}>
                 <Tilt max={4} className={`${cardCls} flex h-full flex-col overflow-hidden`} style={card}>
-                  <div className="relative flex flex-1 flex-col justify-center px-3.5 pb-4 pt-2.5 text-white sm:px-4 lg:min-h-[104px]" style={{ backgroundColor: t.deep[0], backgroundImage: `${pattern(look.motif)}, ${deepWash(t)}`, backgroundSize: '32px 32px, 100% 100%, 100% 100%' }}>
-                    <p className="pp-display text-[17px] leading-[1.25] sm:text-[19px]" style={display} title={o.challenge || undefined} data-testid="hook">{setup}{joke && <> <span className="pp-pt block" style={{ color: ink(t.glow, t.deep[1], '#FFFFFF'), transitionDelay: `${i * 90 + 650}ms` }}>{joke}</span></>}</p>
+                  <div className="relative flex flex-1 flex-col justify-center px-3 pb-3.5 pt-2 text-white sm:px-4 sm:pb-4 sm:pt-2.5 lg:min-h-[104px]" style={{ backgroundColor: t.deep[0], backgroundImage: `${pattern(look.motif)}, ${deepWash(t)}`, backgroundSize: '32px 32px, 100% 100%, 100% 100%' }}>
+                    <p className="pp-display text-[16px] leading-[1.25] sm:text-[19px]" style={display} title={o.challenge || undefined} data-testid="hook">{setup}{joke && <> <span className="pp-pt block" style={{ color: ink(t.glow, t.deep[1], '#FFFFFF'), transitionDelay: `${i * 90 + 650}ms` }}>{joke}</span></>}</p>
                     <span aria-hidden="true" className="pp-drop" style={{ background: t.surface, color: t.primary, borderColor: t.accent }}><ArrowDown className="h-4 w-4" strokeWidth={2.2} style={{ animationDelay: `${i * 300}ms` }} /></span>
                   </div>
-                  <div className="flex items-center justify-between gap-3 px-3.5 pb-2.5 pt-3.5 sm:px-4 lg:flex-col lg:items-stretch lg:gap-2 lg:pb-3.5 lg:pt-4">
+                  <div className="flex items-center justify-between gap-2 px-3 pb-2 pt-3 sm:gap-3 sm:px-4 sm:pb-2.5 sm:pt-3.5 lg:flex-col lg:items-stretch lg:gap-2 lg:pb-3.5 lg:pt-4">
                     <div className="min-w-0">
                       <h4 className="break-words text-[15px] font-semibold leading-snug" style={{ color: t.primary }}>{o.service}</h4>
-                      {o.price !== null ? <p className="text-[15px] font-semibold leading-snug tabular-nums">{money(o.price).replace('.00', '')}<span className="text-xs font-normal" style={{ color: t.muted }}>{inv.gstApplicable ? ' + GST' : ''}{o.plan ? `, ${o.plan.toLowerCase()}` : ''}</span></p>
+                      {o.price !== null ? <p className="text-[15px] font-semibold leading-snug tabular-nums">{money(o.price).replace('.00', '')}<span className="text-xs font-normal" style={{ color: t.muted }}>{inv.gstApplicable ? ' + GST' : ''}{o.plan ? <span className="hidden sm:inline">, {o.plan.toLowerCase()}</span> : ''}</span></p>
                         : o.noProduct && <p className="text-[13px] leading-snug" style={{ color: t.muted }}>{ba} will advise you.</p>}
                     </div>
                     {o.price !== null ? <Magnet type="button" disabled={answered} onClick={e => add(o, e)} aria-label={`Add to Cart: ${o.service}`}
-                      className="pp-add inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-xl border px-3 text-[13px] font-semibold disabled:opacity-60" style={{ borderColor: t.primary, color: t.primary }}><Plus className="h-4 w-4" aria-hidden="true" /> Add to Cart</Magnet>
+                      className="pp-add inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-xl border px-3 text-[13px] font-semibold disabled:opacity-60" style={{ borderColor: t.primary, color: t.primary }}><Plus className="h-4 w-4" aria-hidden="true" /> Add<span className="hidden sm:inline"> to Cart</span></Magnet>
                       : !o.noProduct && <Magnet type="button" disabled={answered || !onAnswer} onClick={() => askPrice(o)} aria-label={`Request price for ${o.service}`}
                       className="pp-add inline-flex min-h-[44px] shrink-0 items-center justify-center whitespace-nowrap rounded-xl border px-3 text-[13px] font-semibold disabled:opacity-60" style={{ borderColor: t.primary, color: t.primary }}>Request price</Magnet>}
                   </div>
@@ -550,13 +554,13 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
       {/* the cart dock: the total and "View Your Offer" stay in reach in a slim bar; sticky, so at the end of the page it takes its own room and covers nothing */}
       {!preview && !answered && (
         <div className="pointer-events-none sticky bottom-0 z-30 border-t" style={{ background: t.surface, borderColor: `${t.muted}33` }} data-testid="cart-dock">
-          <div className="relative pointer-events-auto mx-auto flex max-w-[70rem] items-center gap-2 px-4 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] sm:px-6">
+          <div className="relative pointer-events-auto mx-auto flex max-w-[70rem] items-center gap-2 px-4 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] sm:px-6 sm:pt-1.5 sm:pb-[max(0.375rem,env(safe-area-inset-bottom))]">
             {added.length > 0 && <i key={added.length} aria-hidden="true" className="pp-ringhit" />}
             <div className="min-w-0 flex-1">
               <p className="flex items-center gap-1 text-[11px] leading-tight" style={{ color: t.muted }}><ShoppingBag className="w-3 h-3 shrink-0" aria-hidden="true" /> Total{added.length ? <span key={added.length} className="pp-badge inline-block"> · {added.length} added</span> : null}</p>
-              <p ref={cartRef} className="text-base min-[375px]:text-[17px] font-semibold leading-tight tabular-nums" style={{ color: t.primary }}><Roll text={money(payable)} />{saving > 0 && <span className="ml-1 whitespace-nowrap text-xs font-medium min-[375px]:ml-1.5" style={{ color: t.muted }}>{neg ? 'negotiated' : `${offer?.pct}% off`}</span>}</p>
+              <p ref={cartRef} className="text-[15px] min-[375px]:text-base sm:text-[17px] font-semibold leading-tight tabular-nums" style={{ color: t.primary }}><Roll text={money(payable)} />{saving > 0 && <span className="ml-1 whitespace-nowrap text-xs font-medium min-[375px]:ml-1.5" style={{ color: t.muted }}>{neg ? 'negotiated' : `${offer?.pct}% off`}</span>}</p>
             </div>
-            <Magnet type="button" onClick={() => setOfferOpen(true)} className="pp-cta inline-flex items-center gap-1.5 min-h-[44px] shrink-0 whitespace-nowrap px-3 min-[375px]:px-4 rounded-xl text-sm font-semibold text-white" style={fill(t)}><Gift className={`w-4 h-4${wrapped ? ' pp-wiggle' : ''}`} aria-hidden="true" />View Your Offer</Magnet>
+            <Magnet type="button" onClick={() => setOfferOpen(true)} className="pp-cta inline-flex items-center gap-1.5 min-h-[44px] shrink-0 whitespace-nowrap px-3 min-[375px]:px-4 rounded-xl text-[13px] sm:text-sm font-semibold text-white" style={fill(t)}><Gift className={`w-4 h-4${wrapped ? ' pp-wiggle' : ''}`} aria-hidden="true" />View Your Offer</Magnet>
           </div>
         </div>
       )}

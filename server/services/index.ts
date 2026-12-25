@@ -61,6 +61,7 @@ import { EmployeeApprovalService } from './EmployeeApprovalService.js';
 import { EmployeeApprovalRepository } from '../repositories/EmployeeApprovalRepository.js';
 import { CustomerImportService } from './CustomerImportService.js';
 import { SheetSyncService } from './SheetSyncService.js';
+import { LeadSheetService } from './LeadSheetService.js';
 import { ChatService } from './ChatService.js';
 import { TicketAttachmentService } from './TicketAttachmentService.js';
 import { SupportRechargeService } from './SupportRechargeService.js';
@@ -74,6 +75,8 @@ import { DashboardExplorerRepository } from '../repositories/DashboardExplorerRe
 import { NoticeService } from './NoticeService.js';
 import { LeadTagService } from './LeadTagService.js';
 import { LeadTagRepository } from '../repositories/LeadTagRepository.js';
+import { LeadStageService } from './LeadStageService.js';
+import { LeadStageRepository } from '../repositories/LeadStageRepository.js';
 import { NoticeRepository } from '../repositories/NoticeRepository.js';
 import { HrAwardService } from './HrAwardService.js';
 import { HrUpgradeService } from './HrUpgradeService.js';
@@ -193,6 +196,7 @@ export function createServices(db: SupabaseClient) {
     generatedInvoices: new GeneratedInvoiceService(new GeneratedInvoiceRepository(db), new StorageRepository()),
     customerImport: new CustomerImportService(db),
     sheetSync: new SheetSyncService(db),
+    leadSheet: new LeadSheetService(db),
     chat: new ChatService(new ChatRepository(db), new StorageRepository()),
     employeeCases: new EmployeeCaseService(new EmployeeCaseRepository(db), new StorageRepository()),
     meetings: new MeetingService(new MeetingRepository(db)),
@@ -202,6 +206,7 @@ export function createServices(db: SupabaseClient) {
     notices: new NoticeService(new NoticeRepository(db)),
     // Lead tags (20270305000100)
     leadTags: new LeadTagService(new LeadTagRepository(db)),
+    leadStage: new LeadStageService(new LeadStageRepository(db)),
     hrAwards: new HrAwardService(new HrAwardRepository(db)),
     hrUpgrade: new HrUpgradeService(new HrUpgradeRepository(db)),
     // Intern management (20270320000100): the named HR members only (the database checks)

@@ -124,7 +124,11 @@ export const customersController = {
   /** Google Sheet sync of existing customers (docs/CUSTOMER_SHEET_SYNC.md): the person's own connection. */
   sheetSyncConnection: (async ctx => ok(await svc(ctx).sheetSync.connection())) as Handler,
   sheetSyncConnect: (async ctx => ok(await svc(ctx).sheetSync.connect())) as Handler,
-  sheetSyncDisconnect: (async ctx => ok(await svc(ctx).sheetSync.disconnect())) as Handler
+  sheetSyncDisconnect: (async ctx => ok(await svc(ctx).sheetSync.disconnect())) as Handler,
+  // Upload Leads from Google Sheets (docs/LEAD_SHEET_UPLOAD.md)
+  leadSheetConnection: (async ctx => ok(await svc(ctx).leadSheet.connection())) as Handler,
+  leadSheetConnect: (async ctx => ok(await svc(ctx).leadSheet.connect())) as Handler,
+  leadSheetDisconnect: (async ctx => ok(await svc(ctx).leadSheet.disconnect())) as Handler
 };
 
 export const chatController = {
@@ -196,6 +200,12 @@ export const leadTagsController = {
   }) as Handler,
   retire: (async ctx => ok(await svc(ctx).leadTags.retire(ctx.params.id, ctx.req.body))) as Handler,
   setOnLead: (async ctx => ok(await svc(ctx).leadTags.setOnLead(ctx.params.id, ctx.req.body))) as Handler
+};
+
+// Sales pipeline stage of a lead (20270617000100)
+export const leadStageController = {
+  get: (async ctx => ok(await svc(ctx).leadStage.get(ctx.params.id))) as Handler,
+  set: (async ctx => ok(await svc(ctx).leadStage.set(ctx.params.id, ctx.req.body))) as Handler
 };
 
 export const crocodialController = {

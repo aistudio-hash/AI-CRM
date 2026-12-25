@@ -43,6 +43,7 @@ import {
   supportAllocationController as supportAllocation,
   employeeTransferController as employeeTransfer,
   leadTagsController as leadTags,
+  leadStageController as leadStage,
   searchController as search,
   workReportsController as workReports,
   previousReportsController as previousReports,
@@ -155,6 +156,10 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/customers/sheet-sync', handler: customers.sheetSyncConnection },
   { method: 'POST', path: '/customers/sheet-sync', handler: customers.sheetSyncConnect, options: S },
   { method: 'DELETE', path: '/customers/sheet-sync', handler: customers.sheetSyncDisconnect, options: S },
+  // Upload Leads from Google Sheets (docs/LEAD_SHEET_UPLOAD.md): connect / replace the key (shown once) / disconnect. The sheet calls /integrations/lead-sheet/upload.
+  { method: 'GET', path: '/lead-sheet', handler: customers.leadSheetConnection },
+  { method: 'POST', path: '/lead-sheet', handler: customers.leadSheetConnect, options: S },
+  { method: 'DELETE', path: '/lead-sheet', handler: customers.leadSheetDisconnect, options: S },
   { method: 'POST', path: '/customers/:id/client-password-email', handler: customers.sendClientPasswordEmail, options: S },
   { method: 'GET', path: '/customers/:id/client-login', handler: customers.clientLoginStatus },
   { method: 'POST', path: '/customers/:id/client-login', handler: customers.createClientLoginBySupport, options: S },
@@ -238,6 +243,9 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/lead-tags', handler: leadTags.save, options: S },
   { method: 'POST', path: '/lead-tags/:id/retire', handler: leadTags.retire, options: S },
   { method: 'POST', path: '/pipeline/leads/:id/tag', handler: leadTags.setOnLead, options: S },
+  // The 11-stage Sales pipeline (20270617000100): read the stage and its history; move a lead (the database checks who may; WON is never set by hand)
+  { method: 'GET', path: '/pipeline/leads/:id/stage', handler: leadStage.get },
+  { method: 'POST', path: '/pipeline/leads/:id/stage', handler: leadStage.set, options: S },
   { method: 'POST', path: '/pipeline/customers/:id/ai-website-onboarding', handler: pipeline.saveAiWebsiteOnboarding },
   // Upload Leads: preview, then start / send the rows in chunks / finish; history and the rows that were not created
   { method: 'POST', path: '/lead-uploads/check', handler: leadUploads.check },
