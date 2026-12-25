@@ -14299,6 +14299,34 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   }
   r = await api('hpxhr', 'GET', '/ai-studio/hr-performance?from=2026-01-01&to=2025-12-01');
   check(r.status === 422, 'AI Studio HR API: a reversed period is refused', r);
+  // the simple daily report and HR's Daily Report Reviews (20270620000100)
+  const assign = (who: string, over = {}) => api(who, 'POST', '/ai-studio/hr-performance/tasks', { assigneeId: leadId, title: 'HPX HR task', description: 'As agreed', dueDate: '2099-01-01', clientRequestId: 'hpx-assign-1', ...over });
+  r = await assign('hpxhr');
+  check(r.status === 201 && r.json.data.dueDate === '2099-01-01' && r.json.data.duplicate === false, 'AI Studio HR reviews API: HR assigns a task', r);
+  const hrTask = r.json.data.id as string;
+  r = await assign('hpxhr');
+  check(r.status === 201 && r.json.data.id === hrTask && r.json.data.duplicate === true, 'AI Studio HR reviews API: a retry assigns nothing more', r);
+  for (const who of ['hr', 'hpxm', 'hpxl']) check((await assign(who, { clientRequestId: 'hpx-assign-2' })).status === 403, `AI Studio HR reviews API: ${who} cannot assign through it`);
+  check((await assign('hpxhr', { dueDate: '' })).status === 422, 'AI Studio HR reviews API: a task needs a deadline');
+  r = await api('hpxl', 'GET', `/ai-studio/daily-reports/options?date=${today}`);
+  check(r.json.data?.progressInForm === true && r.json.data.tasks.some((t: any) => t.id === hrTask && t.dueDate === '2099-01-01'), 'AI Studio HR reviews API: the form offers it with its deadline', r);
+  const simple = (over = {}) => api('hpxl', 'POST', '/ai-studio/daily-reports', { reportDate: today, taskIds: [hrTask], workCompleted: 'Started the task from HR and planned the remaining work with the team', pendingWork: 'The rest', taskProgress: [{ taskId: hrTask, progress: 40 }], submit: true, ...over });
+  check((await simple({ taskProgress: [{ taskId: hrTask, progress: 140 }] })).status === 422, 'AI Studio HR reviews API: progress over 100% is refused');
+  r = await simple();
+  check(r.status === 201 && r.json.data.reportTasks?.[0]?.progress === 40 && r.json.data.reportTasks[0].dueDate === '2099-01-01', 'AI Studio HR reviews API: the report saves the task\'s progress with it', r);
+  const simpleId = r.json.data.id as string;
+  check((await one(`select progress from public.ai_studio_tasks where id = $1`, [hrTask])).progress === 40, 'AI Studio HR reviews API: the task itself has the new progress');
+  const review = (who: string, note = 'Good start') => api(who, 'POST', `/ai-studio/hr-performance/reports/${simpleId}/reviews`, { note, clientRequestId: 'hpx-review-1' });
+  for (const who of ['hr', 'hpxl', 'hpxm']) check((await review(who)).status === 403, `AI Studio HR reviews API: ${who} cannot review`);
+  check((await review('hpxhr', ' ')).status === 422, 'AI Studio HR reviews API: an empty review is refused');
+  r = await review('hpxhr');
+  check(r.status === 201 && r.json.data.length === 1 && r.json.data[0].reviewerName === 'HPX HR Viewer', 'AI Studio HR reviews API: HR reviews the report', r);
+  r = await api('hpxl', 'GET', `/ai-studio/reports/${simpleId}`);
+  check(r.json.data?.hrReviews?.[0]?.note === 'Good start', 'AI Studio HR reviews API: the employee reads the review', r);
+  r = await api('hpxhr', 'GET', `/ai-studio/hr-performance?from=${today}&to=${today}`);
+  check(r.json.data?.reviews?.some((v: any) => v.reportId === simpleId) && !!r.json.data.submittedAt?.[simpleId], 'AI Studio HR reviews API: HR\'s page has the reviews and the submission time', r);
+  await db.query(`delete from public.ai_studio_daily_reports where id = $1`, [simpleId]);
+  await db.query(`delete from public.ai_studio_tasks where id = $1`, [hrTask]);
   r = await api('sa', 'POST', '/ai-studio/hr-performance/viewers', { profileId: viewerId, allowed: false });
   r = await api('hpxhr', 'GET', '/ai-studio/hr-performance');
   check(r.status === 403, 'AI Studio HR API: a removed viewer is refused at once', r);

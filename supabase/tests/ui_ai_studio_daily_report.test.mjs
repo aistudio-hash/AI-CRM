@@ -1,8 +1,7 @@
-// Browser test of the AI Studio consolidated daily report (20270219000100), at desktop and phone widths (390 and 320 px):
-// the tasks are picked across projects, the work recorded on them (completion details, updates, links) is fetched and shown read-only, only new
-// remarks are typed, the in-app confirmation lists what is submitted, the request carries task ids and the exact history entries shown (never task
-// text or files), a report the tasks changed under is refreshed instead of submitted, and the Department Head reads the consolidated report.
-// The API is a fake: what may be picked and seen is decided by the database (supabase/tests/ai_studio_daily_reports_test.sql).
+// Browser test of the AI Studio daily report, at desktop and phone widths (390 and 320 px): the simple form (20270620000100: tasks with their
+// deadlines, Work Completed, Work Pending, each task's progress, one Submit, no pop-up; as before without the migration), the author's report with
+// HR's review and the submission's figures, and the Department Head's reading of an older consolidated report.
+// The API is a fake: what may be picked and seen is decided by the database (ai_studio_daily_reports_test.sql, ai_studio_simple_reports_test.sql).
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
@@ -33,7 +32,8 @@ const DONE_NOTE = '1. Leads responding positively were still receiving follow-up
 const TASKS = {
   [id(1)]: { id: id(1), title: 'Blockers to be found', projectId: id(91), projectName: 'AI Website', status: 'COMPLETED', progress: 100, crossTeam: true, assignedByName: 'AI Lead Two', updatesOnDate: 1 },
   [id(2)]: { id: id(2), title: 'Website Development', projectId: id(92), projectName: 'AI CRM', status: 'IN_PROGRESS', progress: 80, crossTeam: false, assignedByName: 'AI Lead One', updatesOnDate: 2 },
-  [id(3)]: { id: id(3), title: 'Not started yet', projectId: id(92), projectName: 'AI CRM', status: 'ASSIGNED', progress: 0, crossTeam: false, assignedByName: 'AI Lead One', updatesOnDate: 0 }
+  [id(3)]: { id: id(3), title: 'Not started yet', projectId: id(92), projectName: 'AI CRM', status: 'ASSIGNED', progress: 0, crossTeam: false, assignedByName: 'AI Lead One', updatesOnDate: 0 },
+  [id(4)]: { id: id(4), title: 'No date task', projectId: id(92), projectName: 'AI CRM', status: 'IN_PROGRESS', progress: 10, crossTeam: false, assignedByName: 'AI Lead One', updatesOnDate: 0 }
 };
 const ENTRIES = {
   [id(1)]: [{ id: id(201), at: '2026-11-26T06:43:00Z', status: 'COMPLETED', progress: 100, note: DONE_NOTE }],
@@ -41,12 +41,13 @@ const ENTRIES = {
             { id: id(203), at: '2026-11-26T09:30:00Z', status: 'IN_PROGRESS', progress: 80, note: 'Supporting screenshot uploaded.' }],
   [id(3)]: []
 };
+const DUE = { [id(1)]: '2026-11-20', [id(2)]: '2026-11-25', [id(3)]: '2026-11-26', [id(4)]: null };
 const LINKS = { [id(1)]: ['https://ai-crm.vercel.app/preview'], [id(2)]: ['https://github.com/amuwa/site/pull/1', 'javascript:alert(1)'], [id(3)]: [] };
 let leadWithoutHead = false;
-let extraEntry = false; // the "tasks changed while preparing" case adds one entry
+let migrated = true, withReview = false;
 const work = ids => [...ids].sort((a, b) => TASKS[a].projectName.localeCompare(TASKS[b].projectName)).map(t => {
   const k = TASKS[t];
-  const entries = [...ENTRIES[t], ...(extraEntry && t === id(2) ? [{ id: id(204), at: '2026-11-26T11:00:00Z', status: 'IN_PROGRESS', progress: 85, note: 'Late fix.' }] : [])];
+  const entries = ENTRIES[t];
   const last = entries[entries.length - 1];
   return {
     taskId: t, title: k.title, description: null, priority: 'MEDIUM', projectId: k.projectId, projectName: k.projectName, assignedById: id(99), assignedByName: k.assignedByName,
@@ -60,7 +61,7 @@ const summary = w => ({
   onHold: 0, crossTeam: w.filter(x => x.crossTeam).length, updates: w.reduce((n, x) => n + x.entries.length, 0), links: new Set(w.flatMap(x => x.links).filter(l => /^https?:/.test(l))).size, withoutUpdate: w.filter(x => x.noUpdate).length
 });
 const calls = [];
-let conflictOnce = false;
+let refuseOnce = false;
 const REPORT_ID = id(500);
 const reportDetail = () => {
   const w = work([id(1), id(2)]);
@@ -70,7 +71,9 @@ const reportDetail = () => {
     approvedAt: null, updatedAt: '2026-11-26T13:00:00Z', counts: { projects: 2, tasks: 2, completed: 1, crossTeam: 1 }, hasBlockers: false,
     workCompleted: null, workInProgress: null, pendingWork: 'Write the tests', blockers: null, remarks: null, tomorrowPlan: 'Final testing', authorDesignation: 'Team Member',
     tlComment: null, tlReviewedAt: null, tlReviewerName: null, dhComment: null, dhReviewedAt: null, dhReviewerName: null,
-    canEdit: false, canReview: true, canLeadEdit: false, reviewStage: 'DEPARTMENT_HEAD', frozen: true, work: w, summary: summary(w), history: []
+    canEdit: false, canReview: true, canLeadEdit: false, reviewStage: 'DEPARTMENT_HEAD', frozen: true, work: w, summary: summary(w), history: [],
+    ...(withReview ? { reportTasks: [{ taskId: id(2), title: 'Website Development', projectId: id(92), projectName: 'AI CRM', status: 'IN_PROGRESS', progress: 80, completed: false, notes: [], dueDate: '2026-11-25', assignedAt: '2026-11-20T05:00:00Z' }],
+      hrReviews: [{ id: id(600), reportId: REPORT_ID, reviewerName: 'HR One', note: 'Please add the test results', createdAt: '2026-11-26T14:00:00Z' }] } : {})
   };
 };
 const api = async (req, res) => {
@@ -85,16 +88,10 @@ const api = async (req, res) => {
   // a Team Lead with no Department Head in the department: the report goes straight to HR (20270506000100)
   if (p === '/ai-studio/reports/context' && leadWithoutHead) return ok({ role: 'LEAD', today: '2026-11-26', reviewer: null, hasReviewer: false, route: 'DIRECT', projects: [], tasks: [] });
   if (p === '/ai-studio/reports/context') return ok({ role: 'MEMBER', today: '2026-11-26', reviewer: 'AI Lead One', hasReviewer: true, route: 'TEAM_LEAD', projects: [], tasks: [] });
-  if (p === '/ai-studio/daily-reports/options') return ok({ date: url.searchParams.get('date'), existingReportId: null, tasks: Object.values(TASKS) });
-  if (p === '/ai-studio/daily-reports/preview') {
-    const w = work(json.taskIds);
-    return ok({ date: json.reportDate, work: w, summary: summary(w), updateIds: w.flatMap(x => x.entries.map(e => e.id)) });
-  }
+  if (p === '/ai-studio/daily-reports/options') return ok({ date: url.searchParams.get('date'), existingReportId: null,
+    ...(migrated ? { progressInForm: true, tasks: Object.values(TASKS).map(t => ({ ...t, dueDate: DUE[t.id], assignedAt: '2026-11-20T05:00:00Z' })) } : { tasks: Object.values(TASKS) }) });
   if (p === '/ai-studio/daily-reports' && req.method === 'POST') {
-    if (conflictOnce) {
-      conflictOnce = false; extraEntry = true;
-      return send(409, { success: false, error: { code: 'CONFLICT', message: 'Your tasks were updated while you were preparing this report. Review the refreshed report and submit again.' } });
-    }
+    if (refuseOnce) { refuseOnce = false; return send(404, { success: false, error: { code: 'NOT_FOUND', message: 'Task not found.' } }); }
     return send(201, { success: true, data: { ...reportDetail(), status: 'PENDING_TL_APPROVAL' } });
   }
   if (p === `/ai-studio/reports/${REPORT_ID}`) return ok(reportDetail());
@@ -130,96 +127,78 @@ try {
     let nativeDialogs = 0;
     page.on('pageerror', e => errors.push(String(e)));
     page.on('dialog', d => { nativeDialogs++; void d.dismiss(); });
-    calls.length = 0; extraEntry = false; conflictOnce = false;
+    calls.length = 0; refuseOnce = false;
     await page.goto(base);
     await page.evaluate(() => window.mountForm());
 
-    // 2. the tasks, grouped by project, searchable
-    await page.getByRole('group', { name: 'Your tasks by project' }).waitFor();
-    const groupNames = await page.locator('fieldset legend').allInnerTexts();
-    check(groupNames.length === 2 && groupNames.some(g => /AI CRM/i.test(g)) && groupNames.some(g => /AI Website/i.test(g)), `${label}: the tasks are grouped by project`, groupNames);
-    check(/Cross-team · AI Lead Two/.test(await page.locator('label', { hasText: 'Blockers to be found' }).innerText()), `${label}: a cross-team task says who gave it`);
-    await page.getByPlaceholder('Search tasks or projects').fill('website dev');
-    check(await page.locator('fieldset label').count() === 1, `${label}: the search narrows the list`);
-    await page.getByPlaceholder('Search tasks or projects').fill('');
+    // the simple report (20270620000100): everything on one page. The tasks, each with its own deadline
+    await page.getByRole('list', { name: 'Your assigned tasks' }).waitFor();
+    const row = t => page.getByRole('list', { name: 'Your assigned tasks' }).locator('li', { hasText: t }).innerText();
+    check(/Deadline 25 Nov 2026/.test(await row('Website Development')) && /Overdue/.test(await row('Website Development')) && /Deadline 26 Nov 2026/.test(await row('Not started yet')) && /Due today/.test(await row('Not started yet'))
+      && /Completed/.test(await row('Blockers to be found')) && /Deadline not set/.test(await row('No date task')), `${label}: every task shows its deadline and where it stands`);
+    const formText = await page.locator('form').innerText();
+    check(!/stage|review|test|deploy|release|sign-off|confirm|draft/i.test(formText.replace(/Not started yet/g, '')) && await page.getByTestId('daily-progress').count() === 0,
+      `${label}: no stage, review, test, deployment, release or sign-off is asked, and no progress before a task is ticked`, formText);
 
-    // nothing picked and nothing typed: the in-app message, no request (20270312000100: Work Completed is required, 10 to 150 words)
-    await page.getByRole('button', { name: 'Submit Daily Report' }).click();
+    // nothing written: the message in the page, no request (Work Completed is required, 10 to 150 words)
+    await page.getByRole('button', { name: 'Submit Report' }).click();
     await page.getByText('Write at least 10 words (10 more needed).').waitFor();
-    check(!calls.some(c => c.method === 'POST' && c.path.endsWith('/daily-reports')) && await page.getByText('Write at least 10 words in Work Completed (now 0).').count() === 1,
-      `${label}: an empty report is not sent, and Work Completed says what it needs`);
+    check(!calls.some(c => c.method === 'POST') && await page.getByText('Write at least 10 words in Work Completed (now 0).').count() === 1, `${label}: an empty report is not sent, and Work Completed says what it needs`);
 
-    // 3. pick tasks of two projects: the recorded work appears, read-only
-    await page.getByRole('checkbox', { name: /Blockers to be found/ }).check();
-    await page.getByRole('checkbox', { name: /Website Development/ }).check();
-    await page.getByRole('checkbox', { name: /Not started yet/ }).check();
-    await page.getByText('Automatically fetched from task records').waitFor();
-    await page.getByTestId('completion-details').waitFor();
-    check(await page.getByTestId('completion-details').innerText() === DONE_NOTE, `${label}: the completion details appear exactly as written, without typing them again`);
-    const dev = page.getByTestId('report-task').filter({ hasText: 'Website Development' });
-    const devText = await dev.innerText();
-    check(devText.indexOf('Mobile responsiveness completed.') < devText.indexOf('Supporting screenshot uploaded.') && /50% → 80%/.test(devText), `${label}: the day's updates in order, with the progress of the day`);
-    const link = dev.getByRole('link');
-    check(await link.count() === 1 && (await link.getAttribute('href')) === 'https://github.com/amuwa/site/pull/1' && /noopener/.test(await link.getAttribute('rel')) && (await link.getAttribute('target')) === '_blank',
-      `${label}: the submitted link opens safely in a new tab; a non-web link is never made clickable`);
-    check(await page.getByText('No work update has been recorded for this task on the selected reporting date.').isVisible(), `${label}: a task with no update that day says so`);
-    check(await page.locator('textarea').filter({ hasText: 'Mobile responsiveness' }).count() === 0 && await page.locator('[data-testid="report-work"] textarea, [data-testid="report-work"] input').count() === 0,
-      `${label}: the fetched work cannot be edited from the report`);
-    const sum = await page.getByTestId('report-summary').innerText();
-    check(/Projects\s*2/.test(sum) && /Tasks\s*3/.test(sum) && /Completed\s*1/.test(sum) && /Cross-team\s*1/.test(sum) && /Work updates\s*3/.test(sum) && /Linked resources\s*2/.test(sum),
-      `${label}: the summary counts projects, tasks, completed, cross-team, updates and links`, sum);
-    if (SHOTS && label !== 'phone 320') await page.screenshot({ path: path.join(SHOTS, `daily-report-form-${label.replace(' ', '-')}.png`), fullPage: true });
-
-    // Open task, from the "no update" note
-    await page.getByRole('button', { name: 'Open task' }).click();
-    await page.getByRole('dialog').getByText('Not started yet').first().waitFor();
-    check(true, `${label}: "Open task" opens the original task to update it`);
-    await page.getByRole('dialog').getByRole('button', { name: 'Close' }).last().click();
-
-    // 4. only the three fields are typed (20270308000100): Work Completed, Work Pending, Additional Note
-    check(await page.getByLabel(/^Work Completed/).count() === 1 && await page.getByLabel(/^Work Pending/).count() === 1 && await page.getByLabel(/^Additional Note/).count() === 1
-      && await page.getByLabel("Tomorrow's work plan").count() === 0 && await page.getByText('Additional information').count() === 0, `${label}: the report has the three fields only (no additional-work section)`);
+    for (const t of [/Blockers to be found/, /Website Development/, /Not started yet/]) await page.getByRole('checkbox', { name: t }).check();
     await page.getByLabel(/^Work Completed/).fill('Finished the website development and the leads report for the client');
     await page.getByLabel(/^Work Pending/).fill('Write the tests');
-    await page.getByLabel(/^Additional Note/).fill('Final testing');
+    const progress = page.getByTestId('daily-progress');
+    check(await progress.locator('li').count() === 3 && await progress.locator('input[type=number]').count() === 2 && /100%/.test(await progress.locator('li', { hasText: 'Blockers to be found' }).innerText()),
+      `${label}: the ticked tasks' progress is in the same page; a completed task's cannot be moved`);
+    const order = await page.evaluate(() => ['#ai-dr-tasks', '#ai-dr-workCompleted', '#ai-dr-pendingWork', '#ai-dr-progress', '[data-testid="daily-submit"]'].map(q => document.querySelector(q).getBoundingClientRect().top));
+    check(order.every((y, i) => i === 0 || y > order[i - 1]), `${label}: tasks, Work Completed, Work Pending, progress, Submit, in that order`, order);
+    await page.getByLabel('Progress of Website Development in percent').fill('95');
+    check(await page.getByLabel('Progress of Website Development', { exact: true }).inputValue() === '95', `${label}: the number and the slider move together`);
+    await page.getByLabel('Progress of Not started yet in percent').fill('250');
+    check(await page.getByLabel('Progress of Not started yet in percent').inputValue() === '100', `${label}: never above 100%`);
+    await page.getByLabel('Progress of Not started yet in percent').fill('0');
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `daily-report-form-${label.replace(' ', '-')}.png`), fullPage: true });
 
-    // 5. the confirmation: "Review report" goes back without sending
-    await page.getByRole('button', { name: 'Submit Daily Report' }).click();
-    const confirm = page.getByTestId('confirm-dialog');
-    await confirm.waitFor();
-    const confirmText = await confirm.innerText();
-    check(/Submit Daily Report\?/.test(confirmText) && /2 projects/.test(confirmText) && /3 tasks/.test(confirmText) && /3 recorded work updates/.test(confirmText) && /2 submitted links/.test(confirmText) && /AI Lead One/.test(confirmText),
-      `${label}: the in-app confirmation lists what is submitted and to whom`, confirmText);
-    if (SHOTS && label === 'desktop') await page.screenshot({ path: path.join(SHOTS, 'daily-report-confirm-desktop.png') });
-    await page.getByRole('button', { name: 'Review report' }).click();
-    check(!calls.some(c => c.method === 'POST' && c.path.endsWith('/daily-reports')), `${label}: "Review report" sends nothing`);
-
-    // the tasks changed meanwhile: refused, refreshed, nothing lost
-    conflictOnce = true;
-    const previewsBefore = calls.filter(c => c.path.endsWith('/preview')).length;
-    await page.getByRole('button', { name: 'Submit Daily Report' }).click();
-    await page.getByTestId('confirm-dialog-confirm').click();
-    await page.getByText(/updated while you were preparing this report/).first().waitFor();
-    await page.getByText('Late fix.').waitFor();
-    check(calls.filter(c => c.path.endsWith('/preview')).length > previewsBefore && await page.getByLabel(/^Work Pending/).inputValue() === 'Write the tests',
-      `${label}: a report the tasks changed under is refreshed (not submitted), and what was typed is kept`);
-
-    // and submitted for real
-    await page.getByRole('button', { name: 'Submit Daily Report' }).click();
-    await page.getByTestId('confirm-dialog-confirm').click();
+    // refused by the server: said in the page, nothing typed is lost
+    refuseOnce = true;
+    await page.getByRole('button', { name: 'Submit Report' }).click();
+    await page.getByText('Task not found.').waitFor();
+    check(await page.getByLabel(/^Work Pending/).inputValue() === 'Write the tests' && await page.getByLabel('Progress of Website Development in percent').inputValue() === '95', `${label}: a refused report keeps what was typed`);
+    await page.getByRole('button', { name: 'Submit Report' }).click();
     await page.waitForFunction(() => !!window.done);
-    const post = calls.filter(c => c.method === 'POST' && c.path.endsWith('/daily-reports')).pop();
-    check(JSON.stringify(post.body.taskIds) === JSON.stringify([id(1), id(2), id(3)]) && JSON.stringify([...post.body.expectedUpdateIds].sort()) === JSON.stringify([id(201), id(202), id(203), id(204)])
-      && post.body.workCompleted === 'Finished the website development and the leads report for the client' && post.body.pendingWork === 'Write the tests' && post.body.remarks === 'Final testing' && !post.body.tomorrowPlan && post.body.submit === true,
-      `${label}: the request carries the task ids and the exact entries shown, plus the new remarks`, post.body);
-    check(!/Leads responding|Mobile responsiveness|github\.com|vercel\.app/.test(JSON.stringify(post.body)) && !('attachments' in post.body) && !('files' in post.body),
-      `${label}: no task text, link or file is sent with the report (references only)`);
+    const post = calls.filter(c => c.method === 'POST').pop();
+    check(JSON.stringify(post.body.taskIds) === JSON.stringify([id(1), id(2), id(3)]) && JSON.stringify(post.body.taskProgress) === JSON.stringify([{ taskId: id(2), progress: 95 }])
+      && post.body.workCompleted === 'Finished the website development and the leads report for the client' && post.body.pendingWork === 'Write the tests' && post.body.submit === true,
+      `${label}: one click sends the tasks, the two texts and only the progress that was changed`, post.body);
+    check(await page.getByRole('dialog').count() === 0 && !calls.some(c => c.path.endsWith('/preview')), `${label}: no pop-up and no preview on the way`);
     await page.getByTestId('toast-success').waitFor();
-    check(true, `${label}: success is shown only after the server confirmed it`);
     check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${label}: no sideways scrolling`);
 
-    // 12. the Department Head opens the consolidated report (as submitted, before the late fix)
-    extraEntry = false;
+    // before the migration: no deadline, no progress asked or sent, and the report still goes
+    migrated = false;
+    await page.goto(base);
+    await page.evaluate(() => { window.done = null; window.mountForm(); });
+    await page.getByRole('checkbox', { name: /Website Development/ }).check();
+    await page.getByLabel(/^Work Completed/).fill('Finished the website development and the leads report for the client');
+    check(await page.getByTestId('daily-progress').count() === 0 && !/Deadline/.test(await page.locator('form').innerText()), `${label}: before the migration no progress and no deadline is shown`);
+    await page.getByRole('button', { name: 'Submit Report' }).click();
+    await page.waitForFunction(() => !!window.done);
+    check(!('taskProgress' in calls.filter(c => c.method === 'POST').pop().body), `${label}: and the report is sent as before`);
+    migrated = true;
+
+    // the employee's report with HR's review (20270620000100): the submission's deadline and progress, and the review
+    withReview = true;
+    await page.goto(base);
+    await page.evaluate(id => window.mountReport(id), REPORT_ID);
+    await page.getByTestId('hr-review-list').waitFor();
+    const mine = await page.getByRole('dialog').innerText();
+    check(/Please add the test results/.test(mine) && /HR One/.test(mine) && /25 Nov 2026/.test(mine) && /80%/.test(mine) && /Overdue/.test(mine) && !/Now 100%/.test(await page.getByTestId('report-task-table').innerText()),
+      `${label}: the author reads HR's review, and the tasks as they were submitted`, mine);
+    if (SHOTS && label !== 'phone 320') await page.screenshot({ path: path.join(SHOTS, `daily-report-own-${label.replace(' ', '-')}.png`) });
+    withReview = false;
+
+    // the Department Head opens the consolidated report of a day from before the migration
     await page.goto(base);
     await page.evaluate(id => window.mountReport(id), REPORT_ID);
     const dlg = page.getByRole('dialog');
@@ -259,7 +238,7 @@ try {
     await page.evaluate(() => window.mountForm());
     await page.getByTestId('daily-submit').waitFor();
     await page.getByLabel(/^Work Completed/).fill('Reviewed the sprint board, fixed the login bug and met the design team about the new release plan.');
-    check(/sent straight to HR when you submit/.test(await page.locator('form').innerText()) && !/nobody to review/.test(await page.locator('form').innerText()), 'a Team Lead is told the report goes straight to HR');
+    await page.getByRole('list', { name: 'Your assigned tasks' }).waitFor();
     check(await page.getByTestId('daily-submit').isEnabled(), 'a Team Lead can submit with no Department Head to review it');
     leadWithoutHead = false;
     await ctx.close();
