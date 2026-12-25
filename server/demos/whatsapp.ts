@@ -116,10 +116,31 @@ export function demoWhatsAppParameters(job: DemoWhatsAppJob): string[] {
   return [name, date, time, ba, (job.meetLink ?? '').trim() || 'your Business Associate will share the link'];
 }
 
-/** The same, and for a booked or moved demo {{6}}, the client's own reschedule link (the webhook and the WhatsApp API). */
+/** The same, and for a booked or moved demo {{6}}, the client's own reschedule link (the webhook only: the API sends demoApiParameters). */
 function sixParameters(job: DemoWhatsAppJob): string[] {
   const link = job.kind === 'CANCELLED' ? null : demoRescheduleUrl(job.demoId);
   return [...demoWhatsAppParameters(job), ...(link ? [link] : [])];
+}
+
+/**
+ * What the WhatsApp API sends for a booked or moved demo, as the live CRM does (23 Dec 2026): the approved `booking_system` template has only a
+ * greeting and a closing line, so the lines between, labels included, are its NINE variables. Six (above) is refused: #132000, the number of
+ * parameters does not match. The Meet link is {{6}}; the template has no place for the reschedule link. A cancellation keeps its three.
+ */
+export function demoApiParameters(job: DemoWhatsAppJob): string[] {
+  if (job.kind === 'CANCELLED') return demoWhatsAppParameters(job);
+  const [name, date, time, ba, link] = demoWhatsAppParameters(job);
+  return [
+    name,
+    `Your business demo with Amuwa Corporation ${job.kind === 'RESCHEDULED' ? 'has been rescheduled' : 'is confirmed'}.`,
+    `📅 Date: ${date}`,
+    `🕒 Time: ${time}`,
+    `👤 Business Associate: ${ba}`,
+    `🔗 Meeting Link: ${link}`,
+    'We look forward to discussing your business requirements and suitable solutions.',
+    'Regards,',
+    'Team Amuwa'
+  ];
 }
 
 /** The request to Wabastore (same shape as the other WhatsApp messages; PROVISIONAL until Wabastore's send API is settled). */
@@ -362,7 +383,7 @@ export interface DemoWhatsAppSender {
 
 export class WhatsAppApiDemoSender extends WhatsAppApiSender implements DemoWhatsAppSender {
   async send(job: DemoWhatsAppJob): Promise<MessageOutcome> {
-    return refusal(job) ?? this.sendTemplate(job.to, job.template.name, job.template.language, sixParameters(job));
+    return refusal(job) ?? this.sendTemplate(job.to, job.template.name, job.template.language, demoApiParameters(job));
   }
 }
 

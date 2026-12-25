@@ -113,7 +113,8 @@ not for every row of the list.
 **Straight through the WhatsApp API (23 Dec 2026, the owner's choice).** With the secret `WhatsApp_Access_Token` and the variables
 `WHATSAPP_API_URL` and `WHATSAPP_PHONE_NUMBER_ID` (in `wrangler.jsonc` for staging) the message is sent as a WhatsApp template to
 `<WHATSAPP_API_URL>/<phone number id>/messages`, and **no webhook gets it**. The template is the one named in the settings; its name and language must
-match WhatsApp exactly. Six body variables for booked and moved, three for cancelled. Verified against the API on 23 Dec 2026: the version (`v19.0`)
+match WhatsApp exactly. **Nine** body variables for booked and moved (`demoApiParameters`, the approved `booking_system` template of the live CRM:
+the lines themselves, labels included, are the variables; six was refused with #132000 on 25 Dec 2026), three for cancelled. Verified against the API on 23 Dec 2026: the version (`v19.0`)
 must be in the address, and an error can come with **HTTP 200**, so only a message id counts as accepted. There is no idempotency key: a request
 that times out is FAILED ("may have been sent") and never repeated. "Accepted" is not "delivered".
 
