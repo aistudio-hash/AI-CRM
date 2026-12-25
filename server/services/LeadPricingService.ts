@@ -5,7 +5,7 @@ import { parse } from '../http/validate.js';
 import type { LeadPricingRepository } from '../repositories/LeadPricingRepository.js';
 
 /**
- * Pitch records and price versions of a lead (migration 20270621000100). This layer validates the shape; the database decides who may record or price,
+ * Pitch records and price versions of a lead (migration 20270623000100). This layer validates the shape; the database decides who may record or price,
  * works every number out from the catalogue and refuses what is not allowed.
  */
 export class LeadPricingService {

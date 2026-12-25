@@ -20467,7 +20467,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(q.status === 422 || q.status === 400, 'contact history: a bad id is refused', q);
 }
 
-// --- Pitch records and price versions of a lead (docs/LEAD_PITCH_PRICING.md, migration 20270621000100) ---
+// --- Pitch records and price versions of a lead (docs/LEAD_PITCH_PRICING.md, migration 20270623000100) ---
 {
   await db.query(`insert into public.catalog_packages (package_id, category, service_name, service_code, plan, plan_label, price, gst_rate, max_discount_pct, sort_order)
     values ('LPP-API-1', 'AUTOMATION', 'Pitch API Bot', 'AI_CALLING', 'MONTHLY', 'Monthly', 1000, 18, 10, 1)

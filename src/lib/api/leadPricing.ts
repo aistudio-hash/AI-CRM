@@ -1,7 +1,7 @@
 import type { LeadPitches, LeadPitchInput, LeadPriceInput, LeadPricePreview, LeadPriceVersions } from '../../../shared/leadPricing';
 import { api } from './client';
 
-/** Pitch records and price versions of a lead (migration 20270621000100). The database decides who may read and write, and every number. */
+/** Pitch records and price versions of a lead (migration 20270623000100). The database decides who may read and write, and every number. */
 const base = (leadId: string) => `/pipeline/leads/${encodeURIComponent(leadId)}`;
 export const leadPricingApi = {
   pitches: (leadId: string) => api.get<LeadPitches>(`${base(leadId)}/pitches`),

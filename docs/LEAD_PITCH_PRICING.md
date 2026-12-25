@@ -1,6 +1,6 @@
 # Product pitch and price versions of a lead
 
-Migration `supabase/migrations/20270621000100_lead_pitch_pricing.sql` (run after `20270620000100_lead_interactions.sql`; safe to run twice).
+Migration `supabase/migrations/20270623000100_lead_pitch_pricing.sql` (run after `20270622000100_lead_interactions.sql`; safe to run twice).
 PR 4 of the plan in `docs/superpowers/specs/2026-12-24-sheets-lead-upload-sales-workspace-plan.md`. The lead workspace (`docs/LEAD_WORKSPACE.md`) gets a **Pitch & Pricing** tab.
 
 ## Product pitch

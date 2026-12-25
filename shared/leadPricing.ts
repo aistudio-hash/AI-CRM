@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /**
- * Product pitch records and price versions of a lead (migration 20270621000100, docs/LEAD_PITCH_PRICING.md).
+ * Product pitch records and price versions of a lead (migration 20270623000100, docs/LEAD_PITCH_PRICING.md).
  * The browser sends only the package, the quantity, the discount % and whether GST applies: every price, rate and total is the database's.
  */
 export const PITCH_STAGES_ENTERABLE = ['PITCHED', 'DECLINED'] as const;

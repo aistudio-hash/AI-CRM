@@ -214,7 +214,7 @@ export const leadInteractionController = {
   add: (async ctx => ok(await svc(ctx).leadInteractions.add(ctx.params.id, ctx.req.body), 201)) as Handler
 };
 
-// Pitch records and price versions of a lead (20270621000100)
+// Pitch records and price versions of a lead (20270623000100)
 export const leadPricingController = {
   pitches: (async ctx => ok(await svc(ctx).leadPricing.pitches(ctx.params.id))) as Handler,
   addPitch: (async ctx => ok(await svc(ctx).leadPricing.addPitch(ctx.params.id, ctx.req.body), 201)) as Handler,

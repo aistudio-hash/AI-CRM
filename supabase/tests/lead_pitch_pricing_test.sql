@@ -1,5 +1,5 @@
 -- =============================================================================
--- Product pitch records and price versions of a lead (migration 20270621000100, docs/LEAD_PITCH_PRICING.md): pitched / declined are recorded by a person
+-- Product pitch records and price versions of a lead (migration 20270623000100, docs/LEAD_PITCH_PRICING.md): pitched / declined are recorded by a person
 -- (quoted / purchased / activated never), the price is worked out by the database from the catalogue (the browser's numbers are not trusted), a new version
 -- supersedes the current one with the reason and the earlier total, a discount marks the version "needs approval", nobody outside the lead's scope can read or
 -- write, a Telecaller cannot open the price list, and the tables cannot be touched directly. Runs after lead_interactions_test.sql.
@@ -7,8 +7,8 @@
 \set ON_ERROR_STOP 1
 \set QUIET 1
 reset role;
-\i supabase/migrations/20270621000100_lead_pitch_pricing.sql
-\i supabase/migrations/20270621000100_lead_pitch_pricing.sql
+\i supabase/migrations/20270623000100_lead_pitch_pricing.sql
+\i supabase/migrations/20270623000100_lead_pitch_pricing.sql
 \echo '--- lead pitch and price versions'
 
 insert into public.catalog_packages (package_id, category, service_name, service_code, plan, plan_label, price, gst_rate, max_discount_pct, sort_order)

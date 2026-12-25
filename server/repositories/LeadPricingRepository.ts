@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { LeadPitches, LeadPitchInput, LeadPriceInput, LeadPricePreview, LeadPriceVersions } from '../../shared/leadPricing.js';
 import { unwrap } from './base.js';
 
-/** Pitch records and price versions of a lead (20270621000100): every call is a database function that checks the caller. */
+/** Pitch records and price versions of a lead (20270623000100): every call is a database function that checks the caller. */
 export class LeadPricingRepository {
   constructor(private readonly db: SupabaseClient) {}
   async pitches(leadId: string): Promise<LeadPitches> {
