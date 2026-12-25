@@ -88,6 +88,27 @@ try {
     check('BA: Send again re-queues it once, and the button goes', retried === 1 && await page.getByRole('button', { name: 'Send again' }).count() === 0);
     await page.close();
   }
+  // ---- the booking event (20270625000100): its own line; "Send again" for the presenting BA only
+  {
+    const ev = (status, over = {}) => ({ id: 'e-1', type: 'DEMO_SCHEDULED', status, attempts: 1, lastAttemptAt: at, sentAt: null, httpStatus: null, error: null, nextAttemptAt: null, createdAt: at, canRetry: false, ...over });
+    const all = bookingEvent => ({ whatsapp: null, email: { status: 'NOT_AVAILABLE' }, bookingEvent });
+    let v = await open('telecaller', () => ({ data: all(ev('SENT', { sentAt: at })) }));
+    await v.page.getByTestId('demo-booking-event').waitFor();
+    check('booking event: no "No WhatsApp yet" beside it', !(await v.page.locator('#root').innerText()).includes('No WhatsApp yet'));
+    check('booking event: "handed to WhatsApp", never "delivered"', /handed to WhatsApp/.test(await v.page.getByTestId('demo-booking-event').innerText()) && !/delivered/i.test(await v.page.locator('#root').innerText()));
+    await v.page.close();
+    v = await open('telecaller', () => ({ data: all(ev('PENDING', { attempts: 0 })) }));
+    check('booking event: waiting is not shown as sent', /confirmation waiting/.test(await v.page.getByTestId('demo-booking-event').innerText()));
+    await v.page.close();
+    v = await open('telecaller', () => ({ data: all(ev('FAILED', { error: 'Refused (HTTP 400).' })) }));
+    check('booking event: the Telecaller sees the reason, without Send again', (await v.page.getByTestId('demo-booking-event').innerText()).includes('Refused (HTTP 400).') && await v.page.getByRole('button').count() === 0);
+    await v.page.close();
+    v = await open('ba', (m, p) => ({ data: all(m === 'POST' && p === '/ba/demos/d-1/booking-event/retry' ? ev('SENT', { sentAt: at }) : ev('FAILED', { error: 'x', canRetry: true })) }));
+    await v.page.getByRole('button', { name: 'Send the booking confirmation again' }).click();
+    await v.page.getByText('Booking confirmation handed to WhatsApp').waitFor();
+    check('booking event: the presenting BA sends it again once', v.calls.filter(c => c.method === 'POST').length === 1 && await v.page.getByRole('button').count() === 0);
+    await v.page.close();
+  }
   // ---- forbidden: nothing shown
   {
     const { page } = await open('ba', () => ({ status: 403 }));

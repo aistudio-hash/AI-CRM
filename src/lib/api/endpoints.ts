@@ -1465,7 +1465,8 @@ export const demoWhatsAppApi = {
   saveSettings: (body: { enabled: boolean; booked: DemoWhatsAppTemplate; rescheduled: DemoWhatsAppTemplate; cancelled: DemoWhatsAppTemplate }) =>
     api.post<DemoWhatsAppSettings>('/sales/demo-whatsapp/settings', body),
   forDemo: (demoId: string) => api.get<DemoMessageStatus>(`/ba/demos/${demoId}/whatsapp`),
-  retry: (demoId: string) => api.post<DemoMessageStatus>(`/ba/demos/${demoId}/whatsapp/retry`, {})
+  retry: (demoId: string) => api.post<DemoMessageStatus>(`/ba/demos/${demoId}/whatsapp/retry`, {}),
+  retryBookingEvent: (demoId: string) => api.post<DemoMessageStatus>(`/ba/demos/${demoId}/booking-event/retry`, {})
 };
 
 /** Email Management (20270201000100): the Super Admin's settings; the history for everyone (scoped by the database). */

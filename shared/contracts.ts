@@ -10751,10 +10751,18 @@ export interface DemoWhatsAppMessage {
   /** the caller may use "Send again" (the presenting Business Associate or their manager, on a failed, skipped or test-run message) */
   canRetry?: boolean;
 }
+/** The DEMO_SCHEDULED event of a Telecaller's booking (20270625000100). SENT: the automation took it, not that a phone received a message. */
+export interface DemoBookingEvent {
+  id: string; type: 'DEMO_SCHEDULED'; status: 'PENDING' | 'PROCESSING' | 'SENT' | 'FAILED'; attempts: number; lastAttemptAt: string | null;
+  sentAt: string | null; httpStatus: number | null; error: string | null; nextAttemptAt: string | null; createdAt: string;
+  /** the caller may send it again (the presenting Business Associate or their manager, on a failed event) */
+  canRetry: boolean;
+}
 /** A demo's messages to the client. The e-mail is independent of WhatsApp: NOT_AVAILABLE when the client has no address (never "failed"). */
 export interface DemoMessageStatus {
   whatsapp: DemoWhatsAppMessage | null;
   email: { status: 'NOT_AVAILABLE' | 'NONE' | 'PENDING' | 'SENDING' | 'SENT' | 'FAILED' | 'SKIPPED'; kind?: string; at?: string };
+  bookingEvent?: DemoBookingEvent;
 }
 
 // ---------------------------------------------------------------------------

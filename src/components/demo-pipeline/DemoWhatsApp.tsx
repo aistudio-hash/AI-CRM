@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Mail, MessageCircle, RefreshCw } from 'lucide-react';
-import type { DemoMessageStatus, DemoWhatsAppMessage, DemoWhatsAppSettings, DemoWhatsAppTemplate } from '../../../shared/contracts';
+import type { DemoBookingEvent, DemoMessageStatus, DemoWhatsAppMessage, DemoWhatsAppSettings, DemoWhatsAppTemplate } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
 import { demoWhatsAppApi } from '../../lib/api/endpoints';
 import { PageTitle } from '../layout/shell';
@@ -21,6 +21,13 @@ export const DEMO_WA_STATUS: Record<DemoWhatsAppMessage['status'], { tone: Tone;
   FAILED: { tone: 'red', text: 'WhatsApp failed' },
   SKIPPED: { tone: 'slate', text: 'WhatsApp skipped' },
   SUPERSEDED: { tone: 'slate', text: 'WhatsApp replaced by a later message' }
+};
+/** The booking confirmation handed to the WhatsApp automation. SENT is not called "sent to the client": only the automation knows that. */
+const BOOKING: Record<DemoBookingEvent['status'], { tone: Tone; text: string }> = {
+  PENDING: { tone: 'orange', text: 'Booking confirmation waiting' },
+  PROCESSING: { tone: 'indigo', text: 'Booking confirmation being handed over' },
+  SENT: { tone: 'green', text: 'Booking confirmation handed to WhatsApp' },
+  FAILED: { tone: 'red', text: 'Booking confirmation not sent' }
 };
 const KIND: Record<string, string> = { BOOKED: 'booking', RESCHEDULED: 'new time', CANCELLED: 'cancellation' };
 const EMAIL: Record<DemoMessageStatus['email']['status'], { tone: Tone; text: string }> = {
@@ -47,14 +54,28 @@ export const DemoMessages: React.FC<{ demoId: string; viewer: 'ba' | 'telecaller
   if (s === undefined) return <p role="status" className="text-[11px] text-slate-400">Loading messages…</p>;
   if (!s) return null;
   const w = s.whatsapp;
-  const again = async () => {
+  const e = s.bookingEvent;
+  const again = async (send = demoWhatsAppApi.retry) => {
     setBusy(true);
     setError(null);
-    try { setS(await demoWhatsAppApi.retry(demoId)); } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
+    try { setS(await send(demoId)); } catch (err) { setError(errorMessage(err)); } finally { setBusy(false); }
   };
   return (
     <div className="space-y-1.5" data-testid="demo-messages">
-      <div className="flex flex-wrap items-center gap-2">
+      {e && (
+        <div className="flex flex-wrap items-center gap-2" data-testid="demo-booking-event">
+          <MessageCircle className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
+          <Pill tone={BOOKING[e.status].tone}>{BOOKING[e.status].text}</Pill>
+          {(e.sentAt || (e.attempts > 0 && e.nextAttemptAt)) && <span className="text-[11px] text-slate-500">{e.sentAt ? stamp(e.sentAt) : `next try ${stamp(e.nextAttemptAt)}`}</span>}
+          {viewer === 'ba' && e.canRetry && (
+            <button type="button" className={btn.secondary} disabled={busy} onClick={() => void again(demoWhatsAppApi.retryBookingEvent)} aria-label="Send the booking confirmation again">
+              <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> {busy ? 'Working…' : 'Send again'}
+            </button>
+          )}
+          {e.error && <p className="basis-full text-[11px] text-rose-700">{e.error}</p>}
+        </div>
+      )}
+      {(w || !e) && <div className="flex flex-wrap items-center gap-2">
         <MessageCircle className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
         {w ? <Pill tone={DEMO_WA_STATUS[w.status].tone}>{DEMO_WA_STATUS[w.status].text}</Pill> : <span className="text-[11px] text-slate-500">No WhatsApp yet</span>}
         {w?.kind && <span className="text-[11px] text-slate-500">{KIND[w.kind]}{w.recipient ? ` · ${w.recipient}` : ''}{w.deliveredAt || w.acceptedAt ? ` · ${stamp(w.deliveredAt || w.acceptedAt)}` : ''}</span>}
@@ -63,7 +84,7 @@ export const DemoMessages: React.FC<{ demoId: string; viewer: 'ba' | 'telecaller
             <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> {busy ? 'Working…' : 'Send again'}
           </button>
         )}
-      </div>
+      </div>}
       {w?.detail && (w.status === 'FAILED' || w.status === 'SKIPPED' || w.status === 'RETRY') && <p className="text-[11px] text-rose-700">{reason(w.detail)}</p>}
       <div className="flex flex-wrap items-center gap-2">
         <Mail className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />

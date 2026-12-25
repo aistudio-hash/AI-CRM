@@ -800,6 +800,7 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/sales/demo-whatsapp/settings', handler: demoWhatsApp.saveSettings, options: S },
   { method: 'GET', path: '/ba/demos/:id/whatsapp', handler: demoWhatsApp.forDemo },
   { method: 'POST', path: '/ba/demos/:id/whatsapp/retry', handler: demoWhatsApp.retry, options: S },
+  { method: 'POST', path: '/ba/demos/:id/booking-event/retry', handler: demoWhatsApp.retryBookingEvent, options: S },
   { method: 'GET', path: '/meetings', handler: meetings.list },
   { method: 'POST', path: '/meetings', handler: meetings.create, options: S },
   { method: 'GET', path: '/meetings/approvals', handler: meetings.approvals },

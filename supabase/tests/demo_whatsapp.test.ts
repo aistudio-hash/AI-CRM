@@ -106,6 +106,26 @@ const neverSender: DemoWhatsAppSender = { send: async () => { throw new Error('m
   check((await applyDemoDeliveryReport('demo-whatsapp:x', 'DELIVERED', null, db)).matched === false, 'and its delivery reports simply do not match');
 }
 check((await runDemoWhatsApp({ mode: 'off' })).claimed === 0, 'off processes nothing');
+{
+  // the DEMO_SCHEDULED webhook set up: the hand-over runs before the claim, in live mode only, and a fault in it sends nothing
+  const order: string[] = [];
+  const over = { error: null as null | { message: string; code?: string } };
+  const db = { rpc: async (fn: string) => { order.push(fn); return fn === 'demo_event_take_over' ? { data: 0, error: over.error } : { data: [], error: null }; } } as any;
+  await runDemoWhatsApp({ db, mode: 'live', sender: neverSender });
+  check(!order.includes('demo_event_take_over'), 'without the DEMO_SCHEDULED webhook the CRM\'s own confirmation is unchanged', order);
+  process.env.AMUWA_DEMO_WHATSAPP_WEBHOOK_URL = 'https://hooks.example.test/scheduled';
+  order.length = 0; await runDemoWhatsApp({ db, mode: 'dry_run', sender: neverSender });
+  check(!order.includes('demo_event_take_over'), 'nor in a test run', order);
+  order.length = 0; await runDemoWhatsApp({ db, mode: 'live', sender: neverSender });
+  check(order[0] === 'demo_event_take_over' && order[1] === 'demo_whatsapp_claim', 'with it, the hand-over comes before the claim', order);
+  over.error = { message: 'down' }; order.length = 0;
+  const s = await runDemoWhatsApp({ db, mode: 'live', sender: neverSender });
+  check(!!s.error && !order.includes('demo_whatsapp_claim'), 'a failed hand-over sends nothing: no second confirmation by accident', order);
+  over.error = { message: 'Could not find the function', code: 'PGRST202' }; order.length = 0;
+  await runDemoWhatsApp({ db, mode: 'live', sender: neverSender });
+  check(order.includes('demo_whatsapp_claim'), 'before the migration the CRM\'s own messages go on');
+  delete process.env.AMUWA_DEMO_WHATSAPP_WEBHOOK_URL;
+}
 
 // ---------------------------------------------------------------- the WhatsApp API, the only sender
 {
