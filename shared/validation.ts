@@ -6778,3 +6778,35 @@ export const salesMotivationRuleSchema = z
   .strict()
   .refine(v => Object.keys(v).length > 0, 'Send the changes to make.');
 export const salesMotivationRuleCodeSchema = z.string().regex(/^[A-Z][A-Z0-9_]{2,47}$/, 'That is not a points rule code.');
+
+// ---------------------------------------------------------------------------
+// Sales performance evaluation stage 3: the Managing Director's settings. The database function checks the caller and every rule again.
+// ---------------------------------------------------------------------------
+/** What the score counts; the other metrics of the motivation system have no part in it. */
+export const SALES_PERFORMANCE_METRICS = ['LEADS_CONTACTED', 'FOLLOW_UPS', 'DEMOS_COMPLETED', 'LEADS_PITCHED', 'QUOTATIONS', 'CONVERSIONS', 'REVENUE'] as const;
+const spTwoDecimals = (v: number) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6;
+const spPoints = z.number({ invalid_type_error: 'Enter a number.', required_error: 'Enter a number.' }).min(0, 'A number of points cannot be below zero.').max(100, 'At most 100 points.')
+  .refine(spTwoDecimals, 'Use at most two decimals.');
+export const salesPerformanceSettingsQuerySchema = z.object({ history: z.enum(['true', 'false']).default('false') }).strict();
+export const salesPerformancePolicySchema = z
+  .object({
+    weights: z.object({ leadContact: spPoints, followUps: spPoints, demos: spPoints, pitches: spPoints, conversions: spPoints, revenue: spPoints }).strict()
+      .refine(w => Math.round(Object.values(w).reduce((a, b) => a + b, 0) * 100) === 10000, 'The six weights must add up to 100.'),
+    ratings: z.object({ outstanding: spPoints, excellent: spPoints, good: spPoints, needsImprovement: spPoints }).strict()
+      .refine(r => r.outstanding > r.excellent && r.excellent > r.good && r.good > r.needsImprovement && r.needsImprovement > 0, 'Each rating limit must be lower than the one above it, and above zero.'),
+    minCoverage: spPoints.refine(v => v >= 1, 'At least 1 point must apply.')
+  })
+  .strict();
+const spTargetNumber = z.number({ invalid_type_error: 'Enter a whole number above zero.' }).int('A target is a whole number.').min(1, 'A target is at least 1.').max(999999999, 'That target is too large.').nullable();
+export const salesPerformanceTargetSchema = z
+  .object({
+    salesRole: z.enum(SALES_MOTIVATION_ROLES, { errorMap: () => ({ message: 'Choose a Sales role from the list.' }) }),
+    metric: z.enum(SALES_PERFORMANCE_METRICS, { errorMap: () => ({ message: 'Choose what the target counts from the list.' }) }),
+    departmentId: z.string().uuid('Choose a department from the list.').nullable(),
+    daily: spTargetNumber,
+    weekly: spTargetNumber,
+    monthly: spTargetNumber
+  })
+  .strict()
+  .refine(v => v.daily != null || v.weekly != null || v.monthly != null, 'Enter a daily, a weekly or a monthly target.')
+  .refine(v => v.metric === 'REVENUE' || Math.max(v.daily ?? 0, v.weekly ?? 0, v.monthly ?? 0) <= 100000, 'That target is too large.');

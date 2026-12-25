@@ -21203,6 +21203,64 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   }
 }
 
+// ---- Sales performance evaluation stage 3: the Managing Director's settings (functions of 20270618000100)
+{
+  let r = await api(null, 'GET', '/sales-performance/settings');
+  check(r.status === 401, 'sales performance settings: 401 signed out', r);
+  const weights = { leadContact: 15, followUps: 10, demos: 15, pitches: 10, conversions: 25, revenue: 25 };
+  const ratings = { outstanding: 90, excellent: 75, good: 60, needsImprovement: 40 };
+  const goal = { salesRole: 'BUSINESS_PARTNER', metric: 'LEADS_CONTACTED', departmentId: null, daily: 4, weekly: null, monthly: 90 };
+  for (const who of ['dh', 'th', 'a', 'sm', 'tc']) {
+    r = await api(who, 'GET', '/sales-performance/settings');
+    check(r.status === 403, `sales performance settings: ${who} cannot read them (403)`, r);
+    r = await api(who, 'PATCH', '/sales-performance/settings', { weights, ratings, minCoverage: 40 });
+    check(r.status === 403, `sales performance settings: ${who} cannot change the weights (403)`, r);
+    r = await api(who, 'POST', '/sales-performance/targets', goal);
+    check(r.status === 403, `sales performance settings: ${who} cannot set a target (403)`, r);
+  }
+  r = await api('sa', 'GET', '/sales-performance/settings');
+  const before = r.json.data;
+  check(r.status === 200 && Object.values(before.policy.weights as Record<string, number>).reduce((a, b) => a + b, 0) === 100 && Array.isArray(before.targets) && before.departments.length > 0 && before.policyHistory.length === 0, 'sales performance settings: the Managing Director reads them', r);
+  r = await api('sa', 'PATCH', '/sales-performance/settings', { weights: { ...weights, demos: 20, pitches: 5 }, ratings, minCoverage: 40 });
+  check(r.status === 200 && r.json.data.policy.weights.demos === 20 && r.json.data.policy.minCoverage === 40 && !!r.json.data.policy.setBy, 'sales performance settings: and changes the weights', r);
+  r = await api('sa', 'GET', '/sales-performance/settings?history=true');
+  check(r.status === 200 && r.json.data.policyHistory.length >= 1 && r.json.data.policyHistory[0].weights.demos === before.policy.weights.demos, 'sales performance settings: the earlier weights are in the history', r);
+  r = await api('sa', 'PATCH', '/sales-performance/settings', { weights: before.policy.weights, ratings: before.policy.ratings, minCoverage: before.policy.minCoverage });
+  check(r.status === 200 && r.json.data.policy.weights.demos === before.policy.weights.demos, 'sales performance settings: put back', r);
+  for (const [body, why] of [
+    [{ weights: { ...weights, demos: 16 }, ratings, minCoverage: 50 }, 'weights that are not 100 together'], [{ weights: { ...weights, demos: -5, revenue: 45 }, ratings, minCoverage: 50 }, 'a weight below zero'],
+    [{ weights, ratings: { ...ratings, good: 80 }, minCoverage: 50 }, 'rating limits in the wrong order'], [{ weights, ratings, minCoverage: 0 }, 'no least coverage'],
+    [{ weights, ratings, minCoverage: 50, score: 100 }, 'a score typed in'], [{ weights: { ...weights, demos: '15' }, ratings, minCoverage: 50 }, 'text instead of a number'], [{}, 'nothing']
+  ] as const) {
+    r = await api('sa', 'PATCH', '/sales-performance/settings', body);
+    check(r.status === 422, `sales performance settings: ${why} is refused (422)`, r);
+  }
+  r = await api('sa', 'POST', '/sales-performance/targets', goal);
+  const made = r.json.data?.targets?.find((t: { salesRole: string; metric: string; departmentId: string | null }) => t.salesRole === 'BUSINESS_PARTNER' && t.metric === 'LEADS_CONTACTED' && t.departmentId === null);
+  check(r.status === 200 && made?.daily === 4 && made?.weekly === null && made?.monthly === 90, 'sales performance settings: a target for a role', r);
+  r = await api('sa', 'POST', '/sales-performance/targets', { ...goal, departmentId: before.departments[0].id, daily: null, weekly: 30, monthly: null });
+  const own = r.json.data?.targets?.find((t: { departmentId: string | null; salesRole: string }) => t.departmentId === before.departments[0].id && t.salesRole === 'BUSINESS_PARTNER');
+  check(r.status === 200 && own?.weekly === 30 && own?.departmentName === before.departments[0].name, 'sales performance settings: and one for a department', r);
+  for (const [body, why] of [
+    [{ ...goal, daily: null, monthly: null }, 'a target without a number'], [{ ...goal, daily: 1.5 }, 'half a lead'], [{ ...goal, daily: 0 }, 'zero'], [{ ...goal, metric: 'CALLS' }, 'the call target, set elsewhere'],
+    [{ ...goal, salesRole: 'DEPARTMENT_HEAD' }, 'a role that is not evaluated'], [{ ...goal, departmentId: 'x' }, 'a department that is no id'],
+    [{ ...goal, departmentId: '00000000-0000-4000-8000-000000000000' }, 'an unknown department'], [{ ...goal, profileId: before.departments[0].id }, 'an unknown field']
+  ] as const) {
+    r = await api('sa', 'POST', '/sales-performance/targets', body);
+    check(r.status === 422, `sales performance settings: ${why} is refused (422)`, r);
+  }
+  r = await api('dh', 'POST', `/sales-performance/targets/${made.id}/end`, {});
+  check(r.status === 403, 'sales performance settings: a Department Head cannot end a target (403)', r);
+  for (const id of [made.id, own.id]) {
+    r = await api('sa', 'POST', `/sales-performance/targets/${id}/end`, {});
+    check(r.status === 200 && !r.json.data.targets.some((t: { id: string }) => t.id === id), 'sales performance settings: the Managing Director ends it', r);
+  }
+  r = await api('sa', 'POST', `/sales-performance/targets/${made.id}/end`, {});
+  check(r.status === 404, 'sales performance settings: ended twice: not found (it began today, so it was removed)', r);
+  r = await api('sa', 'POST', '/sales-performance/targets/not-an-id/end', {});
+  check(r.status === 422, 'sales performance settings: an id that is no id is refused (422)', r);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

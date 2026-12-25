@@ -10,6 +10,9 @@ import type { SalesAutomationAuditEntry, SalesAutomationIntegration, SalesAutoma
 import type { NotificationHealthDetail, NotificationHealthReport, NotificationTestResult } from '../../../shared/contracts';
 import type {
   SalesDemoTargets,
+  SalesPerformancePolicy,
+  SalesPerformanceSettings,
+  SalesPerformanceTarget,
   SalesMotivationBoard,
   SalesMotivationDeliveries,
   SalesMotivationMe,
@@ -1637,4 +1640,12 @@ export const salesMotivationAdminApi = {
   overview: (q: Omit<SalesMotivationBoardQuery, 'page' | 'pageSize'> = {}) => api.get<SalesMotivationOverview>('/sales-motivation/overview', { ...q }),
   personPoints: (id: string, q: { page?: number; pageSize?: number } = {}) => api.get<SalesMotivationPersonPoints>(`/sales-motivation/employees/${id}/points`, { ...q }),
   deliveries: (q: { from?: string; to?: string; status?: string; page?: number; pageSize?: number } = {}) => api.get<SalesMotivationDeliveries>('/sales-motivation/deliveries', { ...q })
+};
+
+/** Sales performance evaluation: the Managing Director's settings. Every change answers with the settings as they are now. */
+export const salesPerformanceApi = {
+  settings: (history = false) => api.get<SalesPerformanceSettings>('/sales-performance/settings', history ? { history: 'true' } : {}),
+  setPolicy: (body: Pick<SalesPerformancePolicy, 'weights' | 'ratings' | 'minCoverage'>) => api.patch<SalesPerformanceSettings>('/sales-performance/settings', body),
+  setTarget: (body: Pick<SalesPerformanceTarget, 'salesRole' | 'metric' | 'departmentId' | 'daily' | 'weekly' | 'monthly'>) => api.post<SalesPerformanceSettings>('/sales-performance/targets', body),
+  endTarget: (id: string) => api.post<SalesPerformanceSettings>(`/sales-performance/targets/${id}/end`, {})
 };

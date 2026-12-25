@@ -11914,3 +11914,41 @@ export interface SalesMotivationDeliveries {
   pageSize: number;
   items: SalesMotivationDelivery[];
 }
+
+// ---------------------------------------------------------------------------
+// Sales performance evaluation stage 3: the Managing Director's settings (database functions of 20270618000100). Weights, rating limits and the targets of a
+// Sales role, for everybody or for one department.
+// ---------------------------------------------------------------------------
+export interface SalesPerformancePolicy {
+  id: string;
+  /** the points of each category, together 100 */
+  weights: { leadContact: number; followUps: number; demos: number; pitches: number; conversions: number; revenue: number };
+  /** the lowest score of each rating */
+  ratings: { outstanding: number; excellent: number; good: number; needsImprovement: number };
+  /** fewer applicable points than this: no rating */
+  minCoverage: number;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  setBy: string | null;
+}
+export interface SalesPerformanceTarget {
+  id: string;
+  salesRole: SalesMotivationRole;
+  metric: string;
+  /** null: everybody with this role */
+  departmentId: string | null;
+  departmentName: string | null;
+  daily: number | null;
+  weekly: number | null;
+  monthly: number | null;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  setBy: string | null;
+}
+export interface SalesPerformanceSettings {
+  policy: SalesPerformancePolicy;
+  /** earlier policies and, in targets, ended targets: only when the history was asked for */
+  policyHistory: SalesPerformancePolicy[];
+  targets: SalesPerformanceTarget[];
+  departments: { id: string; name: string }[];
+}

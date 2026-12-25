@@ -17,6 +17,8 @@ Management, attendance, notifications and mobile-first UI upgrade (Tasks 01-08).
 changed, and nothing existing was removed. It is therefore a **minor** release.
 
 ### Added
+* **Sales performance evaluation, stage 3: the settings screen** (docs/SALES_PERFORMANCE.md). No migration. The Managing Director sets the targets per Sales role and department (day, week, month), the six weights,
+  the rating limits and the least points for a rating, sees how many of the 100 points can count, and the history (Super Admin, Management, Automations, Sales performance). Needs migration `20270618000100`.
 * **Sales performance evaluation, stage 2: the calculation** (docs/SALES_PERFORMANCE.md). Migration `20270619000100_sales_performance_score.sql` (database only, read functions): the figures, targets, score out of
   100 and rating of a Sales employee for a day, a week, a month or a range, and the list for managers with totals that count a sale once. No screen yet. Needs migration `20270618000100` first.
 * **Sales performance evaluation, stage 1: foundation** (docs/SALES_PERFORMANCE.md, plan in docs/SALES_PERFORMANCE_PLAN.md). Migration `20270618000100_sales_performance_foundation.sql` (database only):

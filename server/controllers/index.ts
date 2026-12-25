@@ -794,6 +794,14 @@ export const salesMotivationController = {
   deliveries: (async ctx => ok(await svc(ctx).salesMotivationAdmin.deliveries(ctx.req.query))) as Handler
 };
 
+// Sales performance evaluation stage 3: the Managing Director's settings (the database refuses anybody else)
+export const salesPerformanceController = {
+  settings: (async ctx => ok(await svc(ctx).salesPerformance.settings(ctx.req.query))) as Handler,
+  setPolicy: (async ctx => ok(await svc(ctx).salesPerformance.setPolicy(ctx.req.body))) as Handler,
+  setTarget: (async ctx => ok(await svc(ctx).salesPerformance.setTarget(ctx.req.body))) as Handler,
+  endTarget: (async ctx => ok(await svc(ctx).salesPerformance.endTarget(ctx.params.id))) as Handler
+};
+
 export const pipelineController = {
   services: (async ctx => ok(await svc(ctx).pipeline.services())) as Handler,
   counts: (async ctx => ok(await svc(ctx).pipeline.counts())) as Handler,
