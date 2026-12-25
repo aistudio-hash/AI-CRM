@@ -397,7 +397,7 @@ app.post('/internal/attendance/reminders', async c => {
     log('error', 'sales motivation run failed', c, { message: e instanceof Error ? e.message : 'error' });
     return { telecallers: 0, followUps: 0, skipped: 'FAILED' };
   });
-  // Sales performance (20270620000100): the reports of the days, weeks and months that are over; a failure never stops the reminders
+  // Sales performance (20270621000100): the reports of the days, weeks and months that are over; a failure never stops the reminders
   const salesPerformance = await runSalesPerformanceReports().catch(e => {
     log('error', 'sales performance reports failed', c, { message: e instanceof Error ? e.message : 'error' });
     return { stored: 0, periods: 0, failed: 0, skipped: 'FAILED' };

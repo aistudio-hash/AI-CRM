@@ -141,7 +141,7 @@ Team Lead, an employee, a Support member and a Technical Consultant; `api_integr
   target exists.
 * Two metrics of the motivation system (successful calls, qualified leads) are not part of the score and stay in the Sales motivation settings.
 
-## Stage 4: stored reports, history and corrections (migration `20270620000100_sales_performance_reports.sql`, database and the 5-minute run)
+## Stage 4: stored reports, history and corrections (migration `20270621000100_sales_performance_reports.sql`, database and the 5-minute run)
 
 Nothing a user can see changes yet: the screens are stages 5 and 6. It needs `20270619000100` first, is safe to run twice, and **the first reports are of the day it is run**
 (the week and the month that day belongs to are stored whole when they are over). No message is sent to anybody, and it does not depend on the Sales motivation switch.

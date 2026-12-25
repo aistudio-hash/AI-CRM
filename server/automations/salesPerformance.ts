@@ -2,7 +2,7 @@ import { getServiceClient, hasServiceClient } from '../db/supabase.js';
 import { isMissingFunction } from './attendanceReminders.js';
 
 /**
- * Sales performance evaluation, stage 4 (migration 20270620000100). On the same 5-minute scheduled run as the attendance reminders, the database stores the report of
+ * Sales performance evaluation, stage 4 (migration 20270621000100). On the same 5-minute scheduled run as the attendance reminders, the database stores the report of
  * every scored person for each day, week and month that is over (public.sales_performance_reports_run): from 6:00 in the morning, a limited number of people in one call,
  * and what an earlier run did not get to. Almost always there is nothing to do and this is one small database call. Before the migration is run this does nothing.
  * It does not depend on the Sales Motivation switch, and it sends no message to anybody.

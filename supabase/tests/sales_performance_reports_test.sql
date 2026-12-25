@@ -1,5 +1,5 @@
 -- =============================================================================
--- Sales performance evaluation stage 4 (migration 20270620000100): stored daily, weekly and monthly reports, history, corrections, a sale that moves to Support.
+-- Sales performance evaluation stage 4 (migration 20270621000100): stored daily, weekly and monthly reports, history, corrections, a sale that moves to Support.
 -- Everything happens in one transaction that is rolled back. The recording is made to begin on Thursday 5 March 2026, and the 5-minute run is called with the time of
 -- the mornings after it. Facts are written straight into their tables (session_replication_role = replica), except the attribution, which goes through the real function.
 --   rps-a: "RPS One" (Team Lead zr_tl; Telecaller zr_tc; Business Associate zr_ba; Sales Executive zr_ex), "RPS Two" (Team Lead zr_tl2; zr_ba2), Support (zr_sup); Head zr_dh
@@ -10,8 +10,8 @@
 \echo '--- 155. Sales performance stage 4: stored reports, history, corrections'
 reset role;
 select set_config('request.jwt.claims', '', false);
-\i supabase/migrations/20270620000100_sales_performance_reports.sql
-\i supabase/migrations/20270620000100_sales_performance_reports.sql
+\i supabase/migrations/20270621000100_sales_performance_reports.sql
+\i supabase/migrations/20270621000100_sales_performance_reports.sql
 begin;
 create or replace function test.check(p_ok boolean, p_name text, p_seen anyelement) returns void language plpgsql as $$
 begin
