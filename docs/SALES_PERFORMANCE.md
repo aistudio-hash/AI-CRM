@@ -105,11 +105,38 @@ HR and the Managing Director everybody. Anybody else gets "not found", also for 
 
 ### Performance (measured on a scratch database, not the live one)
 
-107 people, 300,000 calls, 50,000 leads contacted and 1,000 sales in the month: the whole company's month 2.5 s, one person 0.2 to 0.3 s. Stage 3 stores closed periods, so they are not calculated again.
+107 people, 300,000 calls, 50,000 leads contacted and 1,000 sales in the month: the whole company's month 2.5 s, one person 0.2 to 0.3 s. Stage 4 stores closed periods, so they are not calculated again.
 
 ### Known limits
 
-* Interested, not interested and the agreed amounts are read as they are now: until stage 3 stores reports, those side figures of an old month can still change. The score does not use them.
+* Interested, not interested and the agreed amounts are read as they are now: until stage 4 stores reports, those side figures of an old month can still change. The score does not use them.
 * An event recorded late, and an approved leave or a lead contacted entered later, changes an earlier period for the same reason.
 * A payment recorded before stage 1 has the team and Telecaller of the day the stage 1 migration was run (see "What the migration fills in").
 * Not run: the live or the testing database. The Crocodial figures were tested with made-up calls.
+
+## Stage 3: the settings screen (no migration)
+
+Super Admin dashboard, Management, Automations, tab **Sales performance**. It uses the functions of stage 1, so migration `20270618000100` must have been run; before that the page says
+that the settings are not set up yet, and nothing else changes.
+
+| Part | What the Managing Director does there |
+| --- | --- |
+| Targets | choose a Sales role and "All departments" or one department, and fill in per day, per week, per month (one is enough). An empty department field shows the general number it follows. Remove ends a target |
+| "Up to N of 100 points can count" | which categories have a target for that role, and a warning when so few apply that nobody would get a rating (**decision**: shown because an empty target silently leaves a category out) |
+| Weights and ratings | the six weights with their total (it can only be saved at 100), the four rating limits, the least points that must apply. Saving asks first: the new numbers also rate the current week and month |
+| History | earlier weights, limits and targets, with their dates and who set them |
+
+| Route | Function |
+| --- | --- |
+| `GET /sales-performance/settings` (`?history=true`) | `sales_performance_settings_get` |
+| `PATCH /sales-performance/settings` (weights, ratings, minCoverage, all three) | `sales_performance_policy_set` |
+| `POST /sales-performance/targets` (salesRole, metric, departmentId or null, daily, weekly, monthly) | `sales_performance_target_set` |
+| `POST /sales-performance/targets/:id/end` | `sales_performance_target_end` |
+
+Every answer is the whole settings object as it is after the change. The database refuses everybody but the Managing Director (**verified** through the API for a Department Head, a
+Team Lead, an employee, a Support member and a Technical Consultant; `api_integration.test.ts`). The screen: `ui_sales_performance_settings.test.mjs`, desktop and phone width.
+
+* **Set elsewhere, on purpose:** the Telecaller call target (Telecaller targets) and the demo targets of Business Associates for a department, team or person (Telecaller Performance, Demo targets).
+* **Known limit:** the "points that can count" line looks at the targets of this screen. It cannot see a demo target set for one team or person, and counts a Telecaller's lead contact as if a call
+  target exists.
+* Two metrics of the motivation system (successful calls, qualified leads) are not part of the score and stay in the Sales motivation settings.

@@ -71,6 +71,7 @@ import {
   meController as me,
   notificationsController as notifications,
   salesMotivationController as salesMotivation,
+  salesPerformanceController as salesPerformance,
   emailController as email,
   organizationController as org,
   pipelineController as pipeline,
@@ -356,6 +357,11 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/sales-motivation/overview', handler: salesMotivation.overview },
   { method: 'GET', path: '/sales-motivation/employees/:id/points', handler: salesMotivation.personPoints },
   { method: 'GET', path: '/sales-motivation/deliveries', handler: salesMotivation.deliveries },
+  // Sales performance evaluation stage 3: weights, rating limits and targets (Managing Director only, checked by the database)
+  { method: 'GET', path: '/sales-performance/settings', handler: salesPerformance.settings },
+  { method: 'PATCH', path: '/sales-performance/settings', handler: salesPerformance.setPolicy },
+  { method: 'POST', path: '/sales-performance/targets', handler: salesPerformance.setTarget },
+  { method: 'POST', path: '/sales-performance/targets/:id/end', handler: salesPerformance.endTarget },
   // (20270606000100) the reports of the pipeline: conversion, services, packages, follow-ups, lost reasons, sources, Sheets imports
   { method: 'GET', path: '/pipeline/reports/:report', handler: pipeline.salesReport },
   { method: 'POST', path: '/pipeline/customers/:id/pitches', handler: pipeline.addLeadPitch },

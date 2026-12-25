@@ -235,6 +235,8 @@ Read only, through `sales_pipeline_report`; the lead reports use the same row so
 
 ### Sales performance settings (migration 20270618000100, docs/SALES_PERFORMANCE.md)
 
+Screen: Super Admin, Management, Automations, Sales performance. Routes: `/sales-performance/settings`, `/sales-performance/targets`.
+
 | Action | Managing Director | Everybody else (CEO, Department Head, Team Lead, HR, Accounts, employees) |
 | --- | --- | --- |
 | See and change the weights, the rating limits and the role and department targets | yes | no (`FORBIDDEN`) |
