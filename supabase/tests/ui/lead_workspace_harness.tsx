@@ -17,6 +17,18 @@ const lead = (o: Record<string, unknown> = {}) => ({
   activities: [{ id: 'a1', customerId: 'L1', actorId: 'u1', type: 'LEAD_CREATED', note: 'Lead created', occurredAt: '2026-12-20T05:00:00Z' }],
   conversations: [{ id: 'cv1', note: 'First call went well', author: { fullName: 'Asha Sales' }, occurredAt: '2026-12-20T06:00:00Z' }], checklist: [], handover: null, ...o
 });
+let pitches: any = { canAdd: true, latest: [], items: [] };
+let prices: any = { canView: true, canEdit: true, items: [] };
+// a stand-in for the database's calculation: 18 % GST, the discount taken off the line; the real arithmetic is tested in SQL
+const unit: Record<string, number> = { P1: 1000, P2: 9000 };
+const price = (b: any, n: number) => {
+  const lines = b.items.map((it: any, i: number) => {
+    const amount = unit[it.packageId] * it.quantity; const discount = amount * (it.discountPct ?? 0) / 100; const taxable = amount - discount; const gst = b.gstApplicable ? taxable * 0.18 : 0;
+    return { position: i + 1, serviceCode: 'AI_CALLING', name: 'AI Calling', packageId: it.packageId, planLabel: it.packageId === 'P1' ? 'Monthly' : 'Annual', quantity: it.quantity, unitPrice: unit[it.packageId], discountPct: it.discountPct ?? 0, gstRate: b.gstApplicable ? 18 : 0, amount, discount, taxable, gst, total: taxable + gst };
+  });
+  const sum = (k: string) => lines.reduce((a: number, l: any) => a + l[k], 0);
+  return { lines, subtotal: sum('amount'), discountTotal: sum('discount'), taxableTotal: sum('taxable'), taxTotal: sum('gst'), total: sum('total'), needsApproval: sum('discount') > 0, n };
+};
 let interactions: any = { canLog: true, count: 0, lastContactedAt: null, items: [] };
 window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(String(input), location.origin);
@@ -35,6 +47,29 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
       items: [{ id: 'i' + interactions.count, channel: body.channel, outcome: body.outcome, summary: body.summary, requirements: body.requirements ?? null, objections: body.objections ?? null,
         nextAction: body.nextAction ?? null, nextActionAt: body.nextActionAt ?? null, by: 'Asha Sales', at: '2026-12-24T05:00:00Z' }, ...interactions.items] };
     return json(interactions, 201);
+  }
+  // pitch records and price versions (docs/LEAD_PITCH_PRICING.md): the real numbers are the database's; the page only shows what the answer says
+  if (p === '/catalog/packages') return json({ canManage: false, items: [
+    { packageId: 'P1', category: 'AUTOMATION', serviceName: 'AI Calling', serviceCode: 'AI_CALLING', plan: 'MONTHLY', planLabel: 'Monthly', unitLabel: null, description: null, price: 1000, gstRate: 18, maxDiscountPct: 10, rechargeTier: null, messageType: null, ratePerMessage: null, purchasable: true, policyNote: null, isActive: true, priceConfirmed: true, priceConfirmedAt: null },
+    { packageId: 'P2', category: 'AUTOMATION', serviceName: 'AI Calling', serviceCode: 'AI_CALLING', plan: 'ANNUAL', planLabel: 'Annual', unitLabel: null, description: null, price: 9000, gstRate: 18, maxDiscountPct: 10, rechargeTier: null, messageType: null, ratePerMessage: null, purchasable: true, policyNote: null, isActive: true, priceConfirmed: true, priceConfirmedAt: null },
+    { packageId: 'PX', category: 'ADDON', serviceName: 'Unpriced', serviceCode: 'AI_CALLING', plan: 'ONE_TIME', planLabel: null, unitLabel: null, description: null, price: null, gstRate: 18, maxDiscountPct: null, rechargeTier: null, messageType: null, ratePerMessage: null, purchasable: true, policyNote: null, isActive: true, priceConfirmed: false, priceConfirmedAt: null }] });
+  if (p.endsWith('/pitches') && method === 'GET') return json(pitches);
+  if (p.endsWith('/pitches') && method === 'POST') {
+    if (w.__failPitch) return json({ code: 'CONFLICT', message: 'This was just recorded.' }, 409);
+    const svcName = 'AI Calling';
+    pitches = { canAdd: true, latest: [{ serviceCode: body.serviceCode, serviceName: svcName, stage: body.stage, at: '2026-12-24T05:00:00Z' }],
+      items: [{ id: 'p' + pitches.items.length, serviceCode: body.serviceCode, serviceName: svcName, packageId: body.packageId ?? null, stage: body.stage, notes: body.notes ?? null, by: 'Asha Sales', at: '2026-12-24T05:00:00Z' }, ...pitches.items] };
+    return json(pitches, 201);
+  }
+  if (p.endsWith('/prices/preview')) {
+    if (w.__failPrice) return json({ code: 'VALIDATION_ERROR', message: 'One of these packages has no confirmed price yet.' }, 422);
+    return json(price(body, 0));
+  }
+  if (p.endsWith('/prices') && method === 'GET') return json(w.__noPrices ? { canView: false, canEdit: false, items: [] } : prices);
+  if (p.endsWith('/prices') && method === 'POST') {
+    const v = { ...price(body, prices.items.length), id: 'v' + prices.items.length, version: prices.items.length + 1, status: 'CURRENT', previousTotal: prices.items[0]?.total ?? null, reason: body.reason ?? null, by: 'Asha Sales', at: '2026-12-24T05:00:00Z', gstApplicable: body.gstApplicable };
+    prices = { canView: true, canEdit: true, items: [v, ...prices.items.map((x: any) => ({ ...x, status: 'SUPERSEDED' }))] };
+    return json(prices, 201);
   }
   return json([]);
 };

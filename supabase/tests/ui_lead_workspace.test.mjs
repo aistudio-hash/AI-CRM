@@ -46,7 +46,7 @@ try {
     await page.evaluate(() => window.mountWorkspace());
     await page.getByTestId('workspace-tabs').waitFor();
     const names = await page.getByRole('tab').allTextContents();
-    check(names.join('|') === 'Overview|Customer|Contact History|Timeline', `${width}px: a lead opens as four tabs`, names);
+    check(names.join('|') === 'Overview|Customer|Contact History|Pitch & Pricing|Timeline', `${width}px: a lead opens as five tabs`, names);
     check(await page.getByTestId('lead-stage-card').count() === 1, `${width}px: Overview shows the sales stage`);
     check((await page.getByText('First call went well').count()) === 1, `${width}px: Overview shows the last conversation`);
     check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${width}px: no sideways scrolling`);

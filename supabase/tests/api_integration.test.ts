@@ -20467,6 +20467,58 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(q.status === 422 || q.status === 400, 'contact history: a bad id is refused', q);
 }
 
+// --- Pitch records and price versions of a lead (docs/LEAD_PITCH_PRICING.md, migration 20270621000100) ---
+{
+  await db.query(`insert into public.catalog_packages (package_id, category, service_name, service_code, plan, plan_label, price, gst_rate, max_discount_pct, sort_order)
+    values ('LPP-API-1', 'AUTOMATION', 'Pitch API Bot', 'AI_CALLING', 'MONTHLY', 'Monthly', 1000, 18, 10, 1)
+    on conflict (package_id) do update set price = 1000, gst_rate = 18, max_discount_pct = 10, is_active = true`);
+  let q: any = await api('a', 'POST', '/pipeline/leads', { name: 'Pitch API Lead', company: 'Pitch API Co', phone: '+91 97214 00003', leadSource: 'Referral', services: ['AI_CALLING'] });
+  const leadId = q.json.data?.id as string;
+  check(q.status === 201 && !!leadId, 'pitch: a lead is created', q);
+  q = await api('a', 'GET', `/pipeline/leads/${leadId}/pitches`);
+  check(q.status === 200 && q.json.data.canAdd === true && q.json.data.items.length === 0, 'pitch: a new lead has none and its owner may add one', q);
+  for (const bad of [{ serviceCode: 'AI_CALLING', stage: 'PURCHASED' }, { serviceCode: 'AI_CALLING', stage: 'QUOTED' }, { serviceCode: '' }, { serviceCode: 'AI_CALLING', ownerId: memberA }]) {
+    q = await api('a', 'POST', `/pipeline/leads/${leadId}/pitches`, bad);
+    check(q.status === 422, `pitch: a bad request is refused (${JSON.stringify(bad)})`, q);
+  }
+  q = await api('a', 'POST', `/pipeline/leads/${leadId}/pitches`, { serviceCode: 'AI_CALLING', packageId: 'LPP-API-1', stage: 'PITCHED', notes: 'Showed the monthly plan' });
+  check(q.status === 201 && q.json.data.items.length === 1 && q.json.data.latest[0].stage === 'PITCHED', 'pitch: a pitch is recorded and returned', q);
+  const row = (await db.query(`select lead_status, sales_stage from public.customers where id = $1`, [leadId])).rows[0];
+  check(row.lead_status === 'CONTACTED' && row.sales_stage === 'PITCH_IN_PROGRESS', 'pitch: the first pitch moves the lead to Pitch in progress', row);
+  q = await api('a', 'POST', `/pipeline/leads/${leadId}/pitches`, { serviceCode: 'AI_CALLING', stage: 'PITCHED' });
+  check(q.status === 409, 'pitch: the same event again within seconds is refused (409)', q);
+
+  q = await api('a', 'POST', `/pipeline/leads/${leadId}/prices/preview`, { gstApplicable: true, items: [{ packageId: 'LPP-API-1', quantity: 2 }] });
+  check(q.status === 200 && Number(q.json.data.total) === 2360 && q.json.data.needsApproval === false, 'price: the preview is worked out by the database (2 x 1000 + 18 % = 2360)', q);
+  for (const bad of [{ items: [{ packageId: 'LPP-API-1', quantity: 1, unitPrice: 1 }] }, { items: [{ packageId: 'LPP-API-1', quantity: 1 }], total: 1 }, { items: [] }, { items: [{ packageId: 'LPP-API-1', quantity: 0 }] }]) {
+    q = await api('a', 'POST', `/pipeline/leads/${leadId}/prices/preview`, bad);
+    check(q.status === 422, `price: a request carrying a price or a total, or no package, is refused (${JSON.stringify(bad).slice(0, 70)})`, q);
+  }
+  q = await api('a', 'POST', `/pipeline/leads/${leadId}/prices`, { gstApplicable: true, items: [{ packageId: 'LPP-API-1', quantity: 20, discountPct: 50 }] });
+  check(q.status === 403, 'price: a discount above the package limit is refused (403)', q);
+  check((await db.query(`select count(*)::int n from public.lead_price_versions where customer_id = $1`, [leadId])).rows[0].n === 0, 'price: nothing was saved by the refused ones');
+  q = await api('a', 'POST', `/pipeline/leads/${leadId}/prices`, { gstApplicable: true, items: [{ packageId: 'LPP-API-1', quantity: 2 }] });
+  check(q.status === 201 && q.json.data.items.length === 1 && q.json.data.items[0].version === 1 && Number(q.json.data.items[0].total) === 2360, 'price: version 1 is saved and returned', q);
+  q = await api('a', 'POST', `/pipeline/leads/${leadId}/prices`, { gstApplicable: true, items: [{ packageId: 'LPP-API-1', quantity: 2, discountPct: 10 }] });
+  check(q.status === 422, 'price: a new version without the reason is refused', q);
+  q = await api('a', 'POST', `/pipeline/leads/${leadId}/prices`, { gstApplicable: true, reason: 'Customer asked for 10 % off', items: [{ packageId: 'LPP-API-1', quantity: 2, discountPct: 10 }] });
+  const v2 = q.json.data?.items?.[0];
+  check(q.status === 201 && v2.version === 2 && v2.status === 'CURRENT' && v2.needsApproval === true && Number(v2.total) === 2124 && Number(v2.previousTotal) === 2360 && q.json.data.items[1].status === 'SUPERSEDED', 'price: version 2 supersedes version 1 with the discount, approval flag and previous total', q);
+  q = await api('a', 'GET', `/pipeline/leads/${leadId}/prices`);
+  check(q.status === 200 && q.json.data.canView === true && q.json.data.canEdit === true && q.json.data.items.length === 2, 'price: both versions are listed', q);
+
+  for (const who of ['sm', 'accm']) {
+    for (const [method, path, body] of [['GET', 'pitches'], ['POST', 'pitches', { serviceCode: 'AI_CALLING' }], ['GET', 'prices'], ['POST', 'prices/preview', { items: [{ packageId: 'LPP-API-1', quantity: 1 }] }], ['POST', 'prices', { items: [{ packageId: 'LPP-API-1', quantity: 1 }], reason: 'x y z' }]] as const) {
+      q = await api(who, method, `/pipeline/leads/${leadId}/${path}`, body);
+      check(q.status === 404, `pitch/price: ${who} (not in the lead's scope) gets 404 on ${method} ${path}`, q);
+    }
+  }
+  q = await api(null, 'GET', `/pipeline/leads/${leadId}/prices`);
+  check(q.status === 401, 'price: signed out: 401', q);
+  q = await api('a', 'GET', '/pipeline/leads/not-an-id/pitches');
+  check(q.status === 422 || q.status === 400, 'pitch: a bad id is refused', q);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

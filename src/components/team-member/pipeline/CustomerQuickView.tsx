@@ -11,6 +11,7 @@ import { ActivityCard } from './LeadForms';
 import { LeadWhatsAppStatus } from '../../leads/LeadWhatsApp';
 import { LeadStageCard } from '../../leads/LeadStageCard';
 import { ContactHistoryTab } from '../../leads/ContactHistoryTab';
+import { PitchPricingTab } from '../../leads/PitchPricingTab';
 import { WorkspaceTabs, workspacePanelProps } from '../../leads/WorkspaceTabs';
 import { CrocodialLeadActivityCard } from '../../crocodial/CrocodialLeadActivityCard';
 import { ServiceChips, useServiceCatalog } from './shared';
@@ -126,7 +127,7 @@ const CustomerBody: React.FC<{ id: string; c: Detail; pay: PaymentOverview | nul
         label="Lead workspace"
         active={tab}
         onChange={setTab}
-        tabs={[{ id: 'overview', label: 'Overview' }, { id: 'customer', label: 'Customer' }, { id: 'contact', label: 'Contact History' }, { id: 'timeline', label: 'Timeline' }]}
+        tabs={[{ id: 'overview', label: 'Overview' }, { id: 'customer', label: 'Customer' }, { id: 'contact', label: 'Contact History' }, { id: 'pricing', label: 'Pitch & Pricing' }, { id: 'timeline', label: 'Timeline' }]}
       />
       {tab === 'overview' && (
         <div {...workspacePanelProps('overview')} className="space-y-5">
@@ -150,6 +151,11 @@ const CustomerBody: React.FC<{ id: string; c: Detail; pay: PaymentOverview | nul
           <ContactHistoryTab leadId={id} />
           <LeadWhatsAppStatus customerId={id} />
           <CrocodialLeadActivityCard customerId={id} />
+        </div>
+      )}
+      {tab === 'pricing' && (
+        <div {...workspacePanelProps('pricing')}>
+          <PitchPricingTab leadId={id} />
         </div>
       )}
       {tab === 'timeline' && (
