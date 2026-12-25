@@ -117,6 +117,12 @@ match WhatsApp exactly. Six body variables for booked and moved, three for cance
 must be in the address, and an error can come with **HTTP 200**, so only a message id counts as accepted. There is no idempotency key: a request
 that times out is FAILED ("may have been sent") and never repeated. "Accepted" is not "delivered".
 
+**The address must be the provider's direct one (25 Dec 2026):** `https://crmdirectapi.1automations.com/api/meta_v2/v19.0`. The other address
+(`crmapi.../api/meta/v19.0`) puts the message in the provider's queue and answers HTTP 200 with a queue number and **no message id**, so the CRM
+recorded every message as FAILED ("no message id in the answer") and never repeated it. Seen on the live CRM on 24 Dec 2026; the direct address
+answered with WhatsApp's own error then, and with a message id for an approved template on 25 Dec. The value is in `wrangler.jsonc`, so a
+change made only in the Cloudflare dashboard is undone by the next deployment.
+
 **Own secret for demos (`APPOINTO_WHATSAPP_WEBHOOK_URL`).** `WHATSAPP_WEBHOOK_URL` is shared with the onboarding and invoice messages, so the demo
 confirmations use the Worker secret `APPOINTO_WHATSAPP_WEBHOOK_URL` when it is set (https), before `business` and `WHATSAPP_WEBHOOK_URL`. One
 webhook only: a booking is never posted to two.
