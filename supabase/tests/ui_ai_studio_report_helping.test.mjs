@@ -38,7 +38,7 @@ const api = async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const p = url.pathname.replace('/api/v1', '');
   if (p === '/ai-studio/reports/context') return ok({ role: 'MEMBER', today: '2026-11-26', reviewer: 'AI Lead One', hasReviewer: true, route: 'TEAM_LEAD', projects: [], tasks: [] });
-  if (p === '/ai-studio/daily-reports/options') return ok({ date: url.searchParams.get('date'), existingReportId: null, tasks: OPTIONS() });
+  if (p === '/ai-studio/daily-reports/options') return ok({ date: url.searchParams.get('date'), existingReportId: null, progressInForm: withHelping, tasks: OPTIONS() });
   res.writeHead(404, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ success: false, error: { code: 'NOT_FOUND', message: 'no fake' } }));
 };
 const srv = createServer((req, res) => {
@@ -80,8 +80,8 @@ try {
     await page.getByText('Search page').waitFor();
     const badges = await page.getByTestId('option-helping').allInnerTexts();
     check(JSON.stringify(badges) === JSON.stringify(["Helping · AI Member 2B's task"]), `${label}: the form marks the task of someone else, with whose it is`, badges);
-    const row = await page.locator('li', { hasText: 'Search page' }).innerText();
-    check(/2 updates on this date/.test(row), `${label}: with the person's own entries of the day counted`);
+    await page.getByRole('checkbox', { name: /Search page/ }).check();
+    check(await page.getByTestId('daily-progress').locator('input').count() === 0, `${label}: the progress of somebody else's task cannot be moved`);
     check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${label}: the form has no sideways scrolling`);
 
     // before the migration: no "helping" in the answer, nothing marked

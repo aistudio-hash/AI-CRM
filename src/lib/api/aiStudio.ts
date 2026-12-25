@@ -7,7 +7,7 @@ import type {
   AiStudioTaskEvidence, AiStudioEvidenceUploadTicket, ClientDocumentUrl,
   AiStudioProjectReleases, AiStudioRelease,
   AiStudioDailyReportOptions,
-  AiStudioHrAccess,
+  AiStudioHrAccess, AiStudioHrAssigned, AiStudioHrReview,
   AiStudioHrPerformance, AiStudioDailyReportPreview, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
   AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry, AiStudioWeeklyReport, AiStudioWeeklyStatus, AiStudioWeeklyWeek,
   AiStudioSummaryScope, AiStudioWorkSummaryPeriod
@@ -46,6 +46,8 @@ export interface AiStudioDailyReportForm {
   workDescription?: string;
   submit: boolean;
   expectedUpdateIds?: string[];
+  /** 20270620000100: the new progress of the selected tasks, saved with the report */
+  taskProgress?: { taskId: string; progress: number }[];
 }
 export interface AiStudioTasksFilter { scope: 'mine' | 'ongoing' | 'team'; projectId?: string; status?: string; assigneeId?: string; kind?: 'STANDARD' | 'CROSS_TEAM'; page?: number; pageSize?: number }
 
@@ -180,6 +182,9 @@ export const aiStudioApi = {
   hrAccess: () => api.get<AiStudioHrAccess>('/ai-studio/hr-performance/access'),
   setHrViewer: (profileId: string, allowed: boolean) => api.post<AiStudioHrAccess>('/ai-studio/hr-performance/viewers', { profileId, allowed }),
   hrPerformance: (from?: string, to?: string) => api.get<AiStudioHrPerformance>('/ai-studio/hr-performance', { from, to }),
+  /** HR's Daily Report Reviews (20270620000100) */
+  addHrReview: (reportId: string, note: string, clientRequestId: string) => api.post<AiStudioHrReview[]>(`/ai-studio/hr-performance/reports/${reportId}/reviews`, { note, clientRequestId }),
+  hrAssign: (t: { assigneeId: string; title: string; description?: string; dueDate: string; clientRequestId: string }) => api.post<AiStudioHrAssigned>('/ai-studio/hr-performance/tasks', t),
   // the AI Studio weekly report: Team Lead -> the Super Admin (20270308000100)
   weeklyWeek: (weekStart: string) => api.get<AiStudioWeeklyWeek>('/ai-studio/weekly-reports/week', { weekStart }),
   weeklySave: (w: { weekStart: string; completedWork?: string; pendingWork?: string; achievements?: string; challenges?: string; remarks?: string; submit: boolean }) =>

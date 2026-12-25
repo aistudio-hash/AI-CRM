@@ -135,7 +135,8 @@ const AllReports: React.FC<{ d: Data }> = ({ d }) => {
     setBusy(x.id); setProblem('');
     try {
       await downloadHrReportPdf({ name: x.name, role: x.role, team: x.team, reportDate: x.r.reportDate, status: AI_STUDIO_REPORT_STATUS_LABELS[x.r.status], workCompleted: x.r.workCompleted,
-        pendingWork: x.r.pendingWork, remarks: x.r.remarks, tasks: x.r.tasks });
+        pendingWork: x.r.pendingWork, remarks: x.r.remarks, tasks: x.r.tasks,
+        submittedAt: d.submittedAt?.[x.id], reviews: d.reviews?.filter(v => v.reportId === x.id) });
     } catch (e) { setProblem(errorMessage(e)); } finally { setBusy(null); }
   };
   return (
