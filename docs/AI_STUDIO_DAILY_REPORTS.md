@@ -345,3 +345,20 @@ Migration `20270506000100_ai_studio_reports_direct_to_hr.sql` (AI Studio only; s
 * **HR's list** (`ai_studio_hr_performance`) holds every submitted AI Studio report of the period, older ones included, with its status.
 * **The screen**: a new default view *All Reports* with Department (AI Studio), Team Lead / Team Member, Employee name and the date range; each row has
   **View Report** (Work Completed, Work Pending, Additional Notes and the tasks) and **PDF** (built in the browser from the report HR already received).
+
+## The simple report (20270620000100)
+
+The form is one page: tick the tasks (each with its own deadline), Work Completed, Work Pending, the progress of each ticked task, Submit Report.
+No preview, confirmation, draft button or additional note; nothing about stages, reviews, tests, deployments, releases or sign-off is asked. Those
+records stay where they were, on the tasks. The rules of the text (10 to 150 and 100 words), one report per day, and the work recorded on the tasks
+and tickets joining the report are unchanged.
+
+* **Submitting** is `ai_studio_daily_report_submit`: the progress of the selected tasks and `ai_studio_daily_report_save` in one transaction, so a
+  refused report changes no task. Only the caller's own, open, selected tasks move; an unchanged percentage writes no history.
+* **100%**: a task without a type is completed (Work Completed is its completion note). A development task (one with a type) shows 100% and stays in
+  progress: its Team Lead is told, and the sign-off on the task is neither asked of the employee nor skipped.
+* **History**: the trigger `ai_studio_report_snapshot` stores each task's deadline, progress and status on `ai_studio_report_tasks` when a report is
+  submitted. Later changes of the task, or a correction of the report's text, do not change them. Reports from before the migration got the deadline
+  the task had when it was run; their progress still comes from the day's history.
+* **Status against the deadline** (`deadlineStatus`): Completed, Overdue, Due today, On track, No deadline. In a report it is the day of the submission.
+* Before the migration the options carry no `progressInForm`: the form shows no deadline and no progress and saves as before.

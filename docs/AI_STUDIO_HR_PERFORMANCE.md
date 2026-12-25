@@ -154,3 +154,19 @@ A click on an HR notification opens HR > AI Studio Performance.
 AI Studio daily reports now go Team Member → Team Lead → HR: the Team Lead's approval of a Team Member's report is final (*Approved*, sent to HR), and the
 Department Head step after it is gone. The HR menu entry is now **Daily Reports – AI Studio**. See `docs/REPORTING_HIERARCHY.md`, which replaces what this page
 says about the Department Head's step for Team Member reports.
+
+## Daily Report Reviews (migration `20270620000100_ai_studio_simple_reports.sql`)
+
+HR > Reports > Daily Report Reviews (`src/components/hr/DailyReportReviews.tsx`): every AI Studio employee with the day's report, or "Not submitted",
+and three actions. Open to the same people as the page above: the HR employees the Super Admin named, and the Super Admin.
+
+* **Assign** (`ai_studio_hr_assign`): title, description, deadline. An ordinary task in the project "HR Tasks" (made when first needed), with history,
+  audit entry and notification; a retry with the same key returns the first task.
+* **View Report**: assigned task and assignment date, deadline, progress, status, Work Completed, Work Pending, reviews; PDF for one report or the
+  filtered list.
+* **Add Review** (`ai_studio_report_review_add`, table `ai_studio_report_reviews`): added, never changed, with the reviewer and the time. The author is
+  notified and reads it on the report; the Team Lead does not see it.
+* Filters: employee, Team Lead, day / week / month / custom dates (93 days at most), review status, overdue tasks.
+* `GET /ai-studio/hr-performance` answers with the reviews and submission times when the migration has been run, and as before otherwise.
+  New: `POST /ai-studio/hr-performance/tasks`, `POST /ai-studio/hr-performance/reports/:id/reviews`.
+* Tests: `ai_studio_simple_reports_test.sql`, `ui_ai_studio_hr.test.mjs`, `ui_ai_studio_daily_report.test.mjs`, `api_integration.test.ts`.
