@@ -208,7 +208,7 @@ export const leadStageController = {
   set: (async ctx => ok(await svc(ctx).leadStage.set(ctx.params.id, ctx.req.body))) as Handler
 };
 
-// Contact history of a lead (20270620000100)
+// Contact history of a lead (20270622000100)
 export const leadInteractionController = {
   get: (async ctx => ok(await svc(ctx).leadInteractions.get(ctx.params.id))) as Handler,
   add: (async ctx => ok(await svc(ctx).leadInteractions.add(ctx.params.id, ctx.req.body), 201)) as Handler

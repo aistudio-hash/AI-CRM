@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-/** Contact history of a lead (migration 20270620000100, docs/LEAD_WORKSPACE.md). Codes are stored; labels are shown. */
+/** Contact history of a lead (migration 20270622000100, docs/LEAD_WORKSPACE.md). Codes are stored; labels are shown. */
 export const INTERACTION_CHANNELS = ['CALL', 'WHATSAPP', 'EMAIL', 'MEETING', 'VISIT', 'OTHER'] as const;
 export type InteractionChannel = (typeof INTERACTION_CHANNELS)[number];
 export const INTERACTION_OUTCOMES = ['CONNECTED', 'NO_ANSWER', 'BUSY', 'NOT_REACHABLE', 'CALL_BACK_LATER', 'WRONG_NUMBER', 'MESSAGE_SENT', 'REPLIED', 'MET'] as const;

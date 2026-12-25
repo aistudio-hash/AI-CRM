@@ -1,6 +1,6 @@
 # Lead workspace and contact history
 
-Migration `supabase/migrations/20270620000100_lead_interactions.sql` (run after `20270617000100_lead_sales_stage.sql`; safe to run twice).
+Migration `supabase/migrations/20270622000100_lead_interactions.sql` (run after `20270617000100_lead_sales_stage.sql`; safe to run twice).
 PR 3 of the plan in `docs/superpowers/specs/2026-12-24-sheets-lead-upload-sales-workspace-plan.md`. *verified* = seen in a test run; *decision* = chosen on purpose.
 
 ## The workspace

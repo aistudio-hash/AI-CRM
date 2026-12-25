@@ -247,7 +247,7 @@ export const routes: RouteDef[] = [
   // The 11-stage Sales pipeline (20270617000100): read the stage and its history; move a lead (the database checks who may; WON is never set by hand)
   { method: 'GET', path: '/pipeline/leads/:id/stage', handler: leadStage.get },
   { method: 'POST', path: '/pipeline/leads/:id/stage', handler: leadStage.set, options: S },
-  // Contact history of a lead (20270620000100): read it; log a contact (the database checks who may work on the lead)
+  // Contact history of a lead (20270622000100): read it; log a contact (the database checks who may work on the lead)
   { method: 'GET', path: '/pipeline/leads/:id/interactions', handler: leadInteractions.get },
   { method: 'POST', path: '/pipeline/leads/:id/interactions', handler: leadInteractions.add },
   { method: 'POST', path: '/pipeline/customers/:id/ai-website-onboarding', handler: pipeline.saveAiWebsiteOnboarding },
