@@ -1,13 +1,13 @@
 -- =============================================================================
--- Contact history of a lead (migration 20270618000100, docs/LEAD_WORKSPACE.md): the person who works on a lead logs each contact; the timeline, the lead status,
+-- Contact history of a lead (migration 20270620000100, docs/LEAD_WORKSPACE.md): the person who works on a lead logs each contact; the timeline, the lead status,
 -- the sales stage and the next follow-up follow it; the count and last contact come from the records; nobody outside the lead's scope can read or log, and the
 -- table cannot be touched directly. Runs after lead_sales_stage_test.sql (the Wabastore Sales staff of the earlier suites).
 -- =============================================================================
 \set ON_ERROR_STOP 1
 \set QUIET 1
 reset role;
-\i supabase/migrations/20270618000100_lead_interactions.sql
-\i supabase/migrations/20270618000100_lead_interactions.sql
+\i supabase/migrations/20270620000100_lead_interactions.sql
+\i supabase/migrations/20270620000100_lead_interactions.sql
 \echo '--- lead contact history'
 
 select test.create_auth_user('lli_m1', 'lli.m1@amuwa.com', '{"full_name":"Contact Member One"}',

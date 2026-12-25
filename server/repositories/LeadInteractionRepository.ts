@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { LeadInteractionInput, LeadInteractions } from '../../shared/leadInteraction.js';
 import { unwrap } from './base.js';
 
-/** Contact history of a lead (20270618000100): both calls are database functions that check the caller. */
+/** Contact history of a lead (20270620000100): both calls are database functions that check the caller. */
 export class LeadInteractionRepository {
   constructor(private readonly db: SupabaseClient) {}
   async get(leadId: string): Promise<LeadInteractions> {

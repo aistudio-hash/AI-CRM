@@ -20434,7 +20434,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(q.status === 422 || q.status === 400, 'sales stage: a bad id is refused', q);
 }
 
-// --- Contact history of a lead (docs/LEAD_WORKSPACE.md, migration 20270618000100) ---
+// --- Contact history of a lead (docs/LEAD_WORKSPACE.md, migration 20270620000100) ---
 {
   let q: any = await api('a', 'POST', '/pipeline/leads', { name: 'Contact API Lead', company: 'Contact API Co', phone: '+91 97214 00002', leadSource: 'Referral', services: ['AI_CALLING'] });
   const leadId = q.json.data?.id as string;
