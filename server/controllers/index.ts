@@ -264,7 +264,8 @@ export const demoWhatsAppController = {
   settings: (async ctx => ok(await svc(ctx).demoWhatsApp.settings())) as Handler,
   saveSettings: (async ctx => ok(await svc(ctx).demoWhatsApp.saveSettings(ctx.req.body))) as Handler,
   forDemo: (async ctx => ok(await svc(ctx).demoWhatsApp.forDemo(ctx.params.id))) as Handler,
-  retry: (async ctx => ok(await svc(ctx).demoWhatsApp.retry(ctx.params.id))) as Handler
+  retry: (async ctx => ok(await svc(ctx).demoWhatsApp.retry(ctx.params.id))) as Handler,
+  retryBookingEvent: (async ctx => ok(await svc(ctx).demoWhatsApp.retryBookingEvent(ctx.params.id))) as Handler
 };
 
 export const meetingsController = {

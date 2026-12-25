@@ -127,7 +127,7 @@ export function demoWhatsAppParameters(job: DemoWhatsAppJob): string[] {
 }
 
 /** https only (a local address for tests). */
-function safeUrl(raw: string | undefined): string | null {
+export function safeHookUrl(raw: string | undefined): string | null {
   raw = raw?.trim();
   if (!raw) return null;
   try {
@@ -155,7 +155,7 @@ export interface WhatsAppApi { url: string; token: string }
 
 /** The WhatsApp Cloud API (through 1automations): WHATSAPP_API_URL (with its version), WHATSAPP_PHONE_NUMBER_ID and the secret WhatsApp_Access_Token. */
 export function whatsAppApi(env: NodeJS.ProcessEnv = process.env): WhatsAppApi | null {
-  const base = safeUrl(env.WHATSAPP_API_URL);
+  const base = safeHookUrl(env.WHATSAPP_API_URL);
   const phone = env.WHATSAPP_PHONE_NUMBER_ID?.trim() ?? '';
   const token = env.WhatsApp_Access_Token?.trim();
   return base && token && /^\d+$/.test(phone) ? { url: `${base.replace(/\/+$/, '')}/${phone}/messages`, token } : null;
@@ -228,10 +228,10 @@ export function demoWhatsAppSender(env: NodeJS.ProcessEnv = process.env): DemoWh
 type Result = MessageOutcome | { outcome: 'DRY_RUN'; detail: string; code?: null; ref?: null };
 
 /** One line per decision in the Worker's logs (Cloudflare). Only a masked number: never the full number, a name or the Meet link. */
-const trace = (msg: string, f: Record<string, unknown>) => console.log(JSON.stringify({ level: 'info', msg, ...f }));
-const mask = (to: string) => `${to.slice(0, 5)}XXXXXX${to.slice(-4)}`;
+export const trace = (msg: string, f: Record<string, unknown>) => console.log(JSON.stringify({ level: 'info', msg, ...f }));
+export const mask = (to: string) => `${to.slice(0, 5)}XXXXXX${to.slice(-4)}`;
 /** The database does not have the demo WhatsApp functions yet (its migration is run by hand, possibly after this code is deployed). */
-const missingRpc = (e: { code?: string; message?: string }) =>
+export const missingRpc = (e: { code?: string; message?: string }) =>
   ['PGRST202', '42883'].includes(e.code ?? '') || /could not find the function|does not exist/i.test(e.message ?? '');
 
 /** Claim and send due messages. Never throws (it also runs right after a demo changes, next to the user's request). */
@@ -252,6 +252,11 @@ export async function runDemoWhatsApp(
   const deadline = Date.now() + (opts.budgetMs ?? 25_000);
   try {
     const limit = opts.limit ?? 20;
+    // with the DEMO_SCHEDULED webhook set up, that automation confirms a Telecaller's booking: the CRM's own BOOKED message stands down for it
+    if (mode === 'live' && safeHookUrl(process.env.AMUWA_DEMO_WHATSAPP_WEBHOOK_URL)) {
+      const over = await db.rpc('demo_event_take_over');
+      if (over.error && !missingRpc(over.error)) throw new Error(`demo_event_take_over: ${over.error.message}`);
+    }
     while (out.claimed < limit && Date.now() < deadline) {
       const claim = await db.rpc('demo_whatsapp_claim', { p_limit: Math.min(5, limit - out.claimed), p_mode: mode });
       if (claim.error) {

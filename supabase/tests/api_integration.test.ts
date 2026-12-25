@@ -21289,6 +21289,81 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 422, 'sales performance settings: an id that is no id is refused (422)', r);
 }
 
+// 20270625000100: DEMO_SCHEDULED: a Telecaller's booking over the API reaches a (local, fake) automation webhook once, with the records of the database
+{
+  const { createServer: hookServer } = await import('node:http');
+  const before = { mode: process.env.AUTOMATION_MODE_DEMO_WHATSAPP, url: process.env.AMUWA_DEMO_WHATSAPP_WEBHOOK_URL };
+  let answer = 200;
+  const posts: any[] = [];
+  const hook = hookServer((req, res) => {
+    let b = '';
+    req.on('data', d => (b += d)).on('end', () => { posts.push(JSON.parse(b)); res.writeHead(answer); res.end(); });
+  });
+  await new Promise<void>(ok => hook.listen(0, '127.0.0.1', ok));
+  await db.query(`update demo_events set status = 'FAILED' where status = 'PENDING'`); // bookings of the blocks above
+  process.env.AUTOMATION_MODE_DEMO_WHATSAPP = 'live';
+  process.env.AMUWA_DEMO_WHATSAPP_WEBHOOK_URL = `http://127.0.0.1:${(hook.address() as any).port}/hook/private-path`;
+  const tc = (await db.query(`select id, department_id, team_id from profiles where email = 'api.dp.tc1@example.com'`)).rows[0];
+  const ba = (await db.query(`select id, full_name from profiles where email = 'api.dp.bahi@example.com'`)).rows[0];
+  const svc = (await db.query(`select service_code from ba_product_skills where ba_id = $1 and active limit 1`, [ba.id])).rows[0].service_code as string;
+  await db.query(`update ba_capacity set max_demos_per_day = 10 where ba_id = $1`, [ba.id]);
+  const lead = async (name: string, phone: string) => (await db.query(`insert into customers (name, company, phone, department_id, team_id, owner_id, lifecycle_stage, lead_status)
+    values ($1, 'Event Traders', $2, $3, $4, $5, 'LEAD', 'NEW') returning id`, [name, phone, tc.department_id, tc.team_id, tc.id])).rows[0].id as string;
+  const settled = async (demo: string) => {
+    for (let i = 0; i < 100; i++) {
+      const e = (await db.query(`select status, attempts, http_status, error from demo_events where demo_id = $1`, [demo])).rows[0];
+      if (e && e.attempts > 0 && e.status !== 'PROCESSING') return e;
+      await new Promise(ok => setTimeout(ok, 100));
+    }
+    return null;
+  };
+  const slotFor = async (l: string) => {
+    const r = await api('dpTc1', 'GET', `/demo-pipeline/leads/${l}/slots?serviceCode=${svc}&language=hi&clientTimezone=Asia/Dubai`);
+    check(r.status === 200 && r.json.data.slots.length > 0, 'DEMO_SCHEDULED: free times', r);
+    return r.json.data.slots[r.json.data.slots.length - 1].start as string;
+  };
+  const one = await lead('API Event One', '+919811100091');
+  const start = await slotFor(one);
+  check(posts.length === 0, 'DEMO_SCHEDULED: looking for free times posts nothing');
+  let w = await api('dpTc1', 'POST', `/demo-pipeline/leads/${one}/book`, { serviceCode: svc, clientTimezone: 'Asia/Dubai', startsAt: 'not a time', idempotencyKey: 'api-ev-key-0000' });
+  check(w.status === 422, 'DEMO_SCHEDULED: an invalid booking is refused', w);
+  const body = { serviceCode: svc, language: 'hi', clientTimezone: 'Asia/Dubai', startsAt: start, idempotencyKey: 'api-ev-key-0001', note: 'Telecaller remarks: Call first' };
+  w = await api('dpTc1', 'POST', `/demo-pipeline/leads/${one}/book`, body);
+  check(w.status === 201 && !/private-path|WEBHOOK/.test(JSON.stringify(w.json)), 'DEMO_SCHEDULED: the booking succeeds and its answer never names the webhook', w);
+  const demo = w.json.data.id as string;
+  let e = await settled(demo);
+  check(e?.status === 'SENT' && e.http_status === 200 && posts.length === 1, 'DEMO_SCHEDULED: posted once, right after the booking', { e, posts });
+  check(posts[0].event_type === 'DEMO_SCHEDULED' && posts[0].customer.phone === '+919811100091' && posts[0].demo.id === demo && posts[0].demo.timezone === 'Asia/Dubai' && posts[0].demo.remarks === 'Call first'
+    && posts[0].telecaller.id === tc.id && posts[0].business_associate.id === ba.id && posts[0].business_associate.name === ba.full_name && posts[0].crm.lead_id === one, 'DEMO_SCHEDULED: with the saved records', posts[0]);
+  await api('dpTc1', 'POST', `/demo-pipeline/leads/${one}/book`, body);
+  await new Promise(ok => setTimeout(ok, 500));
+  check(posts.length === 1, 'DEMO_SCHEDULED: the same request again posts nothing more');
+
+  answer = 400;
+  const two = await lead('API Event Two', '+919811100092');
+  w = await api('dpTc1', 'POST', `/demo-pipeline/leads/${two}/book`, { ...body, startsAt: await slotFor(two), idempotencyKey: 'api-ev-key-0002' });
+  check(w.status === 201, 'DEMO_SCHEDULED: with the webhook refusing, the booking still succeeds', w);
+  const failed = w.json.data.id as string;
+  e = await settled(failed);
+  check(e?.status === 'FAILED' && e.http_status === 400 && !/private-path/.test(e.error), 'DEMO_SCHEDULED: and the refusal is recorded', e);
+  w = await api('dpTc1', 'GET', `/ba/demos/${failed}/whatsapp`);
+  check(w.status === 200 && w.json.data.bookingEvent?.status === 'FAILED' && w.json.data.bookingEvent.canRetry === false, 'DEMO_SCHEDULED: the Telecaller sees the state, on its own', w);
+  w = await api('dpTc1', 'POST', `/ba/demos/${failed}/booking-event/retry`);
+  check(w.status === 403, 'DEMO_SCHEDULED: a Telecaller cannot send it again', w);
+  w = await api(null, 'POST', `/ba/demos/${failed}/booking-event/retry`);
+  check(w.status === 401, 'DEMO_SCHEDULED: nor somebody signed out', w);
+  w = await api('ba2', 'POST', `/ba/demos/${failed}/booking-event/retry`);
+  check(w.status === 403, 'DEMO_SCHEDULED: nor another Business Associate', w);
+  answer = 200;
+  w = await api('dpBaHi', 'POST', `/ba/demos/${failed}/booking-event/retry`);
+  check(w.status === 200 && w.json.data.bookingEvent?.status === 'SENT' && posts.length === 3 && posts[2].event_id === posts[1].event_id, 'DEMO_SCHEDULED: the presenter sends it again, with the same event id', w);
+  w = await api('dpBaHi', 'POST', `/ba/demos/${failed}/booking-event/retry`);
+  check(w.status === 409 && posts.length === 3, 'DEMO_SCHEDULED: once sent, never again', w);
+
+  hook.close();
+  for (const [k, v] of [['AUTOMATION_MODE_DEMO_WHATSAPP', before.mode], ['AMUWA_DEMO_WHATSAPP_WEBHOOK_URL', before.url]] as const) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

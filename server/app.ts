@@ -8,6 +8,7 @@ import { meetingsQuietly, runMeetingsDispatch } from './meetings/worker.js';
 import { changesDemos } from './meetings/demoKick.js';
 import { demoSlots, rescheduleDemo, viewDemo } from './demos/reschedule.js';
 import { applyDemoDeliveryReport, demoWhatsAppMode, demoWhatsAppQuietly, runDemoWhatsApp } from './demos/whatsapp.js';
+import { demoEventsQuietly, runDemoEvents } from './demos/scheduledEvent.js';
 import { runMdSummaryMessages } from './meetings/mdSummaryMessages.js';
 import { createUserClient, getAnonClient } from './db/supabase.js';
 import { extractBearerToken } from './auth/authenticate.js';
@@ -399,6 +400,8 @@ app.post('/internal/attendance/reminders', async c => {
   // a demo whose Google Meet link was not ready right after the booking, or whose WhatsApp has to be tried again (+10, +30 minutes): within
   // minutes, not at the next morning's dispatch, when the demo may be over. The link first: it is what queues the message.
   if (demoWhatsAppMode() !== 'off') await runMeetingsDispatch({ budgetMs: 8_000, limit: 5 }).catch(() => undefined);
+  // the DEMO_SCHEDULED events still waiting or due again (a new booking posts its own at once), before the CRM's own messages
+  const demoEvents = await runDemoEvents({ limit: 5, budgetMs: 8_000 });
   const demoWhatsApp = await runDemoWhatsApp({ limit: 5, budgetMs: 8_000 });
   // candidate e-mails that are waiting (at most 10): "we received your application" goes out within minutes, not at the next morning's
   // dispatch. Last, so it never delays the reminders; nothing at all while CAREER_EMAIL_MODE is off; never stops the run.
@@ -406,7 +409,7 @@ app.post('/internal/attendance/reminders', async c => {
     log('error', 'candidate e-mail run failed', c, { message: e instanceof Error ? e.message : 'error' });
     return { error: 'FAILED' } as Record<string, unknown>;
   });
-  return c.json(ok({ ...run, chatWaiting, salesMotivation, meetings, demos, mdSummaries, demoWhatsApp, careerMail }));
+  return c.json(ok({ ...run, chatWaiting, salesMotivation, meetings, demos, mdSummaries, demoEvents, demoWhatsApp, careerMail }));
 });
 
 // Safety net + retries: call with "Authorization: Bearer <AUTOMATION_DISPATCH_SECRET>"
@@ -930,8 +933,9 @@ function adapt(route: RouteDef) {
     const result = await route.handler({ req: request, params: c.req.param() as Record<string, string>, actor: c.get('actor')!, db: c.get('db')! });
     // a lead may have just got its first sales person: send its welcome WhatsApp now (the scheduled dispatch is the safety net)
     if (assignsLeads(request.method, request.path)) await afterResponse(c, leadWhatsAppQuietly());
-    // a demo may have just been booked, moved or given to another BA: sync its Google event (and Meet link) now
-    if (changesDemos(request.method, request.path)) await afterResponse(c, meetingsQuietly().then(demoWhatsAppQuietly));
+    // a demo may have just been booked, moved or given to another BA: sync its Google event (and Meet link) now, then a Telecaller's booking
+    // event, then the CRM's own messages (in that order: the event decides whether the CRM's own confirmation is needed)
+    if (changesDemos(request.method, request.path)) await afterResponse(c, meetingsQuietly().then(demoEventsQuietly).then(demoWhatsAppQuietly));
     if (result.after) await afterResponse(c, result.after());
     if (result.setCookie) c.header('Set-Cookie', result.setCookie);
     return c.json(ok(result.data), (result.status ?? 200) as 200);

@@ -232,7 +232,9 @@ update notification_deliveries set status = 'ACCEPTED_BY_PUSH_SERVICE', accepted
 update notification_deliveries set status = 'FAILED', last_error = 'MAX_ATTEMPTS'
   where id = (select d.id from notification_deliveries d join sales_motivation_events e on d.tag = 'sm-' || e.id where e.profile_id = test.id('ss_tc') and e.kind = 'DAILY_REMINDER' order by d.id desc limit 1);
 set role authenticated; select test.login('sa');
-create temp table smsd as select public.sales_motivation_deliveries(date '2026-05-26', date '2026-05-26', 'ALL', 1, 50) as d;
+-- every page: in the full suite more than 50 people have a reminder of the same second, and which of them are on page 1 is random (ordered by id)
+create temp table smsd as select jsonb_build_object('items', jsonb_agg(i)) as d
+  from generate_series(1, 40) p, jsonb_array_elements(public.sales_motivation_deliveries(date '2026-05-26', date '2026-05-26', 'ALL', p, 50)->'items') i;
 grant select on smsd to authenticated;
 select test.check((select i->'push' from jsonb_array_elements((select d from smsd)->'items') i where i->>'name' = 'SMS tc' and i->>'kind' = 'DAILY_REMINDER')
                    = '{"devices": 2, "delivered": 1, "waiting": 0, "failed": 1}'::jsonb, 'the reminder reached one phone and failed on the other',

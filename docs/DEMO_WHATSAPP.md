@@ -88,6 +88,7 @@ Server: `AUTOMATION_MODE_DEMO_WHATSAPP` = `off` | `dry_run` (default) | `live` (
 | `GET/POST /sales/demo-whatsapp/settings` | Super Admin, Sales Department Head |
 | `GET /ba/demos/:id/whatsapp` | the presenter, the client's BA, the Telecaller, the booker, the presenter's managers |
 | `POST /ba/demos/:id/whatsapp/retry` | the presenting BA or their manager |
+| `POST /ba/demos/:id/booking-event/retry` | the presenting BA or their manager |
 
 Delivery reports come to the existing Wabastore status endpoint; a reference `demo-whatsapp:<id>` (or the provider's id) is matched.
 
@@ -106,7 +107,8 @@ not for every row of the list.
 
 Demo messages go **only** through the WhatsApp API (the owner's decision, 23 Dec 2026): `POST <WHATSAPP_API_URL>/<WHATSAPP_PHONE_NUMBER_ID>/messages`
 with the Worker secret `WhatsApp_Access_Token`. The two variables are in `wrangler.jsonc`. No webhook (`business`, `WHATSAPP_WEBHOOK_URL`) and
-not Wabastore's own webhook is used for demos any more, set or not; the onboarding, invoice and other messages still use theirs.
+not Wabastore's own webhook is used for these messages any more, set or not (a Telecaller's booking has its own webhook: "The DEMO_SCHEDULED
+event" below); the onboarding, invoice and other messages still use theirs.
 
 * **Not set up:** nothing is claimed. The messages wait, the settings page and the Worker's log say what is missing. A message still waiting
   when its demo starts is SKIPPED.
@@ -122,6 +124,62 @@ not Wabastore's own webhook is used for demos any more, set or not; the onboardi
   change made only in the Cloudflare dashboard is undone by the next deployment.
 * **Safety:** switched on in the settings, the template marked approved, `AUTOMATION_MODE_DEMO_WHATSAPP=live`; `AUTOMATION_TEST_RECIPIENTS`
   limits who receives it, except on the test site.
+
+## The DEMO_SCHEDULED event (`AMUWA_DEMO_WHATSAPP_WEBHOOK_URL`)
+
+When a **Telecaller** books a demo ("Send to Business Associate"), the server posts one `DEMO_SCHEDULED` event to the 1automations webhook in this
+Worker secret. Migration `20270625000100_demo_scheduled_event.sql`; `server/demos/scheduledEvent.ts`. The automation decides who receives a message
+(client, Business Associate or both), its template and its language; the CRM sends the facts.
+
+**One confirmation, not two (the owner's choice, 25 Dec 2026).** While the secret is set (and the mode is live), the automation is the only booking
+confirmation of a Telecaller's demo:
+
+* The CRM's own BOOKED message stands down (`demo_event_take_over`, before each run of the CRM's own messages): it waits while the event is on its way
+  and is then not sent. Demos booked by anybody else keep the CRM's own message, and so does everything while the secret is not set.
+* The CRM's own **moved** and **cancelled** messages go on: a sent event counts as "the client was told". They still need Demo WhatsApp switched on.
+* **The Meet link:** the event waits for Google to make it, at most 15 minutes, and has it as `google_meet_link`. **The automation's template must
+  show it**: no other WhatsApp brings it. A Business Associate without a connected Google Calendar has no link: the event goes at once without
+  one, and if a link comes later the Business Associate and the Telecaller are told to share it. Without a link the CRM's own moved and cancelled
+  messages do not go either (known limit, as before).
+* An event that failed does not fall back to the CRM's own message (after a timeout the client may have it): the people are told and can send again.
+* **Switching on:** a client who already has the CRM's own confirmation gets no event ("already told by the CRM's own message").
+
+* **Trigger:** `private.demo_book_core` writes the demo with its Business Associate and then one append-only `demo_allocations` row. A trigger on that
+  row (`booked_from = 'TELECALLER'`) queues the event in `demo_events`, in the same transaction. A refused or rolled-back booking queues nothing. One
+  event per demo (unique). A move, a new Business Associate, an edit or a cancellation adds nothing. A Sales Executive's booking has none.
+* **When it goes:** right after the booking's answer (after the Google sync, so the Meet link is usually in it), else on the 5-minute cron. It needs the secret (https) and `AUTOMATION_MODE_DEMO_WHATSAPP` (else `AUTOMATION_MODE`) = `live`. It does not need the Demo
+  WhatsApp switch or an approved template. On the test site only numbers in `AUTOMATION_TEST_RECIPIENTS` are posted.
+* **States:** `PENDING` → `PROCESSING` → `SENT` (the automation answered 2xx: not proof that a phone got it) or `FAILED`. 408, 429, 5xx, a timeout (10 s)
+  or a lost result: again after 5, 15, 60 and 240 minutes, 5 attempts. Any other 4xx: `FAILED` at once. Not sent: no valid number, the demo was
+  cancelled or has started, or a day has passed since the booking. A failure tells the Business Associate and the Telecaller; the booking always stands.
+* **Repeats:** every attempt has the same `event_id` (also `event_key` and the `Idempotency-Key` header). After a timeout the automation may get it
+  twice, so **the automation must ignore an `event_key` it has seen**.
+* **History:** `demo_events` keeps the state, attempts, times, HTTP status and a short reason. No name, number, payload or address.
+* **Screens and API:** the line "Booking confirmation ..." in the demo's messages (`GET /ba/demos/:id/whatsapp`, `bookingEvent`);
+  `POST /ba/demos/:id/booking-event/retry` for the presenting Business Associate or their manager, on a failed event.
+
+**The body.** 1automations gave no schema for this webhook, so it starts with the keys every CRM message to 1automations already uses
+(`name`, `email`, `phone`, `whatsapp_number`, `number`, `department`, `website`, `status`, `stage_code`, `source`, `automation`, `event_key`), then flat
+fields for a template, then groups. **Not yet confirmed with the automation behind this webhook.** Built by `demoScheduledPayload`:
+
+```json
+{
+  "name": "Ravi", "email": "", "phone": "91XXXXXXXXXX", "whatsapp_number": "91XXXXXXXXXX", "number": "XXXXXXXXXX", "department": "", "website": "",
+  "status": "Demo Scheduled", "stage_code": "DEMO_SCHEDULED", "source": "WHATSAPP_SOURCE", "automation": "Demo Scheduled", "event_key": "<event id>",
+  "customer_name": "", "business_name": "", "product": "", "demo_date": "15 Dec 2026", "demo_time": "03:00 PM", "demo_end_time": "03:45 PM",
+  "demo_timezone": "Asia/Kolkata", "language": "hi", "language_name": "Hindi", "customer_requirements": "", "telecaller_remarks": "", "additional_notes": "",
+  "telecaller_name": "", "telecaller_phone": "", "business_associate_name": "", "business_associate_phone": "", "google_meet_link": "", "reschedule_link": "",
+  "event_type": "DEMO_SCHEDULED", "event_id": "", "event_timestamp": "<ISO>", "sent_at": "<ISO>", "attempt": 1, "application": "Amuwa CRM",
+  "customer": { "id": "", "name": "business", "contact_person": "", "phone": "+91XXXXXXXXXX", "email": null },
+  "demo": { "id": "", "status": "SCHEDULED", "product": "", "service_code": "", "mode": "ONLINE", "date": "", "start_time": "", "end_time": "",
+            "starts_at": "<ISO>", "ends_at": "<ISO>", "timezone": "", "language": "hi", "remarks": "", "additional_notes": "", "customer_requirements": "", "meet_link": null },
+  "telecaller": { "id": "", "name": "", "phone": null }, "business_associate": { "id": "", "name": "", "phone": null },
+  "assigned_department": { "id": "", "name": "" }, "crm": { "lead_id": "", "demo_id": "", "client_record_id": "" }
+}
+```
+
+**Tests:** `demo_scheduled_event_test.sql`, `demo_scheduled_event.test.ts`, the DEMO_SCHEDULED block of `api_integration.test.ts`,
+`ui_demo_whatsapp.test.mjs`. All use a local fake webhook.
 
 ## Today's demos: Start Demo & Join (20270501000600)
 

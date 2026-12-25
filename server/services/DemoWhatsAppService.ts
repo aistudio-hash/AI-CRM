@@ -1,6 +1,7 @@
 import type { DemoMessageStatus, DemoWhatsAppSettings } from '../../shared/contracts.js';
 import { demoWhatsAppSettingsSchema, uuidSchema } from '../../shared/validation.js';
 import { demoWhatsAppDelivery, demoWhatsAppQuietly } from '../demos/whatsapp.js';
+import { demoEventsQuietly, demoScheduledWebhookUrl } from '../demos/scheduledEvent.js';
 import { parse } from '../http/validate.js';
 import type { DemoWhatsAppRepository } from '../repositories/DemoWhatsAppRepository.js';
 
@@ -23,14 +24,26 @@ export class DemoWhatsAppService {
     return { ...saved, delivery: demoWhatsAppDelivery() };
   }
 
-  forDemo(demoId: string): Promise<DemoMessageStatus> {
-    return this.repo.forDemo(parse(uuidSchema, demoId));
+  /** With the DEMO_SCHEDULED event's state while its webhook is set up (absent before migration 20270625000100, or when nothing was queued). */
+  async forDemo(demoId: string): Promise<DemoMessageStatus> {
+    const id = parse(uuidSchema, demoId);
+    const [s, bookingEvent] = await Promise.all([this.repo.forDemo(id), demoScheduledWebhookUrl() ? this.repo.bookingEvent(id).catch(() => null) : null]);
+    if (!bookingEvent) return s;
+    // the CRM's own confirmation that stood down for the event is not a second, "skipped" message to show
+    return { ...s, whatsapp: s.whatsapp?.detail?.startsWith('AUTOMATION: ') ? null : s.whatsapp, bookingEvent };
+  }
+
+  async retryBookingEvent(demoId: string): Promise<DemoMessageStatus> {
+    const id = parse(uuidSchema, demoId);
+    await this.repo.retryBookingEvent(id);
+    await demoEventsQuietly();
+    return this.forDemo(id);
   }
 
   async retry(demoId: string): Promise<DemoMessageStatus> {
     const id = parse(uuidSchema, demoId);
     const r = await this.repo.retry(id);
     if (!r.replayed) await demoWhatsAppQuietly();
-    return this.repo.forDemo(id);
+    return this.forDemo(id);
   }
 }

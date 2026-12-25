@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { DemoMessageStatus, DemoWhatsAppMessage, DemoWhatsAppSettings } from '../../shared/contracts.js';
+import type { DemoBookingEvent, DemoMessageStatus, DemoWhatsAppMessage, DemoWhatsAppSettings } from '../../shared/contracts.js';
 import { unwrap } from './base.js';
 
 /** The demo WhatsApp functions of the database, called with the signed-in user's own login (the database decides who may do what). */
@@ -16,4 +16,6 @@ export class DemoWhatsAppRepository {
   retry(demoId: string) {
     return this.rpc<{ requested: boolean; replayed: boolean; whatsapp: DemoWhatsAppMessage }>('demo_whatsapp_retry', { p_demo: demoId });
   }
+  bookingEvent(demoId: string) { return this.rpc<DemoBookingEvent | null>('demo_event_for_demo', { p_demo: demoId }); }
+  retryBookingEvent(demoId: string) { return this.rpc<DemoBookingEvent>('demo_event_retry', { p_demo: demoId }); }
 }
