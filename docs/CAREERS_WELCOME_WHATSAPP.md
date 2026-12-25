@@ -21,6 +21,12 @@ No webhook to build: when `CAREERS_WHATSAPP_WEBHOOK_URL` is not set, the welcome
 `WHATSAPP_PHONE_NUMBER_ID`, the secret `WhatsApp_Access_Token`; `docs/DEMO_WHATSAPP.md`), so it comes **from the same WhatsApp number as the demo
 messages** and the template must be approved for that number's account. One sender for both: `WhatsAppApiSender` in `server/demos/whatsapp.ts`.
 
+**The careers messages' own number (24 Dec 2026).** A template exists only on the number it was approved for: on another number WhatsApp answers
+`#132001 Template name does not exist in the translation`. When the careers templates are on another number than the demo ones, set
+**`CAREERS_WHATSAPP_PHONE_NUMBER_ID`** and the secret **`CAREERS_WHATSAPP_ACCESS_TOKEN`** (panel: Channels, the three dots of that number, Access Token).
+The candidate and the partner welcome then use that number; demo messages keep theirs. With only one of the two nothing is sent. This connection uses
+the provider's direct address, because the other one answers with a queue number instead of a message id, which the CRM records as FAILED.
+
 It starts only when **`CAREERS_WELCOME_TEMPLATE`** is set. Set it after Meta has approved the template: an unapproved one is refused, and a refused
 welcome is FAILED and never sent again. Until then the welcomes wait in the queue, so look at the queue before setting it on a site with older
 sign-ups. A request that got no answer in time is FAILED too ("may have been sent") and is never repeated.
