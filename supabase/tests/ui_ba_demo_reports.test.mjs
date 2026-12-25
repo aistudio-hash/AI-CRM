@@ -162,8 +162,27 @@ try {
 
     // ---- HR -----------------------------------------------------------------------------------------------------------------------------------------
     reset();
+    // met in another order than their length: HR lists the longest meeting first
+    state.demos[1].heldAt = '2026-12-23T11:00:00+00:00';
+    state.demos.push(demo(7, 'The Courtyard Cafe', { durationSeconds: 120, heldAt: '2026-12-23T10:00:00+00:00', summary: 'A quick look at the QR menu.', source: 'GEMINI', syncStatus: 'SYNCED' }));
     await open('mountHr');
     await row('Mayuri Jewellers').waitFor();
+    const today = await page.getByRole('region', { name: 'Demos of 23 Dec 2026' }).getByRole('heading', { level: 4 }).allInnerTexts();
+    check(today.join('|') === 'Mayuri Jewellers · Owner 1|Bella Crosta Cafe · Owner 2|The Courtyard Cafe · Owner 7', `${label}: HR: the longest meeting first (29, 5, 2 minutes)`, today);
+    check((await row('Mayuri Jewellers').getByTestId('demo-notes-preview').innerText()).startsWith('Discussed WhatsApp automation') && !(await row('Mayuri Jewellers').getByText('Loyalty offers').count()), `${label}: HR: a short preview of the notes, not all of them`);
+    await row('Mayuri Jewellers').getByRole('button', { name: 'View Meeting Details' }).click();
+    const box = page.getByRole('dialog', { name: 'Mayuri Jewellers' });
+    await box.waitFor();
+    const details = await box.innerText();
+    check(['Owner 1', 'AI CRM', 'Bina Associate', '23 Dec 2026', '29 minutes', 'Meeting summary', 'Discussion points', 'Loyalty offers', 'Client requirements', 'Action items', 'Call the owner on Friday.'].every(w => details.includes(w)) && !(await box.getByRole('link', { name: /Google Docs/ }).count()), `${label}: HR: the meeting details pop-up, with every part of the notes (no Google Docs link the database did not give)`, details);
+    check(await noScroll(), `${label}: HR: the pop-up has no sideways scroll`);
+    await shot('hr_details');
+    await box.getByRole('button', { name: 'Close', exact: true }).click();
+    await box.waitFor({ state: 'detached' });
+    await row('The Courtyard Cafe').getByRole('button', { name: 'View Meeting Details' }).click();
+    await page.keyboard.press('Escape');
+    await page.getByRole('dialog').waitFor({ state: 'detached' });
+    check(true, `${label}: HR: Close (or Escape) goes back to the reports`);
     const combo = name => page.getByRole('combobox', { name, exact: true });
     check(!Object.keys(last('/demo-notes/reports').q).some(k => ['departmentId', 'associateId', 'client'].includes(k)) && last('/demo-notes/reports').q.from === '2026-12-23', `${label}: HR opens on everybody's demos of today`, last('/demo-notes/reports').q);
     const hr = await page.getByTestId('hr-ba-demo-reports').innerText();
