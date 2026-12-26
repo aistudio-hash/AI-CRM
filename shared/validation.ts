@@ -6577,6 +6577,12 @@ export const meetSyncSchema = z.object({
   }).strict()).max(200).default([])
 }).strict();
 export type MeetSync = z.input<typeof meetSyncSchema>;
+const meetCount = z.number().int().min(0).max(1_000_000_000);
+export const meetEngineSchema = z.object({
+  method: z.enum(['CAPTIONS', 'SPEECH']), model: z.string().max(60).nullable(), state: z.enum(['LISTENING', 'BEHIND', 'FINISHING', 'DONE']), mic: z.enum(['ON', 'NOT_ALLOWED', 'UNAVAILABLE']), tab: z.enum(['ON', 'LOST']), waitingSeconds: meetCount.optional(),
+  captured: meetCount.optional(), micSpeechMs: meetCount, tabSpeechMs: meetCount, processedMs: meetCount, audioMs: meetCount, unclear: meetCount, echoes: meetCount,
+  gaps: z.array(z.object({ from: meetTime, to: meetTime, reason: z.enum(['TOO_SLOW', 'ENGINE_FAILED', 'AUDIO_LOST']) }).strict()).max(200)
+}).strict();
 export const meetFinishSchema = z.object({ final: z.boolean(), reason: z.enum(['LEFT_CALL', 'MEETING_ENDED', 'TAB_CLOSED', 'STOPPED']) }).strict();
 export const meetActivityQuerySchema = z.object({
   from: isoDay.optional(), to: isoDay.optional(), client: z.string().trim().max(100).optional(), business: z.string().trim().max(100).optional(), meetingStatus: z.enum(MEET_MEETING_STATUSES).optional(),

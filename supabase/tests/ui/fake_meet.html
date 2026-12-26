@@ -4,6 +4,7 @@
 <div id="call" hidden>
   <div id="tiles"></div>
   <div class="a4cQT" id="tray"></div>
+  <button aria-label="Turn off microphone" id="mic" data-is-muted="false" onclick="M.mic()"><i class="google-symbols">mic</i></button>
   <button aria-label="Turn on captions" id="cc" onclick="M.cc()"><i class="google-symbols">closed_caption_off</i></button>
   <button aria-label="Leave call" id="leave" onclick="M.leave()"><i class="google-symbols">call_end</i></button>
 </div>
@@ -27,5 +28,8 @@ const M = window.M = { rows: new Map(), lang: 'English', broken: false,
   say(id, who, text) { let r = M.rows.get(id); if (!r) { const img = document.createElement('img'); img.className = 'Z6byG'; const name = Object.assign(document.createElement('span'), { className: 'NWpY1d', textContent: who });
       r = div('nMcdL bj4p3b', div('adE6rb', img, div('KcIKyf', name)), div('ygicle VbkSUe')); M.rows.set(id, r); $('region').append(r); while ($('region').children.length > 3) $('region').firstElementChild.remove(); }
     r.lastElementChild.textContent = text; },
+  mic(on) { const b = $('mic'), muted = on === undefined ? b.dataset.isMuted === 'false' : !on; b.dataset.isMuted = String(muted); b.setAttribute('aria-label', muted ? 'Turn on microphone' : 'Turn off microphone'); b.firstElementChild.textContent = muted ? 'mic_off' : 'mic'; },
+  /** the client's voice, out of the page like in Google Meet */
+  voice(url) { const a = document.createElement('audio'); a.src = url; a.autoplay = true; document.body.append(a); return a.play().then(() => true, e => String(e)); },
   leave() { M.caps(false); M.show('bye'); }, drop() { M.caps(false); M.show('bye'); } };
 </script></body></html>

@@ -1,11 +1,11 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { MeetActivity, MeetAppointments, MeetFinishResult, MeetSessionDetail, MeetSessionMaterial, MeetStartResult, MeetSyncResult } from '../../shared/contracts.js';
+import type { MeetActivity, MeetAppointments, MeetEngine, MeetFinishResult, MeetSessionDetail, MeetSessionMaterial, MeetStartResult, MeetSyncResult } from '../../shared/contracts.js';
 import { cleanTranscript, transcriptText } from '../../shared/meetAssistant/captions.js';
 import { captionLanguage, captionLanguageName } from '../../shared/meetAssistant/languages.js';
 import { timeline, type IncompletePeriod, type IncompleteReason, type MeetTimeline } from '../../shared/meetAssistant/timeline.js';
 import { summariseMeeting, type SummaryFlag } from '../../shared/meetingSummary/index.js';
-import { meetActivityQuerySchema, meetFinishSchema, meetJoinSchema, meetStartSchema, meetSyncSchema, MEETING_TRANSCRIPT_MAX, uuidSchema } from '../../shared/validation.js';
+import { meetActivityQuerySchema, meetEngineSchema, meetFinishSchema, meetJoinSchema, meetStartSchema, meetSyncSchema, MEETING_TRANSCRIPT_MAX, uuidSchema } from '../../shared/validation.js';
 import { getServiceClient, hasServiceClient } from '../db/supabase.js';
 import { AppError } from '../http/errors.js';
 import { parse } from '../http/validate.js';
@@ -37,14 +37,15 @@ async function rpc<T>(db: SupabaseClient, fn: string, args: Record<string, unkno
 const clock = (at: string) => new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }).format(new Date(at));
 const WHY: Record<IncompleteReason, string> = {
   CAPTIONS_OFF: 'Google Meet showed no captions', DISCONNECTED: 'the Business Associate was not connected', PAUSED: 'the transcription was paused',
-  STARTED_LATE: 'the client was there, but the transcription had not started', STOPPED_EARLY: 'the meeting went on after the transcription was stopped'
+  STARTED_LATE: 'the client was there, but the transcription had not started', STOPPED_EARLY: 'the meeting went on after the transcription was stopped',
+  TOO_SLOW: 'the computer could not keep up', ENGINE_FAILED: 'the speech recognition failed', AUDIO_LOST: 'the meeting could not be heard'
 };
 const holeFlag = (p: IncompletePeriod): SummaryFlag => ({ kind: 'INCOMPLETE', message: `Nothing was captured from ${clock(p.from)} to ${clock(p.to)}: ${WHY[p.reason]}. What was said then is not in the summary.` });
 
 type Finish = MeetTimeline & { final: boolean; reason: string; lastSeenAt: string | null; transcript: string | null; summaryLanguage: string; generated: { summary: string; engineVersion: string; details: unknown } | null; error?: string };
 /** Everything the end of a meeting writes. `summarise` is the phase 1 engine; a failure of it loses nothing: the transcript stays and it is tried again. */
-export function finishOf(m: MeetSessionMaterial, o: { final: boolean; reason: string; endAt?: string | null }, summarise = summariseMeeting): Finish {
-  const t = timeline(m.events, m.lastSeenAt, o.endAt), lines = cleanTranscript(m.captions, m.associateName);
+export function finishOf(m: MeetSessionMaterial, o: { final: boolean; reason: string; endAt?: string | null; engine?: MeetEngine | null }, summarise = summariseMeeting): Finish {
+  const seen = timeline(m.events, m.lastSeenAt, o.endAt), t = { ...seen, incomplete: [...seen.incomplete, ...(o.engine?.gaps ?? [])].sort((a, b) => Date.parse(a.from) - Date.parse(b.from)) }, lines = cleanTranscript(m.captions, m.associateName);
   const base = { ...t, final: o.final, reason: o.reason, lastSeenAt: m.lastSeenAt, summaryLanguage: captionLanguage(m.language)?.summary ?? 'AUTO' };
   const transcript = transcriptText(lines).slice(0, MEETING_TRANSCRIPT_MAX);
   if (!transcript) return { ...base, transcript: null, generated: null };
@@ -58,11 +59,19 @@ export function finishOf(m: MeetSessionMaterial, o: { final: boolean; reason: st
   }
 }
 
+/** The speech engine is a switch of the environment: on in testing, off everywhere else until MEET_SPEECH_ENGINE says "on". */
+export const speechEngineAllowed = (env: NodeJS.ProcessEnv = process.env) => { const v = (env.MEET_SPEECH_ENGINE ?? '').trim().toLowerCase(); return v ? v === 'on' : env.CRM_ENVIRONMENT === 'staging'; };
+/** null also before its migration is run: nothing else depends on it. */
+const engineOf = async (db: SupabaseClient, fn: 'meet_engine_read' | 'meet_engine_get', session: string): Promise<MeetEngine | null> => { const r = await db.rpc(fn, { p_session: session }); return r.error ? null : r.data as MeetEngine | null; };
+
 const service = () => { if (!hasServiceClient()) throw new AppError('SERVICE_UNAVAILABLE', 'The Meeting Assistant is not set up on the server.'); return getServiceClient(); };
 
 /** The calls of the extension. */
 export const meetExtension = {
-  appointments: (header: string | undefined, db = service()) => rpc<MeetAppointments>(db, 'meet_ext_appointments', { p_key_hash: meetKeyHash(meetKeyFrom(header)) }),
+  appointments: async (header: string | undefined, db = service()): Promise<MeetAppointments> => ({ ...await rpc<MeetAppointments>(db, 'meet_ext_appointments', { p_key_hash: meetKeyHash(meetKeyFrom(header)) }), speech: speechEngineAllowed() }),
+  engine(header: string | undefined, id: unknown, body: unknown, db = service()) {
+    return rpc<MeetEngine>(db, 'meet_ext_engine', { p_key_hash: meetKeyHash(meetKeyFrom(header)), p_session: parse(uuidSchema, id), p: parse(meetEngineSchema, body) });
+  },
   start(header: string | undefined, body: unknown, db = service()) {
     const b = parse(meetStartSchema, body);
     return rpc<MeetStartResult>(db, 'meet_ext_start', { p_key_hash: meetKeyHash(meetKeyFrom(header)), p_demo: b.demoId, p_code: b.code });
@@ -74,7 +83,7 @@ export const meetExtension = {
   async finish(header: string | undefined, id: unknown, body: unknown, db = service()): Promise<MeetFinishResult> {
     const hash = meetKeyHash(meetKeyFrom(header)), session = parse(uuidSchema, id), b = parse(meetFinishSchema, body);
     const m = await rpc<MeetSessionMaterial>(db, 'meet_ext_material', { p_key_hash: hash, p_session: session });
-    return rpc<MeetFinishResult>(db, 'meet_ext_finish', { p_key_hash: hash, p_session: session, p: finishOf(m, b) });
+    return rpc<MeetFinishResult>(db, 'meet_ext_finish', { p_key_hash: hash, p_session: session, p: finishOf(m, { ...b, engine: await engineOf(db, 'meet_engine_read', session) }) });
   }
 };
 
@@ -91,14 +100,14 @@ export class MeetAssistantService {
   join(body: unknown) { return rpc<{ sessionId: string; demoId: string; code: string }>(this.db, 'meet_join_prepare', { p_demo: parse(meetJoinSchema, body).demoId }); }
   activity(query: unknown) { return rpc<MeetActivity>(this.db, 'meet_activity_list', { p: parse(meetActivityQuerySchema, query ?? {}) }); }
   async session(id: unknown): Promise<MeetSessionDetail> {
-    const { captions, events, ...s } = await rpc<Omit<MeetSessionDetail, 'lines' | 'languageChanges'> & MeetSessionMaterial>(this.db, 'meet_session_get', { p_session: parse(uuidSchema, id) });
-    return { ...s, captions, lines: cleanTranscript(captions, s.associateName), languageChanges: events.filter(e => e.kind === 'LANGUAGE').map(e => ({ at: e.at, from: (e.data?.from as string) ?? null, to: (e.data?.to as string) ?? null })) };
+    const { captions, events, ...s } = await rpc<Omit<MeetSessionDetail, 'lines' | 'languageChanges' | 'engine'> & MeetSessionMaterial>(this.db, 'meet_session_get', { p_session: parse(uuidSchema, id) });
+    return { ...s, engine: await engineOf(this.db, 'meet_engine_get', s.sessionId), captions, lines: cleanTranscript(captions, s.associateName), languageChanges: events.filter(e => e.kind === 'LANGUAGE').map(e => ({ at: e.at, from: (e.data?.from as string) ?? null, to: (e.data?.to as string) ?? null })) };
   }
   /** "Retry": the stored captions are summarised again. A meeting that is still running is left alone. */
   async retry(id: unknown): Promise<MeetFinishResult> {
     const m = await rpc<MeetSessionMaterial>(this.db, 'meet_session_material', { p_session: parse(uuidSchema, id) });
     if (!m.finalised && m.lastSeenAt && Date.now() - Date.parse(m.lastSeenAt) < 5 * 60_000) throw new AppError('CONFLICT', 'This meeting is still running. Its summary is written when it ends.');
-    return rpc<MeetFinishResult>(service(), 'meet_sessions_finish', { p_session: m.sessionId, p: finishOf(m, { final: true, reason: 'RETRY' }) });
+    return rpc<MeetFinishResult>(service(), 'meet_sessions_finish', { p_session: m.sessionId, p: finishOf(m, { final: true, reason: 'RETRY', engine: await engineOf(service(), 'meet_engine_read', m.sessionId) }) });
   }
 }
 
@@ -109,7 +118,7 @@ export async function runMeetSessions(db: SupabaseClient | null = hasServiceClie
   if (r.error) return { finished: 0, failed: 0, skipped: notReady(r.error) ? 'MIGRATION_NOT_RUN' : 'FAILED' };
   let finished = 0, failed = 0;
   for (const m of (r.data ?? []) as (MeetSessionMaterial & { reason: string })[]) {
-    const w = await db.rpc('meet_sessions_finish', { p_session: m.sessionId, p: finishOf(m, { final: true, reason: m.reason }) });
+    const w = await db.rpc('meet_sessions_finish', { p_session: m.sessionId, p: finishOf(m, { final: true, reason: m.reason, engine: await engineOf(db, 'meet_engine_read', m.sessionId) }) });
     if (w.error) failed++; else finished++;
   }
   return { finished, failed };

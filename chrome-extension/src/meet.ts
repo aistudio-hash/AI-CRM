@@ -2,8 +2,8 @@ import { CaptionTracker } from '../../shared/meetAssistant/captions';
 import { captionLanguage } from '../../shared/meetAssistant/languages';
 import type { MeetAppointment } from '../../shared/contracts';
 import type { MeetEventKind } from '../../shared/meetAssistant/timeline';
-import { captionRegion, captionRows, captionsOn, chooseLanguage, inCall, leaveButton, meetCode, others, turnCaptionsOn } from './meetDom';
-import { get, put, type Appointments, type Auth, type Command, type End, type Message, type Run, type Sent, type StoredEvent } from './shared';
+import { captionRegion, captionRows, captionsOn, chooseLanguage, inCall, leaveButton, meetCode, micMuted, otherNames, others, turnCaptionsOn } from './meetDom';
+import { get, put, type Appointments, type Auth, type Command, type EngineSetup, type EngineState, type End, type Method, type Message, type Run, type Sent, type StoredEvent } from './shared';
 import { Panel } from './panel';
 
 /**
@@ -20,6 +20,15 @@ let tracker: CaptionTracker | null = null;
 let observer: MutationObserver | null = null, observed: Element | null = null;
 let looking = false, lookedAt = 0, code: string | null = null, left = false, goneSince = 0, saidAt = 0, lostAt = 0, triedCaptions = 0, peers: boolean | null = null, owner = true, busyLanguage = false;
 let choices: MeetAppointment[] = [];
+let tabId: number | null = null, me = '', controlled = '', controlledAt = 0, engine: EngineState | null = null;
+/** Tells the hidden page what it may listen to. It stops by itself when this page falls silent. */
+async function control(discard = false): Promise<boolean> {
+  if (!run) return false;
+  const names = otherNames(document).filter(n => n.toLowerCase() !== me.toLowerCase());
+  const r = await chrome.runtime.sendMessage({ to: 'offscreen', type: 'CONTROL', demoId: run.demoId, discard, control: { capture: run.capture, muted: micMuted(document), language: run.language, others: names } }).catch(() => undefined) as { attached?: boolean; engine?: EngineState | null } | undefined;
+  engine = r?.engine ?? engine;
+  return !!r?.attached;
+}
 
 const event = (kind: MeetEventKind, at = new Date(), data?: StoredEvent['data']) => { const e: StoredEvent = { id: crypto.randomUUID(), kind, at: at.toISOString(), ...(data ? { data } : {}) }; return put(`ev|${demo!.demoId}|${e.id}`, e); };
 const save = async () => { if (run) { run.aliveAt = Date.now(); run.seq = tracker?.nextSeq ?? run.seq; await put(`run|${run.demoId}`, run); } };
@@ -50,17 +59,22 @@ async function joined(): Promise<void> {
   const same = !!old && old.startsAt === demo!.startsAt;
   run = {
     demoId: demo!.demoId, code: code!, clientName: demo!.clientName, businessName: demo!.businessName, startsAt: demo!.startsAt, inCall: true, joinedAt: new Date().toISOString(), before: same ? old!.before + (old!.inCall && old!.joinedAt ? (old!.aliveAt - Date.parse(old!.joinedAt)) / 1000 : 0) : 0,
-    aliveAt: Date.now(), capture: same ? old!.capture : 'NOT_STARTED', captionsOn: false, consentAt: same ? old!.consentAt : null, language: same && old!.language ? old!.language : demo!.language, note: null, clientHere: false, seq: same ? old!.seq : 0, captions: same ? old!.captions : 0
+    aliveAt: Date.now(), capture: same ? old!.capture : 'NOT_STARTED', captionsOn: false, consentAt: same ? old!.consentAt : null, language: same && old!.language ? old!.language : demo!.language, note: null, clientHere: false, seq: same ? old!.seq : 0, captions: same ? old!.captions : 0,
+    method: same ? old!.method ?? 'CAPTIONS' : 'CAPTIONS', tabId
   };
   if (sent) await put(`sent|${demo!.demoId}`, { ...sent, done: false, awayAt: null } satisfies Sent);
   left = false; peers = null; tracker = null; lostAt = 0; triedCaptions = 0;
   await event('JOINED'); await save();
-  if (run.capture === 'CAPTURING') await collect(); // agreed to before the reconnection: it goes on
+  // agreed to before the reconnection: it goes on. A speech engine that lost this tab needs one click, because Chrome asks for it
+  if (run.capture === 'CAPTURING' && run.method === 'SPEECH' && !(await control())) { run.capture = 'PAUSED'; run.note = 'To go on, click the Amuwa icon at the top right of Chrome and press Resume.'; await save(); }
+  else if (run.capture === 'CAPTURING') await collect();
+  if (run?.method !== 'CAPTIONS' || (await get<EngineSetup>('engine'))?.status === 'READY') void chrome.runtime.sendMessage({ type: 'WARM' }).catch(() => undefined);
   void send({ type: 'POKE', demoId: run.demoId });
 }
 async function leftCall(reason: End['reason']): Promise<void> {
   if (!run) return;
   flush();
+  if (run.method === 'SPEECH') { run.capture = run.capture === 'CAPTURING' ? 'STOPPED' : run.capture; await control(); if (run.capture === 'STOPPED') await event('CAPTURE_OFF'); }
   const r = run, now = new Date();
   r.before += r.joinedAt ? (now.getTime() - Date.parse(r.joinedAt)) / 1000 : 0; r.inCall = false; r.joinedAt = null; r.captionsOn = false;
   if (r.capture === 'CAPTURING') await event('CAPTURE_OFF', now);
@@ -70,6 +84,9 @@ async function leftCall(reason: End['reason']): Promise<void> {
   panel.ended();
 }
 
+/** The speech engine is allowed by the CRM and ready on this computer. */
+const speechReady = async () => !!(await get<Appointments>('appointments'))?.speech && (await get<EngineSetup>('engine'))?.status === 'READY';
+
 // ---- transcription
 const rows = () => captionRows(document);
 /** Begin (again) from here: what stands on the screen already is not collected. */
@@ -78,24 +95,28 @@ async function collect(): Promise<void> {
   tracker = new CaptionTracker(run.seq, run.language, () => crypto.randomUUID()); tracker.baseline(rows());
   run.capture = 'CAPTURING'; run.note = null; lostAt = 0;
   await event('CAPTURE_ON'); await save();
+  if (run.method === 'SPEECH') { tracker = null; await control(); return; }
   if (!captionsOn(document)) { triedCaptions = Date.now(); turnCaptionsOn(document); }
 }
-async function start(language: string | null): Promise<void> {
+async function start(language: string | null, method: Method = 'CAPTIONS'): Promise<void> {
   if (!run || run.capture === 'CAPTURING') return;
+  run.method = method;
   run.consentAt = new Date().toISOString();
   if (language) run.language = language;
-  await event('CONSENT', new Date(), { language: run.language }); await collect();
+  await event('CONSENT', new Date(), { language: run.language, method }); await collect();
+  if (method === 'SPEECH') { void send({ type: 'POKE', demoId: run.demoId }); return; }
   for (let i = 0; i < 30 && !captionsOn(document); i++) await new Promise(r => setTimeout(r, 200));
   await applyLanguage(null);
   void send({ type: 'POKE', demoId: run?.demoId });
 }
-async function pause(): Promise<void> { if (run?.capture !== 'CAPTURING') return; flush(); run.capture = 'PAUSED'; await event('CAPTURE_OFF'); await save(); void send({ type: 'POKE', demoId: run.demoId }); }
+async function pause(): Promise<void> { if (run?.capture !== 'CAPTURING') return; flush(); run.capture = 'PAUSED'; if (run.method === 'SPEECH') await control(); await event('CAPTURE_OFF'); await save(); void send({ type: 'POKE', demoId: run.demoId }); }
 async function resume(): Promise<void> { if (run?.capture === 'PAUSED') await collect(); }
 async function stop(withdrawn: boolean): Promise<void> {
   if (!run || (run.capture !== 'CAPTURING' && run.capture !== 'PAUSED')) return;
   if (!withdrawn) flush();
   if (run.capture === 'CAPTURING') await event('CAPTURE_OFF');
   run.capture = 'STOPPED'; tracker = null;
+  if (run.method === 'SPEECH') await control(withdrawn);
   if (withdrawn) { run.consentAt = null; await event('CONSENT_WITHDRAWN'); }
   await event('STOPPED'); await save(); await over({ final: false, reason: 'STOPPED' });
   void send({ type: 'POKE', demoId: run.demoId });
@@ -117,7 +138,7 @@ async function setLanguage(language: string): Promise<void> {
   flush();
   const from = run.language ?? '';
   run.language = language; tracker?.setLanguage(language, rows()); await save();
-  if (run.capture === 'CAPTURING') await applyLanguage(from); else await event('LANGUAGE', new Date(), { from, to: language, automatic: false });
+  if (run.capture === 'CAPTURING' && run.method === 'CAPTIONS') await applyLanguage(from); else await event('LANGUAGE', new Date(), { from, to: language, automatic: false });
 }
 /** Takes what changed in the caption area and writes it down. */
 function flush(): void {
@@ -144,7 +165,7 @@ async function tick(): Promise<void> {
   if (!demo) { await look(); if (!demo) { if (choices.length && call) panel.choose(choices); else panel.remove(); return; } }
   if (!run && call) {
     const o = await chrome.runtime.sendMessage({ type: 'OWNER', demoId: demo.demoId } satisfies Message).catch(() => ({ owner: true }));
-    owner = o?.owner !== false;
+    owner = o?.owner !== false; tabId = o?.tabId ?? null; me = (await get<Auth>('auth'))?.name ?? '';
     if (!owner) { panel.message('This demo is already open in another tab. Only that tab transcribes.'); return; }
     await joined();
   }
@@ -161,13 +182,24 @@ async function tick(): Promise<void> {
   if (n === 0 && peers === true) { peers = false; run.clientHere = false; await event('PEER_LEFT'); }
   const on = captionsOn(document);
   run.captionsOn = on;
-  if (run.capture === 'CAPTURING') {
+  if (run.method === 'SPEECH' && (run.capture === 'CAPTURING' || run.capture === 'PAUSED')) {
+    // the microphone's state is passed on at once; otherwise a sign of life every few seconds
+    const now = JSON.stringify([run.capture, micMuted(document), run.language, otherNames(document)]);
+    if (now !== controlled || Date.now() - controlledAt > 5000) {
+      controlled = now; controlledAt = Date.now();
+      const there = await control();
+      if (run.capture === 'CAPTURING') run.note = !there ? 'The meeting is not heard any more. Click the Amuwa icon at the top right of Chrome and press Resume.' : micMuted(document) === null ? 'Google Meet does not show whether your microphone is on, so only the client is written down.' : engine?.warning ?? null;
+      if (!there && run.capture === 'CAPTURING') { run.capture = 'PAUSED'; await event('CAPTURE_OFF'); await save(); }
+      run.captions = Math.max(run.captions, engine?.captured ?? 0);
+    }
+  }
+  if (run.capture === 'CAPTURING' && run.method === 'CAPTIONS') {
     watch(); flush();
     if (!on && !lostAt && Date.now() - triedCaptions > 5000) { lostAt = Date.now(); await event('CAPTIONS_LOST'); run.note = 'No captions: nothing is being written down. Turn on captions in Google Meet (the CC button or the C key).'; await save(); }
     if (on && lostAt) { lostAt = 0; run.note = null; await event('CAPTIONS_BACK'); await save(); }
   }
   if (Date.now() - saidAt > HEARTBEAT) { saidAt = Date.now(); await save(); void send({ type: 'POKE', demoId: run.demoId }); }
-  panel.show(run, (await get<Sent>(`sent|${run.demoId}`)) ?? null);
+  panel.show(run, (await get<Sent>(`sent|${run.demoId}`)) ?? null, await speechReady());
 }
 
 // "Leave call" was pressed: the difference between leaving and a connection that broke
@@ -178,7 +210,7 @@ const timer = setInterval(() => { if (working) return; working = true; tick().ca
 chrome.storage.onChanged.addListener(c => {
   const cmd = c.cmd?.newValue as Command | undefined;
   if (!cmd || !run || cmd.demoId !== run.demoId) return;
-  if (cmd.action === 'START') void start(cmd.language ?? null); else if (cmd.action === 'PAUSE') void pause(); else if (cmd.action === 'RESUME') void resume();
+  if (cmd.action === 'START') void start(cmd.language ?? null, cmd.method); else if (cmd.action === 'PAUSE') void pause(); else if (cmd.action === 'RESUME') void resume();
   else if (cmd.action === 'STOP') void stop(false); else if (cmd.action === 'WITHDRAW') void stop(true); else if (cmd.language) void setLanguage(cmd.language);
 });
 // tells the background when this tab is closed, and keeps it awake during a meeting

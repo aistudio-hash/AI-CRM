@@ -44,26 +44,27 @@ export class Panel {
     s.onchange = () => { if (r.capture === 'CAPTURING' || r.capture === 'PAUSED') this.on.language(s.value); };
     return s;
   }
-  show(r: Run, sent: Sent | null): void {
+  show(r: Run, sent: Sent | null, speech = false): void {
     const who = r.businessName || r.clientName || 'Your demo', bad = !!r.note && r.capture === 'CAPTURING';
     const time = () => { const t = this.root?.getElementById('time'); if (t) t.textContent = duration(elapsed(r)); };
     if (!this.open && !bad) {
-      this.draw(`s${r.capture}`, () => el('div', { className: 'card small', role: 'status' }, el('span', { className: `dot ${r.capture === 'CAPTURING' ? 'on' : ''}` }), r.capture === 'CAPTURING' ? 'Transcribing' : r.capture === 'PAUSED' ? 'Paused' : 'Amuwa', el('span', { id: 'time' }), el('button', { className: 'link', onclick: () => { this.open = true; this.drawn = ''; this.show(r, sent); } }, 'Open')));
+      this.draw(`s${r.capture}`, () => el('div', { className: 'card small', role: 'status' }, el('span', { className: `dot ${r.capture === 'CAPTURING' ? 'on' : ''}` }), r.capture === 'CAPTURING' ? 'Transcribing' : r.capture === 'PAUSED' ? 'Paused' : 'Amuwa', el('span', { id: 'time' }), el('button', { className: 'link', onclick: () => { this.open = true; this.drawn = ''; this.show(r, sent, speech); } }, 'Open')));
       return time();
     }
-    this.draw(`f${r.capture}|${r.note}|${r.language}|${sent?.state === 'FAILED'}`, () => {
+    this.draw(`f${r.capture}|${r.method === 'SPEECH' ? r.captions : ''}|${r.note}|${r.language}|${sent?.state === 'FAILED'}|${speech}|${r.method}`, () => {
       const lang = this.languages(r), card = el('div', { className: 'card', role: 'region', ariaLabel: 'Amuwa Meeting Assistant' });
-      const hide = el('button', { className: 'link', onclick: () => { this.open = false; this.drawn = ''; this.show(r, sent); } }, 'Make small');
+      const hide = el('button', { className: 'link', onclick: () => { this.open = false; this.drawn = ''; this.show(r, sent, speech); } }, 'Make small');
       const note = r.note ? el('p', { className: 'warn', role: 'alert' }, r.note) : '';
       if (r.capture === 'NOT_STARTED' || r.capture === 'STOPPED') {
         const box = el<HTMLInputElement>('input', { type: 'checkbox', checked: this.agreed }), go = el<HTMLButtonElement>('button', { className: 'main', disabled: !this.agreed, onclick: () => { this.agreed = false; this.on.start(lang.value || null); } }, r.capture === 'STOPPED' ? 'Start again' : 'Start transcription');
         box.onchange = () => { this.agreed = box.checked; go.disabled = !box.checked; };
         card.append(el('h2', {}, who), el('p', { className: 'muted' }, r.capture === 'STOPPED' ? 'The transcription is stopped. ' : 'Nothing is being written down. ', el('span', { id: 'time' })), note,
+          ...(speech ? [el('p', {}, el('b', {}, 'To start: '), 'click the Amuwa icon at the top right of Chrome, confirm that everyone agrees, and press Start Transcription.'), el('p', { className: 'muted' }, 'Or use Google Meet\'s captions, which are less exact:')] : []),
           el('label', { className: 'ok' }, box, el('span', {}, 'I told everyone in this meeting that it is transcribed for our CRM, and they agree.')), lang, el('div', { className: 'row' }, go, hide));
       } else {
         const on = r.capture === 'CAPTURING';
-        card.append(el('h2', {}, el('span', { className: `dot ${bad ? 'bad' : on ? 'on' : ''}` }), ` ${on ? 'Transcribing' : 'Paused'} · ${who}`), el('p', { className: 'muted' }, 'In the meeting: ', el('span', { id: 'time' }), sent?.state === 'FAILED' ? ' · Not saved in the CRM yet, it is kept here and tried again' : ''), note, lang,
-          el('div', { className: 'row' }, on ? el('button', { onclick: () => this.on.pause() }, 'Pause') : el('button', { className: 'main', onclick: () => this.on.resume() }, 'Resume'), el('button', { onclick: () => this.on.stop() }, 'Stop'), hide),
+        card.append(el('h2', {}, el('span', { className: `dot ${bad ? 'bad' : on ? 'on' : ''}` }), ` ${on ? 'Transcribing' : 'Paused'} · ${who}`), el('p', { className: 'muted' }, r.method === 'SPEECH' ? `${r.captions} sentences written down · ` : '', 'In the meeting: ', el('span', { id: 'time' }), sent?.state === 'FAILED' ? ' · Not saved in the CRM yet, it is kept here and tried again' : ''), note, lang,
+          el('div', { className: 'row' }, on ? el('button', { onclick: () => this.on.pause() }, 'Pause') : r.method === 'SPEECH' ? null : el('button', { className: 'main', onclick: () => this.on.resume() }, 'Resume'), el('button', { onclick: () => this.on.stop() }, 'Stop'), hide),
           el('p', {}, el('button', { className: 'link', onclick: () => this.on.withdraw() }, 'Someone no longer agrees: stop now')));
       }
       return card;
