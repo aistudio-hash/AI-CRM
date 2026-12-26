@@ -206,9 +206,9 @@ check((await runDemoWhatsApp({ mode: 'off' })).claimed === 0, 'off processes not
   const b = JSON.parse(String(calls[0].init.body));
   const params = b.template.components[0].parameters;
   check(ok.outcome === 'ACCEPTED' && ok.ref === 'wamid.1' && (calls[0].init.headers as Record<string, string>).authorization === 'Bearer test-token', 'a message id: accepted', ok);
-  check(b.to === '919820000123' && b.type === 'template' && b.template.name === 'demo_confirmation_ba' && b.template.language.code === 'en' && params.length === 9
-    && params[0].text === 'Ravi Kumar' && /^Your business demo with Amuwa Corporation is confirmed\.$/.test(params[1].text) && params[5].text.startsWith('🔗 Meeting Link: ') && params[8].text === 'Team Amuwa'
-    && params.every((x: any) => x.type === 'text' && x.text && !/\n/.test(x.text)), 'the API sends the nine variables of booking_system, as the live CRM does, on one line each', b);
+  check(b.to === '919820000123' && b.type === 'template' && b.template.name === 'demo_confirmation_ba' && b.template.language.code === 'en' && params.length === 5
+    && params[0].text === 'Ravi Kumar' && /^Your business demo with Amuwa Corporation is confirmed\.$/.test(params[1].text) && /^📅 .+, .+ with .+$/.test(params[2].text) && params[3].text.startsWith('🔗 Join: https://') && /^🔄 Reschedule: https?:\/\/\S+\/book\/demo\/\S+$/.test(params[4].text)
+    && params.every((x: any) => x.type === 'text' && x.text && !/\n/.test(x.text)), 'the API sends the five variables of booking_234, the reschedule link last, on one line each', b);
   await send(200, sent, { kind: 'RESCHEDULED' });
   check(/has been rescheduled\.$/.test(JSON.parse(String(calls[1].init.body)).template.components[0].parameters[1].text), 'a moved demo says so in the second variable');
   await send(200, sent, { kind: 'CANCELLED' });
