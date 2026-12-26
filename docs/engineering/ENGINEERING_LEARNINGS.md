@@ -445,3 +445,14 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
   A Meet link that came late, or a webhook that answered 503 ("try again in 10 minutes"), therefore waited until the next morning, often after
   the demo. The document said a 5-minute run sent it; the 5-minute route ran reminders only.
 * **Rule:** a retry delay in minutes needs a run every few minutes. `/internal/attendance/reminders` now retries the Google sync and the demo messages.
+
+### L-45 A Meet link opens as the browser's first Google account, and a form that shows a generated value saves it back (verified in the scratch database and the browser tests; the Google side not verified here, 26 Dec 2026)
+* **Trap 1:** Google makes the organiser of the calendar event the host of its Meet, but only when they join signed in as that account. A plain
+  `meet.google.com` link opens as the browser's first account, so a BA with a personal Gmail signed in first waited in the lobby of their own
+  demo, while the same Meet opened from Google Calendar made them host.
+* **Rule:** a join button for the organiser adds `authuser=<connected Google address>` (`hostJoinLink`, `src/components/demo-pipeline/DemoMeetLink.tsx`).
+  A link copied for someone else stays plain.
+* **Trap 2:** the BA's reschedule form filled "Meeting link" with the displayed link, which was `coalesce(typed, generated)`, so saving stored the
+  generated link as typed. The meeting then became `ONLINE_LINK`, and after a move the dashboard kept the old Meet.
+* **Rule:** never show a derived value in an editable field that saves back to the source column without a guard. The database now drops
+  that write (`ba_demos_generated_link`, `20270621000100`). See `docs/DEMO_MEET_HOST.md`.
