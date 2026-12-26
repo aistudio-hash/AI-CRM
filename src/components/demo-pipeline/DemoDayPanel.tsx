@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Play, Square, UserX, Undo2, AlertTriangle, Video, Copy } from 'lucide-react';
+import { meetJoinPressed } from '../../lib/meetAssistant';
 import type { DemoDay, DemoDayItem } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
 import { demoPipelineApi } from '../../lib/api/endpoints';
@@ -67,6 +68,7 @@ export const DemoDayPanel: React.FC<{ onChanged?: () => void }> = ({ onChanged }
     const started = await act(() => demoPipelineApi.start(d.id), 'Demo started.');
     if (!started) { tab?.close(); return; }
     if (!link) return;
+    meetJoinPressed(d.id);
     if (tab) tab.location.href = joinAs(link);
     else setNotice('Demo started. Your browser blocked the new tab: use Rejoin Google Meet.');
   };
@@ -107,8 +109,8 @@ export const DemoDayPanel: React.FC<{ onChanged?: () => void }> = ({ onChanged }
       )}
       <div className="flex flex-wrap gap-2">
         {d.canStart && <button type="button" className={tcBtn.primary} onClick={() => void startAndJoin(d, online ? link : null)}><Play className="w-4 h-4" aria-hidden="true" /> {online && link ? 'Start Demo & Join' : 'Start Demo'}</button>}
-        {link && online && live && !d.running && <a className={tcBtn.secondary} href={joinAs(link)} target="_blank" rel="noopener noreferrer"><Video className="w-4 h-4" aria-hidden="true" /> Join Google Meet</a>}
-        {link && online && d.running && <a className={tcBtn.secondary} href={joinAs(link)} target="_blank" rel="noopener noreferrer"><Video className="w-4 h-4" aria-hidden="true" /> Rejoin Google Meet</a>}
+        {link && online && live && !d.running && <a className={tcBtn.secondary} href={joinAs(link)} target="_blank" rel="noopener noreferrer" onClick={() => meetJoinPressed(d.id)}><Video className="w-4 h-4" aria-hidden="true" /> Join Google Meet</a>}
+        {link && online && d.running && <a className={tcBtn.secondary} href={joinAs(link)} target="_blank" rel="noopener noreferrer" onClick={() => meetJoinPressed(d.id)}><Video className="w-4 h-4" aria-hidden="true" /> Rejoin Google Meet</a>}
         {link && online && (live || d.running) && <button type="button" className={tcBtn.secondary} onClick={() => void copyLink(d.id, link)}><Copy className="w-4 h-4" aria-hidden="true" /> Copy Link</button>}
         {d.running && <button type="button" className={tcBtn.primary} onClick={() => setEnding(d)}><Square className="w-4 h-4" aria-hidden="true" /> End Demo</button>}
         {d.canStart && new Date(d.startsAt) <= new Date() && <button type="button" className={tcBtn.secondary} onClick={() => void act(() => demoPipelineApi.clientNoShow(d.id), 'Recorded: the client did not join. The telecaller is told.')}><UserX className="w-4 h-4" aria-hidden="true" /> Client didn't join</button>}

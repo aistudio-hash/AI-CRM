@@ -202,4 +202,10 @@ check(true, `${all.length} transcripts: the same text every time, no sentence tw
 const long = Array.from({ length: 2500 }, (_, i) => `Client: We need automatic replies for enquiry number ${i} because leads are missed.\nBA: The plan is ${1000 + i} rupees per month.`).join('\n').slice(0, 200_000);
 const started = Date.now(); const big = summariseMeeting({ transcript: long });
 check(big.summary && Date.now() - started < 5000, `a transcript of 2,00,000 characters takes ${Date.now() - started} ms`);
+// ---- the two mistakes found while testing phase 1 (26 Dec 2026)
+const days = run({ transcript: 'Client: Setup mein kitne din lagenge?\nBA: Setup mein 10 din lagenge.' }).summary;
+holds(days, ['how long', '10 days'], 'days asked'); lacks(days, ['pricing', 'price'], 'days asked');
+holds(run({ transcript: 'Client: Setup ka kitna charge lagega aur kitne din lagenge?\nBA: Setup 5,000 rupees.' }).summary, ['pricing', 'how long'], 'both asked');
+for (const [said, want] of [['we have two shops in Thane and we need a CRM', '2 shops'], ['Hamare paas teen branches hain aur hume WhatsApp API chahiye', '3 branches']] as const) holds(run({ transcript: `BA: Hello.\nClient: ${said}.` }).summary, [want], said);
+lacks(run({ transcript: 'BA: Hello.\nClient: We need a CRM for five users.' }).summary, ['has 5'], 'what is wanted is not what they have');
 console.log(`\n=== ALL MEETING SUMMARY ENGINE TESTS PASSED (${passed}) ===`);

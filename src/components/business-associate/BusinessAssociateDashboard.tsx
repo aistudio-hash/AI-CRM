@@ -24,6 +24,7 @@ import { HomePage } from './HomePage';
 import { useOpenSyncRequest } from './syncEvents';
 import { baMenu, type BaSection } from './baNav';
 import { useBaMetrics } from './baMetrics';
+import { useMeetAssistantConnection } from '../../lib/meetAssistant';
 import { DemoGoogleBanner, useMyGoogleCalendar } from '../demo-pipeline/DemoMeetLink';
 
 // pages are downloaded when first opened (Home and the menu come with the dashboard): the phone-heavy dashboard opens faster
@@ -44,7 +45,7 @@ const CrocodialWorkspacePage = lazyPage(() => import('./CrocodialWorkspacePage')
 const MyAvailabilityPage = lazyPage(() => import('./MyAvailabilityPage'), 'MyAvailabilityPage');
 const MyAppointmentsPage = lazyPage(() => import('../demo-pipeline/MyAppointmentsPage'), 'MyAppointmentsPage');
 const DemoBoardPage = lazyPage(() => import('./DemoBoardPage'), 'DemoBoardPage');
-const MeetingSummaryPage = lazyPage(() => import('./MeetingSummaryPage'), 'MeetingSummaryPage');
+const MeetingWorkspace = lazyPage(() => import('./MeetingWorkspace'), 'MeetingWorkspace');
 const MeetingNotesPage = lazyPage(() => import('./MeetingNotesPage'), 'MeetingNotesPage');
 const AssignedClientsCallsPanel = lazyPage(() => import('./AssignedClientsCallsPanel'), 'AssignedClientsCallsPanel');
 
@@ -81,6 +82,8 @@ export const BusinessAssociateDashboard: React.FC = () => {
   const isBA = profile?.salesSubRole === 'BUSINESS_ASSOCIATE';
   // a Business Associate's online demos get their Meet link from their own Google Calendar: say so when it is not connected
   const google = useMyGoogleCalendar(isBA);
+  // the Chrome extension "Amuwa Meeting Assistant", when this browser has it, gets its key here
+  useMeetAssistantConnection(isBA && userId ? userId : null);
   // a Sales Executive's Demos entry depends on whether they have ever held a hand-over: one request, shared with Home
   const metrics = useBaMetrics(userId, !isBA, 10_000);
   const metricsKnown = isBA || metrics !== null;
@@ -235,7 +238,7 @@ export const BusinessAssociateDashboard: React.FC = () => {
           {page === 'crocodial-assigned' && <AssignedClientsCallsPanel key={key} />}
           {page === 'demo-board' && <DemoBoardPage key={key} go={go} />}
           {page === 'meeting-notes' && <MeetingNotesPage key={key} go={go} />}
-          {page === 'meeting-summary' && <MeetingSummaryPage key={key} />}
+          {page === 'meeting-summary' && <MeetingWorkspace key={key} />}
           {page === 'availability' && <MyAvailabilityPage key={key} go={go} />}
           {page === 'appointments' && <MyAppointmentsPage key={key} />}
           {page === 'income' && <OpenWalletInstead />}

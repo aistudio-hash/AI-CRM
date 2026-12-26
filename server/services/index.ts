@@ -139,6 +139,7 @@ import { DemoNotesRepository } from '../repositories/DemoNotesRepository.js';
 import { DemoNotesService } from './DemoNotesService.js';
 import { MeetingSummaryRepository } from '../repositories/MeetingSummaryRepository.js';
 import { MeetingSummaryService } from './MeetingSummaryService.js';
+import { MeetAssistantService } from './MeetAssistantService.js';
 import { QuotationService } from './QuotationService.js';
 import { ProposalService } from './ProposalService.js';
 import { ProposalRepository } from '../repositories/ProposalRepository.js';
@@ -176,6 +177,7 @@ export function createServices(db: SupabaseClient) {
     demoPipeline: new DemoPipelineService(new DemoPipelineRepository(db)),
     demoNotes: new DemoNotesService(new DemoNotesRepository(db)),
     meetingSummaries: new MeetingSummaryService(new MeetingSummaryRepository(db)),
+    meetAssistant: new MeetAssistantService(db),
     quotations: new QuotationService(new QuotationRepository(db), new StorageRepository()),
     proposals: new ProposalService(new ProposalRepository(db), new QuotationRepository(db)),
     customers: new CustomerService(new CustomerRepository(db)),

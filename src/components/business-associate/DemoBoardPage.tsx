@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ExternalLink, History, MapPin, Microscope, PhoneCall, Play, Search, Settings2, Square, User } from 'lucide-react';
+import { meetJoinPressed } from '../../lib/meetAssistant';
 import type { BaContactCrocodial, BaDemoBoard, BaDemoBoardFilter, BaDemoBoardItem, DemoLifecycle } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
 import { demoPipelineApi } from '../../lib/api/endpoints';
@@ -86,6 +87,7 @@ export const DemoBoardPage: React.FC<{ go: BaNavigate }> = ({ go }) => {
     const tab = link ? window.open('', '_blank') : null;
     if (tab) { try { tab.opener = null; } catch { /* the tab is ours */ } }
     if (!(await act(() => demoPipelineApi.start(d.id), 'Demo started.'))) { tab?.close(); return; }
+    if (link) meetJoinPressed(d.id);
     if (tab && link) tab.location.href = link;
     else if (link) setNotice('Demo started. Your browser blocked the new tab: use Join.');
   };
@@ -170,7 +172,7 @@ const BoardItem: React.FC<{ d: BaDemoBoardItem; go: BaNavigate; googleEmail: str
         <button type="button" className={act} onClick={onHistory}><History className="w-3.5 h-3.5" aria-hidden="true" /> Call history</button>
         {d.fieldVisit && <button type="button" className={act} onClick={() => go('assigned-leads', { contactId: d.contactId })}><MapPin className="w-3.5 h-3.5" aria-hidden="true" /> Field visit</button>}
         <button type="button" className={act} onClick={() => go('research', { contactId: d.contactId })}><Microscope className="w-3.5 h-3.5" aria-hidden="true" /> Business research</button>
-        {live && d.meetingLink && <a className={act} href={hostJoinLink(d.meetingLink, googleEmail)} target="_blank" rel="noopener noreferrer"><ExternalLink className="w-3.5 h-3.5" aria-hidden="true" /> Join</a>}
+        {live && d.meetingLink && <a className={act} href={hostJoinLink(d.meetingLink, googleEmail)} target="_blank" rel="noopener noreferrer" onClick={() => meetJoinPressed(d.id)}><ExternalLink className="w-3.5 h-3.5" aria-hidden="true" /> Join</a>}
         <button type="button" className={act} onClick={() => go('demos', { contactId: d.contactId })}><Settings2 className="w-3.5 h-3.5" aria-hidden="true" /> Manage</button>
       </div>
     </li>

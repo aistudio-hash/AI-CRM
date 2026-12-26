@@ -188,7 +188,7 @@ export const MeetingSummaryPage: React.FC = () => {
 const Badge: React.FC<{ cls: string; children: React.ReactNode }> = ({ cls, children }) => <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap ring-1 ring-inset ${cls}`}>{children}</span>;
 
 /** What the engine was unsure of, what it read as a product name, and the words behind every sentence. */
-const Checks: React.FC<{ details: Partial<MeetingSummaryDetails> }> = ({ details: { flags = [], corrections = [], evidence = [] } }) => {
+export const Checks: React.FC<{ details: Partial<MeetingSummaryDetails> }> = ({ details: { flags = [], corrections = [], evidence = [] } }) => {
   const groups = evidence.reduce<{ statement: string; quotes: { speaker: string | null; quote: string }[] }[]>((all, e) => { const g = all.find(x => x.statement === e.statement); if (g) g.quotes.push(e); else all.push({ statement: e.statement, quotes: [e] }); return all; }, []);
   if (!flags.length && !corrections.length && !groups.length) return null;
   return (

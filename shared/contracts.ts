@@ -4,6 +4,8 @@
  * repositories.
  */
 import type { MeetingSummaryResult, SummaryLanguage } from './meetingSummary/types.js';
+import type { StoredCaption, TranscriptLine } from './meetAssistant/captions.js';
+import type { IncompletePeriod, MeetEvent } from './meetAssistant/timeline.js';
 
 export const ROLES = ['SUPER_ADMIN', 'DEPARTMENT_HEAD', 'TEAM_HEAD', 'TEAM_MEMBER'] as const;
 export type Role = (typeof ROLES)[number];
@@ -11432,3 +11434,34 @@ export interface MeetingSummaryFull extends MeetingSummaryRecord {
   transcript: string; generatedSummary: string | null; editedSummary: string | null; details: Partial<MeetingSummaryDetails>; associateName: string | null;
 }
 export interface BaMeetingSummaryList { total: number; page: number; pageSize: number; items: MeetingSummaryRecord[] }
+
+// ---- Amuwa Meeting Assistant: the Chrome extension and Meeting activity (migration 20270624000100; docs/MEETING_ASSISTANT.md) ----
+export const MEET_MEETING_STATUSES = ['SCHEDULED', 'JOINING', 'WAITING', 'IN_PROGRESS', 'COMPLETED', 'INTERRUPTED', 'MISSED', 'CANCELLED', 'RESCHEDULED'] as const;
+export type MeetMeetingStatus = (typeof MEET_MEETING_STATUSES)[number];
+export const MEET_TRANSCRIPT_STATUSES = ['NOT_STARTED', 'CAPTURING', 'PAUSED', 'CAPTURED', 'PARTIAL', 'SYNCHRONISING', 'SYNCHRONISED', 'SYNC_FAILED'] as const;
+export type MeetTranscriptStatus = (typeof MEET_TRANSCRIPT_STATUSES)[number];
+export const MEET_SUMMARY_STATUSES = ['PENDING', 'GENERATING', 'GENERATED', 'REVIEW_REQUIRED', 'REVIEWED', 'FAILED'] as const;
+export type MeetSummaryStatus = (typeof MEET_SUMMARY_STATUSES)[number];
+export interface MeetAppointment { demoId: string; code: string; clientName: string | null; businessName: string | null; language: string | null; startsAt: string; endsAt: string; /** Join was pressed in the CRM */ joinedFromCrmAt: string | null }
+export interface MeetAppointments { associate: { id: string; name: string }; reconnectMinutes: number; demos: MeetAppointment[] }
+export interface MeetStartResult { sessionId: string; nextSeq: number; consentAt: string | null; language: string | null; preferredLanguage: string | null; clientName: string | null; businessName: string | null }
+export interface MeetSyncResult { sessionId: string; meetingStatus: MeetMeetingStatus; finalised: boolean; summaryStatus: MeetSummaryStatus }
+export interface MeetFinishResult { sessionId?: string; meetingStatus?: MeetMeetingStatus; transcriptStatus?: MeetTranscriptStatus; summaryStatus?: MeetSummaryStatus; summaryId?: string | null; connectedSeconds?: number; skipped?: boolean }
+export interface MeetSessionMaterial {
+  sessionId: string; clientName: string | null; businessName: string | null; associateName: string | null; language: string | null; preferredLanguage: string | null; joinedAt: string | null; lastSeenAt: string | null;
+  consentAt: string | null; summaryId: string | null; finalised: boolean; events: MeetEvent[]; captions: StoredCaption[];
+}
+export interface MeetActivityItem {
+  demoId: string; sessionId: string | null; summaryId: string | null; clientName: string | null; businessName: string | null; scheduledStart: string; scheduledEnd: string; joinedAt: string | null; endedAt: string | null;
+  seconds: number | null; language: string | null; meetingStatus: MeetMeetingStatus; transcriptStatus: MeetTranscriptStatus; summaryStatus: MeetSummaryStatus;
+}
+export interface MeetActivity {
+  from: string; to: string; page: number; pageSize: number; total: number; /** a browser of this person has the extension connected */ connected: boolean;
+  cards: { scheduledToday: number; completed: number; missed: number; totalSeconds: number; averageSeconds: number | null; pendingSummaries: number }; items: MeetActivityItem[];
+}
+/** captions: as Google Meet showed them; lines: the cleaned transcript. */
+export interface MeetSessionDetail extends Omit<MeetSessionMaterial, 'events'> {
+  demoId: string; scheduledStart: string; scheduledEnd: string; endedAt: string | null; endReason: string | null; clientJoinedAt: string | null; connectedSeconds: number | null; waitingSeconds: number | null;
+  interactionSeconds: number | null; disconnectedSeconds: number | null; captureSeconds: number | null; rejoins: number; incomplete: IncompletePeriod[]; consentWithdrawnAt: string | null; meetingStatus: MeetMeetingStatus;
+  transcriptStatus: MeetTranscriptStatus; summaryStatus: MeetSummaryStatus; summaryError: string | null; nextFollowUp: string | null; lines: TranscriptLine[]; languageChanges: { at: string; from: string | null; to: string | null }[];
+}

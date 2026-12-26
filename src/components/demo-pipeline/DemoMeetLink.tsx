@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { meetJoinPressed } from '../../lib/meetAssistant';
 import type { GoogleCalendarStatus } from '../../../shared/contracts';
 import { meetingsApi } from '../../lib/api/meetings';
 import { openGoogleCalendarSettings } from '../meetings/meetingEvents';
@@ -11,7 +12,7 @@ import { openGoogleCalendarSettings } from '../meetings/meetingEvents';
  * An in-person demo has no link and never shows "pending".
  */
 export interface DemoMeetLinkProps {
-  demo: { mode: 'ONLINE' | 'IN_PERSON'; meetingLink: string | null } | null | undefined;
+  demo: { id?: string; mode: 'ONLINE' | 'IN_PERSON'; meetingLink: string | null } | null | undefined;
   /** a demo that is still to happen (scheduled / confirmed / in progress); a finished or cancelled one shows nothing */
   live: boolean;
   viewer: 'ba' | 'telecaller';
@@ -64,7 +65,7 @@ export const DemoMeetLink: React.FC<DemoMeetLinkProps> = ({ demo, live, viewer, 
     };
     return (
       <span className={`inline-flex items-center gap-2 ${compact ? 'whitespace-nowrap' : 'flex-wrap'}`}>
-        <a href={join} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline font-medium whitespace-nowrap">Join Google Meet</a>
+        <a href={join} target="_blank" rel="noopener noreferrer" onClick={() => { if (viewer === 'ba') meetJoinPressed(demo.id); }} className="text-blue-600 hover:underline font-medium whitespace-nowrap">Join Google Meet</a>
         <button type="button" onClick={() => void copy()} className="text-xs text-slate-600 hover:text-slate-900 underline whitespace-nowrap" aria-label="Copy Meeting Link">
           {copied === 'ok' ? 'Copied' : 'Copy Meeting Link'}
         </button>

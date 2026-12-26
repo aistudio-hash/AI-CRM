@@ -12,6 +12,7 @@ node_modules
 
 # Production builds
 dist/
+dist-extension/
 
 # OS / Editor
 .DS_Store
