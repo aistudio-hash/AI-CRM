@@ -12,6 +12,7 @@ import { ReportStatusBadge, SentToHrBadge, TableWrap, dateText, dateTimeText, is
 import { DailyReportForm } from './DailyReportForm';
 import { ReportWordFields, reportWordsWithinLimits } from '../common/ReportWordFields';
 import { ReportWorkView, TicketWork, WorkSummary } from './ReportWork';
+import { HrReviewList, ReportTaskTable, indiaDay } from './reportTasks';
 import { TaskDialog } from './AiStudioTasks';
 import { Paged } from '../common/Paged';
 import { PreviousReports } from '../reports/previous/PreviousReports';
@@ -168,6 +169,17 @@ const LeadEditForm: React.FC<{ r: AiStudioReportDetail; onSaved: () => void; onC
   );
 };
 
+/** What was recorded on the tasks (and the person's tickets) on the report's day. */
+const recorded = (r: AiStudioReportDetail, onOpenTask: (id: string) => void) => (
+  <>
+    {r.summary && <WorkSummary s={r.summary} />}
+    {r.work && r.work.length > 0
+      ? <ReportWorkView work={r.work} frozen={r.frozen} onOpenTask={onOpenTask} />
+      : <p className="text-sm text-slate-500">No specific task: the work is described below.</p>}
+    <TicketWork t={r.tickets} />
+  </>
+);
+
 /** One report in full, with its approval history, and (when the database says so) the decision form or the edit form. */
 export const ReportDialog: React.FC<{ id: string; onClose: () => void; onChanged?: () => void }> = ({ id, onClose, onChanged }) => {
   const { data: r, error, reload } = useLoad<AiStudioReportDetail>(() => aiStudioApi.report(id), [id]);
@@ -225,11 +237,9 @@ export const ReportDialog: React.FC<{ id: string; onClose: () => void; onChanged
           )}
           {isDaily(r) ? (
             <>
-              {r.summary && <WorkSummary s={r.summary} />}
-              {r.work && r.work.length > 0
-                ? <ReportWorkView work={r.work} frozen={r.frozen} onOpenTask={setOpenTask} />
-                : <p className="text-sm text-slate-500">No specific task: the work is described below.</p>}
-              <TicketWork t={r.tickets} />
+              {/* 20270620000100: the tasks as they were submitted; what was recorded on them that day stays one click away */}
+              {r.reportTasks && <ReportTaskTable tasks={r.reportTasks} day={r.submittedAt ? indiaDay(r.submittedAt) : todayIso()} />}
+              {!r.reportTasks ? recorded(r, setOpenTask) : null}
               {DAILY_EXTRA.some(p => (r[p.key] ?? '').trim() !== '') && (
                 <div className="rounded-xl border border-slate-200 p-4 space-y-3" data-testid="report-extra">
                   <h3 className="text-sm font-extrabold text-slate-900">{r.authorName}'s report</h3>
@@ -241,6 +251,12 @@ export const ReportDialog: React.FC<{ id: string; onClose: () => void; onChanged
                   ))}
                 </div>
               )}
+              {r.reportTasks && ((r.work ?? []).some(w => w.entries.length > 0) || (r.tickets?.updates ?? 0) > 0) && (
+                <details className="rounded-xl border border-slate-200 px-4 py-3">
+                  <summary className="cursor-pointer text-sm font-semibold text-slate-700">Work recorded on the tasks that day</summary>
+                  <div className="mt-4 space-y-5">{recorded(r, setOpenTask)}</div>
+                </details>
+              )}
             </>
           ) : shownParts(r).map(p => (
             <div key={p.key}>
@@ -248,6 +264,12 @@ export const ReportDialog: React.FC<{ id: string; onClose: () => void; onChanged
               <p className="text-sm text-slate-800 whitespace-pre-wrap">{r[p.key] || <span className="text-slate-400">-</span>}</p>
             </div>
           ))}
+          {r.hrReviews && r.hrReviews.length > 0 && (
+            <section aria-label="HR reviews" className="space-y-2">
+              <h3 className="text-sm font-extrabold text-slate-900">HR reviews</h3>
+              <HrReviewList reviews={r.hrReviews} />
+            </section>
+          )}
           {leadEditing ? <LeadEditForm r={r} onCancel={() => setLeadEditing(false)} onSaved={() => { setLeadEditing(false); onChanged?.(); reload(); }} />
             : r.canLeadEdit ? <div><button type="button" className={ghostBtn} onClick={() => setLeadEditing(true)}>Edit report</button></div> : null}
           {r.canReview && !leadEditing && (

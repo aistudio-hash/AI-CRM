@@ -46,6 +46,7 @@ const TeamMembersRoute = lazy(() => import('./components/hr/internships/TeamMemb
 const TelecallerPerformance = lazy(() => import('./components/hr/performance/TelecallerPerformance').then(m => ({ default: m.TelecallerPerformance })));
 const RechargeReminderCalls = lazy(() => import('./components/hr/RechargeReminderCalls').then(m => ({ default: m.RechargeReminderCalls })));
 const PaidLeaveManagement = lazy(() => import('./components/hr/PaidLeaveManagement').then(m => ({ default: m.PaidLeaveManagement })));
+const DailyReportReviews = lazy(() => import('./components/hr/DailyReportReviews').then(m => ({ default: m.DailyReportReviews })));
 const AiStudioHrPerformance = lazy(() => import('./components/hr/AiStudioHrPerformance').then(m => ({ default: m.AiStudioHrPerformance })));
 // (20270328000100) the departments' weekly reports forwarded to HR
 const HrDepartmentWeekly = lazy(() => import('./components/reports/dsWeekly/HrDepartmentWeekly'));
@@ -583,7 +584,7 @@ const MainAppContent: React.FC = () => {
   showMeetings.current = () => { if (showSidebar) handleTabUpdate('my_meetings'); };
   showNotices.current = () => { if (showSidebar) handleTabUpdate('my_notices'); };
   showWallet.current = () => { if (showSidebar && user.role !== 'superadmin') handleTabUpdate('my_wallet'); };
-  showHrCase.current = d => handleTabUpdate(d.section === 'issues' ? 'hr_issues' : d.section === 'reviews' ? 'hr_reviews' : d.section === 'ai-studio' ? 'hr_ai_studio_performance' : 'hr_meetings');
+  showHrCase.current = d => handleTabUpdate(d.section === 'issues' ? 'hr_issues' : d.section === 'reviews' ? 'hr_reviews' : d.section === 'ai-studio' ? 'hr_ai_studio_reviews' : 'hr_meetings');
   showHrIssues.current = () => { if (showSidebar && currentDeptId === 'hr') handleTabUpdate('hr_raise_issue'); };
   showHrTab.current = tab => { if (showSidebar && currentDeptId === 'hr') handleTabUpdate(tab); };
 
@@ -719,6 +720,8 @@ const MainAppContent: React.FC = () => {
               <Suspense fallback={<ScreenLoader />}><ActiveFieldVisits audience="hr" /></Suspense>
             ) : currentActiveTab === 'hr_reviews' && currentDeptId === 'hr' ? (
               <Suspense fallback={<ScreenLoader />}><PerformanceReviews /></Suspense>
+            ) : currentActiveTab === 'hr_ai_studio_reviews' && currentDeptId === 'hr' ? (
+              <Suspense fallback={<ScreenLoader />}><DailyReportReviews /></Suspense>
             ) : currentActiveTab === 'hr_ai_studio_performance' && currentDeptId === 'hr' ? (
               <Suspense fallback={<ScreenLoader />}><AiStudioHrPerformance /></Suspense>
             ) : currentActiveTab === 'hr_department_weekly' && currentDeptId === 'hr' ? (

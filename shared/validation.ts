@@ -3674,7 +3674,9 @@ export const aiStudioDailyReportSchema = z
     workDescription: z.preprocess(v => (v === '' ? null : v), z.string().trim().max(2000, 'The daily work description can have at most 150 words.').nullable().optional()),
     submit: z.boolean().default(false),
     /** The history entries the person saw in the preview when they submitted: if the tasks changed since, the database refuses and the form refreshes. */
-    expectedUpdateIds: z.array(uuidSchema).max(1000).optional()
+    expectedUpdateIds: z.array(uuidSchema).max(1000).optional(),
+    /** 20270620000100: the new progress of the selected tasks, saved together with the report */
+    taskProgress: z.array(z.object({ taskId: uuidSchema, progress: z.number().int().min(0, 'Progress must be between 0 and 100.').max(100, 'Progress must be between 0 and 100.') }).strict()).max(30).optional()
   })
   .strict()
   .superRefine((v, ctx) => {
@@ -3742,6 +3744,17 @@ export const aiStudioHrPerformanceQuerySchema = z
   .object({ from: isoDate.optional(), to: isoDate.optional() })
   .strict()
   .refine(v => !v.from || !v.to || v.from <= v.to, { message: 'The start date is after the end date.', path: ['from'] });
+// ---- HR's Daily Report Reviews (20270620000100) ----
+const aiStudioRequestId = z.string().regex(/^[A-Za-z0-9_-]{8,80}$/, 'The request key is malformed.');
+export const aiStudioHrReviewSchema = z.object({
+  note: z.string().trim().min(1, 'Write the review.').max(2000, 'The review can have at most 2000 characters.'), clientRequestId: aiStudioRequestId
+}).strict();
+export const aiStudioHrAssignSchema = z.object({
+  assigneeId: uuidSchema, title: z.string().trim().min(1, 'Enter the task title.').max(200, 'The title can have at most 200 characters.'),
+  description: z.preprocess(v => (v === '' ? null : v), z.string().trim().max(4000, 'The description can have at most 4000 characters.').nullable().optional()),
+  dueDate: z.preprocess(v => v || undefined, z.string({ message: 'Choose the deadline.' }).regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter the deadline as a date.')), clientRequestId: aiStudioRequestId
+}).strict();
+export type AiStudioHrAssignInput = z.infer<typeof aiStudioHrAssignSchema>;
 export const aiStudioHrViewerSchema = z.object({ profileId: uuidSchema, allowed: z.boolean() }).strict();
 
 // ---- AI Studio weekly report: Team Lead -> the Super Admin, AI Studio's Department Head (migration 20270308000100) ----------------------------------------

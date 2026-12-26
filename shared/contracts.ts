@@ -7048,7 +7048,11 @@ export interface AiStudioDailyReportOptions {
   existingReportId: string | null;
   tasks: { id: string; title: string; projectId: string; projectName: string; status: AiStudioTaskStatus; progress: number; crossTeam: boolean; assignedByName: string | null; updatesOnDate: number;
     /** 20270415002000: someone else's task the person recorded work on that day, and whose it is (absent before the migration) */
-    helping?: boolean; assigneeName?: string | null }[];
+    helping?: boolean; assigneeName?: string | null;
+    /** 20270620000100 (absent before the migration): the task's own deadline and assignment date */
+    dueDate?: string | null; assignedAt?: string | null }[];
+  /** 20270620000100: the report updates the progress of the selected tasks (absent before the migration: the form does not ask it) */
+  progressInForm?: boolean;
   /** 20270415002100: the person's ticket updates of that day; they join the report by themselves (absent before the migration) */
   ticketUpdatesOnDate?: number;
 }
@@ -7095,6 +7099,9 @@ export interface AiStudioReportDetail extends AiStudioReportSummary {
   dhComment: string | null;
   dhReviewedAt: string | null;
   dhReviewerName: string | null;
+  /** 20270620000100 (absent before the migration): the tasks as they were at the submission, and HR's reviews (null for anyone but the author and HR) */
+  reportTasks?: AiStudioHrTask[];
+  hrReviews?: AiStudioHrReview[] | null;
   canEdit: boolean;
   canReview: boolean;
   /** 20270214000100 (optional: absent on an older database): the Team Lead reviewing it may correct it before deciding. */
@@ -7103,7 +7110,11 @@ export interface AiStudioReportDetail extends AiStudioReportSummary {
   history: AiStudioReportHistoryEntry[];
 }
 // ---- HR's AI Studio Performance (20270302000100): the approved Team Member reports and the Team Lead reports, team-wise and project-wise ----
-export interface AiStudioHrTask { taskId: string | null; title: string; projectId: string | null; projectName: string | null; status: AiStudioTaskStatus | null; progress: number | null; completed: boolean; notes: string[] }
+export interface AiStudioHrTask { taskId: string | null; title: string; projectId: string | null; projectName: string | null; status: AiStudioTaskStatus | null; progress: number | null; completed: boolean; notes: string[];
+  /** 20270620000100 (absent before the migration): the deadline and progress are the ones of the submission */
+  dueDate?: string | null; assignedAt?: string | null }
+/** 20270620000100: one HR review of a daily report (added, never changed) */
+export interface AiStudioHrReview { id: string; reportId: string; reviewerName: string; note: string; createdAt: string }
 export interface AiStudioHrMemberReport {
   id: string; reportDate: string; memberId: string; memberName: string; leadId: string | null; leadName: string | null; teamName: string;
   tasks: AiStudioHrTask[]; projectIds: string[];
@@ -7135,7 +7146,10 @@ export interface AiStudioWeeklyReport {
   events: { at: string; action: string; fromStatus: string | null; toStatus: string; actor: string | null; comment: string | null; revision: number }[];
 }
 export interface AiStudioWeeklyWeek { weekStart: string; weekEnd: string; report: AiStudioWeeklyReport | null; liveStats: AiStudioWeeklyStats }
-export interface AiStudioHrPerformance { from: string; to: string; teams: AiStudioHrTeam[]; projects: AiStudioHrProject[]; memberReports: AiStudioHrMemberReport[]; leadReports: AiStudioHrLeadReport[] }
+export interface AiStudioHrPerformance { from: string; to: string; teams: AiStudioHrTeam[]; projects: AiStudioHrProject[]; memberReports: AiStudioHrMemberReport[]; leadReports: AiStudioHrLeadReport[];
+  /** 20270620000100 (absent before the migration): HR's reviews of these reports, and when each report was submitted (by report id) */
+  reviews?: AiStudioHrReview[]; submittedAt?: Record<string, string | null> }
+export interface AiStudioHrAssigned { id: string; title: string; dueDate: string; duplicate: boolean }
 export interface AiStudioHrAccess {
   allowed: boolean;
   /** The Super Admin names the HR employees who may open it. */
