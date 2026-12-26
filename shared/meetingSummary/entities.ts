@@ -24,7 +24,7 @@ const HALVES = new Map<string, number>(); // "dedh lakh" = 1.5 lakh
 for (const [n, l] of [[1.5, 'dedh deed dodh'], [2.5, 'dhai dhaai adhai adich adhi']] as const) for (const w of words(l)) HALVES.set(w, n);
 const PLUS_HALF = new Set(words('saade sade sadhe saadhe')), MINUS_QUARTER = new Set(words('paune pavne')), PLUS_QUARTER = new Set(words('sava savva'));
 
-const CURRENCY = new Set(['₹', ...words('rs inr rupees rupee rupaye rupay rupaya rupayo rupiya rupiye rupyat rupayat rupya rupye rupiyo rupayan')]);
+const CURRENCY = new Set(['₹', ...words('rs inr rupees rupee rupaye rupay rupaya rupayo rupiya rupiye rupyat rupayat rupya rupye rupiyo rupayan rupae rupai rupe rupaiya rupaiye rupyae')]);
 const UNITS = new Map<string, string>();
 for (const [u, l] of [['day', 'day days din dino dinon divas divasat divsat divsaat divasma divasmaan divaso'], ['week', 'week weeks hafte hafta hafton aathvada athvada athvade aathvade athavde athvadyat athvadiya athvadiyama athvadiyu'], ['month', 'month months mahine mahina mahino mahinon mahinyat mahinya mahinama mahinaa'],
   ['year', 'year years saal varsh varsha varshe varas'], ['hour', 'hour hours ghante ghanta taas kalak kalakma'], ['minute', 'minute minutes minat minit']] as const) for (const w of words(l)) UNITS.set(w, u);

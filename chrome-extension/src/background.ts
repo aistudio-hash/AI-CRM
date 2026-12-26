@@ -1,6 +1,6 @@
 import type { ApiResponse, MeetAppointments, MeetFinishResult, MeetStartResult, MeetSyncResult } from '../../shared/contracts';
 import type { MeetSync } from '../../shared/validation';
-import { CRM_URL, get, put, type Appointments, type Auth, type End, type Message, type Run, type Sent, type StoredCaption, type StoredEvent } from './shared';
+import { CRM_URL, get, put, type Appointments, type Auth, type EngineSetup, type EngineState, type End, type Message, type Run, type Sent, type StoredCaption, type StoredEvent } from './shared';
 
 /**
  * Sends what the Meet page wrote down. Chrome stops this script whenever it likes, so it keeps nothing in memory that matters: every run starts from the
@@ -25,17 +25,34 @@ let refreshing: Promise<void> | null = null;
 const refresh = (force = false) => refreshing ??= (async () => {
   const had = await get<Appointments>('appointments');
   if (!force && had && Date.now() - had.at < 30_000) return;
-  try { const a = await call<MeetAppointments>('/appointments'); await put('appointments', { at: Date.now(), reconnectMinutes: a.reconnectMinutes, demos: a.demos } satisfies Appointments); await chrome.storage.local.remove('problem'); }
+  try { const a = await call<MeetAppointments>('/appointments'); await put('appointments', { at: Date.now(), reconnectMinutes: a.reconnectMinutes, speech: a.speech === true, demos: a.demos } satisfies Appointments); await chrome.storage.local.remove('problem'); }
   catch (e) { await put('problem', (e as Error).message); if (e instanceof Refused && e.status === 403) await chrome.storage.local.remove('auth'); }
 })().finally(() => { refreshing = null; });
 
 const pending = async (demoId: string) => {
   const all = await chrome.storage.local.get(null);
   const of = <T>(kind: string) => Object.entries(all).filter(([k]) => k.startsWith(`${kind}|${demoId}|`)) as [string, T][];
-  return { run: all[`run|${demoId}`] as Run | undefined, sent: all[`sent|${demoId}`] as Sent | undefined, end: all[`end|${demoId}`] as End | undefined,
+  return { run: all[`run|${demoId}`] as Run | undefined, sent: all[`sent|${demoId}`] as Sent | undefined, end: all[`end|${demoId}`] as End | undefined, engine: all[`eng|${demoId}`] as EngineState | undefined, drained: all[`drained|${demoId}`] as number | undefined,
     events: of<StoredEvent>('ev').sort((a, b) => a[1].at.localeCompare(b[1].at)), captions: of<StoredCaption>('cap').sort((a, b) => a[1].seq - b[1].seq) };
 };
 const note = async (demoId: string, p: Partial<Sent>) => put(`sent|${demoId}`, { sessionId: null, state: 'WAITING', error: null, done: false, summaryStatus: null, awayAt: null, ...(await get<Sent>(`sent|${demoId}`)), at: Date.now(), ...p } satisfies Sent);
+
+const engineReport = ({ at: _at, warning: _warning, ...e }: EngineState) => ({ ...e, gaps: e.gaps.slice(-200) });
+
+// ---- the hidden page of the speech engine
+const offscreenThere = async () => (await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] })).length > 0;
+let opening: Promise<void> | null = null;
+const offscreen = () => opening ??= (async () => { if (!(await offscreenThere())) await chrome.offscreen.createDocument({ url: 'offscreen.html', reasons: ['USER_MEDIA', 'WORKERS'], justification: 'Turns the speech of a demo into text on this computer, after everyone agreed.' }); })().finally(() => { opening = null; });
+const toEngine = async (m: object) => (await offscreenThere() ? chrome.runtime.sendMessage({ to: 'offscreen', ...m }).catch(() => undefined) : undefined);
+const listening = async (demoId: string) => !!((await toEngine({ type: 'LIVE', demoId })) as { engine?: unknown } | undefined)?.engine;
+async function startSpeech(demoId: string, streamId: string): Promise<{ ok: boolean; error?: string }> {
+  const [run, setup, engine] = [await get<Run>(`run|${demoId}`), await get<EngineSetup>('engine'), await get<EngineState>(`eng|${demoId}`)];
+  if (!run?.inCall) return { ok: false, error: 'Join the demo in Google Meet first.' };
+  if (setup?.status !== 'READY' || !setup.model) return { ok: false, error: 'The speech engine is not ready on this computer.' };
+  await chrome.storage.local.remove(`drained|${demoId}`);
+  await offscreen();
+  return (await toEngine({ type: 'START', demoId, streamId, model: setup.model, language: run.language, seq: run.seq + 1, captured: run.captions, engine: engine ?? null })) as { ok: boolean; error?: string } ?? { ok: false, error: 'The speech engine did not answer. Try again.' };
+}
 
 const working = new Map<string, Promise<void>>(), again = new Set<string>();
 function sync(demoId: string): Promise<void> {
@@ -64,7 +81,14 @@ async function work(demoId: string): Promise<void> {
       const nowThere = await chrome.storage.local.get(captions.map(([k]) => k));
       await chrome.storage.local.remove([...events.map(([k]) => k), ...captions.filter(([k, c]) => (nowThere[k] as StoredCaption | undefined)?.version === c.version).map(([k]) => k)]);
       if (!last) continue;
+      if (w.engine && w.engine.at !== w.sent?.engineAt) {
+        // how the transcription went. A CRM that does not know it yet loses nothing of the meeting
+        await call(`/sessions/${sessionId}/engine`, engineReport(w.engine)).catch(e => { if (!(e instanceof Refused) || e.status === 0) throw e; });
+        await note(demoId, { engineAt: w.engine.at });
+      }
       const end = await get<End>(`end|${demoId}`);
+      // the last sentences are still being recognised: the end waits for them, not for ever
+      if (end && w.run.method === 'SPEECH' && !(await get<number>(`drained|${demoId}`)) && Date.now() - end.at < 15 * 60_000 && await listening(demoId)) { await note(demoId, { state: 'WAITING', error: null }); return; }
       if (!end) { await note(demoId, { state: 'SAVED', error: null }); return; }
       if ((await pending(demoId)).captions.length) continue;
       const f = await call<MeetFinishResult>(`/sessions/${sessionId}/finish`, { final: end.final, reason: end.reason });
@@ -93,11 +117,15 @@ async function round(closed = false): Promise<void> {
     await sync(r.demoId);
     // finished and confirmed: only the names stay for a day, for the popup; never what was said
     const s = await get<Sent>(`sent|${r.demoId}`);
-    if (s?.done && Date.now() - s.at > 86_400_000) await chrome.storage.local.remove([k, `sent|${r.demoId}`]);
+    if (s?.done && Date.now() - s.at > 86_400_000) await chrome.storage.local.remove([k, `sent|${r.demoId}`, `eng|${r.demoId}`, `drained|${r.demoId}`]);
   }
 }
 chrome.alarms.get('round').then(a => { if (!a) void chrome.alarms.create('round', { periodInMinutes: 1 }); });
-chrome.alarms.onAlarm.addListener(() => void round());
+chrome.alarms.onAlarm.addListener(() => void round().then(async () => {
+  // nobody is in a demo and nothing is being recognised: the memory of the speech engine is given back
+  const all = await chrome.storage.local.get(null), busy = Object.entries(all).some(([k, v]) => (k.startsWith('run|') && (v as Run).inCall) || k.startsWith('end|'));
+  if (!busy && await offscreenThere()) await chrome.offscreen.closeDocument().catch(() => undefined);
+}));
 chrome.runtime.onStartup.addListener(() => void round());
 chrome.runtime.onConnect.addListener(p => { p.onDisconnect.addListener(() => { setTimeout(() => void round(true), 13_000); }); });
 self.addEventListener('online', () => void round());
@@ -106,9 +134,15 @@ self.addEventListener('online', () => void round());
 const owners = new Map<string, number>();
 chrome.runtime.onMessage.addListener((m: Message, from, reply) => {
   const inExtension = from.id === chrome.runtime.id;
-  if (!inExtension) return false;
+  if (!inExtension || (m as { to?: string }).to) return false;
+  const x = m as unknown as { type: string; demoId: string; streamId: string; line: StoredCaption; engine: EngineState };
+  if (x.type === 'SPEECH_START') { startSpeech(x.demoId, x.streamId).then(reply, e => reply({ ok: false, error: String((e as Error)?.message ?? e) })); return true; }
+  if (x.type === 'LINE') { put(`cap|${x.demoId}|${x.line.id}`, x.line).then(() => { reply({ ok: true }); void sync(x.demoId); }, () => reply({ ok: false })); return true; }
+  if (x.type === 'ENGINE') { void put(`eng|${x.demoId}`, x.engine).then(() => reply({ ok: true })); return true; }
+  if (x.type === 'DRAINED') { void put(`drained|${x.demoId}`, Date.now()).then(() => sync(x.demoId)).finally(() => reply({ ok: true })); return true; }
+  if (x.type === 'WARM') { void get<EngineSetup>('engine').then(async e => { if (e?.status === 'READY' && (await get<Appointments>('appointments'))?.speech) { await offscreen(); await toEngine({ type: 'WARM', model: e.model }); } }).finally(() => reply({ ok: true })); return true; }
   if (m.type === 'OWNER' && m.demoId) {
-    void get<Run>(`run|${m.demoId}`).then(r => { const o = owners.get(m.demoId!), mine = from.tab?.id ?? -1; const held = r?.inCall && Date.now() - r.aliveAt < 15_000 && o !== undefined && o !== mine; if (!held) owners.set(m.demoId!, mine); reply({ owner: !held }); });
+    void get<Run>(`run|${m.demoId}`).then(r => { const o = owners.get(m.demoId!), mine = from.tab?.id ?? -1; const held = r?.inCall && Date.now() - r.aliveAt < 15_000 && o !== undefined && o !== mine; if (!held) owners.set(m.demoId!, mine); reply({ owner: !held, tabId: from.tab?.id ?? null }); });
     return true;
   }
   const job = m.type === 'REFRESH' ? refresh() : m.type === 'HELLO' || m.type === 'PAIRED' ? refresh(true).then(() => round()) : m.type === 'RETRY' ? refresh(true).then(() => round())

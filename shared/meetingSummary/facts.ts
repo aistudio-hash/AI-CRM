@@ -150,6 +150,8 @@ export function findFacts(utterances: Utterance[]): Found {
     function amounts() {
       const product = products.length === 1 ? products[0] : undefined;
       let explained = false;
+      // "par chij hajar rupaye": money was named, the figure was not understood. Never left out in silence
+      if (!entities.some(e => e.type === 'MONEY' || e.type === 'UNCLEAR') && / (?:haza*r|hajar|lakh|rupees|rup(?:ae|ai|ay|aye|aya|iya|iye|ye|aiya|aiye)) /.test(st.f.text) && !st.question) flag('UNCLEAR', 'An amount was said here, but it could not be read. Check it and add it yourself.', st.text);
       for (const e of entities) {
         if (e.type === 'UNCLEAR') { flag('UNCLEAR', `The number ${e.text} was said, but not what it stands for. It is not in the summary.`, st.text); continue; }
         if (e.type !== 'MONEY' && e.type !== 'PERCENT') continue;
@@ -202,8 +204,10 @@ export function findFacts(utterances: Utterance[]): Found {
 }
 
 function topicsOf(st: Statement, products: string[]) {
-  const covered = (id: string) => (id === 'website' && products.includes('Website Development')) || (id === 'advertising' && products.includes('Meta Ads')) || (id === 'booking' && products.includes('Appointo')) || (id === 'qr' && products.includes('AIQR'));
-  return X.TOPICS.filter(t => !covered(t.id) && has(st.f, t.words));
+  const covered = (id: string) => (id === 'website' && products.includes('Website Development')) || (id === 'advertising' && products.includes('Meta Ads')) || (id === 'booking' && products.includes('Appointo')) || (id === 'qr' && products.includes('AIQR')) || (id === 'whatsapp-automation' && products.includes('WhatsApp Business API'));
+  const found = X.TOPICS.filter(t => !covered(t.id) && has(st.f, t.words));
+  // a QR menu is not also "QR codes" and "online ordering"
+  return found.some(t => t.id === 'qr-menu') ? found.filter(t => t.id !== 'qr' && t.id !== 'online-orders') : found;
 }
 /** For a transcript without names: whose words these must be, or UNKNOWN. */
 function guess(st: Statement, names: TermHit[]): SpeakerRole {

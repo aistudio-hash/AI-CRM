@@ -3,6 +3,8 @@
 Our own Chrome extension writes down Google Meet's free live captions of a Business Associate's demo, after everyone agreed. The CRM turns them into a
 transcript, the real times of the meeting and an English summary (the phase 1 engine, `MEETING_SUMMARY_ENGINE.md`). No audio or video, no outside AI service.
 
+Since 1.1.0 the extension can recognise speech itself: `MEETING_SPEECH.md`.
+
 **State: testing environment only.** Migration: `20270624000100_meeting_assistant.sql`, after `20270623000100`. Before it is run the CRM works as before and
 the extension says it is not set up.
 
