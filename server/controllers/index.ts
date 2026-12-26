@@ -208,6 +208,21 @@ export const leadStageController = {
   set: (async ctx => ok(await svc(ctx).leadStage.set(ctx.params.id, ctx.req.body))) as Handler
 };
 
+// Contact history of a lead (20270622000100)
+export const leadInteractionController = {
+  get: (async ctx => ok(await svc(ctx).leadInteractions.get(ctx.params.id))) as Handler,
+  add: (async ctx => ok(await svc(ctx).leadInteractions.add(ctx.params.id, ctx.req.body), 201)) as Handler
+};
+
+// Pitch records and price versions of a lead (20270623000100)
+export const leadPricingController = {
+  pitches: (async ctx => ok(await svc(ctx).leadPricing.pitches(ctx.params.id))) as Handler,
+  addPitch: (async ctx => ok(await svc(ctx).leadPricing.addPitch(ctx.params.id, ctx.req.body), 201)) as Handler,
+  prices: (async ctx => ok(await svc(ctx).leadPricing.prices(ctx.params.id))) as Handler,
+  preview: (async ctx => ok(await svc(ctx).leadPricing.preview(ctx.params.id, ctx.req.body))) as Handler,
+  savePrice: (async ctx => ok(await svc(ctx).leadPricing.savePrice(ctx.params.id, ctx.req.body), 201)) as Handler
+};
+
 export const crocodialController = {
   overview: (async ctx => ok(await svc(ctx).crocodial.overview())) as Handler,
   rolloutSet: (async ctx => ok(await svc(ctx).crocodial.rolloutSet(ctx.req.body))) as Handler,

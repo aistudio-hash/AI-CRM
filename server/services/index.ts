@@ -77,6 +77,10 @@ import { LeadTagService } from './LeadTagService.js';
 import { LeadTagRepository } from '../repositories/LeadTagRepository.js';
 import { LeadStageService } from './LeadStageService.js';
 import { LeadStageRepository } from '../repositories/LeadStageRepository.js';
+import { LeadInteractionService } from './LeadInteractionService.js';
+import { LeadInteractionRepository } from '../repositories/LeadInteractionRepository.js';
+import { LeadPricingService } from './LeadPricingService.js';
+import { LeadPricingRepository } from '../repositories/LeadPricingRepository.js';
 import { NoticeRepository } from '../repositories/NoticeRepository.js';
 import { HrAwardService } from './HrAwardService.js';
 import { HrUpgradeService } from './HrUpgradeService.js';
@@ -207,6 +211,8 @@ export function createServices(db: SupabaseClient) {
     // Lead tags (20270305000100)
     leadTags: new LeadTagService(new LeadTagRepository(db)),
     leadStage: new LeadStageService(new LeadStageRepository(db)),
+    leadInteractions: new LeadInteractionService(new LeadInteractionRepository(db)),
+    leadPricing: new LeadPricingService(new LeadPricingRepository(db)),
     hrAwards: new HrAwardService(new HrAwardRepository(db)),
     hrUpgrade: new HrUpgradeService(new HrUpgradeRepository(db)),
     // Intern management (20270320000100): the named HR members only (the database checks)

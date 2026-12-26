@@ -44,6 +44,8 @@ import {
   employeeTransferController as employeeTransfer,
   leadTagsController as leadTags,
   leadStageController as leadStage,
+  leadInteractionController as leadInteractions,
+  leadPricingController as leadPricing,
   searchController as search,
   workReportsController as workReports,
   previousReportsController as previousReports,
@@ -246,6 +248,14 @@ export const routes: RouteDef[] = [
   // The 11-stage Sales pipeline (20270617000100): read the stage and its history; move a lead (the database checks who may; WON is never set by hand)
   { method: 'GET', path: '/pipeline/leads/:id/stage', handler: leadStage.get },
   { method: 'POST', path: '/pipeline/leads/:id/stage', handler: leadStage.set, options: S },
+  // Contact history of a lead (20270622000100): read it; log a contact (the database checks who may work on the lead)
+  { method: 'GET', path: '/pipeline/leads/:id/interactions', handler: leadInteractions.get },
+  { method: 'POST', path: '/pipeline/leads/:id/interactions', handler: leadInteractions.add },
+  { method: 'GET', path: '/pipeline/leads/:id/pitches', handler: leadPricing.pitches },
+  { method: 'POST', path: '/pipeline/leads/:id/pitches', handler: leadPricing.addPitch },
+  { method: 'GET', path: '/pipeline/leads/:id/prices', handler: leadPricing.prices },
+  { method: 'POST', path: '/pipeline/leads/:id/prices/preview', handler: leadPricing.preview },
+  { method: 'POST', path: '/pipeline/leads/:id/prices', handler: leadPricing.savePrice },
   { method: 'POST', path: '/pipeline/customers/:id/ai-website-onboarding', handler: pipeline.saveAiWebsiteOnboarding },
   // Upload Leads: preview, then start / send the rows in chunks / finish; history and the rows that were not created
   { method: 'POST', path: '/lead-uploads/check', handler: leadUploads.check },
