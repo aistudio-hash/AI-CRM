@@ -21,6 +21,8 @@ export type BaSection =
   | 'demo-board' | 'availability' | 'crocodial-assigned'
   // Gemini's meeting notes of their demos (migration 20270608000100)
   | 'meeting-notes'
+  // the CRM's own meeting summaries (migration 20270623000100)
+  | 'meeting-summary'
   // Appointo V1: a Sales Executive's appointments for the leads they added
   | 'appointments'
   // web proposals of their quotations (migration 20270520000100)
@@ -75,7 +77,7 @@ export function baMenu(o: { businessAssociate: boolean; showDemos: boolean }): R
   const withDemos = o.businessAssociate || o.showDemos;
   const groups: NavGroup<BaSection>[] = o.businessAssociate
     ? [
-        { workspaces: [home, pipeline(true), demos(false, true), one('research', 'research'), crocodial(true), one('my-tasks', 'work-tasks')] },
+        { workspaces: [home, pipeline(true), demos(false, true), one('meeting-summary', 'meeting-summary'), one('research', 'research'), crocodial(true), one('my-tasks', 'work-tasks')] },
         { label: 'Selling', workspaces: [quotations(true), one('customers', 'customers'), one('follow-ups', 'follow-ups'), fieldVisits, one('calendar', 'calendar')] },
         billing,
         { label: 'Me', workspaces: [one('daily-reports', 'work-reports'), one('demo-languages', 'demo-languages')] },

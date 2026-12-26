@@ -67,6 +67,8 @@ check(JSON.stringify(tabsOf(ba, 'quotations')) === JSON.stringify(['Mine', 'Web 
 check(pathOfPage(ba, 'proposals') === 'quotations/proposals', 'Web proposals has its own address');
 check(workspaceOfPage(ba, 'research')?.id === 'research' && pathOfPage(ba, 'research') === 'research' && pageFromPath(ba, ['research'], 'home') === 'research',
   'Business research is in the Business Associate menu, at its old address');
+check(workspaceOfPage(ba, 'meeting-summary')?.id === 'meeting-summary' && pathOfPage(ba, 'meeting-summary') === 'meeting-summary' && WORKSPACES['meeting-summary'].label === 'AI Meeting Summary' && resolvePage(se, 'meeting-summary', 'home') === 'home',
+  'AI Meeting Summary is in the menu of a Business Associate only');
 check(!workspaceOfPage(se, 'research') && pageFromPath(se, ['research'], 'home') === 'research', 'a Sales Executive still opens Business research by address, not from the menu');
 check(JSON.stringify(tabsOf(ba, 'crocodial')) === JSON.stringify(['My calls', 'Crocodial leads', 'Assigned clients']), 'Crocodial for a Business Associate: My calls, Crocodial leads, Assigned clients', tabsOf(ba, 'crocodial'));
 check(JSON.stringify(tabsOf(se, 'crocodial')) === JSON.stringify(['My calls', 'Crocodial leads']), 'Crocodial for a Sales Executive: My calls, Crocodial leads');

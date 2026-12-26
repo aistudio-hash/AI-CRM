@@ -44,6 +44,7 @@ const CrocodialWorkspacePage = lazyPage(() => import('./CrocodialWorkspacePage')
 const MyAvailabilityPage = lazyPage(() => import('./MyAvailabilityPage'), 'MyAvailabilityPage');
 const MyAppointmentsPage = lazyPage(() => import('../demo-pipeline/MyAppointmentsPage'), 'MyAppointmentsPage');
 const DemoBoardPage = lazyPage(() => import('./DemoBoardPage'), 'DemoBoardPage');
+const MeetingSummaryPage = lazyPage(() => import('./MeetingSummaryPage'), 'MeetingSummaryPage');
 const MeetingNotesPage = lazyPage(() => import('./MeetingNotesPage'), 'MeetingNotesPage');
 const AssignedClientsCallsPanel = lazyPage(() => import('./AssignedClientsCallsPanel'), 'AssignedClientsCallsPanel');
 
@@ -234,6 +235,7 @@ export const BusinessAssociateDashboard: React.FC = () => {
           {page === 'crocodial-assigned' && <AssignedClientsCallsPanel key={key} />}
           {page === 'demo-board' && <DemoBoardPage key={key} go={go} />}
           {page === 'meeting-notes' && <MeetingNotesPage key={key} go={go} />}
+          {page === 'meeting-summary' && <MeetingSummaryPage key={key} />}
           {page === 'availability' && <MyAvailabilityPage key={key} go={go} />}
           {page === 'appointments' && <MyAppointmentsPage key={key} />}
           {page === 'income' && <OpenWalletInstead />}
