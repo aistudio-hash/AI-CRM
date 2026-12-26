@@ -125,9 +125,9 @@ function sixParameters(job: DemoWhatsAppJob): string[] {
 }
 
 /**
- * What the WhatsApp API sends for a booked or moved demo, as the live CRM does (23 Dec 2026): the approved `booking_system` template has only a
- * greeting and a closing line, so the lines between, labels included, are its NINE variables. Six (above) is refused: #132000, the number of
- * parameters does not match. The Meet link is {{6}}; the template has no place for the reschedule link. A cancellation keeps its three.
+ * What the WhatsApp API sends for a booked or moved demo (26 Dec 2026, the owner's choice): the approved `booking_234` template has only a greeting
+ * and a closing line, so the lines between, labels included, are its FIVE variables. Another number is refused (#132000). {{5}} is the client's own
+ * reschedule link (`refusal` stops a message without one). A cancellation keeps its three.
  */
 export function demoApiParameters(job: DemoWhatsAppJob): string[] {
   if (job.kind === 'CANCELLED') return demoWhatsAppParameters(job);
@@ -135,13 +135,9 @@ export function demoApiParameters(job: DemoWhatsAppJob): string[] {
   return [
     name,
     `Your business demo with Amuwa Corporation ${job.kind === 'RESCHEDULED' ? 'has been rescheduled' : 'is confirmed'}.`,
-    `📅 Date: ${date}`,
-    `🕒 Time: ${time}`,
-    `👤 Business Associate: ${ba}`,
-    `🔗 Meeting Link: ${link}`,
-    'We look forward to discussing your business requirements and suitable solutions.',
-    'Regards,',
-    'Team Amuwa'
+    `📅 ${date}, ${time} with ${ba}`,
+    `🔗 Join: ${link}`,
+    `🔄 Reschedule: ${demoRescheduleUrl(job.demoId)}`
   ];
 }
 
@@ -280,7 +276,7 @@ function refusal(job: DemoWhatsAppJob): MessageOutcome | null {
   // allow-list (guardPhone) is not applied here. Every other sender keeps it. Outside staging AUTOMATION_TEST_RECIPIENTS still limits it.
   const tests = automationSettings().testRecipients;
   if (!isStaging() && tests && !tests.phones.has(job.to.slice(-10))) return { outcome: 'SKIPPED', detail: 'Not sent: this number is not in AUTOMATION_TEST_RECIPIENTS.' };
-  // the template has six variables: without the client's link it would be refused, or arrive with a gap
+  // the client's link is a variable of the template: without it the message would be refused, or arrive with a gap
   if (job.kind !== 'CANCELLED' && !demoRescheduleUrl(job.demoId)) {
     return { outcome: 'FAILED', detail: 'The reschedule link could not be made: the server needs MEETING_LINK_SECRET (32 characters or more). Nothing was sent.' };
   }
