@@ -3,7 +3,7 @@ import { readTranscript } from './transcript.js';
 import type { DetectedLanguage, MeetingSummaryResult, SummaryEvidence, SummaryFlag, SummaryInput } from './types.js';
 
 /** Changes whenever the same transcript may give another summary; stored with every summary. */
-export const ENGINE_VERSION = '1.0.0';
+export const ENGINE_VERSION = '1.1.0';
 
 const list = (items: string[]): string => (items.length <= 1 ? items[0] ?? '' : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
 const unique = (facts: Fact[]): Fact[] => facts.filter((f, i) => facts.findIndex(x => x.id === f.id && x.text === f.text) === i);

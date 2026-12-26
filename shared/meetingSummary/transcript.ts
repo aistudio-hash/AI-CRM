@@ -124,7 +124,8 @@ function withRoles(said: Line[], speakers: string[], input: SummaryInput): Utter
     if (ASSOCIATE_LABEL.test(s) || ASSOCIATE_LABEL.test(romanise(s).trim()) || (input.associateName && sameName(s, input.associateName))) role.set(s, 'ASSOCIATE');
     else if (CLIENT_LABEL.test(s) || CLIENT_LABEL.test(romanise(s).trim()) || [input.clientName, input.businessName].some(n => n && sameName(s, n))) role.set(s, 'CLIENT');
   }
-  const open = speakers.filter(s => !role.has(s));
+  // the extension's name for words Google Meet gave no speaker for: nobody's role
+  const open = speakers.filter(s => !role.has(s) && !/^unknown speaker$/i.test(s));
   if (open.length && !(open.length > 1 && role.size)) {
     const score = (s: string) => {
       const t = romanise(said.filter(x => x.speaker === s).map(x => x.text).join(' '));

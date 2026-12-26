@@ -1,0 +1,23 @@
+/** The few parts of Chrome's extension interface that are used here (instead of a package with all of it). */
+declare namespace chrome {
+  interface Changes { [key: string]: { oldValue?: unknown; newValue?: unknown } }
+  interface Port { name: string; onDisconnect: { addListener(f: () => void): void } }
+  namespace storage {
+    const local: { get(keys: string | string[] | null): Promise<Record<string, unknown>>; set(items: Record<string, unknown>): Promise<void>; remove(keys: string | string[]): Promise<void> };
+    const onChanged: { addListener(f: (changes: Changes) => void): void };
+  }
+  namespace alarms {
+    function get(name: string): Promise<unknown>;
+    function create(name: string, o: { periodInMinutes: number }): Promise<void>;
+    const onAlarm: { addListener(f: () => void): void };
+  }
+  namespace runtime {
+    const id: string | undefined;
+    const lastError: unknown;
+    function sendMessage(m: unknown): Promise<any>;
+    function connect(o: { name: string }): Port;
+    const onMessage: { addListener(f: (m: any, from: { id?: string; tab?: { id?: number } }, reply: (r: unknown) => void) => boolean): void };
+    const onConnect: { addListener(f: (p: Port) => void): void };
+    const onStartup: { addListener(f: () => void): void };
+  }
+}

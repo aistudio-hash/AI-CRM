@@ -3,6 +3,8 @@
  * feedback). The database enforces the same rules again with constraints.
  */
 import { SUMMARY_LANGUAGES } from './meetingSummary/types.js';
+import { MEET_EVENT_KINDS } from './meetAssistant/timeline.js';
+import { MEET_MEETING_STATUSES, MEET_SUMMARY_STATUSES } from './contracts.js';
 import { z } from 'zod';
 import { OFFER_FIELD_KEY, OFFER_MAX_AMOUNT, offerTemplateProblems, type OfferTemplateContent } from './offerTemplates.js';
 import { computeIncrement, incrementWordingProblems, INCREMENT_REMARKS_MAX } from './hrIncrement.js';
@@ -6559,4 +6561,24 @@ export type MeetingSummaryUpdate = z.infer<typeof meetingSummaryUpdateSchema>;
 export const meetingSummaryRegenerateSchema = z.object({ language: z.enum(SUMMARY_LANGUAGES).optional() }).strict();
 export const meetingSummaryQuerySchema = z.object({
   search: z.string().trim().max(100).optional(), page: z.coerce.number().int().min(1).max(10_000).default(1), pageSize: z.coerce.number().int().min(1).max(50).default(20)
+}).strict();
+
+// ---- Amuwa Meeting Assistant: the Chrome extension and Meeting activity (migration 20270624000100; docs/MEETING_ASSISTANT.md) ----
+const meetTime = z.string().datetime({ offset: true });
+export const meetJoinSchema = z.object({ demoId: uuidSchema }).strict();
+export const meetStartSchema = z.object({ demoId: uuidSchema, code: z.string().regex(/^[a-z]{3,4}-[a-z]{3,4}-[a-z]{3,4}$/, 'This is not a Google Meet code.') }).strict();
+export const meetSyncSchema = z.object({
+  sentAt: meetTime, seenAt: meetTime.optional(), connected: z.boolean(), language: z.string().max(40).nullish(),
+  transcriptStatus: z.enum(['NOT_STARTED', 'CAPTURING', 'PAUSED', 'CAPTURED', 'PARTIAL', 'SYNCHRONISING']).optional(),
+  events: z.array(z.object({ id: uuidSchema, kind: z.enum(MEET_EVENT_KINDS), at: meetTime, data: z.record(z.union([z.string().max(200), z.number(), z.boolean(), z.null()])).optional() }).strict()).max(200).default([]),
+  captions: z.array(z.object({
+    id: uuidSchema, seq: z.number().int().min(0).max(1_000_000), version: z.number().int().min(1).max(1_000_000), speaker: z.string().max(160).nullable(), speakerId: z.string().max(200).nullable(), self: z.boolean(),
+    text: z.string().min(1).max(20_000), language: z.string().max(40).nullable(), startedAt: meetTime, endedAt: meetTime
+  }).strict()).max(200).default([])
+}).strict();
+export type MeetSync = z.input<typeof meetSyncSchema>;
+export const meetFinishSchema = z.object({ final: z.boolean(), reason: z.enum(['LEFT_CALL', 'MEETING_ENDED', 'TAB_CLOSED', 'STOPPED']) }).strict();
+export const meetActivityQuerySchema = z.object({
+  from: isoDay.optional(), to: isoDay.optional(), client: z.string().trim().max(100).optional(), business: z.string().trim().max(100).optional(), meetingStatus: z.enum(MEET_MEETING_STATUSES).optional(),
+  summaryStatus: z.enum(MEET_SUMMARY_STATUSES).optional(), language: z.string().regex(/^[a-z]{2,10}$/).optional(), page: z.coerce.number().int().min(1).max(10_000).default(1), pageSize: z.coerce.number().int().min(1).max(50).default(20)
 }).strict();

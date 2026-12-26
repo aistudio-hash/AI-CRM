@@ -1243,6 +1243,15 @@ export const demoNotesController = {
 };
 
 /** AI Meeting Summary: the CRM's own engine (20270623000100). */
+export const meetAssistantController = {
+  connect: (async ctx => ok(await svc(ctx).meetAssistant.connect(), 201)) as Handler,
+  disconnect: (async ctx => ok(await svc(ctx).meetAssistant.disconnect())) as Handler,
+  join: (async ctx => ok(await svc(ctx).meetAssistant.join(ctx.req.body))) as Handler,
+  activity: (async ctx => ok(await svc(ctx).meetAssistant.activity(ctx.req.query))) as Handler,
+  session: (async ctx => ok(await svc(ctx).meetAssistant.session(ctx.params.id))) as Handler,
+  retry: (async ctx => ok(await svc(ctx).meetAssistant.retry(ctx.params.id))) as Handler
+};
+
 export const meetingSummariesController = {
   generate: (async ctx => ok(svc(ctx).meetingSummaries.generate(ctx.req.body))) as Handler,
   list: (async ctx => ok(await svc(ctx).meetingSummaries.list(ctx.req.query))) as Handler,

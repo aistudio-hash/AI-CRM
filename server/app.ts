@@ -62,6 +62,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { getServiceClient, hasServiceClient } from './db/supabase.js';
 import { clientForgotPassword } from './services/CustomerImportService.js';
 import { runSheetSync, sheetSyncKeyFrom, sheetSyncKeyHash } from './services/SheetSyncService.js';
+import { meetExtension, meetKeyFrom, meetKeyHash, runMeetSessions } from './services/MeetAssistantService.js';
 import { checkLeadSheet, leadSheetKeyFrom, leadSheetKeyHash, runLeadSheetUpload } from './services/LeadSheetService.js';
 import { staffForgotPassword } from './services/StaffPasswordService.js';
 import { registerCandidate } from './services/CandidateRegistrationService.js';
@@ -346,7 +347,9 @@ app.post('/internal/crocodial/lead-events', async c => {
 app.post('/internal/demos/meeting-notes', async c => {
   requireDispatchSecret(c.req.header('authorization'));
   if (isPausedVercelCron(c.req.header('user-agent'))) return c.json(ok({ skipped: true, reason: 'VERCEL_CRON_PAUSED is true: the scheduled automations run on Cloudflare.' }));
-  return c.json(ok(await runDemoNotes()));
+  const notes = await runDemoNotes();
+  // meetings of the Meeting Assistant that broke off, and summaries to be tried again (20270624000100)
+  return c.json(ok({ ...notes, meetings: await runMeetSessions().catch(() => ({ skipped: 'FAILED' })) }));
 });
 
 /** The demo pipeline's 5-minute check; when it moved or delayed a demo, the meeting e-mails and calendar changes are sent at once. */
@@ -588,6 +591,21 @@ app.get('/integrations/lead-sheet/status', async c => {
   ], 'memory');
   return c.json(ok(await checkLeadSheet(c.req.header('authorization'))));
 });
+
+// Amuwa Meeting Assistant (docs/MEETING_ASSISTANT.md): the Chrome extension of a Business Associate. No CRM login: "Authorization: Bearer <key>"; the
+// database finds the browser by the key's hash and acts AS its owner. The extension's requests carry no cookie, so no other page can use them.
+async function meetCall(c: Context<Env>): Promise<string | undefined> {
+  const header = c.req.header('authorization'), key = meetKeyFrom(header);
+  await enforce([
+    { key: `meet-assistant:key:${meetKeyHash(key).slice(0, 24)}`, limit: 90, window: 60 },
+    { key: `meet-assistant:ip:${clientIp(c)}`, limit: 1200, window: 60 }
+  ], 'memory');
+  return header;
+}
+app.get('/integrations/meet-assistant/appointments', async c => c.json(ok(await meetExtension.appointments(await meetCall(c)))));
+app.post('/integrations/meet-assistant/sessions', async c => c.json(ok(await meetExtension.start(await meetCall(c), await readJson(c)))));
+app.post('/integrations/meet-assistant/sessions/:id/sync', async c => c.json(ok(await meetExtension.sync(await meetCall(c), c.req.param('id'), await readJson(c)))));
+app.post('/integrations/meet-assistant/sessions/:id/finish', async c => c.json(ok(await meetExtension.finish(await meetCall(c), c.req.param('id'), await readJson(c)))));
 
 // Meetings: Google's return from an employee's "Connect Google Calendar" (no CRM login: the signed state names the employee, and the cookie
 // set when the link was made proves it is the same browser). Redirects back.
@@ -1070,7 +1088,7 @@ const ROUTE_LABELS: { rx: RegExp; method: string; label: string }[] = [
   ...routes.map(r => ({ rx: new RegExp(`^${r.path.replace(/:[^/]+/g, '[^/]+')}$`), method: r.method, label: r.path })),
   ...clientRoutes.map(r => ({ rx: new RegExp(`^/client${r.path.replace(/:[^/]+/g, '[^/]+')}$`), method: r.method, label: `/client${r.path}` }))
 ];
-const STATIC_LABELS = new Set(['/health', '/health/database', '/internal/automations/dispatch', '/internal/attendance/reminders', '/internal/crocodial/sync', '/internal/crocodial/lead-events', '/internal/demos/meeting-notes', '/integrations/crocodial/lead-events', '/attendance/push-resubscribe', '/internal/bolify/call-status', '/internal/razorpay/payouts', '/internal/email/resend-webhook', '/internal/auth/email-hook', '/integrations/biometric/punch', '/integrations/n8n/research', '/integrations/customer-sheet/sync', '/integrations/lead-sheet/upload', '/integrations/lead-sheet/status', '/client-auth/forgot-password', '/auth/forgot-password', '/candidate-auth/register', '/auth/login-failed', '/integrations/google/callback']);
+const STATIC_LABELS = new Set(['/health', '/health/database', '/internal/automations/dispatch', '/internal/attendance/reminders', '/internal/crocodial/sync', '/internal/crocodial/lead-events', '/internal/demos/meeting-notes', '/integrations/crocodial/lead-events', '/attendance/push-resubscribe', '/internal/bolify/call-status', '/internal/razorpay/payouts', '/internal/email/resend-webhook', '/internal/auth/email-hook', '/integrations/biometric/punch', '/integrations/n8n/research', '/integrations/customer-sheet/sync', '/integrations/lead-sheet/upload', '/integrations/lead-sheet/status', '/integrations/meet-assistant/appointments', '/integrations/meet-assistant/sessions', '/client-auth/forgot-password', '/auth/forgot-password', '/candidate-auth/register', '/auth/login-failed', '/integrations/google/callback']);
 
 /** The route PATTERN (never the raw path: no ids, no query string), or 'unmatched'. */
 function routeLabel(method: string, path: string): string {

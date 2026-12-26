@@ -52,6 +52,7 @@ import {
   performanceReportController as perfReports,
   demoNotesController as demoNotes,
   meetingSummariesController as meetingSummaries,
+  meetAssistantController as meetAssistant,
   hrDailyReportController as hrDailyReports,
   bugReportController as bugReports,
   aiDesignStudioController as ads,
@@ -1364,6 +1365,13 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/demo-notes/:id/sync', handler: demoNotes.sync, options: S },
   // AI Meeting Summary: the CRM's own engine (20270623000100); /generate stores nothing
   { method: 'POST', path: '/meeting-summaries/generate', handler: meetingSummaries.generate, options: S },
+  // Amuwa Meeting Assistant (20270624000100): the Chrome extension's connection and Meeting activity; the extension's own calls are in app.ts
+  { method: 'POST', path: '/meeting-assistant/device', handler: meetAssistant.connect, options: S },
+  { method: 'DELETE', path: '/meeting-assistant/device', handler: meetAssistant.disconnect, options: S },
+  { method: 'POST', path: '/meeting-assistant/join', handler: meetAssistant.join },
+  { method: 'GET', path: '/meeting-assistant/activity', handler: meetAssistant.activity },
+  { method: 'GET', path: '/meeting-assistant/sessions/:id', handler: meetAssistant.session },
+  { method: 'POST', path: '/meeting-assistant/sessions/:id/retry', handler: meetAssistant.retry },
   { method: 'GET', path: '/meeting-summaries', handler: meetingSummaries.list },
   { method: 'POST', path: '/meeting-summaries', handler: meetingSummaries.create, options: S },
   { method: 'GET', path: '/meeting-summaries/:id', handler: meetingSummaries.get },

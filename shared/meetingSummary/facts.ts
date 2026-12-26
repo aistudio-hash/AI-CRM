@@ -42,6 +42,8 @@ export function statementsOf(u: Utterance, turn: number, seq: () => number): Sta
 const p = (s: string): Phrases => s.split(',').flatMap(x => X.phrasesOf(x));
 const OFFERS = p('we provide,we offer,our service*,our product*,our plan*,our package*,our team,our company,your budget,your business,your requirement*,aap ka|ki|ke,aapka,aapki,tumcha,tumchi,tamaro,tamari,hum provide,amhi deto,ame aapie');
 const OWN = p('my,our,mera,meri,mere,hamara,hamari,hamare,humara,humari,mujhe,hame,hum,ham,majhe,maze,maje,hamein,humein,hume,amhala,aamhala,amche,amchya,aamche,mala,maza,majha,majhi,amcha,amchi,aamcha,mane,amne,amare,amaru,amari,maro,maru,mari,i have,we have,we need,i need,i want,we want');
+const HAVE = p('we have,i have,we are having,hamare paas,hamare pass,humare paas,mere paas,mere pass,amchya kade,amchyakade,mazya kade,mazyakade,amari pase,mari pase');
+const PREMISES = /^(?:shops?|branch(?:es)?|outlets?|clinics?|showrooms?|restaurants?|staff(?: members?)?|students?|members?)$/;
 const UNAVAILABLE = p('not available|possible|supported|included|provide|offer|support,dont provide|offer|support|have,do not provide|offer|support,cannot provide|do|offer|support,nahi milega|milegi|hota|hoti|hoga|hogi|karte|dete|milta|milti,available nahi,possible nahi,shamil nahi,included nahi,milnar nahi,hot nahi,kart nahi,det nahi,nathi malse|malshe|karta|aapta|thatu,available nathi,possible nathi');
 const SETUP_NAMED = p('setup,set up,implement*,install*,live,go live,activat*,onboard*');
 const COUNTER = p('final,last,possible,de do|dijiye,kar do|dijiye|dya|do,karo,me|mein karo|kar|de|do|final,can you do|make,make it,manage,karun dya,madhe kara|karun|dya,ma kari|aapo|karo');
@@ -109,13 +111,16 @@ export function findFacts(utterances: Utterance[]): Found {
       const things = [...products.map(x => [x, x] as const), ...topics.map(t => [t.id, t.en] as const).filter(([id]) => !linked.some(l => l.id === 'website-link' && id === 'website')), ...linked.map(l => [`link-${l.id}`, `integration with ${l.en}`] as const)]
         // "follow-ups are a problem" is not a wish for follow-up management
         .filter(([id]) => !problems.some(x => x.id === id) || wants);
-      const priceAsked = has(st.f, X.PRICE_ASK) && !entities.some(e => e.type === 'MONEY');
+      // "kitne din lagenge": how long, not how much
+      const priceAsked = has(st.f, X.PRICE_ASK) && !(has(st.f, X.TIME_ASK) && !speaksOfMoney(st.f)) && !entities.some(e => e.type === 'MONEY');
       if (priceAsked) add('ASK_PRICE', products[0] ?? 'price', products.length ? `the price of ${products.join(' and ')}` : 'the pricing');
       if (has(st.f, X.TIME_ASK) && (st.question || wants)) add('ASK_TIME', 'time', 'how long the implementation would take');
       const kind: FactKind | null = unwanted ? 'NOT_WANTED' : wants ? 'WANT' : not ? null : st.question ? 'ASK' : null;
       if (kind && !(priceAsked && kind === 'ASK')) for (const [id, en] of things) add(kind, id, en);
       if (kind === 'WANT' || requested.length) for (const e of entities) if (e.type === 'COUNT' && !e.per && !/^(?:members?|students?|clinics?|showrooms?|restaurants?|shops?|branch(?:es)?|outlets?|staff members?|customers?|enquir(?:y|ies)|leads?)$/.test(e.noun)) add('WANT_COUNT', e.noun, `${e.text} ${e.noun}`);
-      if (!st.question && kind !== 'WANT') for (const e of entities) if (e.type === 'COUNT') {
+      // "we have two shops and we need a CRM": what they have stands beside what they want
+      if (!st.question && (kind !== 'WANT' || has(st.f, HAVE))) for (const e of entities) if (e.type === 'COUNT') {
+        if (kind === 'WANT' && !PREMISES.test(e.noun)) continue;
         if (/^(?:standee|card|user)/.test(e.noun)) continue;
         const held = /^(?:shop|branch|outlet|staff|product|contact|clinic|showroom|restaurant|member|student|table)/.test(e.noun) || (/^customer/.test(e.noun) && !e.per);
         add(held ? 'HAS' : 'HANDLES', e.noun, `${e.text} ${e.noun}${e.per && !held ? ` ${e.per}` : ''}`);

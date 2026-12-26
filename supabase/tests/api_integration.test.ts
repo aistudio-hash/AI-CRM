@@ -20434,6 +20434,68 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(q.status === 422 || q.status === 400, 'sales stage: a bad id is refused', q);
 }
 
+// ---- Amuwa Meeting Assistant (20270624000100): the extension's key, a whole meeting through the HTTP API, the summary by itself, refusals
+{
+  const mk = async (key: string, role: string) => {
+    const x = await api('sa', 'POST', '/users', { email: `api.ma.${key}@example.com`.toLowerCase(), fullName: `API MA ${key}`, password: 'Sup3rSecret!', role: 'TEAM_MEMBER', teamId: sales.id, salesSubRole: role });
+    check(x.status === 201, `meeting assistant API: ${key} is created`, x); tokens.set(key, tokenFor(x.json.data.id)); return x.json.data.id as string;
+  };
+  const ba = await mk('maBa', 'BUSINESS_ASSOCIATE'); await mk('maBa2', 'BUSINESS_ASSOCIATE'); await mk('maTc', 'TELECALLER');
+  const lead = (await db.query(`insert into public.customers (owner_id, team_id, department_id, name, company, phone, lifecycle_stage) values ($1, $2, $3, 'Rahul', 'API MA Jewellers', '+919721400777', 'LEAD') returning id`, [ba, sales.id, wab.id])).rows[0].id;
+  const contact = (await db.query(`insert into public.ba_contacts (lead_id, department_id, team_id, assigned_to, assigned_at) values ($1, $2, $3, $4, now()) returning id`, [lead, wab.id, sales.id, ba])).rows[0].id;
+  const demo = (await db.query(`insert into public.ba_demos (contact_id, title, starts_at, ends_at, mode, assigned_to, status, created_by, language) values ($1, 'API MA demo', now() + interval '5 minutes', now() + interval '35 minutes', 'ONLINE', $2, 'SCHEDULED', $2, 'hi') returning id`, [contact, ba])).rows[0].id;
+  await db.query(`update public.meetings set meet_link = 'https://meet.google.com/api-meet-tst', google_event_id = 'api-ma-event' where source_type = 'ba_demo' and source_id = $1`, [demo]);
+  const ext = (key: string | null, method: string, path: string, body?: unknown) => api(null, method, `/integrations/meet-assistant${path}`, body, undefined, key ? { authorization: `Bearer ${key}` } : {});
+
+  let q = await api('maTc', 'POST', '/meeting-assistant/device', {});
+  check(q.status === 403, 'meeting assistant API: a Telecaller gets no key (403)', q);
+  q = await api('maBa', 'POST', '/meeting-assistant/device', {});
+  const key = q.json.data?.key as string;
+  check(q.status === 201 && /^crmma_[\w-]{43}$/.test(key) && q.json.data.profileId === ba, 'meeting assistant API: a Business Associate gets a key', q.status);
+  check((await db.query(`select count(*)::int n from public.meet_devices where key_hash = $1`, [key])).rows[0].n === 0, 'meeting assistant API: the key itself is not stored');
+  const key2 = (await api('maBa2', 'POST', '/meeting-assistant/device', {})).json.data.key as string;
+  for (const k of [null, 'crmma_wrong', `crmma_${'x'.repeat(43)}`]) { q = await ext(k, 'GET', '/appointments'); check(q.status === 401 || q.status === 403, 'meeting assistant API: without a valid key nothing', q); }
+  q = await ext(tokens.get('maBa')!, 'GET', '/appointments');
+  check(q.status === 401, 'meeting assistant API: a CRM login is no key', q);
+  q = await api(null, 'GET', '/me', undefined, undefined, { authorization: `Bearer ${key}` });
+  check(q.status === 401, 'meeting assistant API: the key is no CRM login', q);
+  q = await ext(key, 'GET', '/appointments');
+  check(q.status === 200 && q.json.data.demos.length === 1 && q.json.data.demos[0].code === 'api-meet-tst' && q.json.data.demos[0].language === 'hi', 'meeting assistant API: the person\'s demos', q);
+  q = await ext(key2, 'POST', '/sessions', { demoId: demo, code: 'api-meet-tst' });
+  check(q.status === 404, 'meeting assistant API: another Business Associate cannot open it (404)', q);
+  q = await ext(key, 'POST', '/sessions', { demoId: demo, code: 'abc-defg-hij' });
+  check(q.status === 409, 'meeting assistant API: another Meet is refused (409)', q);
+  q = await ext(key, 'POST', '/sessions', { demoId: demo, code: 'api-meet-tst' });
+  const session = q.json.data?.sessionId as string;
+  check(q.status === 200 && !!session, 'meeting assistant API: the meeting is opened', q);
+  const t = (m: number) => new Date(Date.now() - m * 60_000).toISOString(), ev = (kind: string, m: number) => ({ id: crypto.randomUUID(), kind, at: t(m) });
+  const cap = (seq: number, speaker: string, text: string, m: number) => ({ id: crypto.randomUUID(), seq, version: 1, speaker, speakerId: null, self: speaker === 'You', text, language: 'hi', startedAt: t(m), endedAt: t(m) });
+  const captions = [cap(0, 'You', 'We provide WhatsApp API and AI Calling.', 28), cap(1, 'Rahul', 'Mujhe WhatsApp API chahiye. Hamara budget 25,000 rupees hai.', 27), cap(2, 'You', 'WhatsApp API is 20,000 rupees per year.', 26), cap(3, 'Rahul', 'Please send me the quotation.', 25), cap(4, 'You', 'I will send the quotation tomorrow.', 24)];
+  q = await ext(key, 'POST', `/sessions/${session}/sync`, { sentAt: t(0), connected: true, events: [], captions });
+  check(q.status === 403, 'meeting assistant API: captions without a permission are refused (403)', q);
+  const batch = { sentAt: t(0), connected: true, language: 'hi', transcriptStatus: 'CAPTURING', events: [ev('JOINED', 33), ev('PEER_JOINED', 30), ev('CONSENT', 30), ev('CAPTURE_ON', 30), ev('LEFT', 0)], captions };
+  for (let i = 0; i < 2; i++) { q = await ext(key, 'POST', `/sessions/${session}/sync`, batch); check(q.status === 200, 'meeting assistant API: a batch, also sent twice', q); }
+  q = await ext(key, 'POST', `/sessions/${session}/sync`, { ...batch, businessAssociateId: ba });
+  check(q.status === 422, 'meeting assistant API: an id of a person in the request is refused, not trusted', q);
+  q = await ext(key2, 'POST', `/sessions/${session}/finish`, { final: true, reason: 'LEFT_CALL' });
+  check(q.status === 404, 'meeting assistant API: another key cannot end it (404)', q);
+  let done: any;
+  for (let i = 0; i < 2; i++) { done = await ext(key, 'POST', `/sessions/${session}/finish`, { final: true, reason: 'LEFT_CALL' }); check(done.status === 200 && done.json.data.meetingStatus === 'COMPLETED' && done.json.data.summaryStatus === 'GENERATED' && done.json.data.connectedSeconds === 33 * 60, 'meeting assistant API: the end writes the times and the summary, also when sent twice', done); }
+  q = await api('maBa', 'GET', `/meeting-summaries/${done.json.data.summaryId}`);
+  check(q.status === 200 && q.json.data.source === 'EXTENSION' && q.json.data.leadId === lead && q.json.data.durationMinutes === 33 && /₹20,000 per year/.test(q.json.data.generatedSummary) && /₹25,000/.test(q.json.data.generatedSummary) && /quotation/.test(q.json.data.generatedSummary) && q.json.data.transcript.startsWith('API MA maBa: We provide'), 'meeting assistant API: the summary on the phase 1 page, on the right lead', q.json.data);
+  q = await api('maBa', 'GET', '/meeting-assistant/activity');
+  check(q.status === 200 && q.json.data.connected === true && q.json.data.cards.completed === 1 && q.json.data.items[0].seconds === 1980 && q.json.data.items[0].businessName === 'API MA Jewellers', 'meeting assistant API: Meeting activity', q);
+  q = await api('maBa', 'GET', `/meeting-assistant/sessions/${session}`);
+  check(q.status === 200 && q.json.data.waitingSeconds === 180 && q.json.data.interactionSeconds === 1800 && q.json.data.lines.length === 5 && q.json.data.captions[0].speaker === 'You', 'meeting assistant API: the details, the captured captions beside the cleaned ones', q);
+  q = await api('maBa', 'POST', `/meeting-assistant/sessions/${session}/retry`, {});
+  check(q.status === 200 && q.json.data.summaryId === done.json.data.summaryId, 'meeting assistant API: Retry keeps the one record', q);
+  for (const [who, status] of [['maBa2', 404], ['maTc', 403], [null, 401]] as const) { q = await api(who, 'GET', `/meeting-assistant/sessions/${session}`); check(q.status === status, `meeting assistant API: ${who ?? 'nobody signed in'} cannot read it (${status})`, q); }
+  const row = (await db.query(`select d.status, d.ended_at, d.started_at, m.google_event_id from public.ba_demos d join public.meetings m on m.source_id = d.id where d.id = $1`, [demo])).rows[0];
+  check(row.status === 'SCHEDULED' && row.started_at && !row.ended_at && row.google_event_id === 'api-ma-event', 'meeting assistant API: the demo is started, its result is left to End Demo, the calendar event is untouched', row);
+  q = await api('maBa', 'DELETE', '/meeting-assistant/device');
+  check(q.status === 200 && (await ext(key, 'GET', '/appointments')).status === 403, 'meeting assistant API: after Disconnect the key is worthless (403)', q);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

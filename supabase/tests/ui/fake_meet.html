@@ -1,0 +1,31 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Meet</title></head><body>
+<!-- A stand-in for Google Meet's page: the roles, labels, icons and nesting that were published by people who looked at the real one in 2026. It is NOT Google Meet. -->
+<div id="green"><button onclick="M.join()">Join now</button></div>
+<div id="call" hidden>
+  <div id="tiles"></div>
+  <div class="a4cQT" id="tray"></div>
+  <button aria-label="Turn on captions" id="cc" onclick="M.cc()"><i class="google-symbols">closed_caption_off</i></button>
+  <button aria-label="Leave call" id="leave" onclick="M.leave()"><i class="google-symbols">call_end</i></button>
+</div>
+<div id="bye" hidden><h1>You left the meeting</h1><button onclick="M.join()">Rejoin</button></div>
+<script>
+const $ = i => document.getElementById(i), div = (c, ...k) => { const e = document.createElement('div'); e.className = c; e.append(...k); return e; };
+const LANGS = ['English', 'English (India)', 'English (UK)', 'Hindi', 'Marathi (India)', 'Tamil (India)'];
+const M = window.M = { rows: new Map(), lang: 'English', broken: false,
+  show(w) { for (const i of ['green', 'call', 'bye']) $(i).hidden = i !== w; },
+  join() { M.show('call'); M.people(['You']); },
+  people(names) { $('tiles').replaceChildren(...names.map(n => { const t = div('tile', Object.assign(document.createElement('span'), { className: 'notranslate', textContent: n })); t.dataset.participantId = 'spaces/x/devices/' + n; return t; })); },
+  cc() { const on = $('cc').getAttribute('aria-label') === 'Turn on captions'; if (on && M.broken) return; M.caps(on); },
+  caps(on) {
+    $('cc').setAttribute('aria-label', on ? 'Turn off captions' : 'Turn on captions'); $('cc').firstElementChild.textContent = on ? 'closed_caption' : 'closed_caption_off'; M.rows.clear();
+    if (!on) return $('tray').replaceChildren();
+    const box = document.createElement('button'); box.setAttribute('role', 'combobox'); box.setAttribute('aria-label', 'Meeting language'); box.id = 'lang'; box.append(Object.assign(document.createElement('span'), { textContent: M.lang }));
+    box.onclick = () => { const l = div('list'); l.setAttribute('role', 'listbox'); l.append(...LANGS.map(x => { const o = div('', x); o.setAttribute('role', 'option'); o.onclick = () => { M.lang = x; box.firstElementChild.textContent = x; l.remove(); }; return o; })); document.body.append(l); };
+    const region = div(''); region.setAttribute('role', 'region'); region.setAttribute('aria-label', 'Captions'); region.id = 'region';
+    const outer = div('iOzk7', region); outer.setAttribute('jsname', 'dsyhDe'); $('tray').replaceChildren(box, outer);
+  },
+  say(id, who, text) { let r = M.rows.get(id); if (!r) { const img = document.createElement('img'); img.className = 'Z6byG'; const name = Object.assign(document.createElement('span'), { className: 'NWpY1d', textContent: who });
+      r = div('nMcdL bj4p3b', div('adE6rb', img, div('KcIKyf', name)), div('ygicle VbkSUe')); M.rows.set(id, r); $('region').append(r); while ($('region').children.length > 3) $('region').firstElementChild.remove(); }
+    r.lastElementChild.textContent = text; },
+  leave() { M.caps(false); M.show('bye'); }, drop() { M.caps(false); M.show('bye'); } };
+</script></body></html>
