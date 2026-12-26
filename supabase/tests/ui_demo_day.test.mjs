@@ -42,6 +42,8 @@ let items = [
   { ...base0, id: 'late', startsAt: now2, status: 'SCHEDULED', canStart: true, client: { id: 'l3', name: 'C', company: 'Gamma Silks' } },
   { ...base0, id: 'pm', startsAt: later, status: 'SCHEDULED', canHandBack: true, client: { id: 'l4', name: 'D', company: 'Delta Tours' } }
 ];
+const nextDay = new Date(Date.now() + 2 * 86400000).toISOString();
+const upcoming = [{ ...base0, id: 'soonday', startsAt: nextDay, status: 'SCHEDULED', canStart: true, canHandBack: true, client: { id: 'l5', name: 'E', company: 'Epsilon Labs' } }];
 async function api(route) {
   const req = route.request();
   const u = new URL(req.url());
@@ -49,12 +51,12 @@ async function api(route) {
   const body = req.postDataJSON?.() ?? null;
   if (req.method() !== 'GET') calls.push({ p, body });
   const ok = data => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data }) });
-  if (p === '/demo-pipeline/day') return ok({ day: '2026-11-30', timezone: 'Asia/Kolkata', items });
+  if (p === '/demo-pipeline/day') return ok({ day: '2026-11-30', timezone: 'Asia/Kolkata', items, upcoming });
   const m = p.match(/^\/demo-pipeline\/demos\/([a-z0-9]+)\/(.+)$/);
   if (m) {
     await new Promise(r => setTimeout(r, 120));
     const [, id, action] = m;
-    const it = items.find(x => x.id === id);
+    const it = [...items, ...upcoming].find(x => x.id === id);
     if (action === 'running-long') { it.overrunAnswer = body.answer; if (body.answer === 'HAND_OVER') items = items.filter(x => x.id !== 'nxt'); return ok({ ...it, nextHandedTo: body.answer === 'HAND_OVER' ? 'Asha' : null, lateNotice: false }); }
     if (action === 'start') { Object.assign(it, { running: true, canStart: false, canHandBack: false, startedAt: new Date().toISOString() }); return ok(it); }
     if (action === 'end') { Object.assign(it, { running: false, status: body.completed ? 'COMPLETED' : 'CANCELLED', endedAt: new Date().toISOString() }); return ok(it); }
@@ -99,6 +101,17 @@ try {
   await page.getByRole('button', { name: 'Hand back', exact: true }).last().click();
   await page.getByText('Handed over to Asha.').waitFor();
   check(calls.find(c => c.p === '/demo-pipeline/demos/pm/hand-back')?.body.reason === 'Doctor', 'Hand back with the reason; the new BA is named');
+  // the coming days (20270622000100): Start asks first, then End
+  const far = page.getByTestId('demo-upcoming').getByTestId('demo-soonday');
+  check(await far.getByRole('button', { name: /Start demo/i }).isVisible(), 'a demo of a coming day has Start Demo');
+  await far.getByRole('button', { name: /Start demo/i }).click();
+  await page.getByText('Start this demo now?').waitFor();
+  await page.getByRole('button', { name: 'Not yet' }).click();
+  check(!calls.some(c => c.p.endsWith('/soonday/start')), 'starting long before the time asks first: "Not yet" starts nothing');
+  await far.getByRole('button', { name: /Start demo/i }).click();
+  await page.getByRole('button', { name: 'Start now' }).click();
+  await far.getByRole('button', { name: 'End demo' }).waitFor();
+  check(calls.filter(c => c.p.endsWith('/soonday/start')).length === 1, 'and "Start now" starts it once; End Demo appears');
   check(await noSideways(page), 'still no sideways scroll');
   check(errors.length === 0, 'no page errors', errors);
 } finally {

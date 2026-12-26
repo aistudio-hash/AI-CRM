@@ -50,6 +50,18 @@ console.log('--- the meeting e-mails go out at once');
   check(delivered === 2, 'after handing over the next demo');
   await svc.overrun(ID, { answer: 'WILL_MAKE_IT' });
   check(delivered === 2, 'not after "I\'ll make it"');
+  // Start (20270622000100): the notes are switched on after the start and before the answer; a failure or a slow Google never holds it back
+  const order: string[] = [];
+  const startRepo = (mode: string) => ({ start: async (id: string) => { order.push('start'); return { id, mode }; } });
+  const starting = (mode: string, notes: () => Promise<unknown>) => new DemoPipelineService(startRepo(mode) as never, async () => ({}), async () => undefined, notes);
+  const online = await starting('ONLINE', async () => { order.push('notes'); }).start(ID);
+  check(online.id === ID && order.join() === 'start,notes', 'Start: the demo is started, then its notes are switched on', order);
+  check((await starting('ONLINE', async () => { throw new Error('Google is down'); }).start(ID)).id === ID, 'Google refusing the notes does not stop the start');
+  const before = Date.now();
+  check((await starting('ONLINE', () => new Promise(() => undefined)).start(ID)).id === ID && Date.now() - before < 6_000, 'nor does a Google that never answers');
+  order.length = 0;
+  await starting('IN_PERSON', async () => { order.push('notes'); }).start(ID);
+  check(order.join() === 'start', 'an in-person demo asks Google for nothing');
   const failing = new DemoPipelineService(repo as never, async () => ({}), async () => { throw new Error('mail down'); });
   check((await failing.handBack(ID, {})).id === 'd1', 'a mail failure never fails the hand-back');
   let err: unknown = null;

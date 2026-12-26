@@ -123,7 +123,7 @@ export const MeetingNotesPage: React.FC<{ go: BaNavigate }> = ({ go }) => {
 };
 
 const NotesItem: React.FC<{ d: DemoMeeting; syncing: boolean; onView: () => void; onEdit: () => void; onSync: () => void; onClient: () => void }> = ({ d, syncing, onView, onEdit, onSync, onClient }) => {
-  const started = new Date(d.scheduledStart) <= new Date();
+  const started = !!d.demoStartedAt || new Date(d.scheduledStart) <= new Date();
   const act = 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50';
   const fact = (label: string, value: React.ReactNode) => <div><dt className="inline font-semibold">{label}: </dt><dd className="inline">{value}</dd></div>;
   return (
