@@ -2,7 +2,7 @@
 // src/components/business-associate/QuotationPage.tsx) against a fake API in the page: a Sales member lists and creates a quotation for a
 // lead; a 10 % discount shows "Needs the CEO's approval" and Generate PDF stays disabled until approved; Request approval asks; the CEO's
 // Approvals tab shows it and Approve decides it; a final quotation is sent to the client; the Business Associate page still loads its list;
-// nothing scrolls sideways at 390 px.
+// nothing scrolls sideways at 390 px. With the package catalogue: compact cards, one action area, live totals, the cart sheet on tablets and phones.
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -59,6 +59,8 @@ async function api(route) {
   const ok = data => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data }) });
   const mine = () => ({ isMine: who === 'member', canDecide: who === 'ceo' && store.approvalStatus === 'PENDING', owner: { id: 'u-asha', name: 'Asha' } });
   if (p === '/ba/prices') return ok(prices);
+  // a role or a database without the web flow (20270616000100) keeps this earlier PDF flow; the web flow is ui_quotation_web_flow.test.mjs
+  if (p === '/quotation-clients/workflow') return ok({ webProposal: false });
   // the price-sheet catalogue: only the Business Associate's page is given one here (the Sales flow above keeps its price-list rows)
   if (p === '/catalog/packages') return baCatalog ? ok({ canManage: false, items: baCatalog }) : route.fulfill({ status: 404, contentType: 'application/json', body: '{"success":false}' });
   if (p === '/customers' && req.method() === 'GET') return ok({ items: [lead], page: 1, pageSize: 20, total: 1 });
@@ -232,6 +234,122 @@ try {
   check(order.every((i, n) => i >= 0 && (n === 0 || i > order[n - 1])), 'BA: one click saves, finalises, prepares and publishes, in that order', baCalls);
   check(errors.length === 0, 'no page errors (BA)', errors);
   await page.close();
+
+  // ---- every other role (Team Lead, Team Member, Department Head, CEO, MD) with the catalogue: compact cards, one action area, live totals
+  const svc = (category, serviceName, plans) => plans.map(([plan, planLabel, price], i) => ({ ...pkg(`${category}-${serviceName}-${i}`, plan, planLabel, price), category, serviceName, gstRate: 18, messageType: plan === 'RECHARGE' ? planLabel : null }));
+  const three = (a, b, c) => [['MONTHLY', 'Monthly', a], ['SEMI_ANNUAL', 'Semi-Annual', b], ['ANNUAL', 'Annual', c]];
+  baCatalog = [
+    ...['WhatsApp Chatbot', 'WhatsApp AI Chatbot', 'AI Calling Package (recharges, panel & set-up)', 'AIQR', 'Sales Automation', 'Gold Rate Automation', 'Booking Automation'].flatMap(n => svc('AUTOMATION', n, three(null, null, null))),
+    ...svc('CHANNEL', 'WhatsApp API Panel', three(2000, 8000, 12000)), ...svc('CHANNEL', 'RCS Messaging Panel', three(null, null, null)), ...svc('CHANNEL', 'Instagram Panel (with WhatsApp API)', three(null, null, null)),
+    ...svc('CHANNEL', 'WhatsApp API Registration (one-time)', [['ONE_TIME', 'One-time', null]]),
+    ...svc('RECHARGE', 'Recharge ₹10K – ₹25K', [['RECHARGE', 'Utility', null], ['RECHARGE', 'Marketing', null], ['RECHARGE', 'Marketing to Utility', null]]),
+    ...svc('ADDON', 'CRM Integration', [['MONTHLY', 'Monthly', 5000], ['ANNUAL', 'Annual', 50000]]), ...svc('ADDON', 'Blue Tick (verified badge) – one-time', three(null, null, null)), ...svc('ADDON', 'Template Approval – per template', [['PER_TEMPLATE', 'Per template', null]])
+  ];
+  const shot = async (page, name) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }); };
+  const catalogueCalc = items => {
+    const out = items.map((l, i) => { const p = baCatalog.find(x => x.packageId === l.packageId); const gross = l.quantity * (p.price ?? 0), t = gross - gross * (l.discountPct || 0) / 100;
+      return { position: i + 1, packageId: p.packageId, serviceCode: '', name: p.serviceName, unitLabel: null, description: null, quantity: l.quantity, unitPrice: p.price ?? 0, discountPct: l.discountPct || 0, gstRate: 18, taxable: t, gst: 0, total: t }; });
+    const sub = out.reduce((a, l) => a + l.quantity * l.unitPrice, 0), t = out.reduce((a, l) => a + l.taxable, 0);
+    return { items: out, subtotal: sub, discountTotal: sub - t, taxableTotal: t, taxTotal: 0, total: t, needsApproval: out.some(l => l.discountPct > 0) };
+  };
+  const companyRoutes = page => page.route('**/api/v1/quotations**', route => {
+    const req = route.request(); const path = new URL(req.url()).pathname.replace('/api/v1', ''); const b = req.postDataJSON?.() ?? null;
+    if (!['POST', 'PATCH'].includes(req.method()) || !b?.items) return route.fallback();
+    calls.push(`${req.method()} ${path}`);
+    if (req.method() === 'POST') store = { id: 'q-1', number: 'QT-2026-00012', revision: 1, status: 'DRAFT', approvalStatus: 'NONE', approvedBy: null, sentAt: null, gstApplicable: b.gstApplicable, validityDays: null, paymentTerms: null, timeline: null, notes: null };
+    const c = catalogueCalc(b.items); Object.assign(store, c, { approvalRequired: c.needsApproval });
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: { ...full(), isMine: true, canDecide: false, owner: { id: 'u-asha', name: 'Asha' } } }) });
+  });
+  const newQuote = async page => { store = null; await companyRoutes(page); await page.getByRole('button', { name: 'New quotation' }).first().click(); await page.getByLabel('Select client').selectOption(lead.id); await page.getByTestId('service-card').first().waitFor(); };
+  const only = async (page, name) => await page.getByRole('button', { name, exact: true }).count() === 1;
+  const total = page => page.getByTestId('cart-total').innerText();
+  store = null;
+  ({ page, errors } = await open('member', 1440));
+  await newQuote(page);
+  await shot(page, 'desktop-empty');
+  check(/Your cart is empty/.test(await page.locator('#quotation-cart').innerText()), 'the empty cart says what to do');
+  const heights = await page.getByTestId('service-card').evaluateAll(els => els.map(e => e.getBoundingClientRect().height));
+  // one row of plans; a second row (long plan names, a wider fallback font) is still far below the old cards, which stacked every plan (about 250 px)
+  check(Math.max(...heights) <= 190, 'the cards are compact', heights);
+  for (const n of ['Save Draft', 'Preview', 'Review Proposal', 'Generate PDF']) check(await only(page, n), `${n} is on the page once`);
+  check(await page.getByRole('group', { name: 'Quotation actions' }).getByRole('button').count() === 4, 'the four actions are together in the cart');
+  await page.getByRole('button', { name: /Add WhatsApp API Panel Monthly to cart/ }).click();
+  await page.getByRole('button', { name: /Add CRM Integration Monthly to cart/ }).click();
+  check(await total(page) === '₹7,000' && /2 items/.test(await page.locator('#quotation-cart').innerText()), 'two services: 2 items, total ₹7,000', await page.locator('#quotation-cart').innerText());
+  check(await page.locator('#quotation-cart').getByLabel('Selling price (₹)').count() === 0, 'the selling price is still editable by the Business Associate only');
+  await page.getByRole('button', { name: 'Save Draft' }).click();
+  await page.getByText('Draft saved.').waitFor();
+  await page.getByRole('button', { name: 'Increase quantity of WhatsApp API Panel' }).click();
+  check(await total(page) === '₹9,000', 'the total of a saved draft follows a change at once, before saving again');
+  await page.getByLabel('Discount percent on CRM Integration').fill('10');
+  check(await total(page) === '₹8,500', 'and a discount');
+  await page.getByRole('button', { name: 'Remove CRM Integration' }).click();
+  check(await total(page) === '₹4,000', 'and a removed line');
+  await page.waitForTimeout(350);
+  check(await page.locator('#quotation-cart li').count() === 1, 'the removed line is gone once it has closed');
+  await page.getByRole('button', { name: /Add CRM Integration Monthly to cart/ }).click();
+  await page.waitForTimeout(350);
+  await page.getByTestId('service-card').last().scrollIntoViewIfNeeded();
+  await shot(page, 'desktop-cart');
+  const inView = await page.locator('#quotation-cart').evaluate(e => { const b = e.getBoundingClientRect(); return b.top >= 0 && b.bottom <= window.innerHeight; });
+  check(inView, 'the cart and its actions stay in view while the catalogue scrolls');
+  await page.getByRole('button', { name: 'Review Proposal' }).click();
+  await page.locator('#quotation-preview').waitFor();
+  check((await page.locator('#quotation-preview').innerText()).includes('₹9,000'), 'Review Proposal opens the preview with the same total');
+  await page.getByRole('button', { name: 'Hide preview' }).click();
+  await page.getByLabel('Search services').fill('zzz');
+  await page.getByText(/No service matches/).waitFor();
+  await page.getByRole('button', { name: 'Show all services' }).click();
+  await page.getByRole('button', { name: /^Channel/ }).click();
+  check(await page.getByTestId('service-card').count() === 4, 'a category shows its services only');
+  await page.evaluate(() => { document.documentElement.setAttribute('data-theme', 'dark'); document.documentElement.classList.add('dark'); });
+  await page.waitForTimeout(300);
+  await shot(page, 'desktop-dark');
+  check(await noSideways(page) && errors.length === 0, 'no sideways scroll and no page errors (desktop)', errors);
+  await page.close();
+
+  // tablet and phones: the sheet, its bar above the tab bar, nothing covered
+  for (const width of [768, 390, 320]) {
+    ({ page, errors } = await open('member', width));
+    await page.evaluate(() => { document.documentElement.style.setProperty('--tabbar-h', '64px'); document.body.style.paddingBottom = '64px'; });
+    await newQuote(page);
+    check(await page.locator('#quotation-cart').count() === 0 && await page.getByRole('button', { name: 'Save Draft' }).count() === 0, `${width}px: the cart is closed at first`);
+    const cols = await page.getByTestId('service-card').evaluateAll(els => new Set(els.map(e => Math.round(e.getBoundingClientRect().left))).size);
+    check(width === 768 ? cols >= 2 : cols === 1, `${width}px: ${width === 768 ? 'two or more columns' : 'one column'}`, cols);
+    await page.getByRole('button', { name: /Add WhatsApp API Panel Monthly to cart/ }).click();
+    await page.waitForTimeout(300);
+    await shot(page, `w${width}-catalogue`);
+    const small = await page.locator('main button:visible, #root button:visible').evaluateAll(els => els.filter(e => e.closest('[data-testid=service-card],[data-testid=cart-bar]') && e.getBoundingClientRect().height < 40).map(e => e.textContent));
+    check(small.length === 0, `${width}px: the controls are large enough to touch`, small);
+    const bar = await page.getByTestId('cart-bar').evaluate(e => { const b = e.getBoundingClientRect(); return { bottom: b.bottom, h: window.innerHeight }; });
+    check(bar.bottom <= bar.h - 63, `${width}px: the total bar sits above the tab bar`, bar);
+    check(await page.getByTestId('cart-bar').locator('.truncate').evaluateAll(els => els.every(e => e.scrollWidth <= e.clientWidth)), `${width}px: the total is not cut off`);
+    // the bar is in the page's flow: at the end of the page it is below the last section, not over it
+    const clear = await page.evaluate(() => { window.scrollTo(0, document.body.scrollHeight); const b = document.querySelector('[data-testid=cart-bar]'); return b.getBoundingClientRect().top >= b.previousElementSibling.getBoundingClientRect().bottom - 1; });
+    check(clear, `${width}px: the bar covers nothing at the end of the page`);
+    await page.getByRole('button', { name: /^Open cart, 1 item, total ₹2,000/ }).click();
+    await page.waitForTimeout(350);
+    await shot(page, `w${width}-sheet`);
+    check(await page.getByRole('dialog', { name: 'Your cart' }).getByRole('button', { name: 'Save Draft' }).isVisible() && await noSideways(page), `${width}px: the sheet holds the cart and the actions, with no sideways scroll`);
+    await page.keyboard.press('Escape');
+    check(await page.getByRole('dialog').count() === 0, `${width}px: Escape closes the sheet`);
+    check(await noSideways(page) && errors.length === 0, `${width}px: no sideways scroll, no page errors`, errors);
+    await page.close();
+  }
+
+  // the Business Associate's cart with its selling prices, on a desktop and in the sheet
+  for (const width of [1280, 390]) {
+    ({ page, errors } = await open('ba', width));
+    await page.getByRole('button', { name: /New quotation/i }).first().click();
+    await page.getByRole('button', { name: /Add WhatsApp API Panel Monthly to cart/ }).click();
+    if (width === 390) await page.getByRole('button', { name: 'Review cart' }).click();
+    await page.getByLabel('Selling price (₹)').fill('2500');
+    await page.waitForTimeout(350);
+    await shot(page, `ba-${width}`);
+    check(await total(page) === '₹2,500' && await only(page, 'Save Draft') && await only(page, 'Finalise Quotation') && await noSideways(page), `BA ${width}px: selling price, one Save Draft and one Finalise Quotation`);
+    check(errors.length === 0, `BA ${width}px: no page errors`, errors);
+    await page.close();
+  }
 } finally {
   await browser.close();
   srv.close();

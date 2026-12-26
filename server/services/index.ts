@@ -53,6 +53,8 @@ import { SalesMotivationService } from './SalesMotivationService.js';
 import { SalesMotivationRepository } from '../repositories/SalesMotivationRepository.js';
 import { SalesMotivationAdminService } from './SalesMotivationAdminService.js';
 import { SalesMotivationAdminRepository } from '../repositories/SalesMotivationAdminRepository.js';
+import { SalesPerformanceService } from './SalesPerformanceService.js';
+import { SalesPerformanceRepository } from '../repositories/SalesPerformanceRepository.js';
 import { WorkflowService } from './WorkflowService.js';
 import { WelcomeEmailRepository } from '../repositories/WelcomeEmailRepository.js';
 import { WelcomeEmailService } from './WelcomeEmailService.js';
@@ -188,6 +190,7 @@ export function createServices(db: SupabaseClient) {
     pipeline: new PipelineService(new PipelineRepository(db), new StorageRepository()),
     salesMotivation: new SalesMotivationService(new SalesMotivationRepository(db)),
     salesMotivationAdmin: new SalesMotivationAdminService(new SalesMotivationAdminRepository(db)),
+    salesPerformance: new SalesPerformanceService(new SalesPerformanceRepository(db)),
     automations: new AutomationService(new PipelineRepository(db)),
     workflow: new WorkflowService(new WorkflowRepository(db)),
     finance: new AccountsFinanceService(new AccountsFinanceRepository(db)),

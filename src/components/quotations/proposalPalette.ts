@@ -19,30 +19,36 @@ export interface Dress extends ProposalTheme {
 
 type Look = Pick<Dress, 'primary' | 'accent' | 'background' | 'surface' | 'text' | 'muted' | 'deep' | 'glow' | 'tints' | 'btn'>;
 export const PALETTES: Record<string, Look> = {
-  // molten gold on black lacquer
-  jewellery: { primary: '#2A1C0B', accent: '#D2A03A', background: '#FCF8EE', surface: '#FFFDF7', text: '#1F160B', muted: '#5E5140', deep: ['#080502', '#3A2208', '#D9A441'], glow: '#FFE9AE', tints: ['#FFEBB8', '#FFF1D2', '#FBE3CB'], btn: ['#2A1C0B', '#7A5310'] },
-  // ink, violet silk and a white spotlight
-  fashion: { primary: '#1D1428', accent: '#A583E0', background: '#F9F7FC', surface: '#FFFFFF', text: '#17111F', muted: '#595264', deep: ['#07050B', '#2C1D45', '#A98BE6'], glow: '#F1E6FF', tints: ['#E6DAFA', '#F6E3F0', '#E3E4F8'], btn: ['#1D1428', '#5B3A9A'] },
-  // embers, saffron and candlelight
-  restaurant: { primary: '#7C2710', accent: '#EE8C2B', background: '#FEF7EC', surface: '#FFFDF8', text: '#2B140A', muted: '#694E3F', deep: ['#1D0803', '#7A2410', '#F0862A'], glow: '#FFD591', tints: ['#FFE0B0', '#FBD9C4', '#F6EAC2'], btn: ['#7C2710', '#B5410F'] },
+  // pearl white, champagne and rose gold
+  jewellery: { primary: '#4A3027', accent: '#C9977E', background: '#FCF9F6', surface: '#FFFEFC', text: '#2A1C17', muted: '#665349', deep: ['#2B1A15', '#6E4738', '#E2BBA4'], glow: '#FFEFE2', tints: ['#F6E9DF', '#FBF3EA', '#F5E6E0'], btn: ['#4A3027', '#94614C'] },
+  // monochrome and beige, with a burgundy lining
+  fashion: { primary: '#1C1919', accent: '#7E2438', background: '#F9F7F3', surface: '#FFFFFF', text: '#1A1717', muted: '#5C5552', deep: ['#0B0909', '#43141F', '#B9987F'], glow: '#F1E2D2', tints: ['#EFE6DA', '#F3E4E4', '#ECEAE6'], btn: ['#1C1919', '#6B1D2F'] },
+  // charcoal, olive green and terracotta
+  restaurant: { primary: '#33371F', accent: '#C2603A', background: '#FBF8F1', surface: '#FFFEFA', text: '#22231A', muted: '#5C5B4B', deep: ['#141311', '#3B4022', '#B9683F'], glow: '#FFE1BE', tints: ['#EEF0DC', '#F8E6D8', '#F3EEDF'], btn: ['#2E2C27', '#5A6330'] },
+  // espresso brown, charcoal and cream
+  cafe: { primary: '#432718', accent: '#B88350', background: '#FBF7F0', surface: '#FFFDF9', text: '#2A1A11', muted: '#655142', deep: ['#15110F', '#432A1B', '#BE8E5E'], glow: '#FBE7CB', tints: ['#F4E8D8', '#F8F0E3', '#EFE4D6'], btn: ['#432718', '#7C4A2A'] },
   // raspberry, peach icing and vanilla
   bakery: { primary: '#9A2C5B', accent: '#FF9E80', background: '#FFF6F3', surface: '#FFFFFF', text: '#3A1628', muted: '#725160', deep: ['#5E1438', '#B8446F', '#FFB59E'], glow: '#FFF0D6', tints: ['#FFD9E3', '#FFE6CF', '#E9E0FB'], btn: ['#9A2C5B', '#BF3A67'] },
-  // rose-gold silk
-  salon: { primary: '#74304A', accent: '#E3A08D', background: '#FDF5F1', surface: '#FFFDFB', text: '#2E1420', muted: '#6B505A', deep: ['#2B0C1A', '#8A3F58', '#F0B5A0'], glow: '#FFE3D3', tints: ['#FADBD6', '#FBE7D8', '#F1DCE8'], btn: ['#74304A', '#A5495F'] },
-  // dusk glass and brass
-  realestate: { primary: '#16263A', accent: '#C9974A', background: '#F8F6F0', surface: '#FFFEFB', text: '#141C26', muted: '#525A64', deep: ['#060C14', '#1C3350', '#D7A65A'], glow: '#FFE2AE', tints: ['#EFE1C4', '#DCE6F1', '#F3EADA'], btn: ['#16263A', '#2F5379'] },
-  // deep sea to clear water
-  healthcare: { primary: '#04586A', accent: '#35BFC0', background: '#F3FBFC', surface: '#FFFFFF', text: '#0A2A35', muted: '#476470', deep: ['#02303D', '#07748A', '#5FE0D2'], glow: '#D9FFF6', tints: ['#CDF1F0', '#D6E9FB', '#DDF6E8'], btn: ['#04586A', '#08727C'] },
-  // indigo night, violet and sunrise amber
-  education: { primary: '#232A86', accent: '#F5A524', background: '#F6F7FF', surface: '#FFFFFF', text: '#131A45', muted: '#4F5880', deep: ['#0B0E3C', '#3240C4', '#9A6BFF'], glow: '#FFD98A', tints: ['#DCE1FF', '#EADFFF', '#FFEFCB'], btn: ['#232A86', '#5B3FD0'] },
-  // plum, magenta and coral
-  retail: { primary: '#6A1550', accent: '#FF6B6B', background: '#FFF7F7', surface: '#FFFFFF', text: '#2B0C22', muted: '#6B4C60', deep: ['#22061D', '#8C1B62', '#FF7A5C'], glow: '#FFD9A8', tints: ['#FFDCE0', '#FFE8CC', '#F3DCF7'], btn: ['#6A1550', '#C02A5E'] },
-  // midnight, ultraviolet and cyan film
-  technology: { primary: '#171A5E', accent: '#7A5CFF', background: '#F5F6FF', surface: '#FFFFFF', text: '#0E1238', muted: '#50567A', deep: ['#04051A', '#1D1F7A', '#7A3BFF'], glow: '#5CEBFF', tints: ['#DFDBFF', '#D2F2FF', '#F3DDFF'], btn: ['#171A5E', '#5B34D6'] },
+  // soft rose, lavender and pearl
+  salon: { primary: '#653A5C', accent: '#C78BAE', background: '#FCF9FB', surface: '#FFFFFF', text: '#2C1B2A', muted: '#66546A', deep: ['#22122A', '#6E4A7E', '#E3AFC8'], glow: '#FBEAF4', tints: ['#F7E1EA', '#EBE3F7', '#F6F0F4'], btn: ['#653A5C', '#8B5589'] },
+  // midnight glass and champagne
+  realestate: { primary: '#14233F', accent: '#C2A067', background: '#F8F7F2', surface: '#FFFEFB', text: '#131B2A', muted: '#525B69', deep: ['#050A14', '#1A3055', '#CDAE78'], glow: '#F9E8C6', tints: ['#EFE6D2', '#DEE6F1', '#F2EDE0'], btn: ['#14233F', '#33507F'] },
+  // soft teal, white and sage
+  healthcare: { primary: '#17545A', accent: '#6FA893', background: '#F6FBFA', surface: '#FFFFFF', text: '#12302F', muted: '#4A635F', deep: ['#08292E', '#26696D', '#9CCDB6'], glow: '#E9FBF1', tints: ['#DDF0EE', '#E4F1E4', '#E9F5F6'], btn: ['#17545A', '#2F7470'] },
+  // chalkboard green, white and muted gold
+  education: { primary: '#16493B', accent: '#C6A250', background: '#F9FAF5', surface: '#FFFFFF', text: '#14302A', muted: '#4D6059', deep: ['#0A2E26', '#155141', '#7DB79F'], glow: '#F7EBC6', tints: ['#E0EFE7', '#F6EFD9', '#EAF2EC'], btn: ['#16493B', '#2B7159'] },
+  // pastel blue, ivory and a muted yellow
+  retail: { primary: '#23455F', accent: '#E0B24A', background: '#FBFAF4', surface: '#FFFFFF', text: '#1B2F3E', muted: '#50636F', deep: ['#173247', '#3B6E92', '#A8CEE5'], glow: '#FFEFC0', tints: ['#DEECF5', '#FAF1D8', '#EDF3F6'], btn: ['#23455F', '#3C6F93'] },
+  // deep indigo, silver and electric blue
+  technology: { primary: '#1C2060', accent: '#2F7BFF', background: '#F6F8FC', surface: '#FFFFFF', text: '#10142F', muted: '#505872', deep: ['#05071C', '#20287F', '#3E82FF'], glow: '#DCE8FF', tints: ['#DDE7FB', '#E6EAF1', '#E2E1F8'], btn: ['#1C2060', '#2456C8'] },
   // brushed steel under a sodium lamp
   manufacturing: { primary: '#1F2D3B', accent: '#EE8A1D', background: '#F4F6F8', surface: '#FFFFFF', text: '#161E27', muted: '#4C5865', deep: ['#0A0F15', '#33475A', '#9FB2C4'], glow: '#FFC67A', tints: ['#DCE4EC', '#FBE5CB', '#E4E8EE'], btn: ['#1F2D3B', '#46607A'] },
-  // heat
-  fitness: { primary: '#9B1016', accent: '#FF7A1A', background: '#FDF8F6', surface: '#FFFFFF', text: '#1F0D0D', muted: '#634C4A', deep: ['#170304', '#97101A', '#FF6A1E'], glow: '#FFD08A', tints: ['#FFDDD2', '#FFE9C9', '#F6DCDC'], btn: ['#9B1016', '#C9300F'] },
+  // graphite, black and electric cyan
+  fitness: { primary: '#15191C', accent: '#10B4D4', background: '#F6F8F9', surface: '#FFFFFF', text: '#14191C', muted: '#4D585E', deep: ['#08090A', '#1C2C33', '#22C3E4'], glow: '#CDF5FF', tints: ['#DBF1F6', '#E9EDEF', '#E2F0F4'], btn: ['#15191C', '#0B6A80'] },
+  // graphite bodywork, silver light and a dark blue
+  automobile: { primary: '#1B2838', accent: '#7D92AD', background: '#F6F7F9', surface: '#FFFFFF', text: '#151B23', muted: '#4F5966', deep: ['#08090C', '#27323F', '#A8B8CA'], glow: '#EEF4FB', tints: ['#E1E7EE', '#E9EBEE', '#DDE5F1'], btn: ['#1B2430', '#2C4D80'] },
+  // forest green, champagne and ivory
+  hospitality: { primary: '#1D3B2E', accent: '#BE9F63', background: '#FAF9F1', surface: '#FFFFFB', text: '#17261E', muted: '#51604F', deep: ['#06130C', '#1D4632', '#CBAE72'], glow: '#F8EBCB', tints: ['#E4EDDF', '#F3EAD2', '#EAF0E6'], btn: ['#1D3B2E', '#3C6A4E'] },
   // night blue and bronze light
   general: { primary: '#1E2A55', accent: '#C6994F', background: '#F8F7F3', surface: '#FFFFFF', text: '#171B28', muted: '#525A6A', deep: ['#080D20', '#2A3D80', '#C99A55'], glow: '#FFE4B5', tints: ['#E3E6F6', '#F3E6CD', '#E6EDF2'], btn: ['#1E2A55', '#3D559F'] }
 };
@@ -50,6 +56,30 @@ export const PALETTES: Record<string, Look> = {
 const rgb = (h: string) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 /** Two #rrggbb colours mixed (k = 0 gives the first). */
 export const mix = (a: string, b: string, k: number) => { const [x, y] = [rgb(a), rgb(b)]; return `#${x.map((v, i) => Math.round(v + (y[i] - v) * k).toString(16).padStart(2, '0')).join('')}`; };
+
+/**
+ * Three industries the server has no preset for (it sends a motor dealer the neutral look, a hotel and a cafe the restaurant's, a "coffee shop"
+ * the shop's, and "Hospitality" the hospital's): the page recognises them from the category and gives them their own dress. A category that
+ * names food keeps the restaurant look ("Hotel & Restaurant" is an eatery). A cafe is one by its category; when that names both, or only an
+ * eatery, by its name; otherwise it stays a restaurant.
+ */
+const MOTOR = /\b(auto(mobiles?|motive|s)?|cars?|bikes?|motors?|motorcycles?|vehicles?|garage|tyres?|two.?wheelers?)\b/i;
+const STAY = /\b(hotels?|resorts?|homestays?|lodges?|guest ?house|hospitality|villas?|banquets?)\b/i;
+const CAFE = /\b(caf[eé]s?|coffee|espresso|chai|tea ?(house|room|shop|stall|bar)s?)(?![a-z])/i;
+const CYBER = /\b(cyber|internet|net) ?caf/i;
+const EATERY = /restaurant|dhaba|cater|kitchen|dining|diner|hotel/i;
+export function pageTheme(t: ProposalTheme, business: { category?: string | null; name?: string | null } | null | undefined): ProposalTheme {
+  const category = business?.category?.trim() ?? '';
+  if (t.preset === 'healthcare' && /hospitality/i.test(category) && !/hospital(?!ity)|clinic|health|medical/i.test(category)) return { ...t, preset: 'hospitality', font: 'serif' };
+  const name = business?.name ?? '';
+  const cafe = CYBER.test(`${category} ${name}`) ? false : CAFE.test(category) ? !EATERY.test(category) || (CAFE.test(name) && !EATERY.test(name)) : t.preset === 'restaurant' && CAFE.test(name) && !EATERY.test(name);
+  if (cafe && ['restaurant', 'retail', 'general'].includes(t.preset)) return { ...t, preset: 'cafe', font: 'serif' };
+  if (t.preset !== 'general' && t.preset !== 'restaurant') return t;
+  const text = category && t.preset === 'restaurant' ? category : `${category} ${business?.name ?? ''}`;
+  if (t.preset === 'general' && MOTOR.test(text)) return { ...t, preset: 'automobile', font: 'sans' };
+  if (STAY.test(text) && !/restaurant|caf[eé]|food|sweet|dhaba|cater|kitchen/i.test(text)) return { ...t, preset: 'hospitality', font: 'serif' };
+  return t;
+}
 
 /** The full palette of a theme: the industry's own, or one derived from the tokens it came with. */
 export function dress(t: ProposalTheme): Dress {

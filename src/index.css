@@ -469,3 +469,17 @@ html:is(.nav-light, :not([data-theme])) .app-nav .shadow-\[0_0_0_1px_rgba\(255\2
 .acc-modal-backdrop { animation: accModalBackdrop 160ms ease-out both; }
 .acc-modal-panel { animation: accModalPanel 200ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 @media (prefers-reduced-motion: reduce) { .acc-modal-backdrop, .acc-modal-panel { animation: none; } }
+
+/* The quotation cart (src/components/quotations/CatalogCart.tsx): an added line opens, a removed one closes, the total answers a change */
+.cart-line-in, .cart-line-out { display: grid; }
+.cart-line-in > div, .cart-line-out > div { min-height: 0; overflow: hidden; }
+@keyframes cartLineIn { from { grid-template-rows: 0fr; opacity: 0; } to { grid-template-rows: 1fr; opacity: 1; } }
+@keyframes cartLineOut { from { grid-template-rows: 1fr; opacity: 1; } to { grid-template-rows: 0fr; opacity: 0; } }
+@keyframes cartTotalChanged { from { color: rgb(var(--c-blue-600)); transform: scale(1.06); } to { transform: none; } }
+@keyframes cartSheetUp { from { transform: translateY(100%); } to { transform: none; } }
+.cart-line-in { grid-template-rows: 1fr; animation: cartLineIn 240ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.cart-line-out { grid-template-rows: 0fr; animation: cartLineOut 200ms ease-in both; }
+.cart-total-changed { transform-origin: right center; animation: cartTotalChanged 260ms ease-out; }
+.cart-sheet { animation: cartSheetUp 240ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.cart-sheet-back { animation: accModalBackdrop 160ms ease-out both; }
+@media (prefers-reduced-motion: reduce) { .cart-line-in, .cart-line-out, .cart-total-changed, .cart-sheet, .cart-sheet-back { animation: none; } }

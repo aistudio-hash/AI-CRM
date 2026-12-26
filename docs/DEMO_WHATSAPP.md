@@ -115,6 +115,11 @@ not Wabastore's own webhook is used for demos any more, set or not; the onboardi
 * **Answer:** only a message id is ACCEPTED, because this API also answers HTTP 200 with an error. Too many requests, 5xx or no connection is
   tried again; anything else is FAILED with WhatsApp's reason. A request that times out (15 s) is FAILED ("may have been sent") and never
   repeated: the API has no idempotency key. "Accepted" is not "delivered".
+* **The address must be the provider's direct one (25 Dec 2026):** `https://crmdirectapi.1automations.com/api/meta_v2/v19.0`. The other address
+  (`crmapi.../api/meta/v19.0`) puts the message in the provider's queue and answers HTTP 200 with a queue number and **no message id**, so the CRM
+  recorded every message as FAILED ("no message id in the answer") and never repeated it. Seen on the live CRM on 24 Dec 2026; the direct address
+  answered with WhatsApp's own error then, and with a message id for an approved template on 25 Dec. The value is in `wrangler.jsonc`, so a
+  change made only in the Cloudflare dashboard is undone by the next deployment.
 * **Safety:** switched on in the settings, the template marked approved, `AUTOMATION_MODE_DEMO_WHATSAPP=live`; `AUTOMATION_TEST_RECIPIENTS`
   limits who receives it, except on the test site.
 

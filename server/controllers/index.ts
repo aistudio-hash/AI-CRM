@@ -783,12 +783,23 @@ export const salesMotivationController = {
   targets: (async ctx => ok(await svc(ctx).salesMotivationAdmin.targets(ctx.req.query))) as Handler,
   setTarget: (async ctx => ok(await svc(ctx).salesMotivationAdmin.setTarget(ctx.req.body))) as Handler,
   endTarget: (async ctx => ok(await svc(ctx).salesMotivationAdmin.endTarget(ctx.req.body))) as Handler,
+  demoTargets: (async ctx => ok(await svc(ctx).salesMotivationAdmin.demoTargets())) as Handler,
+  setDemoTarget: (async ctx => ok(await svc(ctx).salesMotivationAdmin.setDemoTarget(ctx.req.body))) as Handler,
+  endDemoTarget: (async ctx => ok(await svc(ctx).salesMotivationAdmin.endDemoTarget(ctx.params.id))) as Handler,
   rules: (async ctx => ok(await svc(ctx).salesMotivationAdmin.rules())) as Handler,
   setRule: (async ctx => ok(await svc(ctx).salesMotivationAdmin.setRule(ctx.params.code, ctx.req.body))) as Handler,
   leaderboard: (async ctx => ok(await svc(ctx).salesMotivationAdmin.leaderboard(ctx.req.query))) as Handler,
   overview: (async ctx => ok(await svc(ctx).salesMotivationAdmin.overview(ctx.req.query))) as Handler,
   personPoints: (async ctx => ok(await svc(ctx).salesMotivationAdmin.personPoints(ctx.params.id, ctx.req.query))) as Handler,
   deliveries: (async ctx => ok(await svc(ctx).salesMotivationAdmin.deliveries(ctx.req.query))) as Handler
+};
+
+// Sales performance evaluation stage 3: the Managing Director's settings (the database refuses anybody else)
+export const salesPerformanceController = {
+  settings: (async ctx => ok(await svc(ctx).salesPerformance.settings(ctx.req.query))) as Handler,
+  setPolicy: (async ctx => ok(await svc(ctx).salesPerformance.setPolicy(ctx.req.body))) as Handler,
+  setTarget: (async ctx => ok(await svc(ctx).salesPerformance.setTarget(ctx.req.body))) as Handler,
+  endTarget: (async ctx => ok(await svc(ctx).salesPerformance.endTarget(ctx.params.id))) as Handler
 };
 
 export const pipelineController = {
@@ -1306,6 +1317,12 @@ export const demoPipelineController = {
 
 /** Standard quotations of every sales role (Team Member, Team Lead, Department Head, Business Associate, CEO, MD). */
 export const quotationController = {
+  workflow: (async ctx => ok(await svc(ctx).quotations.workflow())) as Handler,
+  client: (async ctx => ok(await svc(ctx).quotations.client(ctx.params.id))) as Handler,
+  research: (async ctx => ok(await svc(ctx).quotations.research(ctx.params.id))) as Handler,
+  requestResearch: (async ctx => ok(await svc(ctx).quotations.requestResearch(ctx.params.id), 201)) as Handler,
+  cancelResearch: (async ctx => ok(await svc(ctx).quotations.cancelResearch(ctx.params.id))) as Handler,
+  saveInsights: (async ctx => ok(await svc(ctx).quotations.saveInsights(ctx.params.id, ctx.req.body))) as Handler,
   list: (async ctx => ok(await svc(ctx).quotations.list(ctx.req.query))) as Handler,
   get: (async ctx => ok(await svc(ctx).quotations.get(ctx.params.id))) as Handler,
   create: (async ctx => ok(await svc(ctx).quotations.create(ctx.req.body), 201)) as Handler,
@@ -1622,6 +1639,8 @@ export const aiStudioController = {
   hrAccess: (async ctx => ok(await svc(ctx).aiStudio.hrAccess())) as Handler,
   setHrViewer: (async ctx => ok(await svc(ctx).aiStudio.setHrViewer(ctx.req.body))) as Handler,
   hrPerformance: (async ctx => ok(await svc(ctx).aiStudio.hrPerformance(ctx.req.query))) as Handler,
+  addHrReview: (async ctx => ok(await svc(ctx).aiStudio.addHrReview(ctx.params.id, ctx.req.body), 201)) as Handler,
+  hrAssign: (async ctx => ok(await svc(ctx).aiStudio.hrAssign(ctx.req.body), 201)) as Handler,
   weeklyWeek: (async ctx => ok(await svc(ctx).aiStudio.weeklyWeek(ctx.req.query))) as Handler,
   weeklySave: (async ctx => ok(await svc(ctx).aiStudio.weeklySave(ctx.req.body))) as Handler,
   weeklyList: (async ctx => ok(await svc(ctx).aiStudio.weeklyList(ctx.req.query))) as Handler,

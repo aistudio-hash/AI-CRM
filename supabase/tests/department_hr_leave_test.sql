@@ -1,5 +1,5 @@
 -- =============================================================================
--- Leave: a department's own HR (HR (Digitree)) decides the HR step for that department only (migration 20270616000100).
+-- Leave: a department's own HR (HR (Digitree)) decides the HR step for that department only (migration 20270623000100).
 -- Runs after rls_test.sql. Own departments: dhl-a (with its HR team and an HR person) and dhl-b (another department, with its own HR person).
 -- =============================================================================
 \set ON_ERROR_STOP 1
@@ -16,8 +16,8 @@ reset role;
 :fn
 \set fn `sed -n '/^create or replace function private\.tg_profiles_default_dashboard(/,/^end \$\$;/p' supabase/migrations/20270223000100_department_hr_and_confirmation_email.sql`
 :fn
-\i supabase/migrations/20270616000100_department_hr_leave.sql
-\i supabase/migrations/20270616000100_department_hr_leave.sql
+\i supabase/migrations/20270623000100_department_hr_leave.sql
+\i supabase/migrations/20270623000100_department_hr_leave.sql
 select set_config('request.jwt.claims', '', false);
 update public.leave_settings set workflow = 'MULTI_LEVEL';
 insert into departments (slug, name) values ('dhl-a', 'DHL A'), ('dhl-b', 'DHL B');

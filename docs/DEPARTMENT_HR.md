@@ -43,7 +43,7 @@ Moving a Department HR member to another department is Super Admin only (their d
 Not in this first version (they stay closed in the database rather than open company-wide): editing HR records, attendance
 registers, documents and reviews for Digitree. Each can be opened later by filtering that function by `private.department_hr_scope()` the same way.
 
-## Leave approvals (migration `20270616000100_department_hr_leave.sql`)
+## Leave approvals (migration `20270623000100_department_hr_leave.sql`)
 
 The person decides the **HR step** of leave requests from the **Team Leads and Team Members of their own department**: *Leave* at the top of the
 dashboard > *To review* (approve, reject or send back). They are notified when a request reaches the HR step.

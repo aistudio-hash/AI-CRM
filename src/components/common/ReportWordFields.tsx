@@ -46,7 +46,9 @@ export const ReportWordFields: React.FC<{
   /** The section heading and the line under it (the forms that have their own heading leave them out). */
   heading?: string;
   description?: React.ReactNode;
-}> = ({ idPrefix, values, onChange, errors = {}, disabled, inputClassName, showMinimum = false, heading, description }) => {
+  /** Only these fields (AI Studio's simple report asks Work Completed and Work Pending). */
+  only?: DailyReportFieldKey[];
+}> = ({ idPrefix, values, onChange, errors = {}, disabled, inputClassName, showMinimum = false, heading, description, only }) => {
   const [left, setLeft] = useState<Partial<Record<DailyReportFieldKey, boolean>>>({});
   // a field emptied by the form (after a successful submission) starts again without its "at least 10 words" message
   const emptyKeys = DAILY_REPORT_FIELDS.filter(f => !values[f.key].trim()).map(f => f.key).join();
@@ -62,7 +64,7 @@ export const ReportWordFields: React.FC<{
         </header>
       ) : null}
       <div className="grid gap-x-4 gap-y-3 md:grid-cols-2">
-        {DAILY_REPORT_FIELDS.map(f => {
+        {DAILY_REPORT_FIELDS.filter(f => !only || only.includes(f.key)).map(f => {
           const ui = UI[f.key];
           const n = countWords(values[f.key]);
           const over = n > f.maxWords;
@@ -73,7 +75,7 @@ export const ReportWordFields: React.FC<{
             : errors[f.key] || '';
           const invalid = over || short || !!errors[f.key];
           return (
-            <div key={f.key} className={ui.wide ? 'md:col-span-2' : ''}>
+            <div key={f.key} className={ui.wide || only ? 'md:col-span-2' : ''}>
               <div className="mb-1 flex items-baseline justify-between gap-2">
                 <label htmlFor={id} className="text-xs font-semibold text-slate-700">
                   {f.label}{f.minWords > 0 ? <span className="text-rose-600" aria-hidden="true"> *</span> : null}

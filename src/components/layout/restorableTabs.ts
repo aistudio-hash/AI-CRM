@@ -80,6 +80,7 @@ const RESTORABLE: Partial<Record<ActiveTab, true>> = {
   hr_raise_issue: true,
   hr_meetings: true,
   hr_reviews: true,
+  hr_ai_studio_reviews: true,
   hr_ai_studio_performance: true,
   hr_department_weekly: true,
   hr_crocodial_activity: true,

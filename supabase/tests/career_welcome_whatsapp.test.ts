@@ -6,7 +6,7 @@
  */
 import {
   CAREER_WELCOME_HR_NAME, CAREER_WELCOME_TAIL, CareerWelcomeApiSender, CareerWelcomeSender, careerWelcomeMode, careerWelcomePayload, careerWelcomeSender, careerWelcomeWebhookUrl,
-  enqueueCareerWelcome, partnerWelcomeQuietly, runCareerWelcomeWhatsApp, type CareerWelcomeJob
+  enqueueCareerWelcome, careersWhatsAppApi, partnerWelcomeQuietly, runCareerWelcomeWhatsApp, type CareerWelcomeJob
 } from '../../server/careers/welcomeWhatsapp.js';
 import { candidateRegisterSchema } from '../../shared/validation.js';
 import { registerCandidate } from '../../server/services/CandidateRegistrationService.js';
@@ -134,6 +134,12 @@ const never = { send: async () => { throw new Error('must not send'); } };
   check(careerWelcomeSender({ ...named, CAREERS_WHATSAPP_WEBHOOK_URL: 'https://hooks.example.test/careers' } as any) instanceof CareerWelcomeSender, 'its own webhook still goes first');
   check(careerWelcomeSender({ ...named, WhatsApp_Access_Token: '', WHATSAPP_WEBHOOK_URL: 'https://hooks.example.test/onboarding', business: 'https://hooks.example.test/demo' } as any) === null,
     'without the API: nothing, never the onboarding, invoice or demo webhook');
+  const own = { ...env, CAREERS_WHATSAPP_PHONE_NUMBER_ID: ' 456 ', CAREERS_WHATSAPP_ACCESS_TOKEN: 'careers-token' };
+  const mine = careersWhatsAppApi(own as any);
+  check(/^https:\/\/[^/]+\/api\/meta_v2\/v19\.0\/456\/messages$/.test(mine?.url ?? '') && mine?.token === 'careers-token', "the careers messages' own number, with its own token", mine);
+  check(careersWhatsAppApi(env as any)?.token === 'test-token' && careersWhatsAppApi({ ...own, CAREERS_WHATSAPP_ACCESS_TOKEN: '' } as any) === null
+    && careersWhatsAppApi({ ...own, CAREERS_WHATSAPP_PHONE_NUMBER_ID: undefined } as any) === null, "without it the demo messages' number; with half of it nothing, never a mix");
+  check(careerWelcomeSender({ ...own, CAREERS_WHATSAPP_ACCESS_TOKEN: '', CAREERS_WELCOME_TEMPLATE: 'x' } as any) === null, 'and then the welcomes wait');
 
   const calls: any[] = [];
   const saved = process.env.AUTOMATION_TEST_RECIPIENTS;

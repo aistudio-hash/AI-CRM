@@ -71,6 +71,7 @@ import {
   meController as me,
   notificationsController as notifications,
   salesMotivationController as salesMotivation,
+  salesPerformanceController as salesPerformance,
   emailController as email,
   organizationController as org,
   pipelineController as pipeline,
@@ -346,12 +347,21 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/sales-motivation/targets', handler: salesMotivation.targets },
   { method: 'POST', path: '/sales-motivation/targets', handler: salesMotivation.setTarget },
   { method: 'POST', path: '/sales-motivation/targets/end', handler: salesMotivation.endTarget },
+  // (20270617000100) demo targets of Business Associates: department head, CEO, HR leadership, Super Admin; a Team Lead reads (the database decides)
+  { method: 'GET', path: '/sales-motivation/demo-targets', handler: salesMotivation.demoTargets },
+  { method: 'POST', path: '/sales-motivation/demo-targets', handler: salesMotivation.setDemoTarget },
+  { method: 'POST', path: '/sales-motivation/demo-targets/:id/end', handler: salesMotivation.endDemoTarget },
   { method: 'GET', path: '/sales-motivation/rules', handler: salesMotivation.rules },
   { method: 'PATCH', path: '/sales-motivation/rules/:code', handler: salesMotivation.setRule },
   { method: 'GET', path: '/sales-motivation/leaderboard', handler: salesMotivation.leaderboard },
   { method: 'GET', path: '/sales-motivation/overview', handler: salesMotivation.overview },
   { method: 'GET', path: '/sales-motivation/employees/:id/points', handler: salesMotivation.personPoints },
   { method: 'GET', path: '/sales-motivation/deliveries', handler: salesMotivation.deliveries },
+  // Sales performance evaluation stage 3: weights, rating limits and targets (Managing Director only, checked by the database)
+  { method: 'GET', path: '/sales-performance/settings', handler: salesPerformance.settings },
+  { method: 'PATCH', path: '/sales-performance/settings', handler: salesPerformance.setPolicy },
+  { method: 'POST', path: '/sales-performance/targets', handler: salesPerformance.setTarget },
+  { method: 'POST', path: '/sales-performance/targets/:id/end', handler: salesPerformance.endTarget },
   // (20270606000100) the reports of the pipeline: conversion, services, packages, follow-ups, lost reasons, sources, Sheets imports
   { method: 'GET', path: '/pipeline/reports/:report', handler: pipeline.salesReport },
   { method: 'POST', path: '/pipeline/customers/:id/pitches', handler: pipeline.addLeadPitch },
@@ -579,6 +589,8 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/ai-studio/hr-performance/access', handler: aiStudio.hrAccess },
   { method: 'POST', path: '/ai-studio/hr-performance/viewers', handler: aiStudio.setHrViewer, options: S },
   { method: 'GET', path: '/ai-studio/hr-performance', handler: aiStudio.hrPerformance },
+  { method: 'POST', path: '/ai-studio/hr-performance/reports/:id/reviews', handler: aiStudio.addHrReview, options: S },
+  { method: 'POST', path: '/ai-studio/hr-performance/tasks', handler: aiStudio.hrAssign, options: S },
   // the AI Studio weekly report: Team Lead -> the Super Admin (20270308000100)
   { method: 'GET', path: '/ai-studio/weekly-reports/week', handler: aiStudio.weeklyWeek },
   { method: 'POST', path: '/ai-studio/weekly-reports', handler: aiStudio.weeklySave, options: S },
@@ -1401,6 +1413,13 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/quotations/:id/send', handler: quotes.send, options: S },
   { method: 'POST', path: '/quotations/:id/outcome', handler: quotes.outcome },
   { method: 'GET', path: '/quotations/:id/file', handler: quotes.file },
+  // the client of a quotation: details and its one saved business research (20270616000100)
+  { method: 'GET', path: '/quotation-clients/workflow', handler: quotes.workflow },
+  { method: 'GET', path: '/quotation-clients/:id', handler: quotes.client },
+  { method: 'GET', path: '/quotation-clients/:id/research', handler: quotes.research },
+  { method: 'POST', path: '/quotation-clients/:id/research', handler: quotes.requestResearch, options: S },
+  { method: 'DELETE', path: '/quotation-clients/:id/research', handler: quotes.cancelResearch },
+  { method: 'PATCH', path: '/quotation-clients/:id/research-insights', handler: quotes.saveInsights },
   // Inventory cart catalogue and web proposals (20270520000100)
   { method: 'GET', path: '/catalog/packages', handler: proposals.catalog },
   { method: 'POST', path: '/catalog/packages/import', handler: proposals.importCatalog },

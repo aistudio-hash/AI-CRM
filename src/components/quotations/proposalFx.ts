@@ -77,6 +77,11 @@ const SHAPES: Record<string, (c: Ctx, s: number, col: string) => void> = {
     for (let i = 0; i < 10; i++) { const r = i % 2 ? s * 0.22 : s * 0.5; const a = -Math.PI / 2 + (i * Math.PI) / 5; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
     c.closePath(); c.fillStyle = col; c.fill();
   },
+  // a roasted bean: an oval with its crease
+  bean: (c, s, col) => {
+    c.beginPath(); c.ellipse(0, 0, s * 0.5, s * 0.34, 0, 0, TAU); c.fillStyle = col; c.fill();
+    c.beginPath(); c.moveTo(-s * 0.46, 0); c.bezierCurveTo(-s * 0.15, -s * 0.16, s * 0.15, s * 0.16, s * 0.46, 0); c.strokeStyle = 'rgba(20,10,5,.6)'; c.lineWidth = s * 0.06; c.stroke();
+  },
   leaf: (c, s, col) => {
     c.beginPath(); c.moveTo(0, -s * 0.6); c.bezierCurveTo(s * 0.55, -s * 0.3, s * 0.45, s * 0.4, 0, s * 0.6); c.bezierCurveTo(-s * 0.45, s * 0.4, -s * 0.55, -s * 0.3, 0, -s * 0.6);
     c.fillStyle = col; c.fill();
@@ -447,6 +452,7 @@ const gears = (col: string): LayerFactory => (w, h) => {
 interface SceneSpec { back?: LayerFactory[]; f: Floater[]; front?: LayerFactory[] }
 /** What floats over the painted material (the material itself carries the light, so there is less of it than in the drawn scenes below). */
 const OVER: Record<string, (o: FxOptions) => SceneSpec> = {
+  cafe: o => ({ f: [{ shape: 'bean', n: 8, s: [16, 34], aside: true, al: [0.75, 1], col: ['#7A4526', '#94582F', '#5F331B'], vy: [-9, -3], vx: [-4, 4], spin: 0.4, sway: 9, z: [0.4, 1] }, dust([o.glow, '#E9BE86'], 40)] }),
   jewellery: o => ({ f: [dust(['#FFF1C2', o.glow, '#FFD777'], 64), { shape: 'gem', n: 5, s: [22, 58], aside: true, al: [0.9, 1], col: ['#FFE9AE', '#CFE4FF'], vy: [-9, -3], vx: [-3, 3], spin: 0.22, sway: 4, z: [0.5, 1] },
     { shape: 'flare', n: 9, s: [12, 30], al: [0.7, 1], col: [o.glow], vy: [-5, -1], tw: 1.9, add: true, z: [0.3, 0.9] }] }),
   restaurant: o => ({ f: [{ shape: 'orb', n: 30, s: [2.5, 7], al: [0.5, 1], col: [o.glow, '#FF9A3C', '#FFC15E'], vy: [-34, -10], vx: [-6, 6], tw: 1.7, sway: 16, add: true, z: [0.2, 1] },
@@ -454,17 +460,19 @@ const OVER: Record<string, (o: FxOptions) => SceneSpec> = {
   bakery: o => ({ f: [{ shape: 'sprinkle', n: 20, s: [8, 15], al: [0.75, 1], col: ['#FFFFFF', '#FFE08A', '#BDF0DC', '#FFC2D6', '#D9CBFF'], vy: [8, 24], vx: [-6, 6], spin: 1.1, sway: 10, z: [0.3, 1] },
     { shape: 'heart', n: 5, s: [14, 26], al: [0.65, 0.95], col: ['#FFFFFF', '#FFC2D6'], vy: [-13, -5], spin: 0.2, sway: 11, z: [0.5, 1] }, { shape: 'donut', n: 6, s: [28, 48], aside: true, al: [0.85, 1], col: ['#FFB3C8', '#C98A5E', '#FFD9A0'], vy: [-9, -3], spin: 0.4, sway: 9, z: [0.6, 1] },
     { shape: 'flare', n: 5, s: [8, 16], al: [0.5, 0.9], col: [o.glow], vy: [-4, -1], tw: 1.6, add: true }] }),
-  salon: o => ({ f: [{ shape: 'petal', n: 11, s: [12, 26], al: [0.75, 1], col: ['#F2A9AE', '#F7C8BF', '#E58E98', '#FFE0D6'], vy: [9, 24], vx: [5, 17], spin: 0.8, flip: 0.9, sway: 14, z: [0.4, 1] },
-    { shape: 'petal', n: 3, s: [52, 86], al: [0.14, 0.26], col: ['#FFC9C2'], vy: [14, 26], vx: [10, 20], spin: 0.4, flip: 0.5, sway: 16, z: [1, 1] }, dust([o.glow, '#FFD0B8'], 40), { shape: 'flare', n: 5, s: [10, 20], al: [0.5, 0.9], col: [o.glow], tw: 1.5, add: true }] }),
+  salon: o => ({ f: [{ shape: 'petal', n: 11, s: [12, 26], al: [0.75, 1], col: ['#F2B6CC', '#E4D3F5', '#E59DBB', '#FFF1F7'], vy: [9, 24], vx: [5, 17], spin: 0.8, flip: 0.9, sway: 14, z: [0.4, 1] },
+    { shape: 'petal', n: 3, s: [52, 86], al: [0.14, 0.26], col: ['#EBD3F2'], vy: [14, 26], vx: [10, 20], spin: 0.4, flip: 0.5, sway: 16, z: [1, 1] }, dust([o.glow, '#E9D5F5'], 40), { shape: 'flare', n: 5, s: [10, 20], al: [0.5, 0.9], col: [o.glow], tw: 1.5, add: true }] }),
   realestate: o => ({ f: [dust([o.glow, o.accent], 34), { shape: 'flare', n: 5, s: [10, 26], al: [0.6, 1], col: [o.glow], vy: [-2, 0], vx: [-1, 1], tw: 1.2, add: true }] }),
-  technology: o => ({ back: [network('#9FB0FF', o.glow)], f: [{ shape: 'orb', n: 12, s: [3, 9], al: [0.5, 1], col: [o.glow, '#B79BFF'], vy: [-16, -5], tw: 1.6, sway: 8, add: true, z: [0.2, 1] }, { shape: 'hex', n: 4, s: [30, 64], al: [0.3, 0.55], col: [o.glow, '#C2ADFF'], vy: [-7, -2], spin: 0.16, flip: 0.35, z: [0.5, 1] }] }),
+  technology: o => ({ back: [network('#9FB0FF', o.glow)], f: [{ shape: 'orb', n: 12, s: [3, 9], al: [0.5, 1], col: [o.glow, '#9FC0FF'], vy: [-16, -5], tw: 1.6, sway: 8, add: true, z: [0.2, 1] }, { shape: 'hex', n: 4, s: [30, 64], al: [0.3, 0.55], col: [o.glow, '#B9C6DD'], vy: [-7, -2], spin: 0.16, flip: 0.35, z: [0.5, 1] }] }),
   healthcare: o => ({ f: [{ shape: 'orb', n: 9, s: [14, 46], al: [0.1, 0.24], col: ['#CFFFF4', '#FFFFFF'], vy: [-9, -3], sway: 8, add: true, z: [0.2, 0.7] }, { shape: 'plus', n: 6, s: [9, 18], al: [0.45, 0.85], col: ['#FFFFFF', o.glow], vy: [-12, -4], vx: [-3, 3], spin: 0.12, sway: 6, z: [0.5, 1] },
     dust(['#FFFFFF', o.glow], 24)] }),
   education: o => ({ f: [{ shape: 'star', n: 9, s: [7, 15], al: [0.7, 1], col: [o.glow, '#fff'], vy: [-7, -2], tw: 1.8, spin: 0.4, z: [0.2, 0.9] }, dust(['#fff', o.glow], 22)], front: [plane()] }),
-  retail: o => ({ f: [{ shape: 'flare', n: 9, s: [10, 26], al: [0.6, 1], col: [o.glow, '#fff'], vy: [-6, -2], tw: 1.9, add: true, z: [0.2, 1] }, { shape: 'rect', n: 14, s: [6, 13], al: [0.55, 0.95], col: [o.glow, '#FF9AA8', '#fff'], vy: [8, 22], vx: [-7, 7], spin: 1, flip: 1.1, sway: 12, z: [0.4, 1] }, dust([o.glow], 20)] }),
+  retail: o => ({ f: [{ shape: 'flare', n: 9, s: [10, 26], al: [0.6, 1], col: [o.glow, '#fff'], vy: [-6, -2], tw: 1.9, add: true, z: [0.2, 1] }, { shape: 'rect', n: 14, s: [6, 13], al: [0.55, 0.95], col: [o.glow, '#A8CEE5', '#fff'], vy: [8, 22], vx: [-7, 7], spin: 1, flip: 1.1, sway: 12, z: [0.4, 1] }, dust([o.glow], 20)] }),
   fashion: o => ({ f: [dust(['#fff', o.glow], 52), { shape: 'flare', n: 6, s: [10, 24], al: [0.5, 1], col: [o.glow], vy: [-3, -1], tw: 1.4, add: true, z: [0.2, 0.9] }] }),
   manufacturing: o => ({ back: [gears('rgba(255,255,255,.85)')], f: [{ shape: 'orb', n: 26, s: [1.8, 4.5], al: [0.6, 1], col: [o.glow, '#FF9A3C', '#FFE7B8'], vy: [-46, -14], vx: [-10, 10], tw: 2.6, sway: 12, add: true, z: [0.3, 1] }] }),
-  fitness: o => ({ back: [streaks(o.glow)], f: [{ shape: 'orb', n: 24, s: [2, 6], al: [0.5, 1], col: [o.glow, '#FF7A1A'], vy: [-44, -14], vx: [2, 18], tw: 2.2, sway: 10, add: true, z: [0.2, 1] }], front: [ecg('#FFFFFF', 0.86, 0.34, 1)] }),
+  fitness: o => ({ back: [streaks(o.glow)], f: [{ shape: 'orb', n: 24, s: [2, 6], al: [0.5, 1], col: [o.glow, '#22C3E4'], vy: [-44, -14], vx: [2, 18], tw: 2.2, sway: 10, add: true, z: [0.2, 1] }], front: [ecg('#FFFFFF', 0.86, 0.34, 1)] }),
+  automobile: o => ({ f: [dust(['#FFFFFF', o.glow], 26), { shape: 'orb', n: 12, s: [1.5, 4], al: [0.4, 0.9], col: [o.glow, '#8FB2E8'], vy: [-2, 2], vx: [-70, -24], tw: 1.6, add: true, z: [0.3, 1] }, { shape: 'flare', n: 3, s: [12, 26], al: [0.5, 0.9], col: [o.glow], vy: [-1, 0], vx: [-3, -1], tw: 1.1, add: true }] }),
+  hospitality: o => ({ f: [dust([o.glow, o.accent], 34), { shape: 'leaf', n: 5, s: [14, 26], al: [0.4, 0.75], col: ['#8FB08F', '#C9D9B8'], vy: [6, 14], vx: [-9, -3], spin: 0.35, flip: 0.6, sway: 12, z: [0.5, 1] }, { shape: 'flare', n: 5, s: [10, 20], al: [0.5, 0.9], col: [o.glow], vy: [-2, 0], tw: 1.3, add: true }] }),
   general: o => ({ f: [dust(['#fff', o.glow], 40), { shape: 'flare', n: 6, s: [10, 22], al: [0.5, 0.95], col: [o.glow], vy: [-4, -1], tw: 1.5, add: true, z: [0.2, 0.9] }] })
 };
 const dust = (col: string[], n: number): Floater => ({ shape: 'dot', n, s: [0.7, 1.9], al: [0.35, 0.95], col, vy: [-15, -4], vx: [-4, 4], tw: 1.6, sway: 6, add: true, z: [0.1, 0.6] });
@@ -554,6 +562,18 @@ const SCENES: Record<string, (o: FxOptions) => SceneSpec> = {
     f: [{ shape: 'hex', n: 4, s: [11, 19], al: [0.26, 0.5], col: ['#fff', '#B8C4D4'], vy: [-7, -2], spin: 0.3, z: [0.3, 0.8] },
       { shape: 'dot', n: 12, s: [1, 2], al: [0.35, 0.75], col: ['#FFD28A'], vy: [-24, -9], tw: 2.2, add: true, z: [0.2, 0.6] }]
   }),
+  // the road at night: speed lines and passing lamps
+  automobile: o => ({
+    back: [streaks(o.glow)],
+    f: [dust(['#fff', o.glow], 16), { shape: 'spark', n: 6, s: [7, 14], al: [0.5, 0.95], col: ['#fff'], vy: [-3, -1], tw: 1.6, add: true, z: [0.2, 0.8] }],
+    front: [sweep(6, 0.12)]
+  }),
+  // the garden court: leaves in warm light
+  hospitality: o => ({
+    back: [blobs([`${o.accent}38`, 'rgba(255,244,214,.10)'])],
+    f: [{ shape: 'leaf', n: 7, s: [14, 26], al: [0.45, 0.8], col: ['#A9C7A9', '#DCE6C8'], vy: [6, 14], vx: [-8, -3], spin: 0.35, sway: 11, z: [0.5, 1] }, dust([o.glow, o.accent], 18)],
+    front: [sweep(9, 0.07)]
+  }),
   general: o => ({
     f: [{ shape: 'orb', n: 5, s: [30, 80], al: [0.08, 0.18], col: [o.accent, 'rgba(255,255,255,.9)'], vy: [-5, -1], tw: 0.7, add: true, z: [0.1, 0.4] },
       { shape: 'spark', n: 8, s: [6, 13], al: [0.5, 0.95], col: ['#fff', o.accent], vy: [-7, -2], tw: 1.9, add: true, z: [0.2, 0.8] },
@@ -564,10 +584,10 @@ const SCENES: Record<string, (o: FxOptions) => SceneSpec> = {
 
 /** The particles that drift behind the page's own (light) background: few, faint, in the industry's colours. */
 const DRIFT: Record<string, [string, number, [number, number], number?][]> = {
-  jewellery: [['diamond', 4, [16, 30], 0.35], ['spark', 9, [8, 16]]], fashion: [['spark', 8, [8, 16]], ['ring', 4, [20, 50]]], restaurant: [['leaf', 5, [14, 26], 0.4], ['orb', 7, [8, 22]]],
+  jewellery: [['diamond', 4, [16, 30], 0.35], ['spark', 9, [8, 16]]], fashion: [['spark', 8, [8, 16]], ['ring', 4, [20, 50]]], restaurant: [['leaf', 5, [14, 26], 0.4], ['orb', 7, [8, 22]]], cafe: [['bean', 7, [14, 26]]],
   bakery: [['sprinkle', 12, [8, 14]], ['heart', 5, [12, 22]], ['donut', 3, [22, 38]]], salon: [['petal', 10, [12, 24], 0.8]], realestate: [['square', 6, [18, 46]], ['spark', 6, [7, 13]]],
   healthcare: [['plus', 7, [9, 18]], ['ring', 5, [16, 40]]], education: [['tri', 5, [16, 34]], ['square', 4, [14, 28]], ['star', 6, [8, 14]]], retail: [['tag', 4, [20, 34]], ['spark', 8, [8, 16]]],
-  technology: [['hex', 6, [18, 46], 0.3], ['plus', 8, [6, 10]]], manufacturing: [['hex', 7, [16, 40]], ['dot', 9, [1.5, 3]]], fitness: [['dot', 12, [2, 4]], ['ring', 4, [20, 54]]], general: [['spark', 8, [8, 15]], ['ring', 5, [16, 40]]]
+  technology: [['hex', 6, [18, 46], 0.3], ['plus', 8, [6, 10]]], manufacturing: [['hex', 7, [16, 40]], ['dot', 9, [1.5, 3]]], fitness: [['dot', 12, [2, 4]], ['ring', 4, [20, 54]]], automobile: [['ring', 5, [16, 44]], ['dot', 8, [1.5, 3]]], hospitality: [['leaf', 6, [14, 26], 0.4], ['spark', 5, [7, 13]]], general: [['spark', 8, [8, 15]], ['ring', 5, [16, 40]]]
 };
 export function startDrift(canvas: HTMLCanvasElement, o: FxOptions): () => void {
   const f: Floater[] = (DRIFT[o.preset] ?? DRIFT.general).map(([shape, n, s, flip]) => ({ shape, n: n * 0.6, s, al: [0.12, 0.3], col: [o.accent, o.primary, o.deep[2]], vy: [-12, -4], vx: [-5, 5], spin: 0.25, flip, sway: 8, z: [0.3, 1] }));
@@ -656,18 +676,21 @@ function run(canvas: HTMLCanvasElement, o: FxOptions, drawn: SceneSpec, over: Sc
 
 /* ---------------------------------------------------------------- the celebration */
 const CONFETTI: Record<string, { shapes: string[]; col: string[] }> = {
-  jewellery: { shapes: ['diamond', 'spark', 'dot', 'rect'], col: ['#F6E3A1', '#E8C872', '#FFF4CF'] },
+  jewellery: { shapes: ['diamond', 'spark', 'dot', 'rect'], col: ['#F3CDB8', '#E2B095', '#FFF6EE'] },
   restaurant: { shapes: ['leaf', 'citrus', 'rect', 'dot'], col: ['#C9D99A', '#FCE7A8', '#FFC9A3'] },
+  cafe: { shapes: ['bean', 'rect', 'bean', 'dot'], col: ['#A8693C', '#F3DDBE', '#D9A66C'] },
   bakery: { shapes: ['sprinkle', 'heart', 'star', 'sprinkle'], col: ['#FFD1DC', '#FFE4B5', '#C8F0E0', '#FFF3B0', '#E0D4FF'] },
-  salon: { shapes: ['petal', 'petal', 'spark', 'dot'], col: ['#F6C9CE', '#F9DDD6', '#EDB7B0', '#FFE3C9'] },
+  salon: { shapes: ['petal', 'petal', 'spark', 'dot'], col: ['#F2B6CC', '#E4D3F5', '#FFF1F7', '#D9B8E8'] },
   realestate: { shapes: ['rect', 'square', 'spark', 'rect'], col: ['#E9CE8E', '#F4E3B8', '#FFFFFF'] },
   technology: { shapes: ['square', 'plus', 'hex', 'rect'], col: ['#7FE7FF', '#C2ADFF', '#8FA2FF'] },
   healthcare: { shapes: ['plus', 'ring', 'rect', 'dot'], col: ['#BFE9F2', '#DDF6FA', '#FFFFFF'] },
-  education: { shapes: ['star', 'tri', 'rect', 'ring'], col: ['#FFE08A', '#AFC3FF', '#FFFFFF'] },
-  retail: { shapes: ['tag', 'spark', 'rect', 'rect'], col: ['#FFFFFF', '#D8CCF2'] },
-  fashion: { shapes: ['spark', 'rect', 'ring', 'rect'], col: ['#FFFFFF', '#D8CCF2'] },
-  fitness: { shapes: ['rect', 'star', 'rect', 'dot'], col: ['#FFFFFF', '#FFD0D0', '#FFE08A'] },
+  education: { shapes: ['star', 'tri', 'rect', 'ring'], col: ['#F2D27C', '#A9D8C2', '#FFFFFF'] },
+  retail: { shapes: ['tag', 'spark', 'rect', 'rect'], col: ['#FFFFFF', '#F2CD6B', '#A8CEE5'] },
+  fashion: { shapes: ['spark', 'rect', 'ring', 'rect'], col: ['#FFFFFF', '#E8D5C2', '#B0465C'] },
+  fitness: { shapes: ['rect', 'star', 'rect', 'dot'], col: ['#FFFFFF', '#9BEBFB', '#22C3E4'] },
   manufacturing: { shapes: ['hex', 'rect', 'rect', 'dot'], col: ['#B8C4D4', '#FFD28A', '#FFFFFF'] },
+  automobile: { shapes: ['rect', 'spark', 'rect', 'dot'], col: ['#FFFFFF', '#C9D5E3', '#7DA3DB'] },
+  hospitality: { shapes: ['leaf', 'spark', 'leaf', 'dot'], col: ['#E9D3A0', '#A9C7A9', '#FFF6DF'] },
   general: { shapes: ['rect', 'dot', 'star', 'rect'], col: ['#FFFFFF', '#FFE08A'] }
 };
 

@@ -60,19 +60,17 @@ export const TrustedBrands: React.FC<{ theme: ProposalTheme; heading: React.CSSP
   useCarousel(rowRef);
   const row = (dupe: boolean) => CLIENT_BRANDS.map(b => (
     <li key={`${dupe ? 'd-' : ''}${b.file}`} aria-hidden={dupe || undefined} data-brand={dupe ? undefined : b.file}
-      className={`pp-logo mr-3 sm:mr-4 min-w-[11rem] shrink-0 rounded-2xl border bg-white px-3 pt-3 pb-2.5 text-center${dupe ? ' pp-dupe' : ''}`} style={{ borderColor: `${t.accent}40` }}>
-      <span className="flex h-16 items-center justify-center">
-        <img src={`/logos/clients/${b.file}.png`} alt="" width={b.width} style={{ width: b.width }} className="h-auto max-h-16 object-contain" />
+      className={`pp-logo mr-2.5 sm:mr-3 min-w-[10rem] shrink-0 rounded-xl border bg-white px-3 pt-2.5 pb-2 text-center${dupe ? ' pp-dupe' : ''}`} style={{ borderColor: `${t.accent}33` }}>
+      <span className="flex h-12 items-center justify-center">
+        <img src={`/logos/clients/${b.file}.png`} alt="" width={Math.round(b.width * 0.75)} style={{ width: Math.round(b.width * 0.75) }} className="h-auto max-h-12 object-contain" />
       </span>
-      <span className="mt-2 block whitespace-nowrap text-xs font-semibold" style={{ color: t.text }}>{b.name}</span>
+      <span className="mt-1.5 block whitespace-nowrap text-xs font-medium" style={{ color: t.text }}>{b.name}</span>
     </li>
   ));
   return (
-    <section id="brands" aria-labelledby="brands-title" className="pp-reveal mt-8">
-      <h3 id="brands-title" className="text-center text-xl sm:text-2xl" style={{ ...heading, color: t.primary }}>Trusted by Leading Brands</h3>
-      <span aria-hidden="true" className="mx-auto mt-2 block h-0.5 w-12 rounded-full" style={{ background: t.accent }} />
-      <p className="mx-auto mt-2 max-w-2xl text-center text-sm" style={{ color: t.muted }}>Building trust. Empowering businesses. Transforming growth through intelligent automation.</p>
-      <div className="mt-4 overflow-hidden" style={edgeFade}>
+    <section id="brands" aria-labelledby="brands-title" className="pp-reveal mt-5">
+      <h3 id="brands-title" className="text-center text-[18px] sm:text-[20px]" style={{ ...heading, color: t.primary }}>Trusted by Leading Brands</h3>
+      <div className="mt-2 overflow-hidden" style={edgeFade}>
         <ul ref={rowRef} className="pp-marquee flex w-max py-2">{row(false)}{row(true)}</ul>
       </div>
     </section>
@@ -84,14 +82,14 @@ export const Reviews: React.FC<{ theme: ProposalTheme }> = ({ theme: t }) => {
   if (!TESTIMONIALS.length) return null;
   return (
     <section aria-label="What our customers say" className="mt-6">
-      <h3 className="text-xs font-bold uppercase tracking-[0.22em]" style={{ color: t.muted }}>What our customers say</h3>
+      <h3 className="text-[17px] font-semibold" style={{ color: t.primary }}>What our customers say</h3>
       <ul className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
         {TESTIMONIALS.map((r, i) => (
-          <li key={r.name} className="pp-reveal" style={{ transitionDelay: `${i * 110}ms` }}><Tilt max={6} className="h-full rounded-2xl border p-4" style={{ background: t.surface, borderColor: `${t.muted}22` }}>
-            <p className="text-[15px] leading-relaxed" style={{ color: t.text }}>“{r.quote}”</p>
-            <div className="mt-3 flex items-center gap-3">
+          <li key={r.name} className="pp-reveal" style={{ transitionDelay: `${i * 110}ms` }}><Tilt max={6} className="pp-card h-full rounded-2xl border p-3.5" style={{ background: t.surface, borderColor: `${t.muted}22` }}>
+            <p className="text-sm leading-relaxed" style={{ color: t.text }}>“{r.quote}”</p>
+            <div className="mt-2.5 flex items-center gap-2.5">
               {r.photo && <img src={r.photo} alt="" width={40} height={40} loading="lazy" className="w-10 h-10 rounded-full object-cover" />}
-              <p className="text-sm"><b style={{ color: t.primary }}>{r.name}</b><br /><span style={{ color: t.muted }}>{r.business}</span></p>
+              <p className="text-[13px]"><b className="font-semibold" style={{ color: t.primary }}>{r.name}</b><br /><span style={{ color: t.muted }}>{r.business}</span></p>
             </div>
           </Tilt></li>
         ))}

@@ -5,6 +5,7 @@ import { LeaveCenter } from '../leave/LeaveCenter';
 import { NotificationBell } from '../notifications/NotificationBell';
 import { ChatRoute, useChatNavBadge } from '../chat/ChatRoute';
 import { useOpenChatRequest } from '../chat/chatEvents';
+import { useNegotiationPage } from '../quotations/negotiationShared';
 import { IssuesRoute } from '../issues/IssuesRoute';
 import { useOpenIssuesRequest } from '../issues/issueEvents';
 import { ReportsRoute } from '../reports/ReportsRoute';
@@ -80,6 +81,7 @@ export const DepartmentHeadDashboard: React.FC = () => {
   const reportsBadge = useReportsBadge();
   useOpenReportsRequest(React.useCallback(() => setNav('work-reports'), []));
   useOpenWorkUpdateRequest(React.useCallback(() => setNav('work-updates'), []));
+  const negotiation = useNegotiationPage(nav === 'quotations', React.useCallback(() => setNav('quotations'), []));
   const updateCounts = useWorkUpdateCounts();
 
   // Every Department Head variant has a menu of workspaces with tabs and five phone tabs (project 4): the Support Department Head its own
@@ -162,7 +164,7 @@ export const DepartmentHeadDashboard: React.FC = () => {
       {nav === 'overview' && <div className="mb-6"><TeamAttendanceSummary /></div>}
       {nav === 'overview' && <HeadOverview data={data} go={go} onAddLead={() => { setAddLead(n => n + 1); go('leads'); }} />}
       {nav === 'operations' && operationsHead && <OperationsDashboard />}
-      {nav === 'quotations' && <QuotationsPage canApprove={operationsHead} />}
+      {nav === 'quotations' && <QuotationsPage key={negotiation.key} canApprove={operationsHead} negotiationFor={negotiation.negotiationFor} />}
       {nav === 'demo-performance' && operationsHead && <DemoPerformancePage showGap />}
       {nav === 'assign' && <HeadAssign data={data} query={taskQuery} />}
       {nav === 'work-updates' && <WorkUpdatesPanel />}

@@ -1,4 +1,5 @@
 import { AI_STUDIO_REPORT_STATUS_LABELS, type AiStudioReportDetail, type AiStudioReportSummary } from '../../../shared/contracts';
+import { deadlineStatus, indiaDay } from './reportTasks';
 import { aiStudioApi, type AiStudioReportsFilter } from '../../lib/api/aiStudio';
 
 /**
@@ -120,7 +121,17 @@ export async function buildReportsPdf(input: ReportPdfInput): Promise<Uint8Array
       // an older report may carry these; shown only when written
       field('Challenges / Blockers', r.blockers, false);
       field('Work In Progress', r.workInProgress, false);
-      const tasks = r.work ?? [];
+      // 20270620000100: the deadline, progress and status of the submission, and HR's reviews (sent only to the author and HR)
+      const submitted = r.reportTasks ?? [];
+      if (submitted.length) {
+        ensure(28);
+        write('Assigned tasks', { font: bold, size: 10, gap: 1, indent: 8 });
+        const day = indiaDay(r.submittedAt ?? `${r.reportDate}T12:00:00Z`);
+        for (const t of submitted) write(`- ${t.title}: ${t.progress ?? 0}%, ${t.dueDate ? `deadline ${longDay(t.dueDate)}, ` : ''}${deadlineStatus(t, day).toLowerCase()}`, { size: 9.5, gap: 1, indent: 14 });
+        y -= 4;
+      }
+      for (const v of r.hrReviews ?? []) field(`HR review by ${v.reviewerName}, ${stamp(v.createdAt)}`, v.note, true);
+      const tasks = r.reportTasks ? [] : r.work ?? [];
       if (tasks.length) {
         ensure(28);
         write('Task completion details', { font: bold, size: 10, gap: 1, indent: 8 });

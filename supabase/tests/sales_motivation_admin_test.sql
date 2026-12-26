@@ -89,7 +89,12 @@ create or replace function test.smddemo(p_contact uuid, p_ba text, p_status text
 returns uuid language sql as $$
   insert into public.ba_demos (contact_id, title, starts_at, ends_at, mode, assigned_to, status, created_by, authorised_person_attended, no_show)
   values (p_contact, 'SMD demo', p_start, p_start + interval '1 hour', 'ONLINE', test.id(p_ba), p_status, test.id(p_ba), p_attended, p_no_show) returning id $$;
-grant execute on function test.smdcount(jsonb), test.smdnames(jsonb), test.smdrow(jsonb, text) to authenticated, service_role;
+-- every page of the delivery list: the full suite's database holds many more notices than one page (a target for a whole role is told to everybody in it)
+create or replace function test.smddeliveries(p_status text) returns jsonb language sql as $$
+  select jsonb_build_object('items', coalesce(jsonb_agg(i), '[]'::jsonb))
+    from generate_series(1, greatest(1, ceil((public.sales_motivation_deliveries(null, null, p_status, 1, 50)->>'total')::numeric / 50)::int)) g,
+         jsonb_array_elements(public.sales_motivation_deliveries(null, null, p_status, g, 50)->'items') i $$;
+grant execute on function test.smdcount(jsonb), test.smdnames(jsonb), test.smdrow(jsonb, text), test.smddeliveries(text) to authenticated, service_role;
 grant execute on function test.smdlead(text, text, text, text), test.smddemo(uuid, text, text, boolean, text, timestamptz) to service_role;
 
 -- ---- the facts ------------------------------------------------------------------------------------------------------------------------------------
@@ -330,12 +335,12 @@ reset role; select set_config('request.jwt.claims', '', false);
 -- ---- 9. the delivery status -----------------------------------------------------------------------------------------------------------------------
 \echo '   9. the delivery status of the notices'
 set role authenticated; select test.login('sa');
-select test.check(test.smdcount(public.sales_motivation_deliveries(null, null, 'ALL', 1, 50)) = (select all_events from smdx) and (select all_events from smdx) >= 5, 'the default range (the last 7 days): every event', public.sales_motivation_deliveries(null, null, 'ALL', 1, 50)->>'total');
-select test.check(test.smdcount(public.sales_motivation_deliveries(null, null, 'SENT', 1, 50)) = (select sent_all from smdx) and (public.sales_motivation_deliveries(null, null, 'sent')->>'status') = 'SENT', 'sent (not case sensitive)', 0);
-select test.check(test.smdcount(public.sales_motivation_deliveries(null, null, 'SUPPRESSED', 1, 50)) = (select supp_all from smdx) and (select supp_all from smdx) >= 2, 'held back', 0);
-select test.check((select count(distinct i->>'reason') from jsonb_array_elements(public.sales_motivation_deliveries(null, null, 'SUPPRESSED', 1, 50)->'items') i where i->>'name' like 'SMD %' and i->>'reason' in ('QUIET_HOURS', 'DAILY_CAP')) = 2, 'with the reason', 0);
-select test.check(test.smdcount(public.sales_motivation_deliveries(null, null, 'UNREAD', 1, 50)) = (select unread_all from smdx), 'unread (sent and not yet read)', 0);
-select test.check(exists (select 1 from jsonb_array_elements(public.sales_motivation_deliveries(null, null, 'SENT', 1, 50)->'items') i where i->>'readAt' is not null and i->>'title' = 'Daily target' and i->>'name' like 'SMD %'), 'a read notice carries its read time', 0);
+select test.check(test.smdcount(test.smddeliveries('ALL')) = (select all_events from smdx) and (select all_events from smdx) >= 5, 'the default range (the last 7 days): every event', public.sales_motivation_deliveries(null, null, 'ALL', 1, 50)->>'total');
+select test.check(test.smdcount(test.smddeliveries('SENT')) = (select sent_all from smdx) and (public.sales_motivation_deliveries(null, null, 'sent')->>'status') = 'SENT', 'sent (not case sensitive)', 0);
+select test.check(test.smdcount(test.smddeliveries('SUPPRESSED')) = (select supp_all from smdx) and (select supp_all from smdx) >= 2, 'held back', 0);
+select test.check((select count(distinct i->>'reason') from jsonb_array_elements(test.smddeliveries('SUPPRESSED')->'items') i where i->>'name' like 'SMD %' and i->>'reason' in ('QUIET_HOURS', 'DAILY_CAP')) = 2, 'with the reason', 0);
+select test.check(test.smdcount(test.smddeliveries('UNREAD')) = (select unread_all from smdx), 'unread (sent and not yet read)', 0);
+select test.check(exists (select 1 from jsonb_array_elements(test.smddeliveries('SENT')->'items') i where i->>'readAt' is not null and i->>'title' = 'Daily target' and i->>'name' like 'SMD %'), 'a read notice carries its read time', 0);
 select test.login('sd_dhb');
 select test.check((public.sales_motivation_deliveries()->>'total')::int = (select all_b from smdx) and (select all_b from smdx) >= 1, 'a Department Head sees only the notices of their own employees', public.sales_motivation_deliveries()->>'total');
 select test.login('sd_tl');

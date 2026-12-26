@@ -4514,6 +4514,23 @@ export interface BaResearchStatus {
   job: BaResearchJob | null;
   report: BaResearchReportRow | null;
 }
+// ---- The quotation page of every Sales role (20270616000100): what the CRM knows about the client, and its one saved research ----
+/** webProposal: this person makes the personalised web proposal (research, cart, link); false before the migration is run or for a role without the Sales prices. */
+export interface QuotationWorkflow { webProposal: boolean }
+export interface QuotationClientDetails {
+  id: string; name: string; company: string | null; phone: string | null; whatsapp: string | null; email: string | null;
+  industry: string | null; address: string | null; city: string | null; pincode: string | null; website: string | null; instagram: string | null;
+  leadSource: string | null; telecaller: string | null; owner: string | null;
+  appointment: { title: string; startsAt: string; status: string; mode: string; meetingLink: string | null; with: string | null } | null;
+  requirements: string | null; notes: string | null; services: { code: string; name: string }[]; researchedAt: string | null;
+}
+/** insights: the points a person reviewed and edited for the current report (null: not edited yet, they are drafted from the report). */
+export interface ClientResearch extends BaResearchStatus {
+  insights: ProposalInsights | null;
+  insightsUpdatedAt: string | null;
+  insightsUpdatedBy: string | null;
+  requirements: string | null;
+}
 /** The sales pitch the Business Associate saved (20270403000500). reportId: the research report it was written from. */
 export interface BaResearchPitch {
   contactId: string;
@@ -7051,7 +7068,11 @@ export interface AiStudioDailyReportOptions {
   existingReportId: string | null;
   tasks: { id: string; title: string; projectId: string; projectName: string; status: AiStudioTaskStatus; progress: number; crossTeam: boolean; assignedByName: string | null; updatesOnDate: number;
     /** 20270415002000: someone else's task the person recorded work on that day, and whose it is (absent before the migration) */
-    helping?: boolean; assigneeName?: string | null }[];
+    helping?: boolean; assigneeName?: string | null;
+    /** 20270620000100 (absent before the migration): the task's own deadline and assignment date */
+    dueDate?: string | null; assignedAt?: string | null }[];
+  /** 20270620000100: the report updates the progress of the selected tasks (absent before the migration: the form does not ask it) */
+  progressInForm?: boolean;
   /** 20270415002100: the person's ticket updates of that day; they join the report by themselves (absent before the migration) */
   ticketUpdatesOnDate?: number;
 }
@@ -7098,6 +7119,9 @@ export interface AiStudioReportDetail extends AiStudioReportSummary {
   dhComment: string | null;
   dhReviewedAt: string | null;
   dhReviewerName: string | null;
+  /** 20270620000100 (absent before the migration): the tasks as they were at the submission, and HR's reviews (null for anyone but the author and HR) */
+  reportTasks?: AiStudioHrTask[];
+  hrReviews?: AiStudioHrReview[] | null;
   canEdit: boolean;
   canReview: boolean;
   /** 20270214000100 (optional: absent on an older database): the Team Lead reviewing it may correct it before deciding. */
@@ -7106,7 +7130,11 @@ export interface AiStudioReportDetail extends AiStudioReportSummary {
   history: AiStudioReportHistoryEntry[];
 }
 // ---- HR's AI Studio Performance (20270302000100): the approved Team Member reports and the Team Lead reports, team-wise and project-wise ----
-export interface AiStudioHrTask { taskId: string | null; title: string; projectId: string | null; projectName: string | null; status: AiStudioTaskStatus | null; progress: number | null; completed: boolean; notes: string[] }
+export interface AiStudioHrTask { taskId: string | null; title: string; projectId: string | null; projectName: string | null; status: AiStudioTaskStatus | null; progress: number | null; completed: boolean; notes: string[];
+  /** 20270620000100 (absent before the migration): the deadline and progress are the ones of the submission */
+  dueDate?: string | null; assignedAt?: string | null }
+/** 20270620000100: one HR review of a daily report (added, never changed) */
+export interface AiStudioHrReview { id: string; reportId: string; reviewerName: string; note: string; createdAt: string }
 export interface AiStudioHrMemberReport {
   id: string; reportDate: string; memberId: string; memberName: string; leadId: string | null; leadName: string | null; teamName: string;
   tasks: AiStudioHrTask[]; projectIds: string[];
@@ -7138,7 +7166,10 @@ export interface AiStudioWeeklyReport {
   events: { at: string; action: string; fromStatus: string | null; toStatus: string; actor: string | null; comment: string | null; revision: number }[];
 }
 export interface AiStudioWeeklyWeek { weekStart: string; weekEnd: string; report: AiStudioWeeklyReport | null; liveStats: AiStudioWeeklyStats }
-export interface AiStudioHrPerformance { from: string; to: string; teams: AiStudioHrTeam[]; projects: AiStudioHrProject[]; memberReports: AiStudioHrMemberReport[]; leadReports: AiStudioHrLeadReport[] }
+export interface AiStudioHrPerformance { from: string; to: string; teams: AiStudioHrTeam[]; projects: AiStudioHrProject[]; memberReports: AiStudioHrMemberReport[]; leadReports: AiStudioHrLeadReport[];
+  /** 20270620000100 (absent before the migration): HR's reviews of these reports, and when each report was submitted (by report id) */
+  reviews?: AiStudioHrReview[]; submittedAt?: Record<string, string | null> }
+export interface AiStudioHrAssigned { id: string; title: string; dueDate: string; duplicate: boolean }
 export interface AiStudioHrAccess {
   allowed: boolean;
   /** The Super Admin names the HR employees who may open it. */
@@ -11775,6 +11806,8 @@ export interface SalesMotivationSettings {
   /** Stage 5 (absent before its migration is run): when the daily reminder goes out, and the switch of the reminder and the summaries. */
   reminderTime?: string;
   summariesEnabled?: boolean;
+  /** Stage 7 (absent before its migration is run): when the morning message with today's target goes out. */
+  morningTime?: string;
   updatedAt: string;
 }
 export interface SalesMotivationTarget {
@@ -11785,6 +11818,28 @@ export interface SalesMotivationTarget {
   monthlyValue: number | null;
   effectiveFrom: string;
   effectiveTo: string | null;
+}
+/** Stage 7 (20270617000100): the demo targets of Business Associates for a department, a team or one person, as the call targets of the Telecallers. */
+export interface SalesDemoTarget {
+  id: string;
+  scopeType: 'DEPARTMENT' | 'TEAM' | 'EMPLOYEE';
+  name: string | null;
+  dailyDemos: number;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  state: 'CURRENT' | 'PLANNED' | 'ENDED';
+  note: string | null;
+  by: string | null;
+  at: string;
+  canManage: boolean;
+}
+export interface SalesDemoTargets {
+  /** false before the migration is run */
+  available: boolean;
+  today: string;
+  canManage: boolean;
+  options: { departments: { id: string; name: string }[]; teams: { id: string; name: string; department: string }[]; people: { id: string; name: string; team: string }[] };
+  items: SalesDemoTarget[];
 }
 export interface SalesMotivationRule {
   code: string;
@@ -11872,4 +11927,42 @@ export interface SalesMotivationDeliveries {
   page: number;
   pageSize: number;
   items: SalesMotivationDelivery[];
+}
+
+// ---------------------------------------------------------------------------
+// Sales performance evaluation stage 3: the Managing Director's settings (database functions of 20270618000100). Weights, rating limits and the targets of a
+// Sales role, for everybody or for one department.
+// ---------------------------------------------------------------------------
+export interface SalesPerformancePolicy {
+  id: string;
+  /** the points of each category, together 100 */
+  weights: { leadContact: number; followUps: number; demos: number; pitches: number; conversions: number; revenue: number };
+  /** the lowest score of each rating */
+  ratings: { outstanding: number; excellent: number; good: number; needsImprovement: number };
+  /** fewer applicable points than this: no rating */
+  minCoverage: number;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  setBy: string | null;
+}
+export interface SalesPerformanceTarget {
+  id: string;
+  salesRole: SalesMotivationRole;
+  metric: string;
+  /** null: everybody with this role */
+  departmentId: string | null;
+  departmentName: string | null;
+  daily: number | null;
+  weekly: number | null;
+  monthly: number | null;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  setBy: string | null;
+}
+export interface SalesPerformanceSettings {
+  policy: SalesPerformancePolicy;
+  /** earlier policies and, in targets, ended targets: only when the history was asked for */
+  policyHistory: SalesPerformancePolicy[];
+  targets: SalesPerformanceTarget[];
+  departments: { id: string; name: string }[];
 }

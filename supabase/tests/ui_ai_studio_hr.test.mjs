@@ -45,12 +45,12 @@ const apiScript = (admin) => {
   const perf = {
     from: day, to: day,
     teams: [
-      { leadId: 'l1', leadName: 'Asha Lead', teamName: "Asha Lead's team", projects: [{ id: 'p1', name: 'AI CRM' }], members: [{ id: 'm1', name: 'Ravi Member', projects: [{ id: 'p1', name: 'AI CRM' }] }, { id: 'm2', name: 'Neha Member', projects: [{ id: 'p2', name: 'AIQR' }] }] },
+      { leadId: 'l1', leadName: 'Asha Lead', teamName: "Asha Lead's team", projects: [{ id: 'p1', name: 'AI CRM' }], members: [{ id: 'm1', name: 'Ravi Member', projects: [{ id: 'p1', name: 'AI CRM' }] }, { id: 'aaaaaaaa-0000-4000-8000-0000000000a2', name: 'Neha Member', projects: [{ id: 'p2', name: 'AIQR' }] }] },
       { leadId: 'l2', leadName: 'Vikram Lead', teamName: "Vikram Lead's team", projects: [{ id: 'p2', name: 'AIQR' }], members: [{ id: 'm3', name: 'Kiran Member', projects: [{ id: 'p2', name: 'AIQR' }] }] }
     ],
     projects: [
       { id: 'p1', name: 'AI CRM', status: 'ACTIVE', people: [{ id: 'l1', name: 'Asha Lead', role: 'LEAD', leadId: 'l1' }, { id: 'm1', name: 'Ravi Member', role: 'MEMBER', leadId: 'l1' }] },
-      { id: 'p2', name: 'AIQR', status: 'ACTIVE', people: [{ id: 'l2', name: 'Vikram Lead', role: 'LEAD', leadId: 'l2' }, { id: 'm2', name: 'Neha Member', role: 'MEMBER', leadId: 'l1' }, { id: 'm3', name: 'Kiran Member', role: 'MEMBER', leadId: 'l2' }] }
+      { id: 'p2', name: 'AIQR', status: 'ACTIVE', people: [{ id: 'l2', name: 'Vikram Lead', role: 'LEAD', leadId: 'l2' }, { id: 'aaaaaaaa-0000-4000-8000-0000000000a2', name: 'Neha Member', role: 'MEMBER', leadId: 'l1' }, { id: 'm3', name: 'Kiran Member', role: 'MEMBER', leadId: 'l2' }] }
     ],
     memberReports: [
       report('r1', 'm1', 'Ravi Member', 'l1', 'Asha Lead', [task('Onboarding screens', 'p1', 'AI CRM', true), task('Dashboard layout', 'p1', 'AI CRM', false)]),
@@ -73,7 +73,21 @@ const apiScript = (admin) => {
       window.__viewers = b.allowed ? [...window.__viewers, { id: b.profileId, name: 'Simran HR', email: 's@x.example', active: true, grantedAt: new Date().toISOString() }] : window.__viewers.filter(v => v.id !== b.profileId);
       return json(access());
     }
-    if (p === '/ai-studio/hr-performance') return json(perf);
+    // Daily Report Reviews (20270620000100)
+    if (p === '/ai-studio/hr-performance/tasks' && method === 'POST') { const b = JSON.parse(init.body); window.__posts.push(b); return json({ id: 't9', title: b.title, dueDate: b.dueDate, duplicate: false }, 201); }
+    if (p === '/ai-studio/hr-performance/reports/r1/reviews' && method === 'POST') {
+      const b = JSON.parse(init.body); window.__posts.push(b);
+      window.__reviews.push({ id: `v${window.__reviews.length}`, reportId: 'r1', reviewerName: 'HR Viewer', note: b.note, createdAt: new Date().toISOString() });
+      return json(window.__reviews, 201);
+    }
+    if (p === '/ai-studio/hr-performance') {
+      window.__asked = [u.searchParams.get('from'), u.searchParams.get('to')];
+      if (!window.__reviews) return json(perf);
+      const at = n => new Date(Date.now() + 5.5 * 3600e3 + n * 864e5).toISOString().slice(0, 10);
+      const due = { 'Onboarding screens': at(-3), 'Dashboard layout': at(-1), 'QR studio': null, 'Sprint plan': at(2) };
+      const dated = r => ({ ...r, tasks: r.tasks.map(t => ({ ...t, dueDate: due[t.title], assignedAt: `${at(-6)}T05:00:00Z` })) });
+      return json({ ...perf, memberReports: perf.memberReports.map(dated), leadReports: perf.leadReports.map(dated), reviews: window.__reviews, submittedAt: Object.fromEntries(['r1', 'r2', 'lr1'].map(k => [k, new Date().toISOString()])) });
+    }
     // the AI Studio weekly report (20270308000100)
     const stats = { weekStart: day, weekEnd: day, team: "Asha Lead's team", members: [{ id: 'l1', name: 'Asha Lead', isLead: true, reportsSubmitted: 3, reportsApproved: 0, tasksCompleted: 1, tasksPending: 0, tasksOverdue: 0 },
       { id: 'm1', name: 'Ravi Member', isLead: false, reportsSubmitted: 5, reportsApproved: 4, tasksCompleted: 3, tasksPending: 1, tasksOverdue: 0 }],
@@ -93,11 +107,12 @@ const apiScript = (admin) => {
     return json([]);
   };
 };
-const open = async (mount, viewport = { width: 1280, height: 1000 }, admin = false) => {
+const open = async (mount, viewport = { width: 1280, height: 1000 }, admin = false, reviews = false) => {
   const page = await browser.newPage({ viewport });
   page.on('pageerror', e => { console.error('page error:', e.message); process.exitCode = 1; });
   await page.setContent('<!doctype html><html><head><meta charset="utf-8"><style>' + css + '</style></head><body><div id="root"></div></body></html>');
   await page.evaluate(apiScript, admin);
+  if (reviews) await page.evaluate(() => { window.__reviews = []; });
   await page.addScriptTag({ content: bundle });
   await page.evaluate(m => window[m](), mount);
   return page;
@@ -207,12 +222,87 @@ try {
     await page.close();
   }
 
+  // ---- Reports > Daily Report Reviews (20270620000100)
+  const SHOTS = process.env.SHOTS_DIR;
+  for (const width of [1280, 390, 320]) {
+    page = await open('mountReviews', { width, height: 900 }, false, true);
+    await page.waitForSelector('[data-testid="review-row"]');
+    const rowOf = name => page.locator('[data-testid="review-row"]', { hasText: name }).first();
+    check(await page.locator('[data-testid="review-row"]').count() === 5 && /Not submitted/.test(await rowOf('Neha Member').innerText()) && /Submitted/.test(await rowOf('Ravi Member').innerText())
+      && /Overdue task/.test(await rowOf('Ravi Member').innerText()) && !/Overdue task/.test(await rowOf('Kiran Member').innerText()), `${width}px: every AI Studio employee with the report's status, and who has an overdue task`);
+    check(await rowOf('Neha Member').getByRole('button', { name: /Add Review/ }).isDisabled() && await rowOf('Neha Member').getByRole('button', { name: /View Report/ }).isDisabled()
+      && await rowOf('Neha Member').getByRole('button', { name: /Assign/ }).isEnabled(), `${width}px: without a report there is nothing to view or review, a task can still be assigned`);
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `hr-reviews-${width}.png`), fullPage: true });
+
+    // View Report
+    await rowOf('Ravi Member').getByRole('button', { name: /View Report/ }).click();
+    const table = await page.innerText('[data-testid="report-task-table"]');
+    check(/Assigned task\s+Deadline\s+Progress\s+Status/i.test(table) && /Onboarding screens[\s\S]*100%\s+Completed/.test(table) && /Dashboard layout[\s\S]*40%\s+Overdue/.test(table) && /Assigned \d/.test(table),
+      `${width}px: the report's tasks with assignment date, deadline, progress and status`, table);
+    const view = await page.innerText('[data-testid="review-report"]');
+    check(/Work Completed\s+Onboarding screens/.test(view) && /Work Pending\s+Tests/.test(view) && /Not reviewed yet/.test(view), `${width}px: what was completed and what is pending`, view);
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `hr-report-${width}.png`) });
+
+    // Add Review, from the report
+    await page.locator('[data-testid="review-report"]').getByRole('button', { name: 'Add Review' }).click();
+    await page.click('text=Save Review');
+    check(/Write the review\./.test(await page.innerText('[role="dialog"]')) && await page.evaluate(() => window.__posts.length) === 0, `${width}px: an empty review is not sent`);
+    await page.fill('#hr-review-note', 'Good work, please add the test results');
+    await page.click('text=Save Review');
+    await rowOf('Ravi Member').getByText('Reviewed', { exact: true }).waitFor();
+    check(await page.evaluate(() => window.__posts[0].note) === 'Good work, please add the test results', `${width}px: the review is saved and the report shows as reviewed`);
+    await rowOf('Ravi Member').getByRole('button', { name: /View Report/ }).click();
+    check(/Good work, please add the test results[\s\S]*HR Viewer · /.test(await page.innerText('[data-testid="hr-review-list"]')), `${width}px: with the reviewer's name and the date`);
+    const [pdf] = await Promise.all([page.waitForEvent('download'), page.locator('[data-testid="review-report"]').getByRole('button', { name: 'PDF' }).click()]);
+    check(/^AI-Studio-Daily-Report-Ravi-Member-.*\.pdf$/.test(pdf.suggestedFilename()), `${width}px: the report downloads as a PDF`, pdf.suggestedFilename());
+    await page.locator('[data-testid="review-report"]').getByRole('button', { name: 'Close' }).click();
+
+    // Assign
+    await rowOf('Neha Member').getByRole('button', { name: /Assign/ }).click();
+    await page.fill('#hr-assign-title', 'Update the profile page');
+    await page.click('text=Assign Task');
+    check(/Choose the deadline\./.test(await page.innerText('[role="dialog"]')) && await page.evaluate(() => window.__posts.length) === 1, `${width}px: a task needs a deadline`, await page.innerText("[role=dialog]"));
+    await page.fill('#hr-assign-due', '2099-01-01');
+    await page.click('text=Assign Task');
+    await page.waitForFunction(() => window.__posts.length === 2);
+    const given = await page.evaluate(() => window.__posts[1]);
+    check(given.assigneeId === 'aaaaaaaa-0000-4000-8000-0000000000a2' && given.title === 'Update the profile page' && given.dueDate === '2099-01-01', `${width}px: the task goes to that employee`, given);
+
+    // filters
+    const names = async () => (await page.locator('[data-testid="review-row"]').allInnerTexts()).map(t => t.split('\n')[0]).sort().join();
+    await page.getByLabel('Team Lead', { exact: true }).selectOption('l2');
+    check(await names() === 'Kiran Member,Vikram Lead', `${width}px: the Team Lead filter`, await names());
+    await page.getByLabel('Team Lead', { exact: true }).selectOption('');
+    await page.getByLabel('Review status').selectOption('pending');
+    check(await names() === 'Asha Lead,Kiran Member', `${width}px: reports waiting for a review`, await names());
+    await page.getByLabel('Review status').selectOption('');
+    await page.getByLabel('Overdue tasks only').check();
+    check(await names() === 'Ravi Member', `${width}px: overdue tasks only`, await names());
+    await page.getByLabel('Overdue tasks only').uncheck();
+    await page.getByLabel('Employee name').selectOption('m3');
+    check(await names() === 'Kiran Member', `${width}px: one employee`, await names());
+    await page.getByLabel('Period').selectOption('month');
+    await page.waitForFunction(() => /-01$/.test(window.__asked[0]) && window.__asked[1] > window.__asked[0]);
+    await page.getByLabel('Period').selectOption('custom');
+    await page.getByLabel('From').fill('2026-01-05');
+    await page.waitForFunction(() => window.__asked[0] === '2026-01-05');
+    check(true, `${width}px: the month and custom dates are asked from the server`);
+    check(await fits(page), `${width}px: no sideways scrolling`);
+    await page.close();
+  }
+  // before the migration: the reports are listed, the two new actions wait for it
+  page = await open('mountReviews');
+  await page.waitForSelector('[data-testid="review-row"]');
+  check(/database update for this page/.test(await page.innerText('body')) && await page.getByRole('button', { name: /^Add Review/ }).first().isDisabled() && await page.getByRole('button', { name: /^Assign/ }).first().isDisabled(),
+    'before the migration the page lists the reports and says what is not on yet');
+  await page.close();
+
   // ---- the Team Member's form (20270308000100, 20270312000100): Work Completed 10-150 (required) / Work Pending 100 / Additional Note 50, each with a live counter
   page = await open('mountForm');
   await page.waitForSelector('[data-testid="report-word-fields"]');
   const formText = await page.innerText('form[aria-label="Daily report"]').catch(() => page.innerText('body'));
-  check(/Work Completed/.test(formText) && /Work Pending/.test(formText) && /Additional Note/.test(formText) && !/Daily work description/.test(formText)
-    && !/Additional information/.test(formText) && !/Tomorrow/.test(formText) && !/Challenges/.test(formText), 'only the three fields are asked (no description, no additional-work section)', formText.slice(0, 600));
+  check(/Work Completed/.test(formText) && /Work Pending/.test(formText) && !/Additional Note/.test(formText) && !/Daily work description/.test(formText)
+    && !/Additional information/.test(formText) && !/Tomorrow/.test(formText) && !/Challenges/.test(formText), 'only the two fields are asked (no note, description or additional-work section)', formText.slice(0, 600));
   await page.fill('#ai-dr-workCompleted', 'Worked on the onboarding screens');
   check((await page.innerText('[data-testid="report-count-workCompleted"]')) === '5 / 150 words', 'the counter counts words');
   await page.click('[data-testid="daily-submit"]');
@@ -226,10 +316,9 @@ try {
   await page.fill('#ai-dr-pendingWork', 'Tests for the screens');
   check(!(await page.isDisabled('[data-testid="daily-submit"]')), 'within the limits Submit is enabled (the description is no longer needed)');
   await page.click('[data-testid="daily-submit"]');
-  await page.click('text=Confirm submission');
   await page.waitForFunction(() => window.__posts.length === 1);
   const sent = await page.evaluate(() => window.__posts[0]);
-  check(sent.submit === true && sent.workCompleted === 'Worked on the onboarding screens and fixed the two layout bugs' && sent.pendingWork === 'Tests for the screens' && !sent.workDescription, 'the three fields are sent with the report', sent);
+  check(sent.submit === true && sent.workCompleted === 'Worked on the onboarding screens and fixed the two layout bugs' && sent.pendingWork === 'Tests for the screens' && !sent.workDescription, 'both are sent with the report, without a confirmation', sent);
   await page.close();
 } finally {
   await browser.close();

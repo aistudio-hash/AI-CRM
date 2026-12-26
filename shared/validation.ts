@@ -3674,7 +3674,9 @@ export const aiStudioDailyReportSchema = z
     workDescription: z.preprocess(v => (v === '' ? null : v), z.string().trim().max(2000, 'The daily work description can have at most 150 words.').nullable().optional()),
     submit: z.boolean().default(false),
     /** The history entries the person saw in the preview when they submitted: if the tasks changed since, the database refuses and the form refreshes. */
-    expectedUpdateIds: z.array(uuidSchema).max(1000).optional()
+    expectedUpdateIds: z.array(uuidSchema).max(1000).optional(),
+    /** 20270620000100: the new progress of the selected tasks, saved together with the report */
+    taskProgress: z.array(z.object({ taskId: uuidSchema, progress: z.number().int().min(0, 'Progress must be between 0 and 100.').max(100, 'Progress must be between 0 and 100.') }).strict()).max(30).optional()
   })
   .strict()
   .superRefine((v, ctx) => {
@@ -3742,6 +3744,17 @@ export const aiStudioHrPerformanceQuerySchema = z
   .object({ from: isoDate.optional(), to: isoDate.optional() })
   .strict()
   .refine(v => !v.from || !v.to || v.from <= v.to, { message: 'The start date is after the end date.', path: ['from'] });
+// ---- HR's Daily Report Reviews (20270620000100) ----
+const aiStudioRequestId = z.string().regex(/^[A-Za-z0-9_-]{8,80}$/, 'The request key is malformed.');
+export const aiStudioHrReviewSchema = z.object({
+  note: z.string().trim().min(1, 'Write the review.').max(2000, 'The review can have at most 2000 characters.'), clientRequestId: aiStudioRequestId
+}).strict();
+export const aiStudioHrAssignSchema = z.object({
+  assigneeId: uuidSchema, title: z.string().trim().min(1, 'Enter the task title.').max(200, 'The title can have at most 200 characters.'),
+  description: z.preprocess(v => (v === '' ? null : v), z.string().trim().max(4000, 'The description can have at most 4000 characters.').nullable().optional()),
+  dueDate: z.preprocess(v => v || undefined, z.string({ message: 'Choose the deadline.' }).regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter the deadline as a date.')), clientRequestId: aiStudioRequestId
+}).strict();
+export type AiStudioHrAssignInput = z.infer<typeof aiStudioHrAssignSchema>;
 export const aiStudioHrViewerSchema = z.object({ profileId: uuidSchema, allowed: z.boolean() }).strict();
 
 // ---- AI Studio weekly report: Team Lead -> the Super Admin, AI Studio's Department Head (migration 20270308000100) ----------------------------------------
@@ -6344,6 +6357,8 @@ export const proposalInsightsSchema = z
     hidden: z.array(z.enum(['strengths', 'weaknesses', 'opportunities', 'competitors', 'recommendations', 'requirements'])).max(6).optional()
   })
   .strict();
+/** The reviewed insights of a client's saved research (20270616000100); reportId: the report they were edited from. */
+export const clientResearchInsightsSchema = z.object({ reportId: z.string().uuid(), insights: proposalInsightsSchema }).strict();
 const hexColour = z.string().regex(/^#[0-9A-Fa-f]{6}$/, 'Colours are #rrggbb.');
 export const proposalThemeSchema = z
   .object({
@@ -6737,7 +6752,9 @@ export const salesMotivationSettingsSchema = z
     successfulCallSeconds: z.number().int().min(5).max(3600),
     // stage 5: the daily reminder time and the switch of the reminder and the weekly and monthly summaries
     reminderTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a time like 17:30.'),
-    summariesEnabled: z.boolean()
+    summariesEnabled: z.boolean(),
+    // stage 7: when the morning message with today's target goes out
+    morningTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a time like 10:00.')
   })
   .partial()
   .strict()
@@ -6752,6 +6769,14 @@ export const salesMotivationTargetSchema = z
   .strict()
   .refine(v => v.dailyValue != null || v.monthlyValue != null, 'Enter a daily target, a monthly target, or both.');
 export const salesMotivationTargetEndSchema = z.object({ salesRole: z.enum(SALES_MOTIVATION_ROLES), metric: z.enum(SALES_MOTIVATION_METRICS) }).strict();
+/** Stage 7: a demo target of Business Associates. Exactly the id of the chosen scope is sent; the database checks who may set it and for whom. */
+const smDemoTarget = { dailyDemos: z.number().int('The daily target is a whole number of demos (1 to 100).').min(1, 'The daily target is at least 1 demo.').max(100, 'The daily target is at most 100 demos.'),
+  effectiveFrom: smDay, note: z.string().trim().max(500).optional() };
+export const salesDemoTargetSchema = z.discriminatedUnion('scopeType', [
+  z.object({ scopeType: z.literal('DEPARTMENT'), departmentId: z.string().uuid('Choose a department from the list.'), ...smDemoTarget }).strict(),
+  z.object({ scopeType: z.literal('TEAM'), teamId: z.string().uuid('Choose a team from the list.'), ...smDemoTarget }).strict(),
+  z.object({ scopeType: z.literal('EMPLOYEE'), profileId: z.string().uuid('Choose a Business Associate from the list.'), ...smDemoTarget }).strict()
+]);
 export const salesMotivationRuleSchema = z
   .object({
     name: z.string().trim().min(2).max(120),
@@ -6766,3 +6791,35 @@ export const salesMotivationRuleSchema = z
   .strict()
   .refine(v => Object.keys(v).length > 0, 'Send the changes to make.');
 export const salesMotivationRuleCodeSchema = z.string().regex(/^[A-Z][A-Z0-9_]{2,47}$/, 'That is not a points rule code.');
+
+// ---------------------------------------------------------------------------
+// Sales performance evaluation stage 3: the Managing Director's settings. The database function checks the caller and every rule again.
+// ---------------------------------------------------------------------------
+/** What the score counts; the other metrics of the motivation system have no part in it. */
+export const SALES_PERFORMANCE_METRICS = ['LEADS_CONTACTED', 'FOLLOW_UPS', 'DEMOS_COMPLETED', 'LEADS_PITCHED', 'QUOTATIONS', 'CONVERSIONS', 'REVENUE'] as const;
+const spTwoDecimals = (v: number) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6;
+const spPoints = z.number({ invalid_type_error: 'Enter a number.', required_error: 'Enter a number.' }).min(0, 'A number of points cannot be below zero.').max(100, 'At most 100 points.')
+  .refine(spTwoDecimals, 'Use at most two decimals.');
+export const salesPerformanceSettingsQuerySchema = z.object({ history: z.enum(['true', 'false']).default('false') }).strict();
+export const salesPerformancePolicySchema = z
+  .object({
+    weights: z.object({ leadContact: spPoints, followUps: spPoints, demos: spPoints, pitches: spPoints, conversions: spPoints, revenue: spPoints }).strict()
+      .refine(w => Math.round(Object.values(w).reduce((a, b) => a + b, 0) * 100) === 10000, 'The six weights must add up to 100.'),
+    ratings: z.object({ outstanding: spPoints, excellent: spPoints, good: spPoints, needsImprovement: spPoints }).strict()
+      .refine(r => r.outstanding > r.excellent && r.excellent > r.good && r.good > r.needsImprovement && r.needsImprovement > 0, 'Each rating limit must be lower than the one above it, and above zero.'),
+    minCoverage: spPoints.refine(v => v >= 1, 'At least 1 point must apply.')
+  })
+  .strict();
+const spTargetNumber = z.number({ invalid_type_error: 'Enter a whole number above zero.' }).int('A target is a whole number.').min(1, 'A target is at least 1.').max(999999999, 'That target is too large.').nullable();
+export const salesPerformanceTargetSchema = z
+  .object({
+    salesRole: z.enum(SALES_MOTIVATION_ROLES, { errorMap: () => ({ message: 'Choose a Sales role from the list.' }) }),
+    metric: z.enum(SALES_PERFORMANCE_METRICS, { errorMap: () => ({ message: 'Choose what the target counts from the list.' }) }),
+    departmentId: z.string().uuid('Choose a department from the list.').nullable(),
+    daily: spTargetNumber,
+    weekly: spTargetNumber,
+    monthly: spTargetNumber
+  })
+  .strict()
+  .refine(v => v.daily != null || v.weekly != null || v.monthly != null, 'Enter a daily, a weekly or a monthly target.')
+  .refine(v => v.metric === 'REVENUE' || Math.max(v.daily ?? 0, v.weekly ?? 0, v.monthly ?? 0) <= 100000, 'That target is too large.');

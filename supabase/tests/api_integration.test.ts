@@ -14299,6 +14299,34 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   }
   r = await api('hpxhr', 'GET', '/ai-studio/hr-performance?from=2026-01-01&to=2025-12-01');
   check(r.status === 422, 'AI Studio HR API: a reversed period is refused', r);
+  // the simple daily report and HR's Daily Report Reviews (20270620000100)
+  const assign = (who: string, over = {}) => api(who, 'POST', '/ai-studio/hr-performance/tasks', { assigneeId: leadId, title: 'HPX HR task', description: 'As agreed', dueDate: '2099-01-01', clientRequestId: 'hpx-assign-1', ...over });
+  r = await assign('hpxhr');
+  check(r.status === 201 && r.json.data.dueDate === '2099-01-01' && r.json.data.duplicate === false, 'AI Studio HR reviews API: HR assigns a task', r);
+  const hrTask = r.json.data.id as string;
+  r = await assign('hpxhr');
+  check(r.status === 201 && r.json.data.id === hrTask && r.json.data.duplicate === true, 'AI Studio HR reviews API: a retry assigns nothing more', r);
+  for (const who of ['hr', 'hpxm', 'hpxl']) check((await assign(who, { clientRequestId: 'hpx-assign-2' })).status === 403, `AI Studio HR reviews API: ${who} cannot assign through it`);
+  check((await assign('hpxhr', { dueDate: '' })).status === 422, 'AI Studio HR reviews API: a task needs a deadline');
+  r = await api('hpxl', 'GET', `/ai-studio/daily-reports/options?date=${today}`);
+  check(r.json.data?.progressInForm === true && r.json.data.tasks.some((t: any) => t.id === hrTask && t.dueDate === '2099-01-01'), 'AI Studio HR reviews API: the form offers it with its deadline', r);
+  const simple = (over = {}) => api('hpxl', 'POST', '/ai-studio/daily-reports', { reportDate: today, taskIds: [hrTask], workCompleted: 'Started the task from HR and planned the remaining work with the team', pendingWork: 'The rest', taskProgress: [{ taskId: hrTask, progress: 40 }], submit: true, ...over });
+  check((await simple({ taskProgress: [{ taskId: hrTask, progress: 140 }] })).status === 422, 'AI Studio HR reviews API: progress over 100% is refused');
+  r = await simple();
+  check(r.status === 201 && r.json.data.reportTasks?.[0]?.progress === 40 && r.json.data.reportTasks[0].dueDate === '2099-01-01', 'AI Studio HR reviews API: the report saves the task\'s progress with it', r);
+  const simpleId = r.json.data.id as string;
+  check((await one(`select progress from public.ai_studio_tasks where id = $1`, [hrTask])).progress === 40, 'AI Studio HR reviews API: the task itself has the new progress');
+  const review = (who: string, note = 'Good start') => api(who, 'POST', `/ai-studio/hr-performance/reports/${simpleId}/reviews`, { note, clientRequestId: 'hpx-review-1' });
+  for (const who of ['hr', 'hpxl', 'hpxm']) check((await review(who)).status === 403, `AI Studio HR reviews API: ${who} cannot review`);
+  check((await review('hpxhr', ' ')).status === 422, 'AI Studio HR reviews API: an empty review is refused');
+  r = await review('hpxhr');
+  check(r.status === 201 && r.json.data.length === 1 && r.json.data[0].reviewerName === 'HPX HR Viewer', 'AI Studio HR reviews API: HR reviews the report', r);
+  r = await api('hpxl', 'GET', `/ai-studio/reports/${simpleId}`);
+  check(r.json.data?.hrReviews?.[0]?.note === 'Good start', 'AI Studio HR reviews API: the employee reads the review', r);
+  r = await api('hpxhr', 'GET', `/ai-studio/hr-performance?from=${today}&to=${today}`);
+  check(r.json.data?.reviews?.some((v: any) => v.reportId === simpleId) && !!r.json.data.submittedAt?.[simpleId], 'AI Studio HR reviews API: HR\'s page has the reviews and the submission time', r);
+  await db.query(`delete from public.ai_studio_daily_reports where id = $1`, [simpleId]);
+  await db.query(`delete from public.ai_studio_tasks where id = $1`, [hrTask]);
   r = await api('sa', 'POST', '/ai-studio/hr-performance/viewers', { profileId: viewerId, allowed: false });
   r = await api('hpxhr', 'GET', '/ai-studio/hr-performance');
   check(r.status === 403, 'AI Studio HR API: a removed viewer is refused at once', r);
@@ -20990,7 +21018,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     r = await fetch(`${base}/internal/attendance/reminders`, { method: 'POST', headers: { authorization: 'Bearer dispatch-secret-0123456789' } })
       .then(async x => ({ status: x.status, json: (await x.json()) as any }));
     const sch = r.json.data.salesMotivation?.schedule;
-    check(r.status === 200 && sch && typeof sch.reminders === 'number' && typeof sch.weekly === 'number' && typeof sch.monthly === 'number',
+    check(r.status === 200 && sch && typeof sch.mornings === 'number' && typeof sch.reminders === 'number' && typeof sch.weekly === 'number' && typeof sch.monthly === 'number',
       'sales motivation summaries: the 5-minute run reports the reminders and the summaries it wrote', r.json);
     check(typeof r.json.data.due === 'number', 'sales motivation summaries: the attendance reminders still ran in the same call', r.json);
   } finally {
@@ -21092,6 +21120,173 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   for (let i = 0; i < 6; i++) last = (await send({ name: 'Flood Test', mobile: `98765012${40 + i}` }, '203.0.113.212')).status;
   check(last === 429, 'partner requests: one address is limited to 5 an hour', last);
   if (keepSecret === undefined) delete process.env.PORTAL_FORWARD_SECRET; else process.env.PORTAL_FORWARD_SECRET = keepSecret;
+}
+
+// ---- Sales Motivation stage 7: the demo targets of Business Associates and the morning time (20270617000100)
+{
+  const meId = (await api('a', 'GET', '/me')).json.data.id;
+  const { rows: [ba] } = await db.query(`select p.id, p.sales_sub_role, p.team_id, coalesce(d.facet_of, d.id) as dept from public.profiles p join public.teams t on t.id = p.team_id
+    join public.departments d on d.id = p.department_id where p.id = $1`, [meId]);
+  const day = (n: number) => new Date(Date.now() + 5.5 * 3600_000 + n * 86400_000).toISOString().slice(0, 10);
+  await db.query(`update public.profiles set sales_sub_role = 'BUSINESS_ASSOCIATE' where id = $1`, [ba.id]);
+  try {
+    let r = await api('sa', 'GET', '/sales-motivation/demo-targets');
+    check(r.status === 200 && r.json.data.available === true && r.json.data.canManage === true && r.json.data.options.people.some((p: any) => p.id === ba.id), 'demo targets: the Super Admin reads the list and may choose the Business Associate', r);
+    for (const who of ['a', 'tc']) {
+      r = await api(who, 'GET', '/sales-motivation/demo-targets');
+      check(r.status === 403, `demo targets: ${who} cannot read them (403)`, r);
+      r = await api(who, 'POST', '/sales-motivation/demo-targets', { scopeType: 'EMPLOYEE', profileId: ba.id, dailyDemos: 1, effectiveFrom: day(0) });
+      check(r.status === 403, `demo targets: ${who} cannot set one (403)`, r);
+    }
+    r = await api('th', 'POST', '/sales-motivation/demo-targets', { scopeType: 'TEAM', teamId: ba.team_id, dailyDemos: 2, effectiveFrom: day(0) });
+    check(r.status === 403, 'demo targets: a Team Lead cannot set one (403)', r);
+    r = await api('sa', 'POST', '/sales-motivation/demo-targets', { scopeType: 'EMPLOYEE', profileId: ba.id, dailyDemos: 4, effectiveFrom: day(0), note: 'API check' });
+    const mine = r.json.data?.items?.find((t: any) => t.scopeType === 'EMPLOYEE' && t.state === 'CURRENT' && t.note === 'API check');
+    check(r.status === 200 && mine?.dailyDemos === 4 && mine.canManage === true && mine.effectiveTo === null, 'demo targets: a target for a person is set and listed', r);
+    r = await api('dh', 'GET', '/sales-motivation/demo-targets');
+    check(r.status === 200 && Array.isArray(r.json.data.items), 'demo targets: a Department Head reads the list of their scope', r);
+    for (const [body, what] of [
+      [{ scopeType: 'EMPLOYEE', profileId: ba.id, dailyDemos: 0, effectiveFrom: day(0) }, 'a target of 0'],
+      [{ scopeType: 'EMPLOYEE', profileId: ba.id, dailyDemos: 2.5, effectiveFrom: day(0) }, 'half a demo'],
+      [{ scopeType: 'EMPLOYEE', profileId: ba.id, dailyDemos: 101, effectiveFrom: day(0) }, 'more than 100'],
+      [{ scopeType: 'EMPLOYEE', profileId: ba.id, dailyDemos: 3, effectiveFrom: day(-3) }, 'a start in the past'],
+      [{ scopeType: 'EMPLOYEE', profileId: ba.id, dailyDemos: 3, effectiveFrom: 'tomorrow' }, 'a start that is no date'],
+      [{ scopeType: 'TEAM', teamId: ba.team_id, departmentId: ba.dept, dailyDemos: 3, effectiveFrom: day(0) }, 'a department id sent along with a team'],
+      [{ scopeType: 'TEAM', dailyDemos: 3, effectiveFrom: day(0) }, 'no team'],
+      [{ scopeType: 'DESIGNATION', dailyDemos: 3, effectiveFrom: day(0) }, 'an unknown scope']
+    ] as [Record<string, unknown>, string][]) {
+      r = await api('sa', 'POST', '/sales-motivation/demo-targets', body);
+      check(r.status === 422, `demo targets: ${what} is refused (422)`, r);
+    }
+    r = await api('a', 'POST', `/sales-motivation/demo-targets/${mine.id}/end`, {});
+    check(r.status === 404, 'demo targets: the Business Associate cannot remove it (404)', r);
+    r = await api('sa', 'POST', '/sales-motivation/demo-targets/not-a-uuid/end', {});
+    check(r.status === 422, 'demo targets: an id that is none (422)', r);
+    r = await api('sa', 'POST', `/sales-motivation/demo-targets/${mine.id}/end`, {});
+    check(r.status === 200 && !r.json.data.items.some((t: any) => t.id === mine.id && t.state === 'CURRENT'), 'demo targets: it is removed', r);
+    r = await api('sa', 'POST', `/sales-motivation/demo-targets/${mine.id}/end`, {});
+    check(r.status === 404, 'demo targets: and cannot be removed twice (404)', r);
+  } finally {
+    await db.query(`update public.profiles set sales_sub_role = $2 where id = $1`, [ba.id, ba.sales_sub_role]);
+    await db.query(`delete from public.sales_motivation_demo_targets where note = 'API check'`);
+  }
+
+  let r = await api('sa', 'GET', '/sales-motivation/settings');
+  const before = r.json.data;
+  check(r.status === 200 && before.morningTime === '10:00', 'morning message: the settings carry its time', r);
+  r = await api('sa', 'PATCH', '/sales-motivation/settings', { morningTime: '10:30' });
+  check(r.status === 200 && r.json.data.morningTime === '10:30', 'morning message: it is changed', r);
+  r = await api('sa', 'PATCH', '/sales-motivation/settings', { morningTime: before.morningTime });
+  check(r.status === 200 && r.json.data.morningTime === before.morningTime, 'morning message: and put back', r);
+  for (const t of ['25:00', '14:00', '07:00']) {
+    r = await api('sa', 'PATCH', '/sales-motivation/settings', { morningTime: t });
+    check(r.status === 422, `morning message: ${t} is refused (422)`, r);
+  }
+}
+
+// The complete quotation flow for every Sales role (migration 20270616000100): a Team Lead's own lead gets its details, one research run and the edited
+// insights over the API; a client outside the caller's scope, a Telecaller and a signed-out visitor are refused.
+{
+  const N8N = 'https://n8n.example/webhook/quotation-research', SECRET = 'n8n-secret-for-api-tests-0123456789';
+  const env = { N8N_RESEARCH_WEBHOOK_URL: N8N, N8N_RESEARCH_SECRET: SECRET, N8N_RESEARCH_CALLBACK_URL: 'https://crm.example/api/v1/integrations/n8n/research' };
+  const keep = Object.fromEntries(Object.keys(env).map(k => [k, process.env[k]]));
+  Object.assign(process.env, env);
+  const realFetch = globalThis.fetch;
+  const started: { job?: { jobId?: string } }[] = [];
+  globalThis.fetch = (async (input: any, init?: RequestInit) => {
+    if (String(input?.url ?? input) !== N8N) return realFetch(input, init);
+    started.push(JSON.parse(String(init?.body)));
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  }) as typeof fetch;
+  try {
+    const tl = (await db.query(`select id, department_id, team_id from public.profiles where email = 'th@amuwa.com'`)).rows[0];
+    const other = (await db.query(`select id from public.customers where department_id <> $1 order by created_at limit 1`, [tl.department_id])).rows[0].id as string;
+    const lead = (await db.query(`insert into public.customers (name, company, phone, department_id, team_id, owner_id, lifecycle_stage, lead_status, business_category, city, lead_source)
+      values ('API Web Flow', 'Web Flow Jewels', '+919811111177', $1, $2, $3, 'LEAD', 'NEW', 'Jewellery', 'Pune', 'Instagram') returning id`, [tl.department_id, tl.team_id, tl.id])).rows[0].id as string;
+    let r = await api('th', 'GET', '/quotation-clients/workflow');
+    check(r.status === 200 && r.json.data.webProposal === true, 'web flow API: a Sales Team Lead has it', r);
+    r = await api('th', 'GET', `/quotation-clients/${lead}`);
+    check(r.status === 200 && r.json.data.company === 'Web Flow Jewels' && r.json.data.industry === 'Jewellery' && r.json.data.leadSource === 'Instagram', 'web flow API: the lead\'s details are fetched', r);
+    r = await api('th', 'GET', `/quotation-clients/${lead}/research`);
+    check(r.status === 200 && r.json.data.report === null && started.length === 0, 'web flow API: reading the research starts nothing', r);
+    for (const path of ['', '/research']) check((await api('th', 'GET', `/quotation-clients/${other}${path}`)).status === 404, `web flow API: another department's client is not found (${path || 'details'})`);
+    check((await api('th', 'POST', `/quotation-clients/${other}/research`, {})).status === 404 && started.length === 0, 'web flow API: nor researched');
+    check((await api('tcA', 'GET', `/quotation-clients/${lead}`)).status === 403 && (await api(null, 'GET', `/quotation-clients/${lead}`)).status === 401, 'web flow API: a Telecaller is refused, a visitor needs a session');
+    r = await api('th', 'POST', `/quotation-clients/${lead}/research`, {});
+    check(r.status === 201 && r.json.data.status === 'IN_PROGRESS' && started.length === 1, 'web flow API: the Team Lead starts the research once', r);
+    r = await api('th', 'POST', `/quotation-clients/${lead}/research`, {});
+    check(r.status === 409 && started.length === 1, 'web flow API: a second click pays for nothing', r);
+    const jobId = (await db.query(`select id from public.ba_research_jobs where customer_id = $1`, [lead])).rows[0].id as string;
+    await db.query(`select public.ba_research_finish($1, 'COMPLETED', '{"findings": [], "recommendations": [], "toConfirm": [], "sources": []}'::jsonb, null)`, [jobId]);
+    r = await api('th', 'GET', `/quotation-clients/${lead}/research`);
+    const reportId = r.json.data.report?.id as string;
+    check(r.status === 200 && !!reportId && r.json.data.insights === null, 'web flow API: the report is saved for the client', r);
+    r = await api('th', 'PATCH', `/quotation-clients/${lead}/research-insights`, { reportId, insights: { strengths: ['Trusted locally'] } });
+    check(r.status === 200 && r.json.data.insights.strengths[0] === 'Trusted locally', 'web flow API: the reviewed insights are saved', r);
+    check((await api('th', 'PATCH', `/quotation-clients/${lead}/research-insights`, { reportId, insights: { salary: 1 } })).status === 422, 'web flow API: only the known insight fields are accepted');
+    check((await api('th', 'POST', `/quotation-clients/${lead}/research`, {})).status === 409 && started.length === 1, 'web flow API: a researched client is never researched again');
+  } finally {
+    globalThis.fetch = realFetch;
+    for (const [k, v] of Object.entries(keep)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+  }
+}
+
+// ---- Sales performance evaluation stage 3: the Managing Director's settings (functions of 20270618000100)
+{
+  let r = await api(null, 'GET', '/sales-performance/settings');
+  check(r.status === 401, 'sales performance settings: 401 signed out', r);
+  const weights = { leadContact: 15, followUps: 10, demos: 15, pitches: 10, conversions: 25, revenue: 25 };
+  const ratings = { outstanding: 90, excellent: 75, good: 60, needsImprovement: 40 };
+  const goal = { salesRole: 'BUSINESS_PARTNER', metric: 'LEADS_CONTACTED', departmentId: null, daily: 4, weekly: null, monthly: 90 };
+  for (const who of ['dh', 'th', 'a', 'sm', 'tc']) {
+    r = await api(who, 'GET', '/sales-performance/settings');
+    check(r.status === 403, `sales performance settings: ${who} cannot read them (403)`, r);
+    r = await api(who, 'PATCH', '/sales-performance/settings', { weights, ratings, minCoverage: 40 });
+    check(r.status === 403, `sales performance settings: ${who} cannot change the weights (403)`, r);
+    r = await api(who, 'POST', '/sales-performance/targets', goal);
+    check(r.status === 403, `sales performance settings: ${who} cannot set a target (403)`, r);
+  }
+  r = await api('sa', 'GET', '/sales-performance/settings');
+  const before = r.json.data;
+  check(r.status === 200 && Object.values(before.policy.weights as Record<string, number>).reduce((a, b) => a + b, 0) === 100 && Array.isArray(before.targets) && before.departments.length > 0 && before.policyHistory.length === 0, 'sales performance settings: the Managing Director reads them', r);
+  r = await api('sa', 'PATCH', '/sales-performance/settings', { weights: { ...weights, demos: 20, pitches: 5 }, ratings, minCoverage: 40 });
+  check(r.status === 200 && r.json.data.policy.weights.demos === 20 && r.json.data.policy.minCoverage === 40 && !!r.json.data.policy.setBy, 'sales performance settings: and changes the weights', r);
+  r = await api('sa', 'GET', '/sales-performance/settings?history=true');
+  check(r.status === 200 && r.json.data.policyHistory.length >= 1 && r.json.data.policyHistory[0].weights.demos === before.policy.weights.demos, 'sales performance settings: the earlier weights are in the history', r);
+  r = await api('sa', 'PATCH', '/sales-performance/settings', { weights: before.policy.weights, ratings: before.policy.ratings, minCoverage: before.policy.minCoverage });
+  check(r.status === 200 && r.json.data.policy.weights.demos === before.policy.weights.demos, 'sales performance settings: put back', r);
+  for (const [body, why] of [
+    [{ weights: { ...weights, demos: 16 }, ratings, minCoverage: 50 }, 'weights that are not 100 together'], [{ weights: { ...weights, demos: -5, revenue: 45 }, ratings, minCoverage: 50 }, 'a weight below zero'],
+    [{ weights, ratings: { ...ratings, good: 80 }, minCoverage: 50 }, 'rating limits in the wrong order'], [{ weights, ratings, minCoverage: 0 }, 'no least coverage'],
+    [{ weights, ratings, minCoverage: 50, score: 100 }, 'a score typed in'], [{ weights: { ...weights, demos: '15' }, ratings, minCoverage: 50 }, 'text instead of a number'], [{}, 'nothing']
+  ] as const) {
+    r = await api('sa', 'PATCH', '/sales-performance/settings', body);
+    check(r.status === 422, `sales performance settings: ${why} is refused (422)`, r);
+  }
+  r = await api('sa', 'POST', '/sales-performance/targets', goal);
+  const made = r.json.data?.targets?.find((t: { salesRole: string; metric: string; departmentId: string | null }) => t.salesRole === 'BUSINESS_PARTNER' && t.metric === 'LEADS_CONTACTED' && t.departmentId === null);
+  check(r.status === 200 && made?.daily === 4 && made?.weekly === null && made?.monthly === 90, 'sales performance settings: a target for a role', r);
+  r = await api('sa', 'POST', '/sales-performance/targets', { ...goal, departmentId: before.departments[0].id, daily: null, weekly: 30, monthly: null });
+  const own = r.json.data?.targets?.find((t: { departmentId: string | null; salesRole: string }) => t.departmentId === before.departments[0].id && t.salesRole === 'BUSINESS_PARTNER');
+  check(r.status === 200 && own?.weekly === 30 && own?.departmentName === before.departments[0].name, 'sales performance settings: and one for a department', r);
+  for (const [body, why] of [
+    [{ ...goal, daily: null, monthly: null }, 'a target without a number'], [{ ...goal, daily: 1.5 }, 'half a lead'], [{ ...goal, daily: 0 }, 'zero'], [{ ...goal, metric: 'CALLS' }, 'the call target, set elsewhere'],
+    [{ ...goal, salesRole: 'DEPARTMENT_HEAD' }, 'a role that is not evaluated'], [{ ...goal, departmentId: 'x' }, 'a department that is no id'],
+    [{ ...goal, departmentId: '00000000-0000-4000-8000-000000000000' }, 'an unknown department'], [{ ...goal, profileId: before.departments[0].id }, 'an unknown field']
+  ] as const) {
+    r = await api('sa', 'POST', '/sales-performance/targets', body);
+    check(r.status === 422, `sales performance settings: ${why} is refused (422)`, r);
+  }
+  r = await api('dh', 'POST', `/sales-performance/targets/${made.id}/end`, {});
+  check(r.status === 403, 'sales performance settings: a Department Head cannot end a target (403)', r);
+  for (const id of [made.id, own.id]) {
+    r = await api('sa', 'POST', `/sales-performance/targets/${id}/end`, {});
+    check(r.status === 200 && !r.json.data.targets.some((t: { id: string }) => t.id === id), 'sales performance settings: the Managing Director ends it', r);
+  }
+  r = await api('sa', 'POST', `/sales-performance/targets/${made.id}/end`, {});
+  check(r.status === 404, 'sales performance settings: ended twice: not found (it began today, so it was removed)', r);
+  r = await api('sa', 'POST', '/sales-performance/targets/not-an-id/end', {});
+  check(r.status === 422, 'sales performance settings: an id that is no id is refused (422)', r);
 }
 
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);

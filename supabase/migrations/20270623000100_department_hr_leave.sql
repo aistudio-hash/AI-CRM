@@ -42,7 +42,7 @@ begin
     v_ids := array(select p.id from public.profiles p join public.departments d on d.id = p.department_id
                     where p.status = 'ACTIVE' and p.id <> e.id
                       and ((d.slug = 'hr' and coalesce(p.hr_sub_role, '') <> 'HR_RECRUITER')
-                        -- (20270616000100) the department's own HR, for the Team Leads and Team Members placed in that department today
+                        -- (20270623000100) the department's own HR, for the Team Leads and Team Members placed in that department today
                         or (p.role = 'TEAM_MEMBER' and p.hr_sub_role = 'HR_DEPARTMENT' and d.slug not in ('hr', 'accounts')
                             and e.role in ('TEAM_HEAD', 'TEAM_MEMBER') and p.department_id = e.department_id))
                       and p.id is distinct from r.tl_decided_by and p.id is distinct from r.dh_decided_by and p.id is distinct from r.oh_decided_by

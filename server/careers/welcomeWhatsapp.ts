@@ -17,6 +17,19 @@ import { guardPhone } from '../security/stagingGuard.js';
  * AUTOMATION_MODE_CAREERS_WELCOME_WHATSAPP (when not set, AUTOMATION_MODE): off | dry_run (default: decided and logged, nothing sent) | live.
  * On staging only the numbers in AUTOMATION_TEST_RECIPIENTS are ever sent to (guardPhone), so no real candidate is messaged from the test site.
  */
+/** The provider's address that answers with WhatsApp's own message id or error. Its other one (`crmapi`) answers with a queue number, which says neither. */
+const DIRECT_API = 'https://crmdirectapi.1automations.com/api/meta_v2/v19.0';
+
+/**
+ * The WhatsApp API for the careers messages: their own number, because an approved template exists only on the number it was made for. Without
+ * CAREERS_WHATSAPP_PHONE_NUMBER_ID and CAREERS_WHATSAPP_ACCESS_TOKEN it is the demo messages' number; with only one of them, nothing (never one
+ * number's token with the other's id).
+ */
+export function careersWhatsAppApi(env: NodeJS.ProcessEnv = process.env): WhatsAppApi | null {
+  const id = env.CAREERS_WHATSAPP_PHONE_NUMBER_ID?.trim(), token = env.CAREERS_WHATSAPP_ACCESS_TOKEN?.trim();
+  return id || token ? whatsAppApi({ WHATSAPP_API_URL: DIRECT_API, WHATSAPP_PHONE_NUMBER_ID: id, WhatsApp_Access_Token: token }) : whatsAppApi(env);
+}
+
 export type CareerWelcomeMode = 'off' | 'dry_run' | 'live';
 
 export function careerWelcomeMode(env: NodeJS.ProcessEnv = process.env): CareerWelcomeMode {
@@ -112,7 +125,7 @@ export class CareerWelcomeApiSender extends WhatsAppApiSender {
  * first name). Same mode and same rules on who may receive it as the candidate welcome. Best effort and never throws: the request is saved either way.
  * shortcut: a failed send is not retried (the partner has the e-mail too), add a queue if partners report missing messages
  */
-export async function partnerWelcomeQuietly(r: { id: string; name: string; mobile: string }, api: WhatsAppApi | null = whatsAppApi(), doFetch?: WebhookFetch): Promise<MessageOutcome | null> {
+export async function partnerWelcomeQuietly(r: { id: string; name: string; mobile: string }, api: WhatsAppApi | null = careersWhatsAppApi(), doFetch?: WebhookFetch): Promise<MessageOutcome | null> {
   const template = process.env.PARTNER_WELCOME_TEMPLATE?.trim();
   if (!api || !template || careerWelcomeMode() !== 'live') return null;
   try {
@@ -139,7 +152,7 @@ class PartnerWelcomeSender extends WhatsAppApiSender {
 export function careerWelcomeSender(env: NodeJS.ProcessEnv = process.env): Pick<CareerWelcomeSender, 'send'> | null {
   const url = careerWelcomeWebhookUrl(env);
   if (url) return new CareerWelcomeSender(url);
-  const api = whatsAppApi(env);
+  const api = careersWhatsAppApi(env);
   const template = env.CAREERS_WELCOME_TEMPLATE?.trim();
   return api && template ? new CareerWelcomeApiSender(api, template) : null;
 }

@@ -15,11 +15,13 @@ import { NotificationBell } from '../notifications/NotificationBell';
 import { NotificationsPage } from '../notifications/NotificationsPage';
 import { ChatRoute, useChatNavBadge } from '../chat/ChatRoute';
 import { useOpenChatRequest } from '../chat/chatEvents';
+import { useNegotiationPage } from '../quotations/negotiationShared';
 import { useOpenReportsRequest } from '../reports/reportEvents';
 import { BusinessReports } from '../reports/BusinessReports';
 import { DepartmentIncome } from '../reports/DepartmentIncome';
 import { IncentiveSetup } from '../income/IncentiveSetup';
 import { SalesMotivationSettings } from '../sales-motivation/SalesMotivationSettings';
+import { SalesPerformanceSettings } from '../sales-performance/SalesPerformanceSettings';
 import { SalesMotivationBoard } from '../sales-motivation/SalesMotivationBoard';
 import { TopPerformersPage } from '../top-performers/TopPerformersPage';
 import { ghostBtn, primaryBtn } from '../tasks/head/headParts';
@@ -70,6 +72,7 @@ export const SuperAdminDashboard: React.FC = () => {
   const chatUnread = useChatNavBadge();
   useOpenChatRequest(React.useCallback(() => setPage('chat'), []));
   useOpenReportsRequest(React.useCallback(() => setPage('report-performance'), []));
+  const negotiation = useNegotiationPage(page === 'quotations', React.useCallback(() => setPage('quotations'), []));
 
   // the approved menu (project 4, superAdminNav.ts): workspaces with tabs and five phone tabs
   const menu = useMemo(() => superAdminMenu({ chatUnread }), [chatUnread]);
@@ -138,11 +141,12 @@ export const SuperAdminDashboard: React.FC = () => {
       {page === 'sales-automation' && <SalesAutomationIntegrations />}
       {page === 'sales-motivation' && <SalesMotivationSettings />}
       {page === 'sales-motivation-board' && <SalesMotivationBoard />}
+      {page === 'sales-performance-settings' && <SalesPerformanceSettings />}
       {page === 'team' && <TeamMemberManagement initialTab={teamTab.tab} openRequest={teamTab.n} />}
       {page === 'income' && <DepartmentIncome />}
       {page === 'demo-setup' && <DemoSetupPage manage />}
       {page === 'demo-performance' && <DemoPerformancePage showGap />}
-      {page === 'quotations' && <QuotationsPage canApprove />}
+      {page === 'quotations' && <QuotationsPage key={negotiation.key} canApprove negotiationFor={negotiation.negotiationFor} />}
       {page === 'incentives' && <IncentiveSetup />}
       {page === 'wallet-admin' && <Suspense fallback={<div role="status" className="p-8 text-sm text-slate-500">Loading</div>}><WalletAdmin /></Suspense>}
       {page === 'top-performers' && <TopPerformersPage mode="COMPANY" />}
