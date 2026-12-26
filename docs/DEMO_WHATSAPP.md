@@ -110,7 +110,13 @@ not for every row of the list.
 
 ## Sending through the WhatsApp automation webhook (`WHATSAPP_WEBHOOK_URL`)
 
-**Straight through the WhatsApp API (23 Dec 2026, the owner's choice).** With the secret `WhatsApp_Access_Token` and the variables
+**The demo booking webhook comes first (26 Dec 2026, the owner's choice).** When the Worker secret `APPOINTO_WHATSAPP_WEBHOOK_URL` is set
+(https), every demo message (booked, moved, cancelled) is POSTed to that webhook (`demoWebhookPayload`, below) and the 1automations workflow
+behind it sends the WhatsApp; the WhatsApp API does **not** send it as well. Remove the secret and the API sends again. The shared webhooks
+(`business`, `WHATSAPP_WEBHOOK_URL`) stay behind the API. The address is set in the Cloudflare dashboard (Worker › Settings › Variables and
+Secrets, type Secret), never in code. Super Admin › Automations › Demo WhatsApp says which sender is in use.
+
+**Straight through the WhatsApp API (23 Dec 2026, the owner's choice; behind the demo webhook since 26 Dec).** With the secret `WhatsApp_Access_Token` and the variables
 `WHATSAPP_API_URL` and `WHATSAPP_PHONE_NUMBER_ID` (in `wrangler.jsonc` for staging) the message is sent as a WhatsApp template to
 `<WHATSAPP_API_URL>/<phone number id>/messages`, and **no webhook gets it**. The template is the one named in the settings; its name and language must
 match WhatsApp exactly. **Nine** body variables for booked and moved (`demoApiParameters`, the approved `booking_system` template of the live CRM:

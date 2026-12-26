@@ -15,7 +15,8 @@ import { demoRescheduleUrl } from './reschedule.js';
  *   dry_run  (default) each message is decided and logged as "would send"; nothing leaves the server.
  *   live     sent, and only for a template the settings mark approved. AUTOMATION_TEST_RECIPIENTS still limits who receives it.
  *
- * Where it is sent: the WhatsApp API when WhatsApp_Access_Token, WHATSAPP_API_URL and WHATSAPP_PHONE_NUMBER_ID are set, else the Appointo demo webhook APPOINTO_WHATSAPP_WEBHOOK_URL when set, else the Worker variable `business`, else
+ * Where it is sent: the Appointo demo webhook APPOINTO_WHATSAPP_WEBHOOK_URL when set (26 Dec 2026, the owner's choice: the 1automations workflow
+ * sends the demo WhatsApp), else the WhatsApp API when WhatsApp_Access_Token, WHATSAPP_API_URL and WHATSAPP_PHONE_NUMBER_ID are set, else the Worker variable `business`, else
  * WHATSAPP_WEBHOOK_URL (demoWebhookPayload is the JSON for each), else Wabastore (WABASTORE_WEBHOOK_URL). Exactly one of them: one booking is one
  * message. WHATSAPP_WEBHOOK_URL is shared with the onboarding and invoice messages, so demos get their own secret.
  */
@@ -31,6 +32,7 @@ export function demoWhatsAppDelivery(env: NodeJS.ProcessEnv = process.env): { mo
   const mode = demoWhatsAppMode(env);
   if (mode === 'off') return { mode, ready: false, note: 'The server has the demo WhatsApp switched off (AUTOMATION_MODE_DEMO_WHATSAPP or AUTOMATION_MODE is "off"). Nothing is sent.' };
   if (mode === 'dry_run') return { mode, ready: false, note: 'The server is in test mode: messages are prepared and logged but NOT sent to clients. Set AUTOMATION_MODE_DEMO_WHATSAPP=live to send.' };
+  if (appointoWebhookUrl(env)) return { mode, ready: true, note: 'Messages go to the demo booking webhook (APPOINTO_WHATSAPP_WEBHOOK_URL).' };
   if (whatsAppApi(env)) return { mode, ready: true, note: 'Messages go straight through the WhatsApp API.' };
   if (whatsAppWebhookUrl(env)) return { mode, ready: true, note: `Messages go to the WhatsApp automation webhook (${demoWebhookName(env)}).` };
   if (!wabastoreConfig(env).webhookUrl) return { mode, ready: false, note: 'No WhatsApp sender is connected on the server (WHATSAPP_WEBHOOK_URL or WABASTORE_WEBHOOK_URL). Nothing is sent.' };
@@ -398,6 +400,10 @@ export class WabastoreDemoSender implements DemoWhatsAppSender {
 }
 
 export function demoWhatsAppSender(env: NodeJS.ProcessEnv = process.env): DemoWhatsAppSender | null {
+  // the demo's own webhook first (the owner's choice, 26 Dec 2026); the shared webhooks stay behind the API, so setting
+  // WHATSAPP_WEBHOOK_URL for onboarding or invoices never takes the demo messages away from the API
+  const appointo = appointoWebhookUrl(env);
+  if (appointo) return new WebhookDemoSender(appointo);
   const api = whatsAppApi(env);
   if (api) return new WhatsAppApiDemoSender(api);
   const hook = whatsAppWebhookUrl(env);

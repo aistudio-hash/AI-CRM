@@ -190,7 +190,12 @@ check((await runDemoWhatsApp({ mode: 'off' })).claimed === 0, 'off processes not
   const env = { WHATSAPP_API_URL: 'https://api.example.test/api/meta/v19.0/', WHATSAPP_PHONE_NUMBER_ID: '123', WhatsApp_Access_Token: 'test-token' };
   const api = whatsAppApi(env as any)!;
   check(api.url === 'https://api.example.test/api/meta/v19.0/123/messages', 'the address of the WhatsApp API', api.url);
-  check(demoWhatsAppSender({ ...env, APPOINTO_WHATSAPP_WEBHOOK_URL: 'https://hooks.example.test/x' } as any) instanceof WhatsAppApiDemoSender, 'the API is the one sender, before the webhook');
+  check(demoWhatsAppSender({ ...env, APPOINTO_WHATSAPP_WEBHOOK_URL: 'https://hooks.example.test/x' } as any) instanceof WebhookDemoSender
+    && /APPOINTO_WHATSAPP_WEBHOOK_URL/.test(demoWhatsAppDelivery({ ...env, AUTOMATION_MODE_DEMO_WHATSAPP: 'live', APPOINTO_WHATSAPP_WEBHOOK_URL: 'https://hooks.example.test/x' } as any).note),
+    'the demo webhook APPOINTO_WHATSAPP_WEBHOOK_URL is the one sender, before the API (26 Dec 2026)');
+  check(demoWhatsAppSender({ ...env, business: 'https://hooks.example.test/b', WHATSAPP_WEBHOOK_URL: 'https://hooks.example.test/w' } as any) instanceof WhatsAppApiDemoSender,
+    'the shared webhooks (`business`, WHATSAPP_WEBHOOK_URL) stay behind the API');
+  check(demoWhatsAppSender({ ...env, APPOINTO_WHATSAPP_WEBHOOK_URL: 'http://hooks.example.test/x' } as any) instanceof WhatsAppApiDemoSender, 'a demo webhook that is not https is ignored: the API sends');
   check(demoWhatsAppSender({ ...env, WhatsApp_Access_Token: '', APPOINTO_WHATSAPP_WEBHOOK_URL: 'https://hooks.example.test/x' } as any) instanceof WebhookDemoSender, 'without the token the webhook stays');
   check(!JSON.stringify(demoWhatsAppDelivery({ ...env, AUTOMATION_MODE: 'live' } as any)).includes('test-token'), 'the settings never show the token');
   const calls: { url: string; init: RequestInit }[] = [];
