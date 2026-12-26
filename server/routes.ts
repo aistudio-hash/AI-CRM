@@ -51,6 +51,7 @@ import {
   crocodialReportController as crocReports,
   performanceReportController as perfReports,
   demoNotesController as demoNotes,
+  meetingSummariesController as meetingSummaries,
   hrDailyReportController as hrDailyReports,
   bugReportController as bugReports,
   aiDesignStudioController as ads,
@@ -1361,6 +1362,13 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/demo-notes/:id', handler: demoNotes.get },
   { method: 'PATCH', path: '/demo-notes/:id', handler: demoNotes.save, options: S },
   { method: 'POST', path: '/demo-notes/:id/sync', handler: demoNotes.sync, options: S },
+  // AI Meeting Summary: the CRM's own engine (20270623000100); /generate stores nothing
+  { method: 'POST', path: '/meeting-summaries/generate', handler: meetingSummaries.generate, options: S },
+  { method: 'GET', path: '/meeting-summaries', handler: meetingSummaries.list },
+  { method: 'POST', path: '/meeting-summaries', handler: meetingSummaries.create, options: S },
+  { method: 'GET', path: '/meeting-summaries/:id', handler: meetingSummaries.get },
+  { method: 'PATCH', path: '/meeting-summaries/:id', handler: meetingSummaries.update },
+  { method: 'POST', path: '/meeting-summaries/:id/regenerate', handler: meetingSummaries.regenerate, options: S },
   { method: 'GET', path: '/demo-pipeline/assigned-calls', handler: demoPipe.assignedCalls },
   { method: 'GET', path: '/demo-pipeline/lead-duplicates', handler: demoPipe.duplicate },
   // Standard quotations (every sales role)

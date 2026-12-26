@@ -1242,6 +1242,16 @@ export const demoNotesController = {
   forReport: (async ctx => ok(await svc(ctx).demoNotes.forReport(ctx.params.id))) as Handler
 };
 
+/** AI Meeting Summary: the CRM's own engine (20270623000100). */
+export const meetingSummariesController = {
+  generate: (async ctx => ok(svc(ctx).meetingSummaries.generate(ctx.req.body))) as Handler,
+  list: (async ctx => ok(await svc(ctx).meetingSummaries.list(ctx.req.query))) as Handler,
+  get: (async ctx => ok(await svc(ctx).meetingSummaries.get(ctx.params.id))) as Handler,
+  create: (async ctx => ok(await svc(ctx).meetingSummaries.create(ctx.req.body))) as Handler,
+  regenerate: (async ctx => ok(await svc(ctx).meetingSummaries.regenerate(ctx.params.id, ctx.req.body))) as Handler,
+  update: (async ctx => ok(await svc(ctx).meetingSummaries.update(ctx.params.id, ctx.req.body))) as Handler
+};
+
 export const demoPipelineController = {
   // 20270419000100: allocation history, My Availability, the BA's demo board, duplicates
   allocation: (async ctx => ok(await svc(ctx).demoPipeline.allocation(ctx.params.id))) as Handler,

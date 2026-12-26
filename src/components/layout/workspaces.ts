@@ -1,7 +1,7 @@
 import type React from 'react';
 import {
   Bell, CalendarCheck, CalendarClock, CalendarDays, CheckSquare, ClipboardList, FileSignature, FileText, Home, Languages, LifeBuoy, ListChecks, MapPinned,
-  MessageCircle, PackageCheck, PhoneCall, Plus, Receipt, Settings, Target, Users, PhoneOutgoing, Headphones, FileUp, ClipboardCheck, UsersRound, TrendingUp, SlidersHorizontal, Headset, Wallet, ArrowRightLeft, BadgeIndianRupee, Landmark, FolderOpen, Building2, Sparkles, Workflow, ShieldCheck, Megaphone, Microscope, Mail, Percent
+  MessageCircle, PackageCheck, PhoneCall, Plus, Receipt, Settings, Target, Users, PhoneOutgoing, Headphones, FileUp, ClipboardCheck, UsersRound, TrendingUp, SlidersHorizontal, Headset, Wallet, ArrowRightLeft, BadgeIndianRupee, Landmark, FolderOpen, Building2, Sparkles, Workflow, ShieldCheck, Megaphone, Microscope, Mail, Percent, NotebookPen
 } from 'lucide-react';
 
 /**
@@ -21,6 +21,8 @@ export type WorkspaceId =
   | 'research'
   // Business Associate: when demos can be booked with them (migration 20270419000100)
   | 'availability'
+  // Business Associate: the CRM's own meeting summaries, a trial section (migration 20270623000100)
+  | 'meeting-summary'
   // Telecaller (pull request 1.2)
   | 'calling-lists' | 'my-leads' | 'my-performance'
   // managers (pull requests 1.3, 1.4)
@@ -60,6 +62,7 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
   settings: { label: 'Settings', segment: 'settings', icon: Settings },
   'add-lead': { label: 'Add lead', segment: 'add-lead', icon: Plus },
   research: { label: 'Business research', segment: 'research', icon: Microscope },
+  'meeting-summary': { label: 'AI Meeting Summary', segment: 'meeting-summary', icon: NotebookPen },
   availability: { label: 'My availability', segment: 'availability', icon: CalendarCheck },
   // the contact sheets a Department Head gives a Telecaller to call (was "Tasks" on the Telecaller's menu)
   'calling-lists': { label: 'Calling lists', segment: 'calling-lists', icon: PhoneOutgoing },

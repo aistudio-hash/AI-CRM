@@ -3,6 +3,7 @@
  * These are transport shapes (camelCase); database rows are mapped in the
  * repositories.
  */
+import type { MeetingSummaryResult, SummaryLanguage } from './meetingSummary/types.js';
 
 export const ROLES = ['SUPER_ADMIN', 'DEPARTMENT_HEAD', 'TEAM_HEAD', 'TEAM_MEMBER'] as const;
 export type Role = (typeof ROLES)[number];
@@ -11417,3 +11418,17 @@ export interface BaDemoReports {
   total: number; offset: number; limit: number; totals: Partial<BaDemoFigures>; /** how many of the people have no Crocodial figures */ withoutCalls: number;
   associates: BaDemoAssociate[]; items: ReportDemo[];
 }
+
+// ---- AI Meeting Summary: the CRM's own summary engine (migration 20270623000100; docs/MEETING_SUMMARY_ENGINE.md) ----
+export type MeetingSummaryDetails = Omit<MeetingSummaryResult, 'summary' | 'engineVersion'>;
+export interface MeetingSummaryRecord {
+  id: string; demoId: string | null; meetingId: string | null; leadId: string | null; businessAssociateId: string; source: 'MANUAL' | 'EXTENSION';
+  clientName: string | null; businessName: string | null; meetingAt: string; actualStart: string | null; actualEnd: string | null; durationMinutes: number | null;
+  language: SummaryLanguage; engineVersion: string; generatedAt: string; editedAt: string | null;
+  processingStatus: 'PENDING' | 'COMPLETED' | 'INSUFFICIENT' | 'FAILED'; reviewStatus: 'DRAFT' | 'REVIEWED'; reviewedAt: string | null; createdAt: string; updatedAt: string; preview: string | null;
+}
+/** The three texts stay apart: what was said, what the engine wrote, what the person made of it. */
+export interface MeetingSummaryFull extends MeetingSummaryRecord {
+  transcript: string; generatedSummary: string | null; editedSummary: string | null; details: Partial<MeetingSummaryDetails>; associateName: string | null;
+}
+export interface BaMeetingSummaryList { total: number; page: number; pageSize: number; items: MeetingSummaryRecord[] }

@@ -2,6 +2,7 @@
  * Validation schemas shared by the API (authoritative) and the UI (early
  * feedback). The database enforces the same rules again with constraints.
  */
+import { SUMMARY_LANGUAGES } from './meetingSummary/types.js';
 import { z } from 'zod';
 import { OFFER_FIELD_KEY, OFFER_MAX_AMOUNT, offerTemplateProblems, type OfferTemplateContent } from './offerTemplates.js';
 import { computeIncrement, incrementWordingProblems, INCREMENT_REMARKS_MAX } from './hrIncrement.js';
@@ -6536,3 +6537,26 @@ export const demoReportsQuerySchema = z.object({ ...demoReportsFields, limit: z.
   .strict().refine(demoReportsPeriodOk, demoReportsPeriod);
 export type DemoReportsQuery = z.infer<typeof demoReportsQuerySchema>;
 export const demoReportsPdfQuerySchema = z.object({ ...demoReportsFields, group: z.enum(DEMO_REPORT_GROUPS) }).strict().refine(demoReportsPeriodOk, demoReportsPeriod);
+
+// ---- AI Meeting Summary: the CRM's own summary engine (migration 20270623000100; docs/MEETING_SUMMARY_ENGINE.md) ----
+export const MEETING_TRANSCRIPT_MAX = 200_000;
+const meetingSummaryLanguage = z.enum(SUMMARY_LANGUAGES).default('AUTO');
+const meetingSummaryName = (max: number) => z.string().trim().max(max, `Write at most ${max} characters.`).nullish();
+const meetingTranscript = z.string().max(MEETING_TRANSCRIPT_MAX, 'The transcript can have at most 2,00,000 characters.').refine(v => v.trim().length > 0, 'Paste the meeting transcript.');
+/** What the engine needs. The names only tell it who the client is; who may save is decided by the database. */
+export const meetingSummaryGenerateSchema = z.object({
+  clientName: meetingSummaryName(160), businessName: meetingSummaryName(200), associateName: meetingSummaryName(160), language: meetingSummaryLanguage, transcript: meetingTranscript
+}).strict();
+export const meetingSummaryText = z.string().trim().max(20_000, 'The summary can have at most 20,000 characters.');
+export const meetingSummaryCreateSchema = meetingSummaryGenerateSchema.extend({
+  requestId: uuidSchema, demoId: uuidSchema.nullish(), meetingAt: z.string().datetime({ offset: true, message: 'Enter the date and time of the meeting.' }),
+  durationMinutes: z.number().int('Enter whole minutes.').min(1, 'Enter at least 1 minute.').max(1440, 'Enter at most 1,440 minutes.').nullish(), editedSummary: meetingSummaryText.nullish()
+}).strict();
+export type MeetingSummaryCreate = z.infer<typeof meetingSummaryCreateSchema>;
+export const meetingSummaryUpdateSchema = z.object({ editedSummary: meetingSummaryText.nullable().optional(), reviewed: z.boolean().optional() }).strict()
+  .refine(v => v.editedSummary !== undefined || v.reviewed !== undefined, 'Nothing to change.');
+export type MeetingSummaryUpdate = z.infer<typeof meetingSummaryUpdateSchema>;
+export const meetingSummaryRegenerateSchema = z.object({ language: z.enum(SUMMARY_LANGUAGES).optional() }).strict();
+export const meetingSummaryQuerySchema = z.object({
+  search: z.string().trim().max(100).optional(), page: z.coerce.number().int().min(1).max(10_000).default(1), pageSize: z.coerce.number().int().min(1).max(50).default(20)
+}).strict();
