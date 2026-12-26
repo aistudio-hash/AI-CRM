@@ -8781,6 +8781,10 @@ export interface DemoDayItem extends PipelineDemo {
   mode?: 'ONLINE' | 'IN_PERSON';
   /** (20270501000600) how the Google Meet link of this demo is doing: PENDING (being made), SYNCED, FAILED (Google refused), NOT_CONNECTED (the presenter's Google is not connected), SKIPPED */
   meetSync?: 'PENDING' | 'SYNCED' | 'FAILED' | 'NOT_CONNECTED' | 'SKIPPED' | null;
+  /** (20270621000100) whose Google Calendar holds the Meet link, so who Google makes the host: PRESENTER (this Business Associate), OTHER
+   *  (someone else: Google makes the Business Associate wait), TYPED (a link typed in Demo Management), null (no link yet, in person, or an
+   *  older database) */
+  meetHost?: 'PRESENTER' | 'OTHER' | 'TYPED' | null;
 }
 export interface DemoDay { day: string; timezone: string; items: DemoDayItem[] }
 

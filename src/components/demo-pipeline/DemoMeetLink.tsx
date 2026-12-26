@@ -21,6 +21,25 @@ export interface DemoMeetLinkProps {
   compact?: boolean;
 }
 
+/**
+ * The Business Associate's own way into a Meet they host (20270621000100). Google makes the organiser of the calendar event the host, and the
+ * event is on the Google account the Business Associate connected: a browser signed in to another Google account first opens the Meet as a
+ * guest, who waits in the lobby. `authuser` opens it as the connected account (Google asks to sign in to it when it is not signed in yet).
+ * Only a meet.google.com link, and only with the viewer's own connected address; anything else is returned unchanged.
+ */
+export function hostJoinLink(link: string, googleEmail: string | null | undefined): string {
+  const email = (googleEmail ?? '').trim();
+  if (!email || !/^[^\s@]+@[^\s@]+$/.test(email)) return link;
+  try {
+    const u = new URL(link);
+    if (u.protocol !== 'https:' || u.hostname !== 'meet.google.com') return link;
+    u.searchParams.set('authuser', email);
+    return u.toString();
+  } catch {
+    return link;
+  }
+}
+
 export const DemoMeetLink: React.FC<DemoMeetLinkProps> = ({ demo, live, viewer, google, compact }) => {
   const [copied, setCopied] = useState<'ok' | 'failed' | null>(null);
   useEffect(() => {
@@ -33,6 +52,8 @@ export const DemoMeetLink: React.FC<DemoMeetLinkProps> = ({ demo, live, viewer, 
   if (demo.mode === 'IN_PERSON') return <span className="text-slate-600 whitespace-nowrap">In person</span>;
   const link = demo.meetingLink;
   if (link) {
+    // the Business Associate joins as the connected Google account (the host); the copied link stays the plain one, for the client
+    const join = viewer === 'ba' && google?.connected ? hostJoinLink(link, google.googleEmail) : link;
     const copy = async () => {
       try {
         await navigator.clipboard.writeText(link);
@@ -43,7 +64,7 @@ export const DemoMeetLink: React.FC<DemoMeetLinkProps> = ({ demo, live, viewer, 
     };
     return (
       <span className={`inline-flex items-center gap-2 ${compact ? 'whitespace-nowrap' : 'flex-wrap'}`}>
-        <a href={link} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline font-medium whitespace-nowrap">Join Google Meet</a>
+        <a href={join} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline font-medium whitespace-nowrap">Join Google Meet</a>
         <button type="button" onClick={() => void copy()} className="text-xs text-slate-600 hover:text-slate-900 underline whitespace-nowrap" aria-label="Copy Meeting Link">
           {copied === 'ok' ? 'Copied' : 'Copy Meeting Link'}
         </button>

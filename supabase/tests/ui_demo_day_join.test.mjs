@@ -152,6 +152,51 @@ try {
   check(await card('evil').locator('a[href^="javascript:"]').count() === 0, 'a link that is not https is never clickable');
   check(await card('evil').getByText('Meet link pending').isVisible(), 'a link that is not https counts as no link yet');
   check(errors.length === 0, 'no page errors', errors);
+
+  // ---- 20270621000100: the Business Associate opens the Meet as the Google account the event is on (its host), and is told when someone
+  // else hosts it. The copied link stays the plain one (it is the client's).
+  const EMAIL = 'bina.ba@example.com';
+  const HOSTED = `${LINK}?authuser=${encodeURIComponent(EMAIL)}`;
+  items = [
+    { ...common, id: 'own', status: 'SCHEDULED', startsAt: startedAgo(2), endsAt: minsFromNow(43), canStart: true, meetHost: 'PRESENTER', client: client('m1', 'Own Host Co') },
+    { ...common, id: 'other', status: 'SCHEDULED', startsAt: minsFromNow(60), endsAt: minsFromNow(105), meetHost: 'OTHER', meetingLink: 'https://meet.google.com/old-tele-call', client: client('m2', 'Other Host Co') }
+  ];
+  failStart = new Set();
+  const page2 = await context.newPage();
+  page2.on('pageerror', e => errors.push(String(e)));
+  let googleStatus = { configured: true, connected: true, status: 'CONNECTED', googleEmail: EMAIL, connectedAt: '2026-12-01T00:00:00Z', lastError: null };
+  await page2.route('**/api/v1/**', route => new URL(route.request().url()).pathname === '/api/v1/meetings/google'
+    ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: googleStatus }) }) : api(route));
+  await page2.goto(base);
+  await page2.evaluate(() => window.mount());
+  const own = page2.getByTestId('demo-own');
+  await own.getByText(`it opens as ${EMAIL}`).waitFor();
+  check(await own.getByText(`You host this Meet: it opens as ${EMAIL}.`).isVisible(), 'the BA is told they host the Meet, and with which Google account');
+  check(await own.getByRole('link', { name: 'Join Google Meet' }).getAttribute('href') === HOSTED, 'Join Google Meet opens the Meet as the connected Google account (authuser)');
+  await own.getByRole('button', { name: 'Copy Link' }).click();
+  await own.getByText('Copied').waitFor();
+  check(await page2.evaluate(() => navigator.clipboard.readText()) === LINK, 'Copy Link still copies the plain link (for the client)');
+  const [hostTab] = await Promise.all([context.waitForEvent('page'), own.getByRole('button', { name: 'Start Demo & Join' }).click()]);
+  await hostTab.waitForURL(HOSTED);
+  check(hostTab.url() === HOSTED, 'Start Demo & Join opens the Meet as the connected Google account', hostTab.url());
+  await hostTab.close();
+  const other = page2.getByTestId('demo-other');
+  check(await other.getByText(/another person's Google Calendar, so Google would ask you to wait for the host\. It is being moved to your calendar/).isVisible(),
+    'a Meet hosted by someone else says so, and that it is being moved to the BA\'s calendar');
+  await page2.close();
+
+  googleStatus = { configured: true, connected: false, status: 'NOT_CONNECTED', googleEmail: null, connectedAt: null, lastError: null };
+  const page3 = await context.newPage();
+  page3.on('pageerror', e => errors.push(String(e)));
+  await page3.route('**/api/v1/**', route => new URL(route.request().url()).pathname === '/api/v1/meetings/google'
+    ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: googleStatus }) }) : api(route));
+  await page3.goto(base);
+  await page3.evaluate(() => window.mount());
+  await page3.getByTestId('demo-other').waitFor();
+  check(await page3.getByTestId('demo-other').getByRole('button', { name: /Google will ask you to wait for the host\. Connect your Google Calendar/ }).isVisible(),
+    'without Google connected: a clear warning with a way to connect');
+  check(await page3.getByTestId('demo-own').getByRole('link', { name: 'Join Google Meet' }).getAttribute('href') === LINK, 'without Google connected the link is left as it is');
+  check(errors.length === 0, 'no page errors on the host checks', errors);
 } finally {
   await browser.close();
   srv.close();

@@ -10,6 +10,7 @@ import { Dialog, ErrorBanner, Spinner } from '../team-member/pipeline/shared';
 import { EmptyState, dateTimeText, tcInput } from '../telecaller/ui';
 import type { BaNavigate } from './BusinessAssociateDashboard';
 import { BA_CHANGED } from './ui';
+import { hostJoinLink, useMyGoogleCalendar } from '../demo-pipeline/DemoMeetLink';
 
 /**
  * Demo dashboard of a Business Associate (docs/DEMO_ALLOCATION_AND_AVAILABILITY.md): every demo booked with them, by a Telecaller from a
@@ -44,6 +45,9 @@ export const talkTime = (s: number | null | undefined) => (!s ? '0m' : s >= 3600
 const PAGE = 20;
 
 export const DemoBoardPage: React.FC<{ go: BaNavigate }> = ({ go }) => {
+  // the Meet opens as the connected Google account, the demo's host (20270621000100)
+  const google = useMyGoogleCalendar();
+  const googleEmail = google?.connected ? google.googleEmail : null;
   // opens on every demo: opening on Upcoming showed an empty list beside full cards when nothing was upcoming
   const [filter, setFilter] = useState<BaDemoBoardFilter>('ALL');
   const [query, setQuery] = useState('');
@@ -86,7 +90,7 @@ export const DemoBoardPage: React.FC<{ go: BaNavigate }> = ({ go }) => {
         </div>
         {!data ? <Spinner /> : data.items.length === 0
           ? <EmptyState title="No demos here.">Demos that Telecallers and Sales Executives book with you appear here.</EmptyState>
-          : <ul className="divide-y divide-slate-100">{data.items.map(d => <BoardItem key={d.id} d={d} go={go} onHistory={() => setHistory(d)} />)}</ul>}
+          : <ul className="divide-y divide-slate-100">{data.items.map(d => <BoardItem key={d.id} d={d} go={go} googleEmail={googleEmail} onHistory={() => setHistory(d)} />)}</ul>}
         {data && pages > 1 && (
           <div className="p-3 flex items-center justify-end gap-2 text-xs">
             <button type="button" className="px-3 py-1.5 rounded-lg border border-slate-200 disabled:opacity-40" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>Previous</button>
@@ -100,7 +104,7 @@ export const DemoBoardPage: React.FC<{ go: BaNavigate }> = ({ go }) => {
   );
 };
 
-const BoardItem: React.FC<{ d: BaDemoBoardItem; go: BaNavigate; onHistory: () => void }> = ({ d, go, onHistory }) => {
+const BoardItem: React.FC<{ d: BaDemoBoardItem; go: BaNavigate; googleEmail: string | null; onHistory: () => void }> = ({ d, go, googleEmail, onHistory }) => {
   // the same rule as the Appointo lists: a booked demo whose time is over and whose outcome nobody recorded
   const over = (d.lifecycle === 'SCHEDULED' || d.lifecycle === 'RESCHEDULED') && new Date(d.endsAt) < new Date();
   const lc = over ? { label: 'Outcome pending', cls: 'bg-amber-50 text-amber-800 ring-amber-200' } : LIFECYCLE[d.lifecycle] ?? LIFECYCLE.SCHEDULED;
@@ -136,7 +140,7 @@ const BoardItem: React.FC<{ d: BaDemoBoardItem; go: BaNavigate; onHistory: () =>
         <button type="button" className={act} onClick={onHistory}><History className="w-3.5 h-3.5" aria-hidden="true" /> Call history</button>
         {d.fieldVisit && <button type="button" className={act} onClick={() => go('assigned-leads', { contactId: d.contactId })}><MapPin className="w-3.5 h-3.5" aria-hidden="true" /> Field visit</button>}
         <button type="button" className={act} onClick={() => go('research', { contactId: d.contactId })}><Microscope className="w-3.5 h-3.5" aria-hidden="true" /> Business research</button>
-        {live && d.meetingLink && <a className={act} href={d.meetingLink} target="_blank" rel="noopener noreferrer"><ExternalLink className="w-3.5 h-3.5" aria-hidden="true" /> Join</a>}
+        {live && d.meetingLink && <a className={act} href={hostJoinLink(d.meetingLink, googleEmail)} target="_blank" rel="noopener noreferrer"><ExternalLink className="w-3.5 h-3.5" aria-hidden="true" /> Join</a>}
         <button type="button" className={act} onClick={() => go('demos', { contactId: d.contactId })}><Settings2 className="w-3.5 h-3.5" aria-hidden="true" /> Manage</button>
       </div>
     </li>
