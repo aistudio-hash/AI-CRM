@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { ExternalLink, History, MapPin, Microscope, PhoneCall, Search, Settings2, User } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ExternalLink, History, MapPin, Microscope, PhoneCall, Play, Search, Settings2, Square, User } from 'lucide-react';
 import type { BaContactCrocodial, BaDemoBoard, BaDemoBoardFilter, BaDemoBoardItem, DemoLifecycle } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
 import { demoPipelineApi } from '../../lib/api/endpoints';
@@ -9,13 +9,14 @@ import { Card } from '../tasks/head/headParts';
 import { Dialog, ErrorBanner, Spinner } from '../team-member/pipeline/shared';
 import { EmptyState, dateTimeText, tcInput } from '../telecaller/ui';
 import type { BaNavigate } from './BusinessAssociateDashboard';
-import { BA_CHANGED } from './ui';
+import { BA_CHANGED, notifyBaChanged } from './ui';
+import { confirmEarlyStart, EndDialog } from '../demo-pipeline/DemoDayPanel';
 import { hostJoinLink, useMyGoogleCalendar } from '../demo-pipeline/DemoMeetLink';
 
 /**
  * Demo dashboard of a Business Associate (docs/DEMO_ALLOCATION_AND_AVAILABILITY.md): every demo booked with them, by a Telecaller from a
  * Crocodial lead or by a Sales Executive from a field visit, with the lead's source, temperature, the Crocodial and field-visit history, and
- * why the demo was given to them. Reading only: the outcome is recorded on the Demos › Scheduled page (Manage), which syncs to the
+ * why the demo was given to them. Every demo still to come can be started and ended here (20270622000100), as on Demos › Upcoming, which syncs to the
  * Telecaller's and the Sales Executive's dashboards. A status change by the lead's owner shows here without a refresh.
  */
 const CARDS: { id: BaDemoBoardFilter; label: string; key: keyof BaDemoBoard['cards'] }[] = [
@@ -56,6 +57,9 @@ export const DemoBoardPage: React.FC<{ go: BaNavigate }> = ({ go }) => {
   const [data, setData] = useState<BaDemoBoard | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [history, setHistory] = useState<BaDemoBoardItem | null>(null);
+  const [ending, setEnding] = useState<BaDemoBoardItem | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const busy = useRef(false);
 
   useEffect(() => { const t = setTimeout(() => { setSearch(query.trim()); setPage(1); }, 350); return () => clearTimeout(t); }, [query]);
   const load = useCallback(() => {
@@ -66,11 +70,32 @@ export const DemoBoardPage: React.FC<{ go: BaNavigate }> = ({ go }) => {
   // the lead's owner changes Hot/Mediocre/Cold or the call status; a demo is booked or moved: shown without a refresh
   useLiveReload(load, ['ba_demos', 'ba_contacts'], [BA_CHANGED]);
 
+  /** One action at a time; the answer is said, and the other Appointo screens read again. */
+  const act = async (fn: () => Promise<unknown>, said: string): Promise<boolean> => {
+    if (busy.current) return false;
+    busy.current = true;
+    setError(null); setNotice(null);
+    try { await fn(); setNotice(said); load(); notifyBaChanged(); return true; }
+    catch (e) { setError(errorMessage(e)); return false; }
+    finally { busy.current = false; }
+  };
+  // as on Today's demos: the tab opens inside the tap and goes to Meet only once the demo is started
+  const start = async (d: BaDemoBoardItem) => {
+    if (busy.current || !(await confirmEarlyStart(d, dateTimeText(d.startsAt)))) return;
+    const link = d.mode === 'ONLINE' && d.meetingLink && /^https:\/\/[^\s]+$/i.test(d.meetingLink) ? hostJoinLink(d.meetingLink, googleEmail) : null;
+    const tab = link ? window.open('', '_blank') : null;
+    if (tab) { try { tab.opener = null; } catch { /* the tab is ours */ } }
+    if (!(await act(() => demoPipelineApi.start(d.id), 'Demo started.'))) { tab?.close(); return; }
+    if (tab && link) tab.location.href = link;
+    else if (link) setNotice('Demo started. Your browser blocked the new tab: use Join.');
+  };
+
   const pages = data ? Math.max(1, Math.ceil(data.total / PAGE)) : 1;
   return (
     <div className="space-y-5">
       <PageTitle title="Demo dashboard" subtitle="Demos booked with you by Telecallers and Sales Executives, with where each lead came from and why it was given to you." />
       {error && <ErrorBanner message={error} onRetry={load} />}
+      {notice && <div role="status" className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium">{notice}</div>}
       <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2" role="group" aria-label="Filters">
         {CARDS.map(c => (
           <button key={c.id} type="button" aria-pressed={filter === c.id} onClick={() => { setFilter(c.id); setPage(1); }}
@@ -90,7 +115,7 @@ export const DemoBoardPage: React.FC<{ go: BaNavigate }> = ({ go }) => {
         </div>
         {!data ? <Spinner /> : data.items.length === 0
           ? <EmptyState title="No demos here.">Demos that Telecallers and Sales Executives book with you appear here.</EmptyState>
-          : <ul className="divide-y divide-slate-100">{data.items.map(d => <BoardItem key={d.id} d={d} go={go} googleEmail={googleEmail} onHistory={() => setHistory(d)} />)}</ul>}
+          : <ul className="divide-y divide-slate-100">{data.items.map(d => <BoardItem key={d.id} d={d} go={go} googleEmail={googleEmail} onStart={() => void start(d)} onEnd={() => setEnding(d)} onHistory={() => setHistory(d)} />)}</ul>}
         {data && pages > 1 && (
           <div className="p-3 flex items-center justify-end gap-2 text-xs">
             <button type="button" className="px-3 py-1.5 rounded-lg border border-slate-200 disabled:opacity-40" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>Previous</button>
@@ -99,17 +124,20 @@ export const DemoBoardPage: React.FC<{ go: BaNavigate }> = ({ go }) => {
           </div>
         )}
       </Card>
+      {ending && <EndDialog demo={ending} onClose={() => setEnding(null)}
+        onEnd={body => act(() => demoPipelineApi.end(ending.id, body), body.completed ? 'Demo completed.' : 'Demo closed as not completed.').then(() => setEnding(null))} />}
       {history && <CallHistoryDialog item={history} onClose={() => setHistory(null)} />}
     </div>
   );
 };
 
-const BoardItem: React.FC<{ d: BaDemoBoardItem; go: BaNavigate; googleEmail: string | null; onHistory: () => void }> = ({ d, go, googleEmail, onHistory }) => {
+const BoardItem: React.FC<{ d: BaDemoBoardItem; go: BaNavigate; googleEmail: string | null; onStart: () => void; onEnd: () => void; onHistory: () => void }> = ({ d, go, googleEmail, onStart, onEnd, onHistory }) => {
   // the same rule as the Appointo lists: a booked demo whose time is over and whose outcome nobody recorded
   const over = (d.lifecycle === 'SCHEDULED' || d.lifecycle === 'RESCHEDULED') && new Date(d.endsAt) < new Date();
   const lc = over ? { label: 'Outcome pending', cls: 'bg-amber-50 text-amber-800 ring-amber-200' } : LIFECYCLE[d.lifecycle] ?? LIFECYCLE.SCHEDULED;
   const live = d.status === 'SCHEDULED' || d.status === 'RESCHEDULED';
   const act = 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50';
+  const main = 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-600 text-xs font-semibold text-white hover:bg-blue-700';
   return (
     <li className="p-4 space-y-2">
       <div className="flex flex-wrap items-center gap-2">
@@ -136,6 +164,8 @@ const BoardItem: React.FC<{ d: BaDemoBoardItem; go: BaNavigate; googleEmail: str
       {d.feedback && <p className="text-xs text-slate-700"><span className="font-semibold">Outcome: </span>{d.feedback}</p>}
       {d.allocationReason && <p className="text-[11px] text-slate-500"><span className="font-semibold">Why you: </span>{d.allocationReason}</p>}
       <div className="flex flex-wrap gap-2 pt-1">
+        {live && !over && !d.startedAt && <button type="button" className={main} onClick={onStart}><Play className="w-3.5 h-3.5" aria-hidden="true" /> {d.mode === 'ONLINE' && d.meetingLink ? 'Start Demo & Join' : 'Start Demo'}</button>}
+        {live && d.startedAt && !d.endedAt && <button type="button" className={main} onClick={onEnd}><Square className="w-3.5 h-3.5" aria-hidden="true" /> End Demo</button>}
         <button type="button" className={act} onClick={() => go('assigned-leads', { contactId: d.contactId })}><User className="w-3.5 h-3.5" aria-hidden="true" /> View lead</button>
         <button type="button" className={act} onClick={onHistory}><History className="w-3.5 h-3.5" aria-hidden="true" /> Call history</button>
         {d.fieldVisit && <button type="button" className={act} onClick={() => go('assigned-leads', { contactId: d.contactId })}><MapPin className="w-3.5 h-3.5" aria-hidden="true" /> Field visit</button>}

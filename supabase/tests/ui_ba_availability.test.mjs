@@ -52,8 +52,9 @@ const item = (over = {}) => ({
   crocodial: { calls: 4, connected: 3, talkSeconds: 600, lastCallAt: '2026-12-08T10:00:00Z', externalStatus: 'Demo Ready' },
   allocationReason: 'Bina BA was chosen: same department; speaks Hindi (native); fewest demos this week.', ...over
 });
+let coming = null; // the first demo moved to a coming day, for Start and End
 const board = q => {
-  const all = [item(), item({ id: 'd-2', contactId: 'c-2', leadId: 'lead-2', client: { ...item().client, name: 'Asha', company: 'Asha Textiles', temperature: 'COLD' },
+  const all = [item(coming ?? {}), item({ id: 'd-2', contactId: 'c-2', leadId: 'lead-2', client: { ...item().client, name: 'Asha', company: 'Asha Textiles', temperature: 'COLD' },
     origin: { kind: 'FIELD_VISIT', label: 'Sales Executive – Field Visit', by: { id: 'se', name: 'Sam' } }, crocodial: null, meetingLink: null,
     fieldVisit: { count: 1, lastAt: '2026-12-07T09:00:00Z', lastOutcome: 'Interested', lastNotes: 'Owner asked for a demo' } })];
   const items = q.filter === 'FIELD_VISIT' ? all.filter(i => i.origin.kind === 'FIELD_VISIT') : all;
@@ -76,6 +77,8 @@ async function api(route) {
   }
   if (p === '/demo-pipeline/availability/blocks/b-1' && req.method() === 'DELETE') return ok({ id: 'b-1', removed: true });
   if (p === '/demo-pipeline/board') return ok(board(q));
+  if (p === '/demo-pipeline/demos/d-1/start') { coming = { ...coming, startedAt: new Date().toISOString(), lifecycle: 'IN_PROGRESS' }; return ok({ id: 'd-1', running: true }); }
+  if (p === '/demo-pipeline/demos/d-1/end') { coming = { ...coming, endedAt: new Date().toISOString(), status: 'COMPLETED', lifecycle: 'COMPLETED' }; return ok({ id: 'd-1', running: false }); }
   if (p === '/demo-pipeline/contacts/c-1/crocodial') return ok({ linked: true, externalLeadId: 7, externalStatus: 'Demo Ready', lastSyncAt: '2026-12-08T10:05:00Z',
     calls: { total: 4, connected: 3, missed: 1, talkSeconds: 600, lastCallAt: '2026-12-08T10:00:00Z' },
     callHistory: [{ at: '2026-12-08T10:00:00Z', type: 'Outbound', connected: true, seconds: 300, by: 'Tara', byMe: false }, { at: '2026-12-08T11:00:00Z', type: 'Outbound', connected: false, seconds: 0, by: 'Bina BA', byMe: true }],
@@ -192,6 +195,24 @@ try {
     const nav = await page.evaluate(() => window.nav);
     check(nav.some(n => n.page === 'research' && n.target.contactId === 'c-1') && nav.some(n => n.page === 'demos' && n.target.contactId === 'c-1'), 'Business research and Manage open those pages for the client', nav);
     check(await page.getByRole('link', { name: 'Join' }).count() === 1, 'Join is offered only where there is a meeting link');
+    // Start and End on the dashboard (20270622000100): whatever the demo's time
+    check(await page.getByRole('button', { name: /^Start Demo/ }).count() === 0, 'a demo whose time is over has no Start on the dashboard');
+    coming = { startsAt: new Date(Date.now() + 3 * 86400000).toISOString(), endsAt: new Date(Date.now() + 3 * 86400000 + 2700000).toISOString() };
+    await page.reload();
+    await page.evaluate(() => window.mount('board'));
+    await page.getByRole('button', { name: /^Start Demo/ }).first().waitFor();
+    const starts = await page.getByRole('button', { name: /^Start Demo/ }).count();
+    check(starts >= 1, 'a demo still to come has Start Demo on the dashboard', starts);
+    await page.getByRole('button', { name: /^Start Demo/ }).first().click();
+    await page.getByRole('button', { name: 'Start now' }).click();
+    await page.getByText('Demo started.').waitFor();
+    check(calls.filter(c => /\/demos\/[^/]+\/start$/.test(c.p)).length === 1, 'Start is sent once');
+    await page.getByRole('button', { name: 'End Demo' }).first().click();
+    await page.getByLabel('Feedback').fill('Wants 200 cards');
+    await page.getByRole('button', { name: 'End demo', exact: true }).last().click();
+    await page.getByText('Demo completed.').waitFor();
+    check(calls.find(c => /\/demos\/[^/]+\/end$/.test(c.p))?.body?.feedback === 'Wants 200 cards', 'End Demo sends the outcome');
+    check(await noSideways(page), 'the dashboard with the new buttons does not scroll sideways at 390 px');
     check(errors.length === 0, 'no page errors on the phone', errors);
     await ctx.close();
   }

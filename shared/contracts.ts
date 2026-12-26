@@ -8786,7 +8786,8 @@ export interface DemoDayItem extends PipelineDemo {
    *  older database) */
   meetHost?: 'PRESENTER' | 'OTHER' | 'TYPED' | null;
 }
-export interface DemoDay { day: string; timezone: string; items: DemoDayItem[] }
+/** upcoming: (20270622000100; absent before it runs) the coming days' demos, and a demo of another day that is running */
+export interface DemoDay { day: string; timezone: string; items: DemoDayItem[]; upcoming?: DemoDayItem[] }
 
 // ---- Demo pipeline, performance and the language gap (20270318000100)
 export interface DemoPerformanceRow {
@@ -11353,6 +11354,8 @@ export type DemoNotesStatus = 'SCHEDULED' | 'IN_PROGRESS' | 'AWAITING_NOTES' | '
 export interface DemoMeeting {
   demoId: string; contactId: string; leadId: string; clientName: string | null; businessName: string | null; service: string | null;
   scheduledStart: string; scheduledEnd: string; mode: 'ONLINE' | 'IN_PERSON'; demoStatus: string;
+  /** (20270622000100; absent before it runs) when Start Demo was tapped */
+  demoStartedAt?: string | null;
   /** from Google's own record of the meeting; null when Google has none */
   actualStart: string | null; actualEnd: string | null; durationSeconds: number | null;
   businessAssociate: { id: string; name: string } | null;
