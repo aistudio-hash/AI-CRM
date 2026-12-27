@@ -1,6 +1,8 @@
 import type { ApiResponse, MeetAppointments, MeetFinishResult, MeetStartResult, MeetSyncResult } from '../../shared/contracts';
 import type { MeetSync } from '../../shared/validation';
-import { CRM_URL, get, put, type Appointments, type Auth, type EngineSetup, type EngineState, type End, type Message, type Run, type Sent, type StoredCaption, type StoredEvent } from './shared';
+import { enginesFor, readCatalogue, TOO_SLOW_MS, type SpeechPack } from '../../shared/meetAssistant/packs';
+import { MEETING_LANGUAGES } from '../../shared/meetAssistant/languages';
+import { CRM_URL, get, put, type Appointments, type Auth, type EngineSetup, type EngineState, type End, type Message, type Packs, type PackState, type Routes, type Run, type Sent, type StoredCaption, type StoredEvent } from './shared';
 
 /**
  * Sends what the Meet page wrote down. Chrome stops this script whenever it likes, so it keeps nothing in memory that matters: every run starts from the
@@ -25,7 +27,7 @@ let refreshing: Promise<void> | null = null;
 const refresh = (force = false) => refreshing ??= (async () => {
   const had = await get<Appointments>('appointments');
   if (!force && had && Date.now() - had.at < 30_000) return;
-  try { const a = await call<MeetAppointments>('/appointments'); await put('appointments', { at: Date.now(), reconnectMinutes: a.reconnectMinutes, speech: a.speech === true, demos: a.demos } satisfies Appointments); await chrome.storage.local.remove('problem'); }
+  try { const a = await call<MeetAppointments>('/appointments'); await put('appointments', { at: Date.now(), reconnectMinutes: a.reconnectMinutes, speech: a.speech === true, packs: a.packs, demos: a.demos } satisfies Appointments); await chrome.storage.local.remove('problem'); void prepare(); }
   catch (e) { await put('problem', (e as Error).message); if (e instanceof Refused && e.status === 403) await chrome.storage.local.remove('auth'); }
 })().finally(() => { refreshing = null; });
 
@@ -37,7 +39,7 @@ const pending = async (demoId: string) => {
 };
 const note = async (demoId: string, p: Partial<Sent>) => put(`sent|${demoId}`, { sessionId: null, state: 'WAITING', error: null, done: false, summaryStatus: null, awayAt: null, ...(await get<Sent>(`sent|${demoId}`)), at: Date.now(), ...p } satisfies Sent);
 
-const engineReport = ({ at: _at, warning: _warning, ...e }: EngineState) => ({ ...e, gaps: e.gaps.slice(-200) });
+const engineReport = ({ at: _at, warning: _warning, maybe: _maybe, ...e }: EngineState) => ({ ...e, state: e.state === 'LOADING' ? 'LISTENING' : e.state, gaps: e.gaps.slice(-200), packs: (e.packs ?? []).slice(0, 10), diagnostics: (e.diagnostics ?? []).slice(-40) });
 
 // ---- the hidden page of the speech engine
 const offscreenThere = async () => (await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] })).length > 0;
@@ -45,13 +47,57 @@ let opening: Promise<void> | null = null;
 const offscreen = () => opening ??= (async () => { if (!(await offscreenThere())) await chrome.offscreen.createDocument({ url: 'offscreen.html', reasons: ['USER_MEDIA', 'WORKERS'], justification: 'Turns the speech of a demo into text on this computer, after everyone agreed.' }); })().finally(() => { opening = null; });
 const toEngine = async (m: object) => (await offscreenThere() ? chrome.runtime.sendMessage({ to: 'offscreen', ...m }).catch(() => undefined) : undefined);
 const listening = async (demoId: string) => !!((await toEngine({ type: 'LIVE', demoId })) as { engine?: unknown } | undefined)?.engine;
+
+// ---- language packs. The engine page downloads and tests them; what is known of them is written here, one after the other
+const catalogue = async (): Promise<SpeechPack[]> => readCatalogue((await get<Appointments>('appointments'))?.packs).packs;
+let writing: Promise<unknown> = Promise.resolve();
+const inTurn = <T>(f: () => Promise<T>): Promise<T> => { const p = writing.then(f, f); writing = p.catch(() => undefined); return p; };
+const EMPTY: PackState = { status: 'NONE', percent: 0, error: null, testMs: null, at: 0 };
+const packState = (id: string, s: Partial<PackState>) => inTurn(async () => {
+  const all = await get<Packs>('packs') ?? {}; await put('packs', { ...all, [id]: { ...EMPTY, ...all[id], ...s, at: Date.now() } } satisfies Packs);
+  if (s.status === 'READY' && typeof s.testMs === 'number') { const e = await get<EngineSetup>('engine'), slow = (e?.slow ?? []).filter(x => x !== id); await put('engine', { mic: false, ...e, slow: s.testMs > TOO_SLOW_MS ? [...slow, id] : slow, at: Date.now() } satisfies EngineSetup); }
+  if (s.status === 'READY' || s.status === 'NONE') void toEngine({ type: 'ROUTES', routes: await routes() });
+});
+/** For every language the engines that are on this computer, best first. */
+async function routes(): Promise<Routes> {
+  const [list, state, e] = [await catalogue(), await get<Packs>('packs') ?? {}, await get<EngineSetup>('engine')], ready = list.filter(p => state[p.id]?.status === 'READY'), ctx = { computer: e?.computer ?? null, slow: e?.slow, choice: e?.choice };
+  return Object.fromEntries(MEETING_LANGUAGES.map(l => [l.code, enginesFor(l.code, ready, ctx)] as const).filter(x => x[1].length));
+}
+async function install(id: string): Promise<void> {
+  const pack = (await catalogue()).find(p => p.id === id), s = (await get<Packs>('packs'))?.[id];
+  if (!pack || ((s?.status === 'DOWNLOADING' || s?.status === 'PREPARING') && Date.now() - s.at < 60_000)) return;
+  await packState(id, { status: 'DOWNLOADING', error: null }); await offscreen(); await toEngine({ type: 'INSTALL', pack });
+}
+/** The only engine of 1.1.x counts as a pack. A download that broke off with the browser is said to be interrupted; a pack whose files are gone is not ready any more. */
+async function takeStock(): Promise<void> {
+  const e = await get<EngineSetup>('engine'), list = await catalogue();
+  if (e?.status === 'READY' && e.model && !(await get<Packs>('packs'))?.[e.model]) { await packState(e.model, { status: 'READY', percent: 100, testMs: e.testMs ?? null }); await inTurn(async () => { const { status: _s, model: _m, testMs: _t, ...keep } = (await get<EngineSetup>('engine'))!; await put('engine', keep); }); }
+  const known = await get<Packs>('packs') ?? {}, mine = list.filter(p => known[p.id] && known[p.id].status !== 'NONE');
+  if (!mine.length) return;
+  await offscreen();
+  const [there, b] = [await toEngine({ type: 'CHECK', packs: mine }) as Record<string, boolean> | undefined, await toEngine({ type: 'BUSY' }) as { busy: boolean } | undefined];
+  for (const p of mine) {
+    if (known[p.id].status === 'READY' && there && !there[p.id]) await packState(p.id, { status: 'NONE', percent: 0, testMs: null });
+    if ((known[p.id].status === 'DOWNLOADING' || known[p.id].status === 'PREPARING') && !b?.busy) await packState(p.id, { status: 'FAILED', error: 'It was interrupted.' });
+  }
+}
+/** The languages of the demos of the next day and a half, in advance: only small packs, and only after this computer was set up. A large one is always the person's own decision. `now`: a language chosen in a meeting. */
+async function prepare(now?: string): Promise<void> {
+  const [a, e] = [await get<Appointments>('appointments'), await get<EngineSetup>('engine')];
+  if (!a?.speech || !e?.mic || !e.computer || e.auto === false) return;
+  const list = await catalogue(), state = await get<Packs>('packs') ?? {}, ready = await routes();
+  for (const l of now ? [now] : new Set(a.demos.filter(d => Date.parse(d.endsAt) > Date.now() && Date.parse(d.startsAt) < Date.now() + 36 * 3_600_000).map(d => d.language ?? 'hi'))) {
+    if (ready[l]?.length) continue;
+    const best = enginesFor(l, list, { computer: e.computer, slow: e.slow, choice: e.choice }).find(p => p.megabytes <= 120), s = best && state[best.id];
+    if (best && (!s || s.status === 'NONE' || (s.status === 'FAILED' && Date.now() - s.at > 30 * 60_000))) await install(best.id);
+  }
+}
 async function startSpeech(demoId: string, streamId: string): Promise<{ ok: boolean; error?: string }> {
-  const [run, setup, engine] = [await get<Run>(`run|${demoId}`), await get<EngineSetup>('engine'), await get<EngineState>(`eng|${demoId}`)];
+  const [run, engine] = [await get<Run>(`run|${demoId}`), await get<EngineState>(`eng|${demoId}`)];
   if (!run?.inCall) return { ok: false, error: 'Join the demo in Google Meet first.' };
-  if (setup?.status !== 'READY' || !setup.model) return { ok: false, error: 'The speech engine is not ready on this computer.' };
   await chrome.storage.local.remove(`drained|${demoId}`);
   await offscreen();
-  return (await toEngine({ type: 'START', demoId, streamId, model: setup.model, language: run.language, seq: run.seq + 1, captured: run.captions, engine: engine ?? null })) as { ok: boolean; error?: string } ?? { ok: false, error: 'The speech engine did not answer. Try again.' };
+  return (await toEngine({ type: 'START', demoId, streamId, routes: await routes(), language: run.language, also: run.also ?? null, seq: run.seq + run.captions + 1, captured: run.captions, engine: engine?.packs ? engine : null })) as { ok: boolean; error?: string } ?? { ok: false, error: 'The speech engine did not answer. Try again.' };
 }
 
 const working = new Map<string, Promise<void>>(), again = new Set<string>();
@@ -88,7 +134,7 @@ async function work(demoId: string): Promise<void> {
       }
       const end = await get<End>(`end|${demoId}`);
       // the last sentences are still being recognised: the end waits for them, not for ever
-      if (end && w.run.method === 'SPEECH' && !(await get<number>(`drained|${demoId}`)) && Date.now() - end.at < 15 * 60_000 && await listening(demoId)) { await note(demoId, { state: 'WAITING', error: null }); return; }
+      if (end && w.engine && !(await get<number>(`drained|${demoId}`)) && Date.now() - end.at < 15 * 60_000 && await listening(demoId)) { await note(demoId, { state: 'WAITING', error: null }); return; }
       if (!end) { await note(demoId, { state: 'SAVED', error: null }); return; }
       if ((await pending(demoId)).captions.length) continue;
       const f = await call<MeetFinishResult>(`/sessions/${sessionId}/finish`, { final: end.final, reason: end.reason });
@@ -124,11 +170,11 @@ chrome.alarms.get('round').then(a => { if (!a) void chrome.alarms.create('round'
 chrome.alarms.onAlarm.addListener(() => void round().then(async () => {
   // nobody is in a demo and nothing is being recognised: the memory of the speech engine is given back
   const all = await chrome.storage.local.get(null), busy = Object.entries(all).some(([k, v]) => (k.startsWith('run|') && (v as Run).inCall) || k.startsWith('end|'));
-  if (!busy && await offscreenThere()) await chrome.offscreen.closeDocument().catch(() => undefined);
+  if (!busy && await offscreenThere() && !((await toEngine({ type: 'BUSY' })) as { busy?: boolean } | undefined)?.busy) await chrome.offscreen.closeDocument().catch(() => undefined);
 }));
-chrome.runtime.onStartup.addListener(() => void round());
+chrome.runtime.onStartup.addListener(() => { void round(); void takeStock().finally(() => get<Auth>('auth').then(a => (a ? refresh(true) : undefined))); });
 // a new version may ask the CRM for more than the old one kept (the speech engine's switch): asked again at once, not at the next meeting
-chrome.runtime.onInstalled.addListener(() => void get<Auth>('auth').then(a => (a ? refresh(true) : undefined)));
+chrome.runtime.onInstalled.addListener(() => void takeStock().finally(() => get<Auth>('auth').then(a => (a ? refresh(true) : undefined))));
 chrome.runtime.onConnect.addListener(p => { p.onDisconnect.addListener(() => { setTimeout(() => void round(true), 13_000); }); });
 self.addEventListener('online', () => void round());
 
@@ -137,12 +183,17 @@ const owners = new Map<string, number>();
 chrome.runtime.onMessage.addListener((m: Message, from, reply) => {
   const inExtension = from.id === chrome.runtime.id;
   if (!inExtension || (m as { to?: string }).to) return false;
-  const x = m as unknown as { type: string; demoId: string; streamId: string; line: StoredCaption; engine: EngineState };
+  const x = m as unknown as { type: string; demoId: string; streamId: string; line: StoredCaption; engine: EngineState; id: string; state: Partial<PackState>; language: string };
   if (x.type === 'SPEECH_START') { startSpeech(x.demoId, x.streamId).then(reply, e => reply({ ok: false, error: String((e as Error)?.message ?? e) })); return true; }
   if (x.type === 'LINE') { put(`cap|${x.demoId}|${x.line.id}`, x.line).then(() => { reply({ ok: true }); void sync(x.demoId); }, () => reply({ ok: false })); return true; }
   if (x.type === 'ENGINE') { void put(`eng|${x.demoId}`, x.engine).then(() => reply({ ok: true })); return true; }
   if (x.type === 'DRAINED') { void put(`drained|${x.demoId}`, Date.now()).then(() => sync(x.demoId)).finally(() => reply({ ok: true })); return true; }
-  if (x.type === 'WARM') { void get<EngineSetup>('engine').then(async e => { if (e?.status === 'READY' && (await get<Appointments>('appointments'))?.speech) { await offscreen(); await toEngine({ type: 'WARM', model: e.model }); } }).finally(() => reply({ ok: true })); return true; }
+  if (x.type === 'WARM') { void routes().then(async r => { const pack = r[x.language || 'hinglish']?.[0]; if (pack) { if (!(await get<Appointments>('appointments'))?.speech) return; await offscreen(); await toEngine({ type: 'WARM', pack }); } else await prepare(x.language || 'hinglish'); }).finally(() => reply({ ok: true })); return true; }
+  if (x.type === 'PACK') { void packState(x.id, x.state).finally(() => reply({ ok: true })); return true; }
+  if (x.type === 'PACK_GET') { void install(x.id).finally(() => reply({ ok: true })); return true; }
+  if (x.type === 'PACK_REMOVE') { void catalogue().then(async l => { const pack = l.find(p => p.id === x.id); if (pack) { await offscreen(); await toEngine({ type: 'REMOVE', pack }); } }).finally(() => reply({ ok: true })); return true; }
+  if (x.type === 'PACK_CHECK') { void takeStock().then(() => prepare()).finally(() => reply({ ok: true })); return true; }
+  if (x.type === 'RETRY_SPEECH') { void toEngine({ type: 'RETRY', demoId: x.demoId }).finally(() => reply({ ok: true })); return true; }
   if (m.type === 'OWNER' && m.demoId) {
     void get<Run>(`run|${m.demoId}`).then(r => { const o = owners.get(m.demoId!), mine = from.tab?.id ?? -1; const held = r?.inCall && Date.now() - r.aliveAt < 15_000 && o !== undefined && o !== mine; if (!held) owners.set(m.demoId!, mine); reply({ owner: !held, tabId: from.tab?.id ?? null }); });
     return true;

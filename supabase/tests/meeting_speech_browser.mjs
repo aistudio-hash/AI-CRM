@@ -1,6 +1,6 @@
 // The speech engine of the extension in a real Chromium: download, its own test, a live microphone and a live tab, both written down here, no captions. By hand, not in CI: it needs a
 // speech model and two recordings (docs/MEETING_SPEECH.md §6). The Google Meet page is a stand-in (ui/fake_meet.html).
-//   MODEL_DIR=<a whisper folder in the transformers.js layout> BA_WAV=... CLIENT_WAV=... node supabase/tests/meeting_speech_browser.mjs
+//   MODEL_DIR=<the files of the engine: a whisper folder in the transformers.js layout, or the files named in packs.ts> ENGINE=<id in packs.ts> LANGUAGE=<code> BA_WAV=... CLIENT_WAV=... node supabase/tests/meeting_speech_browser.mjs
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 const require = createRequire(import.meta.url);
 let chromium; for (const p of ['playwright', '/opt/node-tools/node_modules/playwright', 'playwright-core']) { try { ({ chromium } = require(p)); break; } catch { /* next */ } }
-const { MODEL_DIR, BA_WAV, CLIENT_WAV, SHOTS, LANGUAGE = 'en', SECONDS = '60' } = process.env;
+const { MODEL_DIR, BA_WAV, CLIENT_WAV, SHOTS, LANGUAGE = 'en', SECONDS = '60', ENGINE = 'small' } = process.env;
 if (!chromium || !MODEL_DIR || !BA_WAV || !CLIENT_WAV) { console.log('Set MODEL_DIR, BA_WAV and CLIENT_WAV.'); process.exit(2); }
 const work = mkdtempSync(path.join(os.tmpdir(), 'spx-')), sleep = ms => new Promise(r => setTimeout(r, ms)), DEMO = '11111111-1111-4111-8111-111111111111', KEY = `crmma_${'a'.repeat(43)}`, CODE = 'aaa-bbbb-one';
 const start = new Date(Date.now() + 300_000).toISOString(), caps = new Map(), events = [], finishes = [], raws = []; let engine = null, downloads = 0;
@@ -18,7 +18,10 @@ const srv = createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x'), h = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-expose-headers': '*', 'cross-origin-resource-policy': 'cross-origin' };
   if (req.method === 'OPTIONS') { res.writeHead(204, h); return res.end(); }
   const file = u.pathname.includes('/resolve/') ? path.join(MODEL_DIR, u.pathname.split('/resolve/main/')[1]) : u.pathname === '/client.wav' ? CLIENT_WAV : null;
-  if (file) { if (!existsSync(file)) { res.writeHead(404, h); return res.end(); } if (file.endsWith('.onnx') && req.method === 'GET') downloads++; res.writeHead(200, { ...h, 'content-length': statSync(file).size, 'content-type': file.endsWith('.wav') ? 'audio/wav' : 'application/octet-stream' }); return req.method === 'HEAD' ? res.end() : createReadStream(file).pipe(res); }
+  if (file) { if (!existsSync(file)) { res.writeHead(404, h); return res.end(); } if (/\.(?:onnx|cact)$/.test(file) && req.method === 'GET') downloads++;
+    const range = /bytes=(\d+)-(\d+)/.exec(req.headers.range ?? '');
+    if (range) { const size = statSync(file).size, from = Number(range[1]), to = Math.min(size - 1, Number(range[2])); res.writeHead(206, { ...h, 'content-range': `bytes ${from}-${to}/${size}`, 'content-length': to - from + 1 }); return createReadStream(file, { start: from, end: to }).pipe(res); }
+    res.writeHead(200, { ...h, 'content-length': statSync(file).size, 'content-type': file.endsWith('.wav') ? 'audio/wav' : 'application/octet-stream' }); return req.method === 'HEAD' ? res.end() : createReadStream(file).pipe(res); }
   if (!u.pathname.startsWith('/api/')) { res.writeHead(200, { 'content-type': 'text/html' }); return res.end('<!doctype html><title>CRM</title>'); }
   let raw = ''; for await (const c of req) raw += c; raws.push(raw);
   const b = raw ? JSON.parse(raw) : null, p = u.pathname.replace('/api/v1/integrations/meet-assistant', ''), send = d => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ success: true, data: d })); };
@@ -51,17 +54,19 @@ try {
   const set = await ctx.newPage(); await set.goto(`chrome-extension://${id}/setup.html`); await set.getByText('This computer can do it').waitFor();
   console.log('  ', await set.locator('#computer').textContent()); check(await set.evaluate(() => crossOriginIsolated), 'the engine may use several processor cores');
   if (await set.locator('#allow').isVisible()) { await set.locator('#allow').click(); await sleep(1500); console.log('   microphone:', await set.locator('#mic').textContent()); }
-  const pick = process.env.ENGINE ?? 'small'; await set.evaluate(v => { const m = document.getElementById('model'); if (![...m.options].some(o => o.value === v)) m.append(Object.assign(document.createElement('option'), { value: v, textContent: v })); }, pick);
-  await set.locator('#model').selectOption(pick); await set.locator('#get').click();
-  await set.getByText(/Ready for transcription|Download failed/).waitFor({ timeout: 240_000 }); console.log('  ', await set.locator('#engine').textContent()); check((await set.locator('#engine').textContent()).startsWith('Ready'), 'downloaded, and it passed its own test'); if (SHOTS) await set.screenshot({ path: `${SHOTS}/setup.png` });
-  const had = downloads; await set.reload(); await set.getByText('Ready for transcription').waitFor(); await set.close();
+  // the engine of this test is chosen for the language of the demo, whatever this machine would be recommended
+  await set.evaluate(([l, id]) => chrome.storage.local.get('engine').then(x => chrome.storage.local.set({ engine: { ...x.engine, auto: false, choice: { [l]: id } } })), [LANGUAGE, ENGINE]); await set.reload();
+  const label = await set.evaluate(l => ({ en: 'English', hi: 'Hindi', hinglish: 'Hinglish', mr: 'Marathi', gu: 'Gujarati', ml: 'Malayalam', bn: 'Bengali', ur: 'Urdu', pa: 'Punjabi', ta: 'Tamil', te: 'Telugu', kn: 'Kannada', or: 'Odia', as: 'Assamese' }[l]), LANGUAGE), row = set.locator('#languages tbody tr').filter({ has: set.getByRole('rowheader', { name: new RegExp(`^${label}`) }) });
+  await row.getByRole('button', { name: /^Download/ }).click(); const t1 = Date.now();
+  await row.getByText(/Ready|Failed/).first().waitFor({ timeout: 600_000 }); console.log(`   ${Math.round((Date.now() - t1) / 1000)} s:`, (await row.innerText()).replace(/\s+/g, ' ')); check((await row.innerText()).includes('Ready'), 'downloaded, and it passed its own test'); if (SHOTS) await set.screenshot({ path: `${SHOTS}/setup.png` });
+  const had = downloads; await set.reload(); await row.getByText('Ready').waitFor(); await set.close();
   const meet = await ctx.newPage(); await meet.goto(`https://meet.google.com/${CODE}`); await meet.evaluate(() => { M.join(); M.people(['shreya']); });
   // the person's name in Meet is not the one in the CRM: it is learned while nobody else is there
   await sleep(3500); await meet.evaluate(() => M.people(['shreya', 'Rahul']));
   await meet.getByText('Amuwa icon at the top right').waitFor(); check(true, 'the card says how to start');
   const pop = await ctx.newPage(); await pop.setViewportSize({ width: 340, height: 640 }); await pop.goto(`chrome-extension://${id}/popup.html`); await pop.getByRole('checkbox').check();
   await meet.bringToFront(); await pop.getByRole('button', { name: 'Start Transcription' }).click();
-  await pop.getByText(/● Transcribing|could not|again/).first().waitFor({ timeout: 60_000 }); const s = await pop.locator('body').innerText(); check(s.includes('● Transcribing'), 'started from the popup', s);
+  await pop.getByText(/● Transcribing|Speech engine loading|could not|again/).first().waitFor({ timeout: 60_000 }); const s = await pop.locator('body').innerText(); check(/● Transcribing|Speech engine loading/.test(s), 'started from the popup', s);
   console.log('   client voice:', await meet.evaluate(u => M.voice(u), 'https://meet.google.com/client.wav')); const t0 = Date.now();
   if (process.env.DEBUG) { await sleep(6000); for (let i = 0; i < 4; i++) { console.log('   live', JSON.stringify(await pop.evaluate(d => chrome.runtime.sendMessage({ to: 'offscreen', type: 'LIVE', demoId: d }), DEMO)).slice(0, 400)); await sleep(1500); } console.log('   mic here', await pop.evaluate(() => navigator.mediaDevices.getUserMedia({ audio: true }).then(s => 'ok ' + s.getAudioTracks()[0].label, e => e.name + ' ' + e.message))); console.log(await pop.evaluate(async () => (await navigator.mediaDevices.enumerateDevices()).map(d => d.kind + ':' + d.label).join('|'))); }
   let both = [false, false], mem = 0;

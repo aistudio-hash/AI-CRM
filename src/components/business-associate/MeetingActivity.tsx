@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useId, useState } from 'react';
 import { ArrowLeft, CheckCircle2, ClipboardCopy, Pencil, RefreshCw, RotateCcw, Save, Search } from 'lucide-react';
-import type { MeetActivity, MeetActivityItem, MeetMeetingStatus, MeetSessionDetail, MeetSummaryStatus, MeetTranscriptStatus, MeetingSummaryFull } from '../../../shared/contracts';
-import { captionLanguageName, CAPTION_LANGUAGES } from '../../../shared/meetAssistant/languages';
+import type { MeetActivity, MeetActivityItem, MeetDiagnostic, MeetMeetingStatus, MeetSessionDetail, MeetSummaryStatus, MeetTranscriptStatus, MeetingSummaryFull } from '../../../shared/contracts';
+import { languageLabel, MEETING_LANGUAGES } from '../../../shared/meetAssistant/languages';
+import { CATALOGUE } from '../../../shared/meetAssistant/packs';
 import { useAuth } from '../../context/AuthContext';
 import { errorMessage } from '../../lib/api/client';
 import { meetAssistantApi } from '../../lib/api/meetAssistant';
@@ -20,8 +21,11 @@ const MEETING: Record<MeetMeetingStatus, [string, Tone]> = {
 } as Record<MeetMeetingStatus, [string, Tone]>;
 const TRANSCRIPT: Record<MeetTranscriptStatus, string> = { NOT_STARTED: 'Not started', CAPTURING: 'Capturing', PAUSED: 'Paused', CAPTURED: 'Captured', PARTIAL: 'Partial', SYNCHRONISING: 'Synchronising', SYNCHRONISED: 'Synchronised', SYNC_FAILED: 'Sync failed' };
 const SUMMARY: Record<MeetSummaryStatus, string> = { PENDING: 'Pending', GENERATING: 'Generating', GENERATED: 'Generated', REVIEW_REQUIRED: 'Review required', REVIEWED: 'Reviewed', FAILED: 'Failed', NOT_CAPTURED: 'Not captured' };
-const REASON = { CAPTIONS_OFF: 'Google Meet showed no captions', DISCONNECTED: 'You were not connected', PAUSED: 'Transcription paused', STARTED_LATE: 'Transcription started later than the client joined', STOPPED_EARLY: 'Transcription stopped before the meeting ended',
-  TOO_SLOW: 'This computer could not keep up', ENGINE_FAILED: 'Speech recognition failed', AUDIO_LOST: 'The meeting could not be heard' } as const;
+const REASON = { CAPTIONS_OFF: 'Transcription was not running', DISCONNECTED: 'You were not connected', PAUSED: 'Transcription paused', STARTED_LATE: 'Transcription started later than the client joined', STOPPED_EARLY: 'Transcription stopped before the meeting ended',
+  TOO_SLOW: 'Audio processing was too far behind', ENGINE_FAILED: 'Speech recognition was interrupted', AUDIO_LOST: 'Client audio was not available' } as const;
+const DIAGNOSTIC: Record<MeetDiagnostic['code'], string> = { MIC_UNAVAILABLE: 'Microphone audio unavailable', CLIENT_UNAVAILABLE: 'Client audio unavailable', NO_SPEECH: 'No speech detected', DELAYED: 'Audio processing delayed', INTERRUPTED: 'Speech recognition interrupted',
+  RECOVERED: 'Speech recognition went on again', LANGUAGE_MISSING: 'Language model unavailable', OTHER_LANGUAGE: 'Another language may have been spoken' };
+const engineLabel = (id: string) => CATALOGUE.packs.find(p => p.id === id)?.label ?? id;
 const IST = 'Asia/Kolkata';
 const format = (o: Intl.DateTimeFormatOptions) => (iso: string | null | undefined) => (iso ? new Intl.DateTimeFormat('en-IN', { ...o, timeZone: IST }).format(new Date(iso)) : '-');
 const dayText = format({ day: 'numeric', month: 'short' }), timeText = format({ hour: 'numeric', minute: '2-digit' }), fullText = format({ day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -89,7 +93,7 @@ export const MeetingActivity: React.FC = () => {
             <Field label="Business name" htmlFor={id('business')}><input id={id('business')} className={tcInput} maxLength={100} value={f.business} onChange={e => set('business', e.target.value)} /></Field>
             {pick('meetingStatus', 'Meeting status', Object.entries(MEETING).map(([v, [l]]) => [v, l]))}
             {pick('summaryStatus', 'Summary status', Object.entries(SUMMARY))}
-            {pick('language', 'Language', CAPTION_LANGUAGES.map(l => [l.code, l.label]))}
+            {pick('language', 'Language', MEETING_LANGUAGES.map(l => [l.code, l.label]))}
           </div>
         </div>
         {!data ? !error && <Spinner /> : data.items.length === 0 ? <EmptyState title="No meetings in this period.">Your online demos appear here. Choose another period or clear the filters.</EmptyState> : (
@@ -187,23 +191,25 @@ const MeetingDetails: React.FC<{ item: MeetActivityItem; onBack: () => void }> =
               <Fact label="Client joined">{s?.clientJoinedAt ? timeText(s.clientJoinedAt) : s?.waitingSeconds != null ? 'Did not join' : <span className="font-normal text-slate-500">Not available</span>}</Fact><Fact label="Ended">{timeText(s?.endedAt ?? item.endedAt)}</Fact>
               <Fact label="Your time in the meeting">{unknown(s?.connectedSeconds ?? item.seconds)}</Fact><Fact label="Waiting for the client">{unknown(s?.waitingSeconds)}</Fact><Fact label="With the client">{unknown(s?.interactionSeconds)}</Fact>
               <Fact label="Disconnected">{s?.disconnectedSeconds ? `${minutesText(s.disconnectedSeconds)}, came back ${s.rejoins} ${s.rejoins === 1 ? 'time' : 'times'}` : 'No'}</Fact>
-              <Fact label="Transcription">{s?.engine?.method === 'SPEECH' ? 'Speech recognition' : s?.captions.length ? 'Google Meet captions' : 'None'}</Fact>
+              <Fact label="Transcription">{s?.engine?.method === 'SPEECH' ? 'Speech recognition' : s?.captions.length ? 'Google Meet captions (older version)' : 'None'}</Fact>
               <Fact label="Transcribed">{unknown(s?.captureSeconds)}</Fact>
               {s?.engine?.method === 'SPEECH' && <><Fact label="Speech found">You {minutesText(Math.round(s.engine.micSpeechMs / 1000))}, client {minutesText(Math.round(s.engine.tabSpeechMs / 1000))}</Fact>
                 <Fact label="Heard">Microphone: {s.engine.mic === 'ON' ? 'yes' : s.engine.mic === 'NOT_ALLOWED' ? 'not allowed' : 'not available'}. Client: {s.engine.tab === 'ON' ? 'yes' : 'lost'}</Fact>
-                <Fact label="Recognition">{s.engine.state === 'DONE' ? 'Finished' : 'Not finished'}{s.engine.unclear ? `, ${s.engine.unclear} unclear` : ''}</Fact></>}
-              <Fact label="Language">{captionLanguageName(s?.language ?? item.language)}</Fact><Fact label="Transcript">{TRANSCRIPT[s?.transcriptStatus ?? item.transcriptStatus]}</Fact>
+                <Fact label="Recognition">{s.engine.state === 'DONE' ? 'Finished' : 'Not finished'}{s.engine.unclear ? `, ${s.engine.unclear} unclear` : ''}{s.engine.unsure ? `, ${s.engine.unsure} not sure` : ''}</Fact>
+                <Fact label="Speech engine">{(s.engine.packs?.length ? s.engine.packs : s.engine.model ? [s.engine.model] : []).map(engineLabel).join(', ') || 'Not available'}</Fact></>}
+              <Fact label="Language">{languageLabel(s?.language ?? item.language)}</Fact><Fact label="Transcript">{TRANSCRIPT[s?.transcriptStatus ?? item.transcriptStatus]}</Fact>
               <Fact label="Permission">{s?.consentAt ? `Confirmed at ${timeText(s.consentAt)}${s.consentWithdrawnAt ? `, withdrawn at ${timeText(s.consentWithdrawnAt)}` : ''}` : 'Not recorded'}</Fact><Fact label="Next follow-up">{s?.nextFollowUp ? dayText(s.nextFollowUp) : 'Not set'}</Fact>
             </dl>
             {!!s?.incomplete.length && <div className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="incomplete"><p className="font-semibold">The transcript is incomplete</p><ul className="list-disc pl-5">{s.incomplete.map((p, i) => <li key={i}>{timeText(p.from)} to {timeText(p.to)}: {REASON[p.reason]}</li>)}</ul></div>}
-            {!!s?.languageChanges.length && <p className="text-xs text-slate-500">Language: {s.languageChanges.map(l => `${captionLanguageName(l.to)} from ${timeText(l.at)}`).join(', ')}</p>}
+            {!!s?.languageChanges.length && <p className="text-xs text-slate-500">Language: {s.languageChanges.map(l => `${languageLabel(l.to)}${l.also ? ` and ${languageLabel(l.also)}` : ''} from ${timeText(l.at)}`).join(', ')}</p>}
+            {!!s?.engine?.diagnostics?.length && <details className="text-xs text-slate-600" data-testid="diagnostics"><summary className="cursor-pointer font-semibold">Speech engine messages ({s.engine.diagnostics.length})</summary><ul className="mt-1 list-disc pl-5">{s.engine.diagnostics.map((d, i) => <li key={i}>{timeText(d.at)}: {DIAGNOSTIC[d.code]}{d.detail ? ` (${d.detail})` : ''}</li>)}</ul></details>}
           </div></Card>
           <div className="grid gap-5 lg:grid-cols-2 items-start">
             <div className="space-y-5">
               <Card><div className="p-4 space-y-3">
                 <div className="flex flex-wrap items-center gap-2"><h2 className="text-sm font-extrabold text-slate-900">Meeting summary</h2>{sum && <Pill tone={sum.reviewStatus === 'REVIEWED' ? 'green' : 'orange'}>{sum.reviewStatus === 'REVIEWED' ? 'Reviewed' : 'Not reviewed'}</Pill>}{sum?.editedSummary && <Pill tone="slate">Edited by you</Pill>}</div>
                 {!sum ? (
-                  <><p className="text-sm text-slate-600">{s?.summaryStatus === 'FAILED' ? s.summaryError ?? 'The summary could not be written.' : s?.captions.length ? 'The summary is written when the meeting ends.' : 'No captions were saved for this meeting, so there is no summary.'}</p>
+                  <><p className="text-sm text-slate-600">{s?.summaryStatus === 'FAILED' ? s.summaryError ?? 'The summary could not be written.' : s?.captions.length ? 'The summary is written when the meeting ends.' : 'Nothing was transcribed in this meeting, so there is no summary.'}</p>
                     {s && !!s.captions.length && <button type="button" className={btn.primary} disabled={busy} onClick={() => void run(async () => { await meetAssistantApi.retry(s.sessionId); await load(); })}><RotateCcw className="w-4 h-4" aria-hidden="true" /> {busy ? 'Trying...' : 'Try again'}</button>}</>
                 ) : text !== null ? (
                   <div><label htmlFor={`${uid}-t`} className="block text-xs font-medium text-slate-600 mb-1">Your version of the summary</label><textarea id={`${uid}-t`} rows={14} maxLength={20000} className={`${tcInput} leading-relaxed`} value={text} onChange={e => setText(e.target.value)} /></div>
@@ -222,13 +228,13 @@ const MeetingDetails: React.FC<{ item: MeetActivityItem; onBack: () => void }> =
             </div>
             <Card><div className="p-4 space-y-3">
               <h2 className="text-sm font-extrabold text-slate-900">Transcript</h2>
-              {!s ? <p className="whitespace-pre-line break-words text-sm text-slate-700">{sum?.transcript ?? 'No transcript.'}</p> : !s.captions.length ? <p className="text-sm text-slate-600">No captions were saved for this meeting.</p> : (
+              {!s ? <p className="whitespace-pre-line break-words text-sm text-slate-700">{sum?.transcript ?? 'No transcript.'}</p> : !s.captions.length ? <p className="text-sm text-slate-600">Nothing was transcribed in this meeting.</p> : (
                 <>
                   <div className="flex flex-wrap items-center gap-3">
                     <label className="relative flex-1 min-w-[12rem]"><span className="sr-only">Search the transcript</span><Search className="absolute left-3 top-2.5 w-4 h-4 text-slate-400" aria-hidden="true" /><input type="search" className={`${tcInput} pl-9`} placeholder="Search the transcript" value={q} onChange={e => setQ(e.target.value)} /></label>
-                    <label className="flex items-center gap-2 text-xs text-slate-600"><input type="checkbox" checked={raw} onChange={e => setRaw(e.target.checked)} /> As Google Meet captured it</label>
+                    <label className="flex items-center gap-2 text-xs text-slate-600"><input type="checkbox" checked={raw} onChange={e => setRaw(e.target.checked)} /> As it was recognised</label>
                   </div>
-                  <ol className="max-h-[32rem] overflow-y-auto space-y-2 text-sm" tabIndex={0} aria-label="Transcript">{found!.map(l => <li key={l.id}><span className="text-xs text-slate-500">{timeText(l.at)}</span> <b className="text-slate-900">{l.speaker}</b><p className="break-words text-slate-700">{l.text}</p></li>)}</ol>
+                  <ol className="max-h-[32rem] overflow-y-auto space-y-2 text-sm" tabIndex={0} aria-label="Transcript">{found!.map(l => <li key={l.id}><span className="text-xs text-slate-500">{timeText(l.at)}</span> <b className="text-slate-900">{l.speaker}</b><p dir="auto" className="break-words text-slate-700">{l.text}</p></li>)}</ol>
                   {!found!.length && <p className="text-sm text-slate-600" role="status">Nothing found.</p>}
                 </>
               )}

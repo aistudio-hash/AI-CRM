@@ -1,3 +1,6 @@
+import { DICTIONARY } from './languages/index.js';
+import { type Heard, nearly } from './languages/words.js';
+
 /**
  * One Roman form for every supported language. Hindi and Marathi (Devanagari) and Gujarati are written in Roman letters by sound, and spelling
  * habits are folded ("nahin" / "nahi", "chaahiye" / "chahiye", "w" / "v"), so that one word list serves the original scripts and Hinglish alike.
@@ -45,8 +48,10 @@ loan('business', 'bijnes bijanes bijhnes bijines'); loan('message', 'mesej maise
 loan('leads', 'lids lidas'); loan('lead', 'lid'); loan('follow', 'folo folou follo'); loan('followup', 'foloap foloup foloapa folo-ap'); loan('up', 'ap'); loan('automation', 'otomeshan otomaishan otameshan'); loan('automatic', 'otomaitik otometik otomatik'); loan('call', 'kol'); loan('calls', 'kols');
 loan('calling', 'koling'); loan('api', 'epiaai epiai epiaya epiay'); loan('jewellery', 'jvelari jvelri jevelari jvaileri'); loan('saree', 'sadi sari sadichi sadini sadyanchi'); loan('restaurant', 'restorent restorant restrant'); loan('family', 'faimili femili'); loan('expensive', 'ekspensiv'); loan('possible', 'posibal'); loan('number', 'nambar'); loan('catalog', 'ketalog'); loan('manager', 'mainejar'); loan('technical', 'teknikal teknikl'); loan('tally', 'taili teli'); loan('clinic', 'klinik'); loan('process', 'proses'); loan('reminder', 'rimaindar rimaindara'); loan('phone', 'fon'); loan('medical', 'medikal'); loan('coaching', 'koching'); loan('classes', 'klases klas klasej'); loan('student', 'studant student'); loan('students', 'studants studens'); loan('member', 'membar'); loan('members', 'membars'); loan('trial', 'trayal traial'); loan('company', 'kampni kampani'); loan('result', 'rijalt rijlt rizalt'); loan('guarantee', 'garanti gairanti geranti'); loan('meta', 'meta meta'); loan('sales', 'sels'); loan('fees', 'fis'); loan('charge', 'charj'); loan('data', 'deta'); loan('software', 'softveyar sophtveyar softvear'); loan('manage', 'mainej'); loan('crm', 'siarem siaraem siaraema'); loan('qr', 'kyuar kyuara'); loan('ai', 'eai eaai'); loan('staff', 'staf'); loan('facebook', 'fesbuk'); loan('setup', 'setap'); loan('training', 'trening training'); loan('support', 'saport sapport saporta');
 loan('online', 'onlain'); loan('order', 'ordar'); loan('orders', 'ordars'); loan('appointment', 'apointment apointament'); loan('rate', 'ret'); loan('price', 'prais'); loan('gst', 'jiesti jiesati'); loan('percent', 'parsent parsant'); loan('branch', 'branch brench'); loan('advance', 'edvans edvhans advans');
-loan('partner', 'partnar partanar'); loan('manual', 'mainyual menyual menual'); loan('enquiry', 'inkvayri enkvayri inkvairi enkvairi inkvaairi inkvayari'); loan('enquiries', 'inkvayris enkvayrij inkvayrij'); loan('meeting', 'miting'); loan('social', 'soshal'); loan('media', 'midiya'); loan('digital', 'dijital'); loan('blue', 'blu'); loan('tick', 'tik');
+loan('partner', 'partnar partanar'); loan('manual', 'mainyual menyual menual'); loan('enquiry', 'inkvari inakvari enkvari inakvayri inkvayri enkvayri inkvairi enkvairi inkvaairi inkvayari'); loan('enquiries', 'inkvayris enkvayrij inkvayrij'); loan('meeting', 'miting'); loan('social', 'soshal'); loan('media', 'midiya'); loan('digital', 'dijital'); loan('blue', 'blu'); loan('tick', 'tik');
 loan('bulk', 'balk'); loan('reply', 'riplai riplay'); loan('details', 'ditels ditelsa ditels'); loan('app', 'aip'); loan('ads', 'eds aids edsa'); loan('feature', 'fichar'); loan('features', 'fichars'); loan('excel', 'eksel'); loan('client', 'klaint klayant'); loan('okay', 'oke okey'); loan('hello', 'helo halo'); loan('final', 'fainal'); loan('demo', 'demo'); loan('shop', 'shop');
+loan('google', 'gugal gugl'); loan('verification', 'verifikeshan vherifikeshan'); loan('generation', 'janreshan jenreshan'); loan('generate', 'janret jenret'); loan('subscription', 'sabsakripshan sabaskripshan sabskripshan'); loan('invoice', 'invois'); loan('onboarding', 'onbording'); loan('implementation', 'implimenteshan implimentesan');
+loan('profile', 'profail'); loan('gateway', 'getve getavhe'); loan('telecaller', 'telikolar telikaular'); loan('management', 'mainejment menejment'); loan('days', 'dej'); loan('aiqr', 'eaikyuar aikyuar'); loan('digitree', 'dijitri');
 loan('chatbot', 'chaitbot chetbot'); loan('tomorrow', 'tumoro'); loan('monthly', 'manthli'); loan('development', 'devhlapment devlapment devalapment devalpment'); loan('late', 'let'); loan('problem', 'problem problam'); loan('confirm', 'kanfarm'); loan('start', 'start'); loan('catalogue', 'kaitlog ketlog');
 
 /** "partnarshi" is "partner" with the Marathi ending "shi" (with): the English word, then the ending. */
@@ -56,13 +61,21 @@ function withEnding(r: string): string {
   return r;
 }
 
+/** Long names that a speech engine writes with a letter wrong: see languages/words.ts. */
+const LONG = Object.entries(LOAN).filter(([k, w]) => k.length >= 7 && /^(?:whatsapp|automation|quotation|enquir\w+|website)$/.test(w));
+const almost = (word: string, r: string, heard?: Heard): string | null => { const n = nearly(r, LONG); if (n) heard?.(word, n); return n; };
+
 const NATIVE = /[\u0900-\u097F\u0A80-\u0AFF]+/g;
 const DIGITS = /[०-९૦-૯]/g;
+const NOT_A_NUMBER = 'xxsaatha';
 /** Lower case, Roman letters, ordinary digits; punctuation kept. */
-export function romanise(text: string): string {
-  return toDevanagari(text.replace(DIGITS, d => String((d.charCodeAt(0) - (d < '૦' ? 0x0966 : 0x0AE6)))))
+export function romanise(text: string, heard?: Heard): string {
+  // the languages without rules of their own come as words the rules know (languages/)
+  const known = DICTIONARY.has(text) ? DICTIONARY.read(text, heard) : text;
+  // "साथ" (with) and "साठ" (sixty) are one word in Roman letters: before a day or an amount it is neither, but a "सात" (seven) misheard, and no number may come of a guess
+  return toDevanagari(known.replace(/(^|\s)(?:साथ|સાથ)(?=\s+(?:दिन|दिवस|हज|लाख|रुप|દિવસ|હજ|લાખ|રૂપ))/g, `$1${NOT_A_NUMBER}`).replace(DIGITS, d => String((d.charCodeAt(0) - (d < '૦' ? 0x0966 : 0x0AE6)))))
     .replace(/[\u0964\u0965]/g, '.')
-    .replace(NATIVE, w => { const r = romanWord(w); return LOAN[r] ?? withEnding(r); })
+    .replace(NATIVE, w => { const r = romanWord(w); if (LOAN[r]) return LOAN[r]; const e = withEnding(r); return e !== r ? e : almost(w, r, heard) ?? r; })
     .toLowerCase().replace(/[’‘`]/g, "'");
 }
 
@@ -78,7 +91,7 @@ export function fold(romanised: string): string {
   return ` ${spokenWords(romanised).map(foldWord).join(' ')} `;
 }
 
-/** Letters of a script the engine has no words for (Tamil, Bengali, Arabic, ...). */
-export const UNSUPPORTED_SCRIPT = /[\u0600-\u06FF\u0980-\u09FF\u0A00-\u0A7F\u0B00-\u0DFF\u0E00-\u0E7F\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]/;
+/** Letters of a script the engine has no words for (Sinhala, Thai, Ol Chiki, Meetei, Chinese, ...). */
+export const UNSUPPORTED_SCRIPT = /[\u0D80-\u0DFF\u0E00-\u0E7F\u1C50-\u1C7F\uAAE0-\uAAFF\uABC0-\uABFF\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]/;
 export const DEVANAGARI = /[\u0900-\u097F]/;
 export const GUJARATI = /[\u0A80-\u0AFF]/;

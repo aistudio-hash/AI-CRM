@@ -1,8 +1,9 @@
--- How a meeting was transcribed, and times that were measured (20270625000100). Uses the people and demos of demo_meeting_notes_test.sql; runs after meeting_assistant_test.sql. Safe to run again.
+-- How a meeting was transcribed, and times that were measured (20270625000100). Uses the people of demo_meeting_notes_test.sql and the clients of meeting_fixtures.sql; runs after meeting_assistant_test.sql. Safe to run again.
 \set ON_ERROR_STOP 1
 \set QUIET 1
 \echo '--- Meeting speech engine'
 reset role;
+\i supabase/tests/meeting_fixtures.sql
 \i supabase/migrations/20270625000100_meeting_speech_engine.sql
 \i supabase/migrations/20270625000100_meeting_speech_engine.sql
 delete from public.meet_sessions; delete from public.meet_devices;
@@ -47,4 +48,5 @@ delete from public.meet_sessions; delete from public.meet_devices;
 set session_replication_role = replica;
 delete from public.meetings where source_id in (select id from public.ba_demos where title like 'MS %'); delete from public.ba_demo_events where demo_id in (select id from public.ba_demos where title like 'MS %'); delete from public.ba_demos where title like 'MS %';
 set session_replication_role = origin;
+\i supabase/tests/meeting_fixtures_remove.sql
 \echo '=== MEETING SPEECH ENGINE TESTS PASSED ==='

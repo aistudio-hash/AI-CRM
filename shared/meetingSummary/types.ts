@@ -1,7 +1,7 @@
 /** The native meeting summary engine (docs/MEETING_SUMMARY_ENGINE.md): plain TypeScript, no model, no network, no database. */
 export const SUMMARY_LANGUAGES = ['AUTO', 'ENGLISH', 'HINDI', 'HINGLISH', 'MARATHI', 'GUJARATI'] as const;
 export type SummaryLanguage = (typeof SUMMARY_LANGUAGES)[number];
-export type DetectedLanguage = Exclude<SummaryLanguage, 'AUTO'> | 'MIXED' | 'UNKNOWN';
+export type DetectedLanguage = Exclude<SummaryLanguage, 'AUTO'> | 'PUNJABI' | 'BENGALI' | 'ASSAMESE' | 'ODIA' | 'TAMIL' | 'TELUGU' | 'KANNADA' | 'MALAYALAM' | 'URDU' | 'MIXED' | 'UNKNOWN';
 
 export type SpeakerRole = 'CLIENT' | 'ASSOCIATE' | 'UNKNOWN';
 export interface Utterance { speaker: string | null; role: SpeakerRole; text: string }

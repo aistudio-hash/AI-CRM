@@ -9,3 +9,13 @@ label{display:flex;gap:8px;margin-top:12px}input{width:16px;height:16px;margin:2
 body.setup{width:auto;max-width:620px;margin:0 auto;font-size:15px}body.setup section{padding:18px 0;border-bottom:1px solid #e2e8f0}body.setup h2{margin:0 0 6px;font-size:16px}body.setup p{margin:0 0 10px}body.setup label{margin:10px 0 0;font-weight:600}body.setup select{margin:6px 0 10px}progress{width:100%;height:12px;margin:0 0 12px;accent-color:#2563eb}
 [hidden]{display:none!important}.meters{display:grid;gap:6px;margin-top:10px}.meter{display:grid;grid-template-columns:86px 1fr 74px;gap:8px;align-items:center;font-size:12px;color:#475569}.meter span:last-child{text-align:right}.track{height:8px;border-radius:4px;background:#e2e8f0;overflow:hidden}.track i{display:block;height:100%;width:0;background:#059669}
 .preview{margin:10px 0 0;padding:8px;background:#f8fafc;border-radius:8px;max-height:120px;overflow:auto;font-size:12px}.preview p{margin:0 0 4px}.link{border:0;background:none;height:auto;padding:0;text-decoration:underline;font-weight:500;color:#475569;font-size:12px}
+
+.field{margin-top:10px}.field label{display:block;margin:0 0 4px;font-size:12px;color:#475569}.field select{margin-top:0}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+body.setup label.ok{font-weight:400;margin:0 0 12px}table{width:100%;border-collapse:collapse}thead th{font-size:12px;color:#475569;text-align:left;font-weight:600;padding:6px 8px;border-bottom:1px solid #e2e8f0}
+tbody th,tbody td{text-align:left;vertical-align:top;padding:10px 8px;border-bottom:1px solid #f1f5f9}tbody th{font-weight:600;white-space:nowrap}tbody td:nth-child(2){font-weight:600}tbody td:last-child{text-align:right}
+td small{display:block;font-weight:400;color:#475569;margin-top:2px;overflow-wrap:anywhere}.soon{display:block;font-size:12px;font-weight:500;color:#1d4ed8}td .link{margin-top:6px;margin-left:auto;display:block}
+.manage{text-align:left;font-weight:400}.engine{padding:8px 0}.engine+.engine{border-top:1px solid #f1f5f9}body.setup .engine p{margin:0 0 6px}.small{color:#475569;font-size:13px}.acts{display:flex;flex-wrap:wrap;gap:8px}
+@media (max-width:520px){tbody th{white-space:normal}}
+/* Chrome shows at most 600 pixels: Pause and Stop stay in reach */
+body:not(.setup) main>.row:last-child{position:sticky;bottom:0;background:#fff;padding:8px 0;margin-bottom:-8px;border-top:1px solid #f1f5f9}

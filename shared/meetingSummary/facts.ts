@@ -1,17 +1,18 @@
 import { dayIn, entitiesIn, isBareAmount, partedNumber, speaksOfMoney, type Entity } from './entities.js';
+import { DICTIONARY, dictionaryLanguage, OF_ASSAMESE } from './languages/index.js';
 import * as X from './lexicon.js';
 import { type Folded, folded, has, type Phrases } from './phrases.js';
 import { DEVANAGARI, fold, GUJARATI, romanise, spokenWords, UNSUPPORTED_SCRIPT } from './script.js';
-import type { SpeakerRole, SummaryCorrection, SummaryFlag, Utterance } from './types.js';
+import type { DetectedLanguage, SpeakerRole, SummaryCorrection, SummaryFlag, Utterance } from './types.js';
 import { namesIn, type TermHit } from './vocabulary.js';
 
 /** One statement of the meeting and the facts the rules find in it. A fact keeps the statement it came from: nothing is written without one. */
-export interface Statement { text: string; roman: string; f: Folded; role: SpeakerRole; speaker: string | null; question: boolean; seq: number; /** the utterance it belongs to */ turn: number }
+export interface Statement { text: string; roman: string; f: Folded; role: SpeakerRole; speaker: string | null; question: boolean; seq: number; /** the utterance it belongs to */ turn: number; /** words that were nearly a known name: as heard, as read */ near: [string, string][] }
 export type FactKind =
   | 'SECTOR' | 'HAS' | 'HANDLES' | 'PROBLEM' | 'SPEND'
   | 'WANT' | 'WANT_COUNT' | 'NOT_WANTED' | 'ASK' | 'EXPLAIN' | 'EXPLAIN_PRODUCT' | 'NOT_OFFERED' | 'QUOTE'
   | 'ASK_PRICE' | 'ASK_TIME' | 'BUDGET' | 'OVER_BUDGET' | 'PRICE' | 'COUNTER' | 'DISCOUNT_ASKED' | 'DISCOUNT_OFFERED' | 'ADVANCE' | 'BALANCE' | 'INSTALMENT' | 'TAX' | 'AMOUNT' | 'TIMELINE'
-  | 'OBJECTION' | 'CONSULT' | 'AGREE' | 'REQUEST' | 'PROMISE' | 'CLIENT_PROMISE';
+  | 'DEADLINE' | 'OBJECTION' | 'CONSULT' | 'AGREE' | 'REQUEST' | 'PROMISE' | 'CLIENT_PROMISE';
 export interface Fact { kind: FactKind; id: string; text: string; role: SpeakerRole; st: Statement; day?: string; product?: string; custom?: boolean }
 
 const CONNECTIVE = /\s+(?=(?:but|and|so then|however|also|lekin|magar|parantu|aur|ani|aani|ane|लेकिन|मगर|और|आणि|पण|परंतु|અને|પણ|પરંતુ)\s)/i;
@@ -19,9 +20,15 @@ const PART = new RegExp(`(?<=[^\\d],)\\s+|(?<=\\d,)\\s+(?=\\D)|${CONNECTIVE.sour
 const LONG = 16;
 const BUT = /^(?:but|lekin|magar|parantu|लेकिन|मगर|पण|परंतु|પણ|પરંતુ)\s/i, FIGURE = /[\d०-९૦-૯]|\b(?:hazaa?r|thousand|lakhs?)\b|हज़?ार|लाख|હજાર|લાખ/i, PROMISED = /\b(?:i will|we will|i'll|we'll|\S+(?:unga|ungi|enge))\b/i;
 const count = (s: string) => s.split(/\s+/).filter(Boolean).length;
+/** "Mujhe automation chahiye aur mere daily 200 enquiries aate hain": the wish is complete, and what follows is a figure of their own business, not part of the wish. */
+const FIGURES_OF_OWN = /^ (?:and|aur|ani|ane) (?:our|my|we (?:have|get|receive)|i (?:have|get|receive)|mera|mere|meri|hamar[aei]|hamare|humar[aei]|amch\S+|maz\S+|amar[aeiou]\S*|mar[aeiou]) /;
+function tells(before: string, after: string): boolean {
+  if (count(before) < 3 || count(after) < 4 || !FIGURE.test(after)) return false;
+  return FIGURES_OF_OWN.test(fold(romanise(after))) && has(folded(fold(romanise(before))), X.WANT);
+}
 /** Sentences; a long run without punctuation (captions have little) is parted at its connectives. */
 export function statementsOf(u: Utterance, turn: number, seq: () => number): Statement[] {
-  const sentences = u.text.split(/(?<=[?!।])\s*|(?<=[^\d\s.][.])\s+|(?<=\d\.)\s+(?=\p{Lu})|\n+/u).map(s => s.trim()).filter(Boolean)
+  const sentences = u.text.split(/(?<=[?!।۔؟])\s*|(?<=[^\d\s.][.])\s+|(?<=\d\.)\s+(?=\p{Lu})|\n+/u).map(s => s.trim()).filter(Boolean)
     // "Rs. 25,000" and "Mr. Shah" are not two sentences
     .reduce<string[]>((all, s) => { const p = all[all.length - 1]; if (p && /(?:^|\s)(?:rs|mr|mrs|ms|dr|no|approx|रु)\.$/i.test(p)) all[all.length - 1] = `${p} ${s}`; else all.push(s); return all; }, []);
   return sentences.flatMap(s => {
@@ -29,15 +36,15 @@ export function statementsOf(u: Utterance, turn: number, seq: () => number): Sta
     for (const p of s.split(PART)) {
       const last = parts[parts.length - 1];
       // "the API is 15,000 and AI Calling 25,000", "I will send it tomorrow and I will call on Friday": each side has its own figure or day
-      const own = last !== undefined && (BUT.test(p) ? count(p) >= 3 && count(last) >= 3 : (FIGURE.test(last) && FIGURE.test(p) && count(p) >= 3 && count(last) >= 3) || (PROMISED.test(last) && PROMISED.test(p)) || (long && count(last) >= 4 && count(p) >= 4));
+      const own = last !== undefined && (BUT.test(p) ? count(p) >= 3 && count(last) >= 3 : (FIGURE.test(last) && FIGURE.test(p) && count(p) >= 3 && count(last) >= 3) || (PROMISED.test(last) && PROMISED.test(p)) || tells(last, p) || (long && count(last) >= 4 && count(p) >= 4));
       if (last === undefined || own) parts.push(p); else parts[parts.length - 1] = `${last} ${p}`;
     }
     return parts;
   }).map(text => statement(text, u, seq(), turn));
 }
 function statement(text: string, u: Pick<Statement, 'role' | 'speaker'>, seq: number, turn: number): Statement {
-  const roman = romanise(text), f = folded(fold(roman));
-  return { text, roman, f, role: u.role, speaker: u.speaker, question: /\?\s*$/.test(text) || X.QUESTION_START.test(f.text) || has(f, X.QUESTION), seq, turn };
+  const near: [string, string][] = [], roman = romanise(text, (from, to) => near.push([from, to])), f = folded(fold(roman));
+  return { text, roman, f, role: u.role, speaker: u.speaker, question: /[?؟]\s*$/.test(text) || X.QUESTION_START.test(f.text) || has(f, X.QUESTION), seq, turn, near };
 }
 /**
  * "Hamaara budget hai" ... "20000": speech recognition closes a sentence at a pause. An amount alone goes with the sentence before it when the same person said
@@ -78,16 +85,19 @@ export function findFacts(utterances: Utterance[]): Found {
   // the last question, for the bare answers ("What is your budget?" - "25,000")
   let asked: { money: boolean; budget: boolean; time: boolean; seq: number; role: SpeakerRole } | null = null;
 
+  const assamese = statements.some(st => OF_ASSAMESE.test(st.text));
   let moneyAt = -99;
   let wished = -99;
 
   for (const st of statements) {
     if (UNSUPPORTED_SCRIPT.test(st.text)) { flag('LANGUAGE', 'This part is in a language the engine does not know. It is not in the summary.', st.text); continue; }
+    if (DICTIONARY.has(st.text)) flag('LANGUAGE', `Part of this meeting was in ${dictionaryLanguage(st.text, assamese)}. The CRM's dictionary for it is new and has not been checked by a speaker yet: compare the summary with the transcript.`);
     if (has(st.f, X.TROUBLE)) flag('INCOMPLETE', 'The connection or the sound was poor here, so something may be missing.', st.text);
     if (joined.has(st)) flag('UNCLEAR', 'This was said in two parts and was put together. Please check the amount.', st.text);
     const parted = partedNumber(st.roman);
     if (parted) flag('UNCLEAR', `This was read as ${parted}. Please check the numbers, and what they stand for.`, st.text);
     const before = facts.length;
+    for (const [from, to] of st.near) correct({ from, to: X.NAME_OF[to] ?? to });
     const names = namesIn(st.f, spokenWords(st.roman), correct);
     const role = st.role !== 'UNKNOWN' ? st.role : guess(st, names);
     const add = (kind: FactKind, id: string, text: string, more: Partial<Fact> = {}) => { facts.push({ kind, id, text, role, st, ...more }); };
@@ -98,7 +108,7 @@ export function findFacts(utterances: Utterance[]): Found {
     const topics = topicsOf(st, products);
     const day = dayIn(st.f), time = entities.find(e => e.type === 'TIME');
     const when = [day?.text, time ? `at ${time.text}` : ''].filter(Boolean).join(' ') || undefined;
-    const actions = actionOf(st);
+    const actions = actionOf(st).filter(a => !(a.id === 'details' && products.includes('Google Business Profile')));
 
     if (role === 'CLIENT') client(); else associate();
     amounts();
@@ -135,6 +145,10 @@ export function findFacts(utterances: Utterance[]): Found {
       const priceAsked = has(st.f, X.PRICE_ASK) && !(has(st.f, X.TIME_ASK) && !speaksOfMoney(st.f)) && !entities.some(e => e.type === 'MONEY');
       if (priceAsked) add('ASK_PRICE', products[0] ?? 'price', products.length ? `the price of ${products.join(' and ')}` : 'the pricing');
       if (has(st.f, X.TIME_ASK) && (st.question || wants)) add('ASK_TIME', 'time', 'how long the implementation would take');
+      // "next week tak complete hona chahiye", "we need it in seven working days": when they want it, which nobody has promised
+      const within = entities.find(e => e.type === 'DURATION');
+      if (wants && !not && !st.question && !requested.length && !promised.length && has(st.f, X.FINISH) && (within || (day && !day.unclear)))
+        add('DEADLINE', 'deadline', within ? `within ${within.text}` : `${/^(?:by|on) /.test(day!.text) ? day!.text.replace(/^on /, 'by ') : `by ${day!.text}`}`);
       const kind: FactKind | null = unwanted ? 'NOT_WANTED' : wants ? 'WANT' : not ? null : st.question ? 'ASK' : null;
       if (kind && !(priceAsked && kind === 'ASK')) for (const [id, en] of things) add(kind, id, en);
       if (kind === 'WANT' || requested.length) for (const e of entities) if (e.type === 'COUNT' && !e.per && !/^(?:members?|students?|clinics?|showrooms?|restaurants?|shops?|branch(?:es)?|outlets?|staff members?|customers?|enquir(?:y|ies)|leads?)$/.test(e.noun)) add('WANT_COUNT', e.noun, `${e.text} ${e.noun}`);
@@ -171,7 +185,8 @@ export function findFacts(utterances: Utterance[]): Found {
       const product = products.length === 1 ? products[0] : undefined;
       let explained = false;
       // "par chij hajar rupaye": money was named, the figure was not understood. Never left out in silence
-      if (!entities.some(e => e.type === 'MONEY' || e.type === 'UNCLEAR') && / (?:haza*r|hajar|lakh|rupees|rup(?:ae|ai|ay|aye|aya|iya|iye|ye|aiya|aiye)) /.test(st.f.text) && !st.question) flag('UNCLEAR', 'An amount was said here, but it could not be read. Check it and add it yourself.', st.text);
+      if (!entities.some(e => e.type === 'MONEY' || e.type === 'UNCLEAR') && (/ (?:haza*r|hajar|lakh|thousand|rupees|rup(?:ae|ai|ay|aye|aya|iya|iye|ye|aiya|aiye)) /.test(st.f.text) || / x+[a-z]*a[a-z]* (?:hajar|lakh|kror|sau|rupis) /.test(st.f.text) || (DICTIONARY.has(st.text) && has(st.f, X.BUDGET) && / x+[a-z]*a[a-z]* /.test(st.f.text))) && !st.question) flag('UNCLEAR', 'An amount was said here, but it could not be read. Check it and add it yourself.', st.text);
+      if (role !== 'CLIENT' && !st.question && !entities.some(e => e.type === 'DURATION') && / x+[a-z]*a[a-z]* (?:vorking )?(?:din|days?|divas) /.test(st.f.text) && has(st.f, X.SETUP)) flag('UNCLEAR', 'A number of days was said here, but it could not be read. Check it and add it yourself.', st.text);
       for (const e of entities) {
         if (e.type === 'UNCLEAR') { flag('UNCLEAR', `The number ${e.text} was said, but not what it stands for. It is not in the summary.`, st.text); continue; }
         if (e.type !== 'MONEY' && e.type !== 'PERCENT') continue;
@@ -213,8 +228,8 @@ export function findFacts(utterances: Utterance[]): Found {
     function leftOver() {
       const said = clean(st.text), words = count(said);
       const greeting = has(st.f, X.SMALL_TALK) && words <= 8;
-      if (words < 5 || greeting || has(st.f, X.TROUBLE)) return;
-      const telling = has(st.f, X.WANT) || not || st.question || entities.length > 0 || / (?:problem|issue|important|must|only|because|requirement) /.test(st.f.text);
+      if (words < (DICTIONARY.has(st.text) || (has(st.f, X.WANT) && !isEnglish(st)) ? 3 : 5) || greeting || has(st.f, X.TROUBLE)) return;
+      const telling = DICTIONARY.has(st.text) || has(st.f, X.WANT) || not || st.question || entities.length > 0 || / (?:problem|issue|important|must|only|because|requirement) /.test(st.f.text);
       if (!telling) return;
       if (isEnglish(st) && words <= 28 && st.role === 'CLIENT') add('QUOTE', said, said);
       else flag('NOT_SUMMARISED', 'This looked important, but the engine could not put it into English. Read it and add it if it matters.', st.text);
@@ -224,7 +239,7 @@ export function findFacts(utterances: Utterance[]): Found {
 }
 
 function topicsOf(st: Statement, products: string[]) {
-  const covered = (id: string) => (id === 'website' && products.includes('Website Development')) || (id === 'advertising' && products.includes('Meta Ads')) || (id === 'booking' && products.includes('Appointo')) || (id === 'qr' && products.includes('AIQR')) || (id === 'whatsapp-automation' && products.includes('WhatsApp Business API'));
+  const covered = (id: string) => (id === 'website' && products.includes('Website Development')) || (id === 'advertising' && (products.includes('Meta Ads') || products.includes('Google Ads'))) || (id === 'booking' && products.includes('Appointo')) || (id === 'qr' && products.includes('AIQR')) || (id === 'blue-tick' && products.includes('Meta Verification')) || (id === 'whatsapp-automation' && products.includes('WhatsApp Business API'));
   const found = X.TOPICS.filter(t => !covered(t.id) && has(st.f, t.words));
   // a QR menu is not also "QR codes" and "online ordering"
   return found.some(t => t.id === 'qr-menu') ? found.filter(t => t.id !== 'qr' && t.id !== 'online-orders') : found;
@@ -248,13 +263,14 @@ const MARATHI = /^(?:aahe|ahe|aahet|ahet|majhe|maze|majhi|yet[ao]t|pahije|pahije
 const GUJARATI_ROMAN = /^(?:chhe|che|chu|chie|chhie|joie|joiye|ane|mane|amne|amare|amaru|amari|tame|tamne|tamaro|tamaru|nathi|shu|ketla|ketlu|kem|mokl\S*|aapo|aapis|aapish|karish|daish|thase|thashe|maro|maru|mate|hovu|badhu)$/;
 const latinWords = (st: Statement) => (st.text.toLowerCase().match(/[a-z']+/g) ?? []);
 export function isEnglish(st: Statement): boolean {
-  if (DEVANAGARI.test(st.text) || GUJARATI.test(st.text)) return false;
+  if (DEVANAGARI.test(st.text) || GUJARATI.test(st.text) || DICTIONARY.has(st.text)) return false;
   const w = latinWords(st);
   return w.length > 0 && w.filter(x => ENGLISH.has(x)).length >= Math.max(2, w.length * 0.25) && !w.some(x => ROMAN_INDIC.test(x) && !ENGLISH.has(x) && !/^(?:se|par|che|kar)$/.test(x));
 }
-export type StatementLanguage = 'ENGLISH' | 'HINDI' | 'HINGLISH' | 'MARATHI' | 'GUJARATI' | null;
-export function languageOf(st: Statement): StatementLanguage {
+export type StatementLanguage = Exclude<DetectedLanguage, 'MIXED' | 'UNKNOWN'> | null;
+export function languageOf(st: Statement, assamese = false): StatementLanguage {
   if (GUJARATI.test(st.text)) return 'GUJARATI';
+  if (DICTIONARY.has(st.text)) return dictionaryLanguage(st.text, assamese)!.toUpperCase() as StatementLanguage;
   const w = st.roman.match(/[a-z]+/g) ?? [];
   const mr = w.filter(x => MARATHI.test(x)).length, gu = w.filter(x => GUJARATI_ROMAN.test(x)).length, hi = w.filter(x => ROMAN_INDIC.test(x) && !MARATHI.test(x) && !GUJARATI_ROMAN.test(x)).length;
   if (DEVANAGARI.test(st.text)) return mr > hi / 2 && mr > 0 ? 'MARATHI' : 'HINDI';

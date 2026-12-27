@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Amuwa Meeting Assistant",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "Writes down your Amuwa CRM demos in Google Meet after everyone agreed. Speech becomes text on this computer; no audio or video is saved or sent.",
   "minimum_chrome_version": "116",
   "permissions": [

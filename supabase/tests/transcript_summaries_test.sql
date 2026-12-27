@@ -1,9 +1,10 @@
 -- AI Meeting Summary records (20270623000100): own records only, the transcript never changes, the generated and the edited text stay apart, a demo's ids
--- come from the demo. Uses the people and demos of demo_meeting_notes_test.sql (runs after it). Safe to run again.
+-- come from the demo. Uses the people of demo_meeting_notes_test.sql and the demos of meeting_fixtures.sql. Safe to run again.
 \set ON_ERROR_STOP 1
 \set QUIET 1
 \echo '--- AI Meeting Summary records'
 reset role;
+\i supabase/tests/meeting_fixtures.sql
 \i supabase/migrations/20270623000100_transcript_summaries.sql
 \i supabase/migrations/20270623000100_transcript_summaries.sql
 delete from public.transcript_summaries;
@@ -59,4 +60,5 @@ reset role;
 select test.must_fail($$update public.transcript_summaries set transcript = 'changed'$$, 'the original transcript cannot be changed, not even by the server', 'cannot be changed');
 select test.check((select count(*) from public.audit_logs where entity_type = 'transcript_summary') >= 6 and not exists (select 1 from public.audit_logs where entity_type = 'transcript_summary' and metadata::text like '%Client: hello%'), 'every change is in the audit log, without what was said');
 select test.check(not has_function_privilege('anon', 'public.transcript_summary_list(text, integer, integer)', 'execute') and not has_function_privilege('anon', 'public.transcript_summary_create(jsonb, jsonb)', 'execute'), 'signed-out visitors reach nothing');
+\i supabase/tests/meeting_fixtures_remove.sql
 \echo '=== AI MEETING SUMMARY RECORD TESTS PASSED ==='

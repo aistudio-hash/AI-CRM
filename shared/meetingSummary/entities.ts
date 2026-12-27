@@ -1,3 +1,4 @@
+import { isUnknown } from './languages/words.js';
 import { type Folded, find, folded, has, phrases } from './phrases.js';
 import { fold, foldWord } from './script.js';
 
@@ -17,6 +18,8 @@ num(1, 'one ek'); num(2, 'two do don be'); num(3, 'three teen tin tran'); num(4,
 num(10, 'ten das daha dus'); num(11, 'eleven gyarah akra agiyar'); num(12, 'twelve barah bara baar'); num(13, 'thirteen terah'); num(14, 'fourteen chaudah'); num(15, 'fifteen pandrah pandhra pandar'); num(16, 'sixteen solah'); num(17, 'seventeen satrah'); num(18, 'eighteen atharah athra');
 num(19, 'nineteen unnis'); num(20, 'twenty bees vis vees'); num(21, 'ikkis'); num(22, 'bais'); num(24, 'chaubis'); num(25, 'pachees pachis panchvis pachchees'); num(30, 'thirty tees tis tris trees'); num(35, 'paintis pastis'); num(40, 'forty chalis chalees'); num(45, 'paintalis');
 num(50, 'fifty pachas pachaas pannas'); num(60, 'sixty saath sath saith'); num(70, 'seventy sattar'); num(75, 'pachattar pachhattar panchahattar'); num(80, 'eighty assi ainshi'); num(90, 'ninety nabbe navvad');
+// the hundreds of Marathi and Gujarati are one word each
+num(100, 'ekshe ekso'); num(150, 'deedshe didshe dodhso'); num(200, 'donshe baso basso'); num(250, 'adichshe adhiso'); num(300, 'teenshe tinshe transo'); num(400, 'charshe charso'); num(500, 'pachshe pachashe panchso paanchso'); num(600, 'sahashe chhaso'); num(700, 'saatshe satso'); num(800, 'aathshe athso'); num(900, 'naushe navso');
 const TENS = new Set(words('twenty thirty forty fifty sixty seventy eighty ninety'));
 const MULTIPLIERS = new Map<string, number>();
 for (const [n, l] of [[100, 'hundred sau shambhar shambar'], [1e3, 'thousand thousands k hazaar hazar hajar hajaar hazaron'], [1e5, 'lakh lakhs lac lacs laakh'], [1e7, 'crore crores karod koti']] as const) for (const w of words(l)) MULTIPLIERS.set(w, n);
@@ -119,6 +122,8 @@ export function entitiesIn(romanised: string, moneyAsked = false, moneyBefore = 
     }
     // "20 to 25 thousand": the first number has the second's thousands
     if (second?.scaled && !first.scaled) { const m = second.value >= 1e7 ? 1e7 : second.value >= 1e5 ? 1e5 : second.value >= 1e3 ? 1e3 : 100; if (first.value * m < second.value) first = { ...first, value: first.value * m, scaled: true }; }
+    // "1 lakh <not understood> thousand": half an amount would be a wrong amount
+    if (isUnknown(t[end]) && MULTIPLIERS.has(t[end + 1] ?? '') && (first.scaled || first.value >= 1000)) { i = end + 2; used = i; continue; }
     const before = i > used ? t[i - 1] ?? '' : '', after = t[end] ?? '';
     const say = (fmt: (n: number) => string, join = ' to ') => (second ? `${fmt(first!.value)}${join}${fmt(second.value)}` : fmt(first!.value));
     const at = i;
@@ -141,7 +146,7 @@ export function entitiesIn(romanised: string, moneyAsked = false, moneyBefore = 
     // a counted thing, with at most one word between: "50 new enquiries"
     const nounAt = NOUNS.has(after) ? end : NOUNS.has(t[end + 1] ?? '') && !MULTIPLIERS.has(after) ? end + 1 : -1;
     // "do" and "be" are two in Hindi and Gujarati and everyday words in English; "one more customer" counts nothing
-    const nounFits = nounAt >= 0 && (digits || (first.value !== 1 && nounAt === end && !(AMBIGUOUS.has(t[at]) && ENGLISH_NOUN.test(t[nounAt]))));
+    const nounFits = nounAt >= 0 && (digits || (first.value !== 1 && nounAt === end && !(AMBIGUOUS.has(t[at]) && !first.scaled && ENGLISH_NOUN.test(t[nounAt]))));
     if (nounFits && !(first.scaled && money && nounAt > end)) {
       const [one, many] = NOUNS.get(t[nounAt])!;
       const about = near(t, at - 3, nounAt + 4);
@@ -166,7 +171,7 @@ export function entitiesIn(romanised: string, moneyAsked = false, moneyBefore = 
 
 // ---- days
 const PAST = phrases('tha, thi, yesterday, hota, hoti, kale kelel*, hatu, karyu hatu, gaya');
-const DAYS: [string, string][] = [['Monday', 'monday somvar somwar somvari'], ['Tuesday', 'tuesday mangalvar mangalwar mangalvare mangalvari'], ['Wednesday', 'wednesday budhvar budhwar budhvare budhvari'], ['Thursday', 'thursday guruvar guruwar guruvare guruvari brihaspativar'], ['Friday', 'friday shukravar shukrawar shukravare shukrvar shukravari'], ['Saturday', 'saturday shanivar shaniwar shanivare shanivari'], ['Sunday', 'sunday ravivar raviwar ravivare itvar itwar ravivari']];
+const DAYS: [string, string][] = [['Monday', 'monday somvar somwar somvari somvare somware'], ['Tuesday', 'tuesday mangalvar mangalwar mangalvare mangalvari'], ['Wednesday', 'wednesday budhvar budhwar budhvare budhvari'], ['Thursday', 'thursday guruvar guruwar guruvare guruvari brihaspativar'], ['Friday', 'friday shukravar shukrawar shukravare shukrvar shukravari'], ['Saturday', 'saturday shanivar shaniwar shanivare shanivari'], ['Sunday', 'sunday ravivar raviwar ravivare itvar itwar ravivari']];
 const DAY_OF = new Map(DAYS.flatMap(([d, l]) => words(l).map(w => [w, d] as const)));
 const BY = phrases('by, tak, paryant, sudhi, before, se pehle');
 const MONTH_NAMES: Record<string, string> = { jan: 'January', feb: 'February', mar: 'March', apr: 'April', may: 'May', jun: 'June', jul: 'July', aug: 'August', sep: 'September', oct: 'October', nov: 'November', dec: 'December' };

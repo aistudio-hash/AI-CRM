@@ -1,12 +1,16 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><title>Set up the Amuwa Meeting Assistant</title><link rel="stylesheet" href="popup.css"></head>
+<head><meta charset="utf-8"><title>Languages of the Amuwa Meeting Assistant</title><link rel="stylesheet" href="popup.css"></head>
 <body class="setup">
-  <header><img src="icons/48.png" alt="Amuwa" width="32" height="32"><div><h1>Set up the Meeting Assistant</h1><p>Once on this computer. Speech becomes text here, nothing is sent away.</p></div></header>
+  <header><img src="icons/48.png" alt="Amuwa" width="32" height="32"><div><h1>Speech recognition and languages</h1><p>Speech becomes text on this computer. No sound is sent or stored.</p></div></header>
   <main>
-    <section><h2>1. This computer</h2><p id="computer" role="status">Checking compatibility</p><label for="model" id="modelLabel" hidden>Speech engine</label><select id="model" hidden></select><p id="advice" class="note" hidden></p></section>
+    <section><h2>1. This computer</h2><p id="computer" role="status">Checking compatibility</p><p id="space"></p></section>
     <section><h2>2. Your microphone</h2><p id="mic" role="status">Chrome asks once whether the extension may use it. Choose Allow.</p><button type="button" id="allow">Allow the microphone</button></section>
-    <section><h2>3. The speech engine</h2><p id="engine" role="status">Not on this computer yet.</p><progress id="bar" max="100" value="0" hidden></progress><button type="button" id="get" class="main" disabled>Download</button></section>
+    <section><h2>3. Languages</h2><p>Download the languages your clients speak. Each one is downloaded once and works without the internet afterwards. English words inside a language are understood where the engine says so.</p>
+      <label class="ok"><input type="checkbox" id="auto" checked><span>Prepare the languages of my coming demos by itself (small downloads only)</span></label>
+      <table id="languages"><thead><tr><th scope="col">Language</th><th scope="col">Status</th><th scope="col"><span class="sr">Action</span></th></tr></thead><tbody></tbody></table>
+      <button type="button" class="link" id="more">Show more languages</button>
+    </section>
   </main>
   <script src="setup.js"></script>
 </body>

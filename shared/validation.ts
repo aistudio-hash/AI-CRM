@@ -6580,8 +6580,10 @@ export type MeetSync = z.input<typeof meetSyncSchema>;
 const meetCount = z.number().int().min(0).max(1_000_000_000);
 export const meetEngineSchema = z.object({
   method: z.enum(['CAPTIONS', 'SPEECH']), model: z.string().max(60).nullable(), state: z.enum(['LISTENING', 'BEHIND', 'FINISHING', 'DONE']), mic: z.enum(['ON', 'NOT_ALLOWED', 'UNAVAILABLE']), tab: z.enum(['ON', 'LOST']), waitingSeconds: meetCount.optional(),
-  captured: meetCount.optional(), micSpeechMs: meetCount, tabSpeechMs: meetCount, processedMs: meetCount, audioMs: meetCount, unclear: meetCount, echoes: meetCount,
-  gaps: z.array(z.object({ from: meetTime, to: meetTime, reason: z.enum(['TOO_SLOW', 'ENGINE_FAILED', 'AUDIO_LOST']) }).strict()).max(200)
+  captured: meetCount.optional(), failed: meetCount.optional(), micSpeechMs: meetCount, tabSpeechMs: meetCount, processedMs: meetCount, audioMs: meetCount, unclear: meetCount, echoes: meetCount,
+  gaps: z.array(z.object({ from: meetTime, to: meetTime, reason: z.enum(['TOO_SLOW', 'ENGINE_FAILED', 'AUDIO_LOST']) }).strict()).max(200),
+  packs: z.array(z.string().regex(/^[a-z0-9-]{1,40}$/)).max(10).default([]), unsure: meetCount.default(0),
+  diagnostics: z.array(z.object({ at: meetTime, code: z.enum(['MIC_UNAVAILABLE', 'CLIENT_UNAVAILABLE', 'NO_SPEECH', 'DELAYED', 'INTERRUPTED', 'RECOVERED', 'LANGUAGE_MISSING', 'OTHER_LANGUAGE']), detail: z.string().max(160).optional() }).strict()).max(40).default([])
 }).strict();
 export const meetFinishSchema = z.object({ final: z.boolean(), reason: z.enum(['LEFT_CALL', 'MEETING_ENDED', 'TAB_CLOSED', 'STOPPED']) }).strict();
 export const meetActivityQuerySchema = z.object({

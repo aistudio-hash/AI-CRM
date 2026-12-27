@@ -28,18 +28,21 @@ await build({
   define
 });
 await build({
-  entryPoints: { offscreen: path.join(src, 'src/speech/offscreen.ts'), setup: path.join(src, 'src/setup.ts') }, outdir: out, bundle: true, format: 'iife', target: 'chrome116', charset: 'utf8', legalComments: 'none', logLevel: 'warning', define
+  entryPoints: { offscreen: path.join(src, 'src/speech/offscreen.ts'), setup: path.join(src, 'src/setup.ts') }, outdir: out, bundle: true, format: 'iife', target: 'chrome116', charset: 'utf8', legalComments: 'none', logLevel: 'warning', define: { ...define, __MODEL_HOST__: JSON.stringify(config.modelHost ?? '') }
 });
-// the speech engine: its code and its WebAssembly are inside the extension; only the model's data file is downloaded
+// a classic worker: it loads the Shruti engine, which is no module, from inside the extension
+await build({ entryPoints: { whistle: path.join(src, 'src/speech/whistle.worker.ts') }, outdir: out, bundle: true, format: 'iife', platform: 'browser', target: 'chrome116', charset: 'utf8', legalComments: 'none', logLevel: 'warning', define: { __MODEL_HOST__: JSON.stringify(config.modelHost ?? '') } });
+// the speech engines: their code and their WebAssembly are inside the extension; only the language packs' data files are downloaded
 await build({
-  entryPoints: { asr: path.join(src, 'src/speech/asr.worker.ts'), vad: path.join(src, 'src/speech/vad.worker.ts') }, outdir: out, bundle: true, format: 'esm', platform: 'browser', target: 'chrome116', minify: true, charset: 'utf8', legalComments: 'none', logLevel: 'error',
+  entryPoints: { asr: path.join(src, 'src/speech/asr.worker.ts'), ctc: path.join(src, 'src/speech/ctc.worker.ts'), vad: path.join(src, 'src/speech/vad.worker.ts') }, outdir: out, bundle: true, format: 'esm', platform: 'browser', target: 'chrome116', minify: true, charset: 'utf8', legalComments: 'none', logLevel: 'error',
   define: { __MODEL_HOST__: JSON.stringify(config.modelHost ?? '') }
 });
 const ort = path.dirname(createRequire(import.meta.url).resolve('onnxruntime-web/wasm'));
-for (const d of ['ort', 'assets']) mkdirSync(path.join(out, d), { recursive: true });
+for (const d of ['ort', 'assets', 'needle']) mkdirSync(path.join(out, d), { recursive: true });
 for (const f of ['ort-wasm-simd-threaded', 'ort-wasm-simd-threaded.asyncify']) for (const e of ['mjs', 'wasm']) copyFileSync(path.join(ort, `${f}.${e}`), path.join(out, 'ort', `${f}.${e}`));
 for (const f of readdirSync(path.join(src, 'assets'))) copyFileSync(path.join(src, 'assets', f), path.join(out, 'assets', f));
-for (const f of ['popup.html', 'popup.css', 'offscreen.html', 'setup.html', 'THIRD_PARTY.txt']) copyFileSync(path.join(src, f), path.join(out, f));
+for (const f of readdirSync(path.join(src, 'vendor/needle'))) copyFileSync(path.join(src, 'vendor/needle', f), path.join(out, 'needle', f));
+for (const f of ['popup.html', 'popup.css', 'offscreen.html', 'setup.html', 'INSTALL.txt', 'THIRD_PARTY.txt']) copyFileSync(path.join(src, f), path.join(out, f));
 for (const f of readdirSync(path.join(src, 'icons'))) copyFileSync(path.join(src, 'icons', f), path.join(out, 'icons', f));
 
 const zip = new JSZip(), folder = zip.folder('amuwa-meeting-assistant');

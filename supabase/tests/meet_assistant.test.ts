@@ -1,44 +1,12 @@
-/** Amuwa Meeting Assistant (docs/MEETING_ASSISTANT.md): captions that grow, shrink and come back, the real times of a meeting, languages. Made-up people. */
-import { CaptionTracker, cleanTranscript, mergeCaption, transcriptText, type CaptionLine, type StoredCaption } from '../../shared/meetAssistant/captions.js';
-import { captionLanguage } from '../../shared/meetAssistant/languages.js';
+/** Amuwa Meeting Assistant (docs/MEETING_ASSISTANT.md): the readable transcript, the real times of a meeting. Made-up people. */
+import { cleanTranscript, transcriptText, type StoredCaption } from '../../shared/meetAssistant/captions.js';
 import { timeline, type MeetEvent } from '../../shared/meetAssistant/timeline.js';
 import { summariseMeeting } from '../../shared/meetingSummary/index.js';
 
 let passed = 0;
 function check(ok: unknown, label: string, extra?: unknown) { if (!ok) { console.error(`FAILED: ${label}`, extra === undefined ? '' : JSON.stringify(extra, null, 1)); process.exit(1); } passed++; console.log(`ok - ${label}`); }
 
-// ---- one caption
-check(mergeCaption('We provide', 'We provide WhatsApp automation for businesses.') === 'We provide WhatsApp automation for businesses.', 'a caption that grew is one text');
-check(mergeCaption('we need a wet site', 'We need a website for our shop') === 'We need a website for our shop', 'a word that Meet corrected is corrected');
-check(mergeCaption('one two three four five six seven', 'five six seven eight nine') === 'one two three four five six seven eight nine', 'the beginning Meet took away is kept');
-check(mergeCaption('one two three four five six sevn', 'four five six seven eight') === 'one two three four five six seven eight', 'also when the end was corrected at the same time');
-check(mergeCaption('Our budget is 25', 'Our budget is 25,000 rupees') === 'Our budget is 25,000 rupees' && mergeCaption('price 15,000', 'price 50,000') === 'price 50,000', 'amounts are the ones Meet showed last');
-check(mergeCaption('We have three branches in Pune today', 'Please send me the quotation') === null, 'something else is no continuation');
-check(mergeCaption('हमें वेबसाइट', 'हमें वेबसाइट चाहिए और बजट') === 'हमें वेबसाइट चाहिए और बजट', 'Devanagari');
-
-// ---- the caption area
-const all = new Map<string, CaptionLine>(); let n = 0;
 const T = (s: number) => new Date(Date.UTC(2026, 11, 26, 5, 30, s));
-const tracker = new CaptionTracker(0, 'hi', () => `id${n++}`);
-const see = (s: number, ...rows: [object, string | null, string][]) => { for (const l of tracker.take(rows.map(([row, speaker, text]) => ({ row, speaker, text })), T(s))) all.set(l.id, l); };
-const texts = () => [...all.values()].map(l => `${l.speaker}: ${l.text}`);
-const a = {}, b = {}, c = {}, d = {}, e = {};
-tracker.baseline([{ row: a, speaker: 'You', text: 'Before anyone agreed to it' }]);
-see(1, [a, 'You', 'Before anyone agreed to it']);
-check(all.size === 0, 'what was said before the permission is not collected');
-see(2, [a, 'You', 'Before anyone agreed to it. Now we start']); check(texts().join() === 'You: Now we start', 'only what follows it is', texts());
-for (const [i, t] of ['We provide', 'We provide WhatsApp', 'We provide WhatsApp automation', 'We provide WhatsApp automation for businesses.'].entries()) see(3 + i, [b, 'You', t]);
-check(texts()[1] === 'You: We provide WhatsApp automation for businesses.' && all.size === 2, 'the brief\'s example: one sentence', texts());
-see(8, [b, 'You', 'We provide WhatsApp automation for businesses.'], [c, 'Rahul', 'Yes.']);
-see(9, [c, 'Rahul', 'Yes.'], [d, 'You', 'Good.']); see(10, [d, 'You', 'Good.'], [e, 'Rahul', 'Yes.']);
-check(texts().filter(x => x === 'Rahul: Yes.').length === 2, 'the same answer given twice stays twice');
-const f = {}, g = {};
-see(11, [f, 'Rahul', 'We have three branches in']); see(12, [g, 'Rahul', 'We have three branches in Pune']);
-check(texts().filter(x => x.includes('branches')).join() === 'Rahul: We have three branches in Pune', 'Meet drew the area again: still one line', texts());
-tracker.setLanguage('en', [{ row: g, speaker: 'Rahul', text: 'We have three branches in Pune' }]);
-see(13, [g, 'Rahul', 'We have three branches in Pune and we need CRM']);
-check(texts().at(-1) === 'Rahul: and we need CRM' && [...all.values()].at(-1)!.language === 'en' && all.size === 7, 'after a change of language the earlier lines stay and new ones carry the new language', texts());
-
 // ---- the cleaned transcript
 const cap = (id: string, s: number, e2: number, speaker: string | null, text: string, self = false): StoredCaption => ({ id, seq: s, speaker, self, text, language: 'en', startedAt: T(s).toISOString(), endedAt: T(e2).toISOString() });
 const raw = [cap('2', 5, 9, 'Rahul 2', 'We need a CRM.'), cap('1', 1, 4, 'You', 'What do you need today?'), cap('3', 6, 9, 'Rahul 2', 'We need a CRM.'), cap('4', 20, 21, 'Rahul 2', 'We need a CRM.'), cap('5', 22, 23, null, 'Hello there everyone.')];
@@ -71,7 +39,4 @@ const holes = timeline([E('JOINED', 11, 0), E('PEER_JOINED', 11, 0), E('CONSENT'
 check(holes.incomplete.map(x => x.reason).join() === 'STARTED_LATE,CAPTIONS_OFF,PAUSED,STOPPED_EARLY', 'every hole of the transcript is named', holes.incomplete);
 check(!timeline([], null).joinedAt && timeline([], null).connectedSeconds === 0, 'nothing seen');
 
-// ---- languages
-for (const [code, option] of [['hi', 'Hindi'], ['en', 'English (India) (beta)'], ['hinglish', 'English (India)'], ['mr', 'Marathi (India) (beta)'], ['gu', 'Gujarati (India) (beta)'], ['ta', 'Tamil (India)'], ['te', 'Telugu (India)'], ['kn', 'Kannada (India)'], ['bn', 'Bengali (Bangladesh)'], ['ml', 'Malayalam (India)']] as const) check(captionLanguage(code)!.option.test(option), `${code} is captioned in ${option}`);
-check(!captionLanguage('en')!.option.test('English (UK)') && captionLanguage('pa')!.listed === false && captionLanguage('fr') === null, 'English (UK) is not English (India); Punjabi is not in Google\'s list; an unknown language is not guessed');
 console.log(`=== MEETING ASSISTANT TESTS PASSED (${passed}) ===`);

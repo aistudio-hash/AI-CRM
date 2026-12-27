@@ -20461,6 +20461,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(q.status === 401, 'meeting assistant API: the key is no CRM login', q);
   q = await ext(key, 'GET', '/appointments');
   check(q.status === 200 && q.json.data.demos.length === 1 && q.json.data.demos[0].code === 'api-meet-tst' && q.json.data.demos[0].language === 'hi', 'meeting assistant API: the person\'s demos', q);
+  check(q.json.data.packs.version >= 1 && q.json.data.packs.packs.some((x: any) => x.id === 'shruti-gu' && /^[0-9a-f]{64}$/.test(x.files[0].sha256)), 'meeting assistant API: the list of language packs, with checksums', q.json.data.packs?.version);
   q = await ext(key2, 'POST', '/sessions', { demoId: demo, code: 'api-meet-tst' });
   check(q.status === 404, 'meeting assistant API: another Business Associate cannot open it (404)', q);
   q = await ext(key, 'POST', '/sessions', { demoId: demo, code: 'abc-defg-hij' });
@@ -20478,12 +20479,17 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   q = await ext(key, 'POST', `/sessions/${session}/sync`, { ...batch, businessAssociateId: ba });
   check(q.status === 422, 'meeting assistant API: an id of a person in the request is refused, not trusted', q);
   const engine = { method: 'SPEECH', model: 'turbo', state: 'DONE', mic: 'ON', tab: 'ON', micSpeechMs: 1000, tabSpeechMs: 2000, processedMs: 500, audioMs: 3000, unclear: 0, echoes: 0, gaps: [{ from: t(20), to: t(19), reason: 'TOO_SLOW' }] };
+  const engine12 = { ...engine, failed: 0, packs: ['shruti-ta', 'omni'], unsure: 2, diagnostics: [{ at: t(19), code: 'DELAYED', detail: '40 seconds behind' }] };
   q = await ext(key, 'POST', `/sessions/${session}/engine`, engine);
   check(q.status === 200 && q.json.data.method === 'SPEECH', 'meeting assistant API: how it was transcribed is kept', q);
   q = await ext(key2, 'POST', `/sessions/${session}/engine`, engine);
   check(q.status === 404, 'meeting assistant API: not by another key (404)', q);
+  q = await ext(key, 'POST', `/sessions/${session}/engine`, engine12);
+  check(q.status === 200 && q.json.data.packs.join() === 'shruti-ta,omni' && q.json.data.unsure === 2 && q.json.data.diagnostics[0].code === 'DELAYED', 'meeting assistant API: with its language packs and what went wrong', q);
   q = await ext(key, 'POST', `/sessions/${session}/engine`, { ...engine, audio: 'AAAA' });
   check(q.status === 422, 'meeting assistant API: sound is refused', q);
+  q = await ext(key, 'POST', `/sessions/${session}/engine`, { ...engine12, diagnostics: [{ at: t(19), code: 'WHAT_WAS_SAID', detail: 'x' }] });
+  check(q.status === 422, 'meeting assistant API: only known kinds of messages are kept', q);
   q = await ext(key2, 'POST', `/sessions/${session}/finish`, { final: true, reason: 'LEFT_CALL' });
   check(q.status === 404, 'meeting assistant API: another key cannot end it (404)', q);
   let done: any;

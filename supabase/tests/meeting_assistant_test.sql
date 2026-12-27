@@ -1,9 +1,10 @@
 -- Amuwa Meeting Assistant (20270624000100): the extension's key, one session per demo however often it reconnects, consent, nothing twice, the end of a meeting,
--- the broken-off ones, Meeting activity, and who is refused. Uses the people and demos of demo_meeting_notes_test.sql (runs after it). Safe to run again.
+-- the broken-off ones, Meeting activity, and who is refused. Uses the people of demo_meeting_notes_test.sql and the demos of meeting_fixtures.sql. Safe to run again.
 \set ON_ERROR_STOP 1
 \set QUIET 1
 \echo '--- Amuwa Meeting Assistant'
 reset role;
+\i supabase/tests/meeting_fixtures.sql
 \i supabase/migrations/20270624000100_meeting_assistant.sql
 \i supabase/migrations/20270624000100_meeting_assistant.sql
 delete from public.meet_sessions; delete from public.meet_devices; delete from public.transcript_summaries;
@@ -136,4 +137,5 @@ delete from public.meet_sessions; delete from public.meet_devices; delete from p
 set session_replication_role = replica;
 delete from public.meetings where source_id in (select id from public.ba_demos where title like 'MA %'); delete from public.ba_demo_events where demo_id in (select id from public.ba_demos where title like 'MA %'); delete from public.ba_demos where title like 'MA %';
 set session_replication_role = origin;
+\i supabase/tests/meeting_fixtures_remove.sql
 \echo '=== AMUWA MEETING ASSISTANT TESTS PASSED ==='
