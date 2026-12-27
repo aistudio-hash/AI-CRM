@@ -5,8 +5,8 @@ import { isStaging } from '../security/stagingGuard.js';
 /**
  * Google Calendar for each employee's OWN Google account (OAuth 2.0, "web server" flow).
  *
- *  - Scopes: only calendar.events (create / change / remove the events the CRM books) and calendar.freebusy (when the person is busy,
- *    never what their other events are), plus the e-mail address of the account (openid email).
+ *  - Scopes: only calendar.events (create / change / remove the events the CRM books, and see whether they still exist) and calendar.freebusy
+ *    (when the person is busy, never what their other events are), plus the e-mail address of the account (openid email).
  *  - The refresh token is encrypted with GOOGLE_TOKEN_KEY (AES-256-GCM) before it is stored; only the server can read it back.
  *  - The `state` of the sign-in is signed (HMAC with the same key) and expires after 10 minutes, so a callback can only finish a
  *    connection the same signed-in employee started.
@@ -366,6 +366,53 @@ export async function deleteEvent(accessToken: string, calendarId: string, event
   if (r.status === 204 || r.status === 200 || r.status === 404 || r.status === 410) return;
   throw googleApiError(r.status, r.json, r.text, 'Google could not remove the event');
 }
+
+/**
+ * What Google says about one event: LIVE; CANCELLED (deleted, Google still knows it); MISSING (this calendar does not know it, which can also mean
+ * another Google account). Anything else - no answer, no permission, a refused token - is an error, never a deletion.
+ */
+export async function eventState(accessToken: string, calendarId: string, eventId: string, f: Fetch = fetch): Promise<{ state: 'LIVE' | 'CANCELLED' | 'MISSING'; description: string }> {
+  const r = await googleCall(f, `${API}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}?fields=id,status,description`, { method: 'GET', headers: { authorization: `Bearer ${accessToken}` } });
+  if (r.status === 410) return { state: 'CANCELLED', description: '' };
+  if (r.status === 404) return { state: 'MISSING', description: '' };
+  if (r.status !== 200 || !r.json?.id) throw googleApiError(r.status, r.json, r.text, 'Google could not show the event');
+  return { state: r.json.status === 'cancelled' ? 'CANCELLED' : 'LIVE', description: String(r.json.description ?? '') };
+}
+
+export interface EventMark { eventId: string; cancelled: boolean; crmMeetingId: string | null }
+/** The events of a period, deleted ones too: only their ids, their state and our own mark on them. Titles, guests and texts are not asked for. */
+export async function listEventMarks(accessToken: string, calendarId: string, from: Date, to: Date, f: Fetch = fetch): Promise<EventMark[]> {
+  const out: EventMark[] = [];
+  let page = '';
+  for (let i = 0; i < 5; i++) {
+    const q = new URLSearchParams({ timeMin: from.toISOString(), timeMax: to.toISOString(), singleEvents: 'true', showDeleted: 'true', maxResults: '2500',
+      fields: 'items(id,status,extendedProperties/private/crmMeetingId),nextPageToken', ...(page ? { pageToken: page } : {}) });
+    const r = await googleCall(f, `${API}/calendars/${encodeURIComponent(calendarId)}/events?${q}`, { method: 'GET', headers: { authorization: `Bearer ${accessToken}` } });
+    if (r.status !== 200 || !r.json) throw googleApiError(r.status, r.json, r.text, 'Google could not list the calendar');
+    for (const e of r.json.items ?? []) if (typeof e?.id === 'string') out.push({ eventId: e.id, cancelled: e.status === 'cancelled', crmMeetingId: e.extendedProperties?.private?.crmMeetingId ?? null });
+    page = r.json.nextPageToken ?? '';
+    if (!page) return out;
+  }
+  throw new GoogleApiError('Google could not list the calendar: too many events', 200, false);
+}
+
+/** Asks Google to tell the CRM when anything in this calendar changes (a push channel, at most a week). The message carries no event, only "changed". */
+export async function watchCalendar(accessToken: string, calendarId: string, channel: { id: string; token: string; address: string }, f: Fetch = fetch): Promise<{ resourceId: string; expiresAt: string }> {
+  const r = await googleCall(f, `${API}/calendars/${encodeURIComponent(calendarId)}/events/watch`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ id: channel.id, type: 'web_hook', address: channel.address, token: channel.token, params: { ttl: '604800' } })
+  });
+  // a refused address also answers 401: that says nothing about the person's access, so it is never treated as a lost connection
+  if (r.status !== 200 || !r.json?.resourceId) throw new GoogleApiError(`Google did not open a notification channel: ${String(r.json?.error?.message ?? `HTTP ${r.status}`).slice(0, 200)}`, r.status, false);
+  const at = Number(r.json.expiration);
+  return { resourceId: String(r.json.resourceId), expiresAt: new Date(Number.isFinite(at) && at > 0 ? at : Date.now() + 6 * 86_400_000).toISOString() };
+}
+
+/** A completed demo's event: where it took place, free in the calendar and without reminders. Its text, its guests and its Meet stay as they are. */
+export const heldEventBody = (m: Pick<CalendarMeeting, 'startsAt' | 'endsAt' | 'timezone'>): Record<string, unknown> => ({
+  start: { dateTime: m.startsAt, timeZone: m.timezone }, end: { dateTime: m.endsAt, timeZone: m.timezone }, transparency: 'transparent', reminders: { useDefault: false, overrides: [] }
+});
 
 /** Google e-mails every guest itself when asked to (sendUpdates=all): never from the testing environment (docs/TESTING_ENVIRONMENT.md). */
 function guestUpdates(): 'all' | 'none' {

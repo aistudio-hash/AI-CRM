@@ -4,6 +4,7 @@ import { candidateRoutes } from './candidateRoutes.js';
 import { finishGoogleConnect } from './meetings/connect.js';
 import { answerBookingProposal, bookingPage, bookSlot, cancelBooking, viewBooking } from './meetings/publicBooking.js';
 import { runDemoNotes } from './meetings/smartNotes.js';
+import { calendarChanged, CALENDAR_CHANGES_PATH, openChannels, runCalendarCheck } from './meetings/calendarCheck.js';
 import { meetingsQuietly, runMeetingsDispatch } from './meetings/worker.js';
 import { changesDemos } from './meetings/demoKick.js';
 import { demoSlots, rescheduleDemo, viewDemo } from './demos/reschedule.js';
@@ -352,6 +353,18 @@ app.post('/internal/demos/meeting-notes', async c => {
   return c.json(ok({ ...notes, meetings: await runMeetSessions().catch(() => ({ skipped: 'FAILED' })) }));
 });
 
+// The demos' Google calendars (20270627000100), every 5 minutes: what waits for Google (an event to make, move, free or remove, also one that failed
+// before), then events their organisers deleted, then Google's notification channels. Never throws; a few database calls when nothing is due.
+app.post('/internal/demos/calendar', async c => {
+  requireDispatchSecret(c.req.header('authorization'));
+  if (isPausedVercelCron(c.req.header('user-agent'))) return c.json(ok({ skipped: true, reason: 'VERCEL_CRON_PAUSED is true: the scheduled automations run on Cloudflare.' }));
+  const sent = await runMeetingsDispatch({ budgetMs: 8_000, limit: 10 }).catch(() => null);
+  const check = await runCalendarCheck({ limit: 20, budgetMs: 12_000 });
+  if (check.released) await meetingsQuietly().then(demoWhatsAppQuietly).catch(() => undefined);
+  const channels = await openChannels({ limit: 3 }).catch(() => ({ opened: 0, failed: 0 }));
+  return c.json(ok({ synced: sent?.synced ?? 0, syncFailed: sent?.syncFailed ?? 0, ...check, channels }));
+});
+
 /** The demo pipeline's 5-minute check; when it moved or delayed a demo, the meeting e-mails and calendar changes are sent at once. */
 async function runDemoPipelineTick(): Promise<Record<string, unknown>> {
   if (!hasServiceClient()) return { skipped: 'NO_SERVICE_KEY' };
@@ -606,7 +619,21 @@ app.get('/integrations/meet-assistant/appointments', async c => c.json(ok(await 
 app.post('/integrations/meet-assistant/sessions', async c => c.json(ok(await meetExtension.start(await meetCall(c), await readJson(c)))));
 app.post('/integrations/meet-assistant/sessions/:id/sync', async c => c.json(ok(await meetExtension.sync(await meetCall(c), c.req.param('id'), await readJson(c)))));
 app.post('/integrations/meet-assistant/sessions/:id/engine', async c => c.json(ok(await meetExtension.engine(await meetCall(c), c.req.param('id'), await readJson(c)))));
-app.post('/integrations/meet-assistant/sessions/:id/finish', async c => c.json(ok(await meetExtension.finish(await meetCall(c), c.req.param('id'), await readJson(c)))));
+app.post('/integrations/meet-assistant/sessions/:id/finish', async c => {
+  const r = await meetExtension.finish(await meetCall(c), c.req.param('id'), await readJson(c));
+  // a demo held before its booked time is completed with its meeting (20270627000100): its Google event frees the booked time now
+  await afterResponse(c, meetingsQuietly());
+  return c.json(ok(r));
+});
+
+// Google Calendar's "something changed" (a push channel of server/meetings/calendarCheck.ts): no CRM login, the channel's signed token proves it.
+// It names no event; the calendar is compared with the CRM right after the answer. An unknown or forged message gets the same answer.
+app.post(CALENDAR_CHANGES_PATH, async c => {
+  await enforce([{ key: `google-changes:${clientIp(c)}`, limit: 600, window: 60 }], 'memory');
+  const profile = await calendarChanged({ channel: c.req.header('x-goog-channel-id'), token: c.req.header('x-goog-channel-token'), state: c.req.header('x-goog-resource-state') }).catch(() => null);
+  if (profile) await afterResponse(c, runCalendarCheck({ people: [profile], maxAge: 240, budgetMs: 6_000 }).then(r => (r.released ? meetingsQuietly().then(demoWhatsAppQuietly) : undefined)));
+  return c.body(null, 200);
+});
 
 // Meetings: Google's return from an employee's "Connect Google Calendar" (no CRM login: the signed state names the employee, and the cookie
 // set when the link was made proves it is the same browser). Redirects back.

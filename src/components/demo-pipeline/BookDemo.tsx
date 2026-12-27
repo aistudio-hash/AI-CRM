@@ -1,15 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarPlus, Languages } from 'lucide-react';
-import type { DemoBaOptions, DemoBookingContext, DemoSlots, PipelineDemo } from '../../../shared/contracts';
+import type { DemoBookingContext, DemoSlot, DemoSlots, PipelineDemo } from '../../../shared/contracts';
 import { AI_WEBSITE_BUSINESS_TYPES } from '../../../shared/validation';
 import { errorMessage } from '../../lib/api/client';
 import { demoPipelineApi } from '../../lib/api/endpoints';
+import { useLiveReload } from '../../lib/useLiveReload';
 import { Dialog, ErrorBanner, Field, Spinner } from '../team-member/pipeline/shared';
 import { tcBtn, tcInput } from '../telecaller/ui';
 import { LANGUAGES, guessTimeZone, timeZones } from './locales';
 
 const newKey = () => (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`);
-const today = () => new Date().toISOString().slice(0, 10);
+// the caller's own date: after midnight in India the UTC date is still yesterday's
+const today = () => new Date().toLocaleDateString('en-CA');
 
 /** "Book demo" on a telecaller's lead: the client's language, time zone and product, then the free times in the client's time; one tap books. */
 export const BookDemo: React.FC<{ lead: { id: string; name: string }; onDone?: () => void }> = ({ lead, onDone }) => {
@@ -63,10 +65,6 @@ export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onB
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [booked, setBooked] = useState<PipelineDemo | null>(null);
-  // Appointo choose-BA (20270426000100): who could present (the lead's department, with the product). One: chosen for the booker; several:
-  // the system's best free match unless the booker picks one. The database checks the choice again; nothing here is trusted.
-  const [baOptions, setBaOptions] = useState<DemoBaOptions | null>(null);
-  const [baId, setBaId] = useState('');
   // why this Business Associate was chosen (migration 20270419000100); absent before it is run, so a failure just hides the line
   const [why, setWhy] = useState<string | null>(null);
   const key = useRef(newKey());
@@ -83,27 +81,23 @@ export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onB
     }, err => setError(errorMessage(err)));
   }, [leadId]);
 
-  useEffect(() => {
-    setBaOptions(null); setBaId('');
-    if (!service) return;
-    let live = true;
-    demoPipelineApi.baOptions(leadId, { serviceCode: service, language: language || undefined }).then(o => {
-      if (!live) return;
-      setBaOptions(o);
-      if (o.items.length === 1) setBaId(o.items[0].id);
-    }, () => { if (live) setBaOptions({ items: [], reason: null, unavailable: true }); });
-    return () => { live = false; };
-  }, [leadId, service, language]);
-
+  const search = () => demoPipelineApi.slots(leadId, { serviceCode: service, language: language || undefined, clientTimezone: tz, from: from || undefined, to: to || undefined });
   const find = async (keepError = false) => {
     if (!service) { setError('Choose the product to demo.'); return; }
     if (!tz) { setError('Choose the client\'s time zone.'); return; }
     setBusy('find'); if (!keepError) setError(null); setChosen(null); setInterpret(false);
-    try { setSlots(await demoPipelineApi.slots(leadId, { serviceCode: service, language: language || undefined, clientTimezone: tz, from: from || undefined, to: to || undefined, ...(baId ? { baId } : {}) })); }
+    try { setSlots(await search()); found.current = Date.now(); }
     catch (err) { setError(errorMessage(err)); }
     finally { setBusy(null); }
   };
-  const needsInterpreter = !!slots?.slots.find(s => s.start === chosen)?.needsInterpreter;
+  // a demo booked, moved or cancelled elsewhere, or changed working hours: the times on screen follow (at most every 20 seconds, quietly)
+  const found = useRef(0);
+  useLiveReload(() => {
+    if (!slots || busy || booked || Date.now() - found.current < 20_000) return;
+    found.current = Date.now();
+    search().then(r => { setSlots(r); setChosen(c => (c && ![...r.slots, ...(r.alternatives ?? [])].some(x => x.start === c) ? null : c)); }, () => undefined);
+  }, ['ba_demos', 'notifications']);
+  const needsInterpreter = !![slots?.slots ?? [], slots?.alternatives ?? []].flat().find(s => s.start === chosen)?.needsInterpreter;
   const biz = ctx?.business;
   /** What the form sends: only what the lead lacks (the database keeps what it has) and the requirements. */
   const detailsBody = () => ({
@@ -136,7 +130,7 @@ export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onB
     }
     try {
       const d = await demoPipelineApi.book(leadId, { serviceCode: service, language: language || undefined, clientTimezone: tz, startsAt: chosen, idempotencyKey: key.current, note: noteText || undefined,
-        ...(needsInterpreter && interpret ? { interpreterConfirmed: true } : {}), ...(baId ? { baId } : {}) });
+        ...(needsInterpreter && interpret ? { interpreterConfirmed: true } : {}) });
       setBooked(d);
       onBooked?.(d);
       // the Business Associate's client record exists once the demo is booked: the website, Instagram link and requirements go there now.
@@ -154,7 +148,7 @@ export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onB
   };
 
   return (
-    <Dialog title={assign ? 'Assign Business Associate' : 'Book a demo'} description={ctx ? `${ctx.lead.company || ctx.lead.name}${assign?.department ? ` · ${assign.department}` : ''} · ${baId ? 'with the Business Associate you choose' : 'the system picks the Business Associate'}` : undefined} onClose={onClose}>
+    <Dialog title={assign ? 'Assign Business Associate' : 'Book a demo'} description={ctx ? `${ctx.lead.company || ctx.lead.name}${assign?.department ? ` · ${assign.department}` : ''} · the system picks the Business Associate` : undefined} onClose={onClose}>
       {!ctx && !error ? <Spinner label="Loading…" /> : booked ? (
         <div className="space-y-3" data-testid="demo-booked">
           <p className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm font-medium">
@@ -206,37 +200,18 @@ export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onB
                 {zones.map(z => <option key={z} value={z}>{z.replace(/_/g, ' ')}</option>)}
               </select>
             </Field>
-            {service && baOptions && !baOptions.unavailable && (
-              <Field label="Business Associate" htmlFor="bd-ba">
-                <select id="bd-ba" className={tcInput} value={baId} onChange={e => { setBaId(e.target.value); setSlots(null); setChosen(null); }} disabled={baOptions.items.length === 0} data-testid="demo-ba-select">
-                  {baOptions.items.length !== 1 && <option value="">{baOptions.items.length ? 'Best free match (the system chooses)' : 'No Business Associate available'}</option>}
-                  {baOptions.items.map((o, i) => <option key={o.id} value={o.id}>{o.name}{assign && i === 0 && baOptions.items.length > 1 ? ' (recommended)' : ''}{o.preferred ? ' (the client\'s own BA)' : ''}{o.speaks ? '' : ' (you interpret)'} · {o.upcoming} upcoming{assign ? ` · ${o.weekLoad} this week` : ''}</option>)}
-                </select>
-              </Field>
-            )}
             <div className="grid grid-cols-2 gap-2">
               <Field label="From" htmlFor="bd-from"><input id="bd-from" type="date" className={tcInput} value={from} min={today()} onChange={e => setFrom(e.target.value)} /></Field>
               <Field label="To" htmlFor="bd-to"><input id="bd-to" type="date" className={tcInput} value={to} min={from || today()} onChange={e => setTo(e.target.value)} /></Field>
             </div>
           </div>
-          {baOptions?.reason && <p className="text-sm text-amber-700" data-testid="demo-ba-none">{baOptions.reason}</p>}
           <button type="button" className={tcBtn.secondary} onClick={() => void find()} disabled={busy !== null}>{busy === 'find' ? 'Finding…' : 'Find free times'}</button>
-          {slots && (
-            slots.slots.length === 0 ? <p className="text-sm text-amber-700">{slots.reason || 'No free time found.'}</p> : (
-              <fieldset>
-                <legend className="text-xs font-medium text-slate-600 mb-2">Free times in the client's time ({slots.clientTimezone.replace(/_/g, ' ')}, {slots.durationMinutes} min)</legend>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2" role="radiogroup">
-                  {slots.slots.map(s => (
-                    <label key={s.start} className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-sm cursor-pointer ${chosen === s.start ? 'border-blue-500 bg-blue-50' : 'border-slate-200'}`}>
-                      <input type="radio" name="bd-slot" value={s.start} checked={chosen === s.start} onChange={() => { setChosen(s.start); setInterpret(false); }} />
-                      <span className="flex-1">{s.localLabel}</span>
-                      {s.needsInterpreter && <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800"><Languages className="w-3 h-3" aria-hidden="true" /> You interpret</span>}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-            )
-          )}
+          {slots && (slots.slots.length > 0
+            ? <SlotPicker legend={`Free times in the client's time (${slots.clientTimezone.replace(/_/g, ' ')}, ${slots.durationMinutes} min)`} slots={slots.slots} chosen={chosen} onChoose={v => { setChosen(v); setInterpret(false); }} />
+            : <>
+                <p className="text-sm text-amber-700">{slots.reason || 'No free time found.'}</p>
+                {!!slots.alternatives?.length && <SlotPicker legend="The next free times" slots={slots.alternatives} chosen={chosen} onChoose={v => { setChosen(v); setInterpret(false); }} />}
+              </>)}
           {needsInterpreter && (
             <label className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="demo-interpret-confirm">
               <input type="checkbox" className="mt-0.5" checked={interpret} onChange={e => setInterpret(e.target.checked)} />
@@ -260,6 +235,39 @@ export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onB
         </div>
       )}
     </Dialog>
+  );
+};
+
+const PARTS: [string, string, number, number][] = [['NIGHT', 'Night', 0, 6], ['MORNING', 'Morning', 6, 12], ['AFTERNOON', 'Afternoon', 12, 17], ['EVENING', 'Evening', 17, 21], ['LATE', 'Late evening', 21, 24]];
+const hourOf = (s: DemoSlot) => Number(s.localStart.slice(11, 13));
+/** The free times. A long list (a whole day of them) can be narrowed to a part of the day, and scrolls inside the dialog. */
+const SlotPicker: React.FC<{ legend: string; slots: DemoSlot[]; chosen: string | null; onChoose: (start: string) => void }> = ({ legend, slots, chosen, onChoose }) => {
+  const [part, setPart] = useState('');
+  const long = slots.length > 12;
+  const parts = PARTS.filter(([, , from, to]) => slots.some(s => hourOf(s) >= from && hourOf(s) < to));
+  const range = long ? parts.find(p => p[0] === part) : undefined;
+  const shown = range ? slots.filter(s => hourOf(s) >= range[2] && hourOf(s) < range[3]) : slots;
+  return (
+    <fieldset>
+      <legend className="text-xs font-medium text-slate-600 mb-2">{legend}</legend>
+      {long && parts.length > 1 && (
+        <div className="flex flex-wrap gap-1.5 mb-2" role="group" aria-label="Part of the day">
+          {[['', 'Any time'] as const, ...parts.map(([k, n]) => [k, n] as const)].map(([k, n]) => (
+            <button key={k} type="button" aria-pressed={(range ? part : '') === k} onClick={() => setPart(k)}
+              className={`px-2.5 py-1 rounded-full border text-xs font-semibold ${(range ? part : '') === k ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white border-slate-200 text-slate-600'}`}>{n}</button>
+          ))}
+        </div>
+      )}
+      <div className={`grid grid-cols-1 sm:grid-cols-2 gap-2 ${long ? 'max-h-72 overflow-y-auto pr-1' : ''}`} role="radiogroup" data-testid="demo-slots">
+        {shown.map(s => (
+          <label key={s.start} className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-sm cursor-pointer ${chosen === s.start ? 'border-blue-500 bg-blue-50' : 'border-slate-200'}`}>
+            <input type="radio" name="bd-slot" value={s.start} checked={chosen === s.start} onChange={() => onChoose(s.start)} />
+            <span className="flex-1">{s.localLabel}</span>
+            {s.needsInterpreter && <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800"><Languages className="w-3 h-3" aria-hidden="true" /> You interpret</span>}
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 };
 

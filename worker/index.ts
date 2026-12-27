@@ -170,6 +170,8 @@ export async function runScheduledReminders(env: WorkerEnv, scheduledAt?: Date):
   }
   // the Gemini notes of the Business Associates' demos (one database call when nothing is due); a failure never stops the others
   await runScheduledDemoNotes(env, secret).catch(err => console.log(`[cron] demo meeting notes failed: ${err instanceof Error ? err.message : 'error'}`));
+  // the demos' Google calendars: deleted events free their slots, finished demos their booked time (docs/APPOINTO_SLOTS.md)
+  await runScheduledDemoCalendar(env, secret).catch(err => console.log(`[cron] demo calendars failed: ${err instanceof Error ? err.message : 'error'}`));
   if (!res.ok) throw new Error(`Attendance reminders failed: HTTP ${res.status} ${text.slice(0, 300)}`);
   console.log(`[cron] attendance reminders: HTTP ${res.status} ${text.slice(0, 200)}`);
 }
@@ -183,6 +185,14 @@ export async function runScheduledDemoNotes(env: WorkerEnv, secret: string): Pro
   const text = await res.text();
   if (!res.ok) throw new Error(`HTTP ${res.status} ${text.slice(0, 300)}`);
   console.log(`[cron] demo meeting notes: HTTP ${res.status} ${text.slice(0, 200)}`);
+}
+
+/** The demos' Google calendars: what waits for Google, and events deleted there (docs/APPOINTO_SLOTS.md). */
+export async function runScheduledDemoCalendar(env: WorkerEnv, secret: string): Promise<void> {
+  const res = await app.fetch(new Request('https://worker.internal/api/v1/internal/demos/calendar', { method: 'POST', headers: { authorization: `Bearer ${secret}` } }), env);
+  const text = await res.text();
+  if (!res.ok) throw new Error(`HTTP ${res.status} ${text.slice(0, 300)}`);
+  console.log(`[cron] demo calendars: HTTP ${res.status} ${text.slice(0, 200)}`);
 }
 
 /** CROCODIAL_SYNC_EVERY_MINUTES is not "0" / "off". */

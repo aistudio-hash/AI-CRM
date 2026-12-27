@@ -33,3 +33,5 @@ look at Meeting notes ten minutes later; (2) after the migration, the demos book
 the Business Associate is the host.
 
 Tests: `demo_start_any_time_test.sql`, `demo_runtime.test.ts`, `ui_demo_day.test.mjs`.
+
+Since 20270627000100 a demo completed before its booked time gives that time back, and counts on the day it was held: `docs/APPOINTO_SLOTS.md`.

@@ -429,3 +429,7 @@ Business Associate's** Google Calendar, never on the Telecaller's (who booked it
   Meetings › Google, hours & booking links), and "In person" for an in-person demo. The BA dashboard shows a connect-Google banner on Home and
   Demos when their Google is not connected.
 - **Tests:** `supabase/tests/demo_meet_organiser_test.sql`, `demo_meet_google.test.ts`, `demo_kick.test.ts`, `ui_demo_meet_link.test.mjs`.
+
+## Demos deleted in Google Calendar
+
+The CRM compares the demos' calendars with Google and frees the slot of a deleted event: `docs/APPOINTO_SLOTS.md`. Other meetings are not compared.

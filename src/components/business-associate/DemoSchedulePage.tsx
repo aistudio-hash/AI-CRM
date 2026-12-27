@@ -13,6 +13,7 @@ import { EmptyState, dateText, tcBtn, tcInput } from '../telecaller/ui';
 import type { BaNavigate } from './BusinessAssociateDashboard';
 import { BA_CHANGED, notifyBaChanged, toIsoDate, useContactOptions } from './ui';
 import { useLiveReload } from '../../lib/useLiveReload';
+import { demoTime, heldOnOtherDay } from '../../lib/heldDay';
 
 type Tab = 'UPCOMING' | 'COMPLETED' | 'CANCELLED' | 'RESCHEDULED' | 'ALL';
 const TABS: { id: Tab; label: string }[] = [
@@ -57,7 +58,7 @@ export const DemoSchedulePage: React.FC<{ go: BaNavigate; initialContactId?: str
     const now = Date.now();
     const all = demos ?? [];
     const f = all.filter(d => tab === 'ALL' || (tab === 'UPCOMING' ? live(d) && new Date(d.endsAt).getTime() >= now : tab === 'COMPLETED' ? d.status === 'COMPLETED' : tab === 'CANCELLED' ? d.status === 'CANCELLED' : d.status === 'RESCHEDULED' || d.rescheduleCount > 0));
-    return f.sort((a, b) => (tab === 'UPCOMING' ? a.startsAt.localeCompare(b.startsAt) : b.startsAt.localeCompare(a.startsAt)));
+    return f.sort((a, b) => (tab === 'UPCOMING' ? demoTime(a).localeCompare(demoTime(b)) : demoTime(b).localeCompare(demoTime(a))));
   }, [demos, tab]);
   const count = (t: Tab) => (demos ?? []).filter(d => t === 'ALL' || (t === 'UPCOMING' ? live(d) && new Date(d.endsAt).getTime() >= Date.now() : t === 'COMPLETED' ? d.status === 'COMPLETED' : t === 'CANCELLED' ? d.status === 'CANCELLED' : d.status === 'RESCHEDULED' || d.rescheduleCount > 0)).length;
 
@@ -86,7 +87,7 @@ export const DemoSchedulePage: React.FC<{ go: BaNavigate; initialContactId?: str
                   <tbody className="divide-y divide-slate-100">{shown.map(d => (
                     <tr key={d.id} className="hover:bg-slate-50/60">
                       <td className="px-4 py-3"><div className="flex items-center gap-3"><Avatar name={d.client || d.title} /><span className="font-semibold text-slate-900 text-[13px] whitespace-nowrap">{d.client}</span></div></td><td className="px-4 py-3 text-slate-600">{d.company || '-'}</td><td className="px-4 py-3">{d.title}</td>
-                      <td className="px-4 py-3 whitespace-nowrap">{dateText(d.startsAt)}</td><td className="px-4 py-3 whitespace-nowrap">{timeText(d.startsAt)} – {timeText(d.endsAt)}</td>
+                      <td className="px-4 py-3 whitespace-nowrap">{dateText(demoTime(d))}{heldOnOtherDay(d) && <span className="block text-[11px] text-slate-500">Booked for {dateText(d.startsAt)}</span>}</td><td className="px-4 py-3 whitespace-nowrap">{spanText(d)}</td>
                       <td className="px-4 py-3 whitespace-nowrap">{d.mode === 'ONLINE' ? 'Online' : 'In person'}</td><td className="px-4 py-3 whitespace-nowrap">{d.assignee || '-'}</td>
                       <td className="px-4 py-3"><StatusBadge s={d.status} /></td>
                       <td className="px-4 py-3"><button type="button" className={tcBtn.row} onClick={() => setDetail(d)} aria-label={`Open the demo ${d.title} for ${d.client}`}><Eye className="w-3.5 h-3.5" aria-hidden="true" /> Open</button></td>
@@ -95,7 +96,7 @@ export const DemoSchedulePage: React.FC<{ go: BaNavigate; initialContactId?: str
               <ul className="md:hidden divide-y divide-slate-100">{shown.map(d => (
                 <li key={d.id} className="p-4 space-y-1.5">
                   <div className="flex items-start justify-between gap-3"><div><div className="font-semibold text-slate-900">{d.title}</div><div className="text-xs text-slate-500">{d.client}{d.company ? ` · ${d.company}` : ''}</div></div><StatusBadge s={d.status} /></div>
-                  <div className="text-xs text-slate-500">{dateText(d.startsAt)} · {timeText(d.startsAt)} – {timeText(d.endsAt)} · {d.mode === 'ONLINE' ? 'Online' : 'In person'}</div>
+                  <div className="text-xs text-slate-500">{dateText(demoTime(d))} · {spanText(d)}{heldOnOtherDay(d) ? ` · booked for ${dateText(d.startsAt)}` : ''} · {d.mode === 'ONLINE' ? 'Online' : 'In person'}</div>
                   <button type="button" className={tcBtn.secondary} onClick={() => setDetail(d)}>Open</button>
                 </li>))}</ul>
             </>
@@ -112,12 +113,15 @@ export const DemoSchedulePage: React.FC<{ go: BaNavigate; initialContactId?: str
   );
 };
 
+/** Booked start and end; for a demo that took place on another day, when it was held. */
+const spanText = (d: BaDemo) => (heldOnOtherDay(d) ? `${timeText(d.heldAt!)}${d.endedAt ? ` – ${timeText(d.endedAt)}` : ''}` : `${timeText(d.startsAt)} – ${timeText(d.endsAt)}`);
+
 const CalendarView: React.FC<{ month: Date; setMonth: (d: Date) => void; demos: BaDemo[]; onOpen: (d: BaDemo) => void; onDay: (date: string) => void }> = ({ month, setMonth, demos, onOpen, onDay }) => {
   const first = new Date(month.getFullYear(), month.getMonth(), 1);
   const start = new Date(first); start.setDate(1 - ((first.getDay() + 6) % 7)); // weeks start on Monday
   const days = Array.from({ length: 42 }, (_, i) => { const d = new Date(start); d.setDate(start.getDate() + i); return d; });
   const byDay = new Map<string, BaDemo[]>();
-  demos.forEach(d => { const k = dayKey(d.startsAt); byDay.set(k, [...(byDay.get(k) ?? []), d]); });
+  demos.forEach(d => { const k = dayKey(demoTime(d)); byDay.set(k, [...(byDay.get(k) ?? []), d]); });
   const today = toIsoDate(new Date());
   return (
     <div className="p-4">
@@ -137,7 +141,7 @@ const CalendarView: React.FC<{ month: Date; setMonth: (d: Date) => void; demos: 
               <button type="button" onClick={() => onDay(k)} className={`text-xs font-bold rounded px-1 hover:bg-blue-50 ${inMonth ? 'text-slate-700' : 'text-slate-300'}`} aria-label={`Schedule a demo on ${d.toDateString()}`}>{d.getDate()}</button>
               <div className="space-y-0.5 mt-0.5">
                 {list.slice(0, 3).map(x => (
-                  <button key={x.id} type="button" onClick={() => onOpen(x)} className={`w-full text-left truncate rounded px-1 py-0.5 text-[10px] font-semibold ring-1 ring-inset ${STATUS_STYLE[x.status]}`} title={`${x.title} · ${x.client}`}>{timeText(x.startsAt)} {x.client}</button>
+                  <button key={x.id} type="button" onClick={() => onOpen(x)} className={`w-full text-left truncate rounded px-1 py-0.5 text-[10px] font-semibold ring-1 ring-inset ${STATUS_STYLE[x.status]}`} title={`${x.title} · ${x.client}`}>{timeText(demoTime(x))} {x.client}</button>
                 ))}
                 {list.length > 3 && <div className="text-[10px] text-slate-500 px-1">+{list.length - 3} more</div>}
               </div>
@@ -153,7 +157,7 @@ const DemoDetail: React.FC<{ demo: BaDemo; onClose: () => void; onEdit: () => vo
   <Dialog title={d.title} description={`${d.client}${d.company ? ` · ${d.company}` : ''}`} onClose={onClose}>
     <div className="flex items-center gap-2"><StatusBadge s={d.status} />{d.rescheduleCount > 0 && <span className="text-xs text-slate-500">Rescheduled {d.rescheduleCount}×</span>}</div>
     <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
-      {([['Date', dateText(d.startsAt)], ['Time', `${timeText(d.startsAt)} – ${timeText(d.endsAt)}`], ['Mode', d.mode === 'ONLINE' ? 'Online' : 'In person'], [d.mode === 'ONLINE' ? 'Platform' : 'Location', d.location], ['Assigned to', d.assignee], ['Description', d.description], ['Internal notes', d.internalNotes], ['Feedback', d.feedback], ['Follow-up notes', d.followUpNotes]] as [string, string | null][]).map(([k, v]) => (
+      {([[heldOnOtherDay(d) ? 'Booked for' : 'Date', dateText(d.startsAt)], [heldOnOtherDay(d) ? 'Booked time' : 'Time', `${timeText(d.startsAt)} – ${timeText(d.endsAt)}`], ...(heldOnOtherDay(d) ? [['Took place', `${dateText(d.heldAt!)}, ${spanText(d)}`] as [string, string]] : []), ['Mode', d.mode === 'ONLINE' ? 'Online' : 'In person'], [d.mode === 'ONLINE' ? 'Platform' : 'Location', d.location], ['Assigned to', d.assignee], ['Description', d.description], ['Internal notes', d.internalNotes], ['Feedback', d.feedback], ['Follow-up notes', d.followUpNotes]] as [string, string | null][]).map(([k, v]) => (
         <div key={k}><dt className="text-xs font-medium text-slate-500">{k}</dt><dd className="text-slate-800 whitespace-pre-wrap break-words">{v || '-'}</dd></div>
       ))}
       {d.meetingLink && <div className="sm:col-span-2"><dt className="text-xs font-medium text-slate-500">Meeting link</dt><dd><a href={d.meetingLink} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline break-all">{d.meetingLink}</a></dd></div>}

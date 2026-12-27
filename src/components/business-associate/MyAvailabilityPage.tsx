@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarClock, ChevronLeft, ChevronRight, Clock, Pencil, Plus, Trash2 } from 'lucide-react';
-import type { BaAvailability, BaAvailabilityBlock, AvailabilityKind } from '../../../shared/contracts';
+import type { BaAvailability, BaAvailabilityBlock, AvailabilityKind, DefaultHours } from '../../../shared/contracts';
 import { baAvailabilityBlockSchema, baWeeklyHoursSchema, type BaAvailabilityBlockInput } from '../../../shared/validation';
 import { errorMessage } from '../../lib/api/client';
 import { demoPipelineApi } from '../../lib/api/endpoints';
@@ -15,7 +15,7 @@ import { BA_CHANGED, notifyBaChanged } from './ui';
 
 /**
  * My Availability (docs/DEMO_ALLOCATION_AND_AVAILABILITY.md): the Business Associate's own calendar of when demos may be booked with them.
- * Weekly working hours, date-specific extra hours, blocked time, breaks and their own meetings; booked demos, meetings, approved leave and
+ * Weekly working hours (several ranges a day, any day, any time), date-specific and additional hours, blocked time, breaks and their own meetings; booked demos, meetings, approved leave and
  * office holidays are shown and cannot be changed here. The database refuses any change that would leave a booked demo outside the hours
  * (a demo is moved or cancelled on the Demos page, which releases its slot) and checks every booking against this calendar, so two demos
  * can never overlap. Times are the Business Associate's time zone.
@@ -35,10 +35,13 @@ const SEG_STYLE: Record<SegKind, string> = {
   holiday: 'bg-rose-50 border-rose-200 text-rose-800'
 };
 const SEG_LABEL: Record<SegKind, string> = { available: 'Available', booked: 'Booked demo', blocked: 'Blocked', break: 'Break', meeting: 'Meeting', leave: 'Leave', holiday: 'Holiday' };
-const KIND_SEG: Record<AvailabilityKind, SegKind> = { AVAILABLE: 'available', BLOCKED: 'blocked', BREAK: 'break', MEETING: 'meeting' };
+const KIND_SEG: Record<AvailabilityKind, SegKind> = { AVAILABLE: 'available', EXTRA: 'available', BLOCKED: 'blocked', BREAK: 'break', MEETING: 'meeting' };
 const DURATIONS = [15, 30, 45, 60];
-const GRID_FROM = 7 * 60;
-const GRID_TO = 22 * 60;
+const GRID_FROM = 0;
+const GRID_TO = 24 * 60;
+/** The company's hours of someone who has set none come from the database (demo settings); these are what it applied before it said so. */
+const BEFORE: DefaultHours = { start: '10:00', end: '18:00', weekdays: [1, 2, 3, 4, 5, 6] };
+const WEEK = [1, 2, 3, 4, 5, 6, 0];
 const PX_PER_MIN = 0.8;
 
 // ---- dates as 'YYYY-MM-DD' strings in the Business Associate's time zone ----
@@ -97,10 +100,15 @@ function daySegments(a: BaAvailability, day: string): { segs: Seg[]; offDay: Seg
   const extra = a.blocks.filter(b => !b.recurring && b.kind === 'AVAILABLE' && b.startsAt && b.endsAt)
     .map(b => ({ b, r: clip(b.startsAt!, b.endsAt!, day, tz) })).filter(x => x.r);
   if (extra.length) extra.forEach(x => segs.push({ kind: 'available', from: x.r![0], to: x.r![1], label: 'Available (this date)', block: x.b }));
-  else if (a.defaultHours) { if (wd >= 1 && wd <= 6) segs.push({ kind: 'available', from: 600, to: 1080, label: 'Available (default hours)' }); }
+  else if (a.defaultHours) { const h = a.defaults ?? BEFORE; if (h.weekdays.includes(wd)) segs.push({ kind: 'available', from: toMin(h.start), to: toMin(h.end), label: 'Available (default hours)' }); }
   else a.weekly.filter(p => p.weekday === wd).forEach(p => segs.push({ kind: 'available', from: toMin(p.start), to: p.end === '24:00' ? 1440 : toMin(p.end), label: 'Available' }));
   for (const b of a.blocks) {
     if (b.kind === 'AVAILABLE') continue;
+    if (b.kind === 'EXTRA') {
+      const x = b.startsAt && b.endsAt ? clip(b.startsAt, b.endsAt, day, tz) : null;
+      if (x) segs.push({ kind: 'available', from: x[0], to: x[1], label: `Extra hours${b.note ? ` · ${b.note}` : ''}`, block: b });
+      continue;
+    }
     if (b.recurring) {
       if (b.weekday !== wd || (b.validFrom && b.validFrom > day) || (b.validUntil && b.validUntil < day)) continue;
       segs.push({ kind: KIND_SEG[b.kind], from: toMin(b.startTime!), to: toMin(b.endTime!), label: `${SEG_LABEL[KIND_SEG[b.kind]]} (every ${DAY_NAMES[wd]})${b.note ? ` · ${b.note}` : ''}`, block: b });
@@ -147,8 +155,9 @@ export const MyAvailabilityPage: React.FC<{ go: BaNavigate }> = ({ go }) => {
     : dayTitle(from, { month: 'long', year: 'numeric' });
   const editable = !!data?.editable;
   const removeBlock = async (b: BaAvailabilityBlock) => {
-    if (!(await confirmAction({ title: 'Remove this entry?', description: 'Your availability changes at once for anyone booking a demo.', confirmLabel: 'Remove', variant: 'destructive' }))) return;
-    try { await demoPipelineApi.deleteBlock(b.id); done('Removed. Telecallers and Sales Executives now see the change when they book.'); }
+    const open = KIND_SEG[b.kind] === 'available';
+    if (!(await confirmAction({ title: open ? 'Remove these hours?' : 'Release this time?', description: 'Your availability changes at once for anyone booking a demo.', confirmLabel: open ? 'Remove' : 'Release', ...(open ? { variant: 'destructive' as const } : {}) }))) return;
+    try { await demoPipelineApi.deleteBlock(b.id); done(`${open ? 'Removed' : 'Released'}. Telecallers and Sales Executives now see the change when they book.`); }
     catch (e) { setError(errorMessage(e)); }
   };
 
@@ -162,6 +171,12 @@ export const MyAvailabilityPage: React.FC<{ go: BaNavigate }> = ({ go }) => {
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <div role="status" className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium">{notice}</div>}
 
+      {editable && data?.defaultHours && (
+        <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-sm flex flex-wrap items-center gap-2" data-testid="default-hours">
+          <span className="flex-1 min-w-[14rem]">You have not set your own hours. Until you do, demos can be booked with you in the company's default hours.</span>
+          <button type="button" className={tcBtn.secondary} onClick={() => setHoursOpen(true)}>Set my hours</button>
+        </div>
+      )}
       <Card>
         <div className="p-4 flex flex-wrap items-center gap-3 border-b border-slate-100">
           <div className="flex items-center gap-1">
@@ -201,17 +216,24 @@ const TimeGrid: React.FC<{ a: BaAvailability; days: string[]; editable: boolean;
   const hours = Array.from({ length: (GRID_TO - GRID_FROM) / 60 }, (_, i) => GRID_FROM + i * 60);
   const height = (GRID_TO - GRID_FROM) * PX_PER_MIN;
   const today = todayIn(a.timezone);
+  // the whole day is there; it opens at the first hour that matters in these days
+  const box = useRef<HTMLDivElement>(null);
+  const first = Math.min(8 * 60, ...days.flatMap(d => daySegments(a, d).segs.filter(s => s.kind !== 'holiday' && s.kind !== 'leave').map(s => s.from)));
+  const key = days[0] + days.length;
+  useEffect(() => { if (box.current) box.current.scrollTop = Math.max(0, first - 60) * PX_PER_MIN; }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div className="overflow-x-auto">
+    <div>
+    <div ref={box} className="overflow-auto max-h-[640px]" tabIndex={0} aria-label="Hours of the day">
       <div className="flex min-w-[640px]" style={{ minWidth: days.length > 1 ? 760 : undefined }}>
-        <div className="w-14 shrink-0 pt-10">
-          {hours.map(h => <div key={h} style={{ height: 60 * PX_PER_MIN }} className="text-[10px] text-slate-400 text-right pr-2 -mt-1.5">{time12(h)}</div>)}
+        <div className="w-14 shrink-0">
+          <div className="h-10 sticky top-0 z-20 bg-white" />
+          {hours.map(h => <div key={h} style={{ height: 60 * PX_PER_MIN }} className="text-[10px] text-slate-400 text-right pr-2"><span className="relative -top-1.5">{h > GRID_FROM ? time12(h) : ''}</span></div>)}
         </div>
         {days.map(day => {
           const { segs, offDay } = daySegments(a, day);
           return (
             <div key={day} className="flex-1 min-w-[96px] border-l border-slate-100">
-              <div className={`h-10 flex items-center justify-center text-xs font-bold ${day === today ? 'text-blue-700' : 'text-slate-700'}`}>{dayTitle(day)}</div>
+              <div className={`h-10 sticky top-0 z-20 bg-white flex items-center justify-center text-xs font-bold ${day === today ? 'text-blue-700' : 'text-slate-700'}`}>{dayTitle(day)}</div>
               <div className="relative" style={{ height }}>
                 {hours.map(h => (
                   <button key={h} type="button" disabled={!editable || !!offDay} aria-label={`Add time on ${dayTitle(day)} at ${time12(h)}`}
@@ -238,7 +260,8 @@ const TimeGrid: React.FC<{ a: BaAvailability; days: string[]; editable: boolean;
           );
         })}
       </div>
-      <p className="px-4 py-2 text-[11px] text-slate-500">The grid shows 7 am to 10 pm. Booked demos are changed from the Demos page; cancelling or moving one frees its slot here.</p>
+    </div>
+      <p className="px-4 py-2 text-[11px] text-slate-500">Scroll for the early morning and the night. Booked demos are changed from the Demos page; cancelling or moving one frees its slot here.</p>
     </div>
   );
 };
@@ -283,16 +306,18 @@ const BlockList: React.FC<{ a: BaAvailability; editable: boolean; onEdit: (b: Ba
   return (
     <Card label="Your entries">
       <div className="px-5 pt-5 pb-2"><h2 className="text-base font-extrabold text-slate-900">Your entries in this period</h2>
-        <p className="text-xs text-slate-500">Extra hours on a date replace your weekly hours for that date. Blocks, breaks and meetings take time away.</p></div>
+        <p className="text-xs text-slate-500">Hours "instead of the usual ones" replace your weekly hours on that date; extra hours are added to them. Blocks, breaks and meetings take time away until you release them.</p></div>
       {a.blocks.length === 0 ? <EmptyState title="No extra hours or blocked time in this period." /> : (
         <ul className="divide-y divide-slate-100">
           {a.blocks.map(b => (
             <li key={b.id} className="px-5 py-3 flex flex-wrap items-center gap-3">
-              <span className={`px-2 py-0.5 rounded border text-[11px] font-bold ${SEG_STYLE[KIND_SEG[b.kind]]}`}>{SEG_LABEL[KIND_SEG[b.kind]]}</span>
+              <span className={`px-2 py-0.5 rounded border text-[11px] font-bold ${SEG_STYLE[KIND_SEG[b.kind]]}`}>{b.kind === 'EXTRA' ? 'Extra hours' : b.kind === 'AVAILABLE' ? 'Only these hours' : SEG_LABEL[KIND_SEG[b.kind]]}</span>
               <span className="flex-1 min-w-0 text-sm text-slate-800">{fmt(b)}{b.note && <span className="text-slate-500"> · {b.note}</span>}</span>
               {editable && <>
                 <button type="button" className="p-2 rounded-lg hover:bg-slate-100" aria-label="Change this entry" onClick={() => onEdit(b)}><Pencil className="w-4 h-4" /></button>
-                <button type="button" className="p-2 rounded-lg hover:bg-rose-50 text-rose-700" aria-label="Remove this entry" onClick={() => onRemove(b)}><Trash2 className="w-4 h-4" /></button>
+                {KIND_SEG[b.kind] === 'available'
+                  ? <button type="button" className="p-2 rounded-lg hover:bg-rose-50 text-rose-700" aria-label="Remove these hours" onClick={() => onRemove(b)}><Trash2 className="w-4 h-4" /></button>
+                  : <button type="button" className="px-2 py-1.5 rounded-lg text-xs font-bold text-blue-700 hover:bg-blue-50" onClick={() => onRemove(b)}>Release</button>}
               </>}
             </li>
           ))}
@@ -302,44 +327,96 @@ const BlockList: React.FC<{ a: BaAvailability; editable: boolean; onEdit: (b: Ba
   );
 };
 
+type DayRange = { start: string; end: string };
+/** A time box cannot show 24:00: midnight at the end of the day is 00:00 there. */
+const endBox = (end: string) => (end === '24:00' ? '00:00' : end);
+const endOf = (v: string) => (v === '00:00' || v === '23:59' ? '24:00' : v);
+
 const WeeklyHoursDialog: React.FC<{ a: BaAvailability; onClose: () => void; onSaved: () => void }> = ({ a, onClose, onSaved }) => {
-  const initial = a.defaultHours
-    ? [1, 2, 3, 4, 5, 6].map(weekday => ({ weekday, start: '10:00', end: '18:00' }))
-    : a.weekly.map(p => ({ ...p }));
-  const [rows, setRows] = useState(initial);
+  const base = a.defaults ?? BEFORE;
+  const [week, setWeek] = useState<Record<number, DayRange[]>>(() => Object.fromEntries(WEEK.map(wd => [wd,
+    a.defaultHours ? (base.weekdays.includes(wd) ? [{ start: base.start, end: base.end }] : []) : a.weekly.filter(p => p.weekday === wd).map(({ start, end }) => ({ start, end }))])));
+  // what a day held before it was switched off, so switching it on again brings it back
+  const kept = useRef<Record<number, DayRange[]>>({});
+  const [copy, setCopy] = useState<{ from: number; to: number[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const set = (i: number, k: 'start' | 'end', v: string) => setRows(r => r.map((p, j) => (j === i ? { ...p, [k]: v } : p)));
+  const setDay = (wd: number, rows: DayRange[]) => { setError(null); setWeek(w => ({ ...w, [wd]: rows })); };
+  const set = (wd: number, i: number, k: keyof DayRange, v: string) => setDay(wd, week[wd].map((p, j) => (j === i ? { ...p, [k]: v } : p)));
+  const toggle = (wd: number, on: boolean) => {
+    if (!on) kept.current[wd] = week[wd];
+    setDay(wd, on ? (kept.current[wd]?.length ? kept.current[wd] : [{ start: base.start, end: base.end }]) : []);
+  };
+  /** After the last range, an hour later; null when the day has no room left. */
+  const nextRange = (wd: number): DayRange | null => {
+    const last = Math.max(0, ...week[wd].map(p => toMin(p.end)));
+    const from = last === 0 ? toMin(base.start) : last + 60;
+    return from > 1440 - 60 ? null : { start: hm(from), end: from + 120 >= 1440 ? '24:00' : hm(from + 120) };
+  };
   const save = async () => {
-    const parsed = baWeeklyHoursSchema.safeParse({ hours: rows });
+    const hours = WEEK.flatMap(weekday => [...week[weekday]].sort((x, y) => x.start.localeCompare(y.start)).map(p => ({ weekday, ...p })));
+    const clash = WEEK.find(wd => hours.some((p, i) => p.weekday === wd && hours[i + 1]?.weekday === wd && hours[i + 1].start < p.end));
+    if (clash !== undefined) { setError(`${DAY_NAMES[clash]}: two time ranges overlap.`); return; }
+    const parsed = baWeeklyHoursSchema.safeParse({ hours });
     if (!parsed.success) { setError(parsed.error.issues[0]?.message ?? 'Check the hours.'); return; }
     setSaving(true); setError(null);
     try { await demoPipelineApi.saveWeeklyHours(parsed.data.hours); onSaved(); }
     catch (e) { setError(errorMessage(e)); setSaving(false); }
   };
+  const applyCopy = () => {
+    if (!copy) return;
+    setError(null);
+    setWeek(w => ({ ...w, ...Object.fromEntries(copy.to.map(wd => [wd, w[copy.from].map(p => ({ ...p }))])) }));
+    setCopy(null);
+  };
   return (
-    <Dialog title="Weekly working hours" description="Demos are only offered inside these hours. A day with no period is a day off. These are also your Meetings working hours." onClose={onClose} wide>
+    <Dialog title="Weekly working hours" description="Demos are only offered inside these hours, on any day and at any time you choose. These are also your Meetings working hours." onClose={onClose} wide>
       <div className="space-y-3">
-        {[1, 2, 3, 4, 5, 6, 0].map(wd => {
-          const idx = rows.map((p, i) => ({ p, i })).filter(x => x.p.weekday === wd);
-          return (
-            <div key={wd} className="flex flex-wrap items-start gap-3 border-b border-slate-100 pb-3">
-              <span className="w-24 pt-2 text-sm font-bold text-slate-700">{DAY_NAMES[wd]}</span>
-              <div className="flex-1 space-y-2">
-                {idx.length === 0 && <p className="pt-2 text-xs text-slate-500">Day off</p>}
-                {idx.map(({ p, i }) => (
-                  <div key={i} className="flex items-center gap-2">
-                    <input type="time" step={900} aria-label={`${DAY_NAMES[wd]} start`} className={`${tcInput} w-32`} value={p.start} onChange={e => set(i, 'start', e.target.value)} />
-                    <span className="text-xs text-slate-500">to</span>
-                    <input type="time" step={900} aria-label={`${DAY_NAMES[wd]} end`} className={`${tcInput} w-32`} value={p.end === '24:00' ? '23:59' : p.end} onChange={e => set(i, 'end', e.target.value === '23:59' ? '24:00' : e.target.value)} />
-                    <button type="button" className="p-2 rounded-lg hover:bg-rose-50 text-rose-700" aria-label={`Remove this ${DAY_NAMES[wd]} period`} onClick={() => setRows(r => r.filter((_, j) => j !== i))}><Trash2 className="w-4 h-4" /></button>
+        <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+          {WEEK.map(wd => {
+            const rows = week[wd], room = nextRange(wd);
+            return (
+              <li key={wd} className="p-3 flex flex-wrap items-start gap-x-4 gap-y-2" data-testid={`day-${wd}`}>
+                <label className="w-32 pt-2 inline-flex items-center gap-2 text-sm font-bold text-slate-700">
+                  <input type="checkbox" checked={rows.length > 0} onChange={e => toggle(wd, e.target.checked)} aria-label={`${DAY_NAMES[wd]} available`} /> {DAY_NAMES[wd]}
+                </label>
+                <div className="flex-1 min-w-[15rem] space-y-2">
+                  {rows.length === 0 && <p className="pt-2 text-xs text-slate-500">Not available</p>}
+                  {rows.map((p, i) => (
+                    <div key={i} className="flex items-center gap-2">
+                      <input type="time" step={900} aria-label={`${DAY_NAMES[wd]} start${i ? ` ${i + 1}` : ''}`} className={`${tcInput} w-32`} value={p.start} onChange={e => set(wd, i, 'start', e.target.value)} />
+                      <span className="text-xs text-slate-500">to</span>
+                      <input type="time" step={900} aria-label={`${DAY_NAMES[wd]} end${i ? ` ${i + 1}` : ''}`} className={`${tcInput} w-32`} value={endBox(p.end)} onChange={e => set(wd, i, 'end', endOf(e.target.value))} />
+                      {p.end === '24:00' && <span className="text-[11px] text-slate-500">midnight</span>}
+                      {rows.length > 1 && <button type="button" className="p-2 rounded-lg hover:bg-rose-50 text-rose-700" aria-label={`Remove ${DAY_NAMES[wd]} time range ${i + 1}`} onClick={() => setDay(wd, rows.filter((_, j) => j !== i))}><Trash2 className="w-4 h-4" /></button>}
+                    </div>
+                  ))}
+                  {copy?.from === wd && (
+                    <div className="rounded-lg bg-slate-50 border border-slate-200 p-2 space-y-2" role="group" aria-label={`Apply ${DAY_NAMES[wd]} to other days`}>
+                      <div className="flex flex-wrap gap-x-3 gap-y-1">
+                        {WEEK.filter(d => d !== wd).map(d => (
+                          <label key={d} className="inline-flex items-center gap-1.5 text-xs text-slate-700">
+                            <input type="checkbox" checked={copy.to.includes(d)} onChange={e => setCopy(c => c && { ...c, to: e.target.checked ? [...c.to, d] : c.to.filter(x => x !== d) })} /> {DAY_NAMES[d]}
+                          </label>
+                        ))}
+                      </div>
+                      <div className="flex gap-2">
+                        <button type="button" className={tcBtn.primary} disabled={!copy.to.length} onClick={applyCopy}>Apply</button>
+                        <button type="button" className={tcBtn.secondary} onClick={() => setCopy(null)}>Not now</button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+                {rows.length > 0 && (
+                  <div className="flex flex-wrap gap-x-3 gap-y-1 pt-2">
+                    <button type="button" className="text-xs font-bold text-blue-700 disabled:text-slate-400" disabled={!room} onClick={() => room && setDay(wd, [...rows, room])}>Add Time Range</button>
+                    <button type="button" className="text-xs font-bold text-blue-700" onClick={() => setCopy(copy?.from === wd ? null : { from: wd, to: [] })}>Apply to Multiple Days</button>
                   </div>
-                ))}
-              </div>
-              <button type="button" className="text-xs font-bold text-blue-700 pt-2" onClick={() => setRows(r => [...r, { weekday: wd, start: '10:00', end: '18:00' }])}>+ Add period</button>
-            </div>
-          );
-        })}
+                )}
+              </li>
+            );
+          })}
+        </ul>
         {error && <ErrorBanner message={error} />}
         <p className="text-xs text-slate-500">You cannot save hours that leave a booked demo outside them: move or cancel that demo first.</p>
         <div className="flex justify-end gap-2">
@@ -357,10 +434,12 @@ const BlockDialog: React.FC<{ tz: string; today: string; demoMinutes: number[]; 
   const [recurring, setRecurring] = useState(!!block?.recurring);
   const [kind, setKind] = useState<AvailabilityKind>(block?.kind ?? 'BLOCKED');
   const [date, setDate] = useState(startZ?.day ?? day ?? today);
+  // several days away at once: one entry per day, so each can be released on its own
+  const [lastDate, setLastDate] = useState('');
   const [weekday, setWeekday] = useState(block?.weekday ?? weekdayOf(day ?? today));
-  const [start, setStart] = useState(block?.startTime ?? (startZ ? hm(startZ.min) : hm(minute ?? 600)));
+  const [start, setStart] = useState(block?.startTime ?? (startZ ? hm(startZ.min) : hm(minute ?? 600)).slice(0, 5));
   const initialLen = block ? (block.recurring ? toMin(block.endTime!) - toMin(block.startTime!) : Math.round((Date.parse(block.endsAt!) - Date.parse(block.startsAt!)) / 60000)) : 60;
-  const [duration, setDuration] = useState<string>(DURATIONS.includes(initialLen) ? String(initialLen) : 'custom');
+  const [duration, setDuration] = useState<string>(DURATIONS.includes(initialLen) ? String(initialLen) : initialLen === 1440 ? 'day' : 'custom');
   const [end, setEnd] = useState(block?.endTime ?? (endZ ? hm(endZ.min) : hm(Math.min((minute ?? 600) + 60, 1439))));
   const [validFrom, setValidFrom] = useState(block?.validFrom ?? '');
   const [validUntil, setValidUntil] = useState(block?.validUntil ?? '');
@@ -368,47 +447,63 @@ const BlockDialog: React.FC<{ tz: string; today: string; demoMinutes: number[]; 
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const endMin = duration === 'custom' ? toMin(end) : toMin(start) + Number(duration);
+  const startMin = duration === 'day' ? 0 : toMin(start);
+  const endMin = duration === 'day' ? 1440 : duration === 'custom' ? toMin(end) || 1440 : startMin + Number(duration);
+  const open = kind === 'AVAILABLE' || kind === 'EXTRA';
+  const several = !recurring && !block && !!lastDate && lastDate > date ? daysBetween(date, lastDate) + 1 : 1;
   const save = async () => {
     setError(null);
-    if (endMin <= toMin(start)) { setError('The end must be after the start.'); return; }
-    const body: BaAvailabilityBlockInput | null = recurring
-      ? (kind === 'AVAILABLE' ? null : { recurring: true, kind, weekday, startTime: start, endTime: endMin >= 1440 ? '23:59' : hm(endMin), validFrom: validFrom || null, validUntil: validUntil || null, note: note.trim() || undefined })
-      : { recurring: false, kind, startsAt: toInstant(date, toMin(start), tz), endsAt: toInstant(date, endMin, tz), note: note.trim() || undefined };
-    if (!body) { setError('Extra working hours are set for a date. For every week, change your working hours.'); return; }
-    const parsed = baAvailabilityBlockSchema.safeParse(body);
-    if (!parsed.success) { setError(parsed.error.issues[0]?.message ?? 'Check the entry.'); return; }
+    if (endMin <= startMin) { setError('The end must be after the start.'); return; }
+    if (!recurring && endMin > 1440) { setError('An entry ends on the day it starts. Add the rest on the next day.'); return; }
+    if (several > 31) { setError('At most 31 days at once.'); return; }
+    if (recurring && open) { setError('Extra hours are set for a date. For every week, change your working hours.'); return; }
+    const bodies: BaAvailabilityBlockInput[] = recurring
+      ? [{ recurring: true, kind: kind as 'BLOCKED' | 'BREAK' | 'MEETING', weekday, startTime: hm(startMin), endTime: endMin >= 1440 ? '23:59' : hm(endMin), validFrom: validFrom || null, validUntil: validUntil || null, note: note.trim() || undefined }]
+      : Array.from({ length: several }, (_, i) => { const d = addDays(date, i); return { recurring: false as const, kind, startsAt: toInstant(d, startMin, tz), endsAt: toInstant(d, endMin, tz), note: note.trim() || undefined }; });
+    const bad = bodies.map(b => baAvailabilityBlockSchema.safeParse(b)).find(p => !p.success);
+    if (bad && !bad.success) { setError(bad.error.issues[0]?.message ?? 'Check the entry.'); return; }
     setSaving(true);
+    let saved = 0;
     try {
-      if (block) await demoPipelineApi.updateBlock(block.id, parsed.data); else await demoPipelineApi.addBlock(parsed.data);
-      onSaved(kind === 'AVAILABLE' ? 'Extra hours saved. Demos can now be booked in that time.' : 'Saved. That time is no longer offered for demos.');
-    } catch (e) { setError(errorMessage(e)); setSaving(false); }
+      for (const b of bodies) { if (block) await demoPipelineApi.updateBlock(block.id, b); else await demoPipelineApi.addBlock(b); saved++; }
+      onSaved(open ? 'Extra hours saved. Demos can now be booked in that time.' : 'Saved. That time is no longer offered for demos.');
+    } catch (e) {
+      // the days before the refused one are saved: the next try goes on from there
+      setError(`${saved ? `${saved} day${saved > 1 ? 's' : ''} saved. ${dayTitle(addDays(date, saved))}: ` : ''}${errorMessage(e)}`);
+      if (saved) setDate(addDays(date, saved));
+      setSaving(false);
+    }
   };
 
   return (
     <Dialog title={block ? 'Change availability' : 'Add availability or blocked time'} onClose={onClose}>
       <div className="space-y-4">
         <Field label="What is it" htmlFor="avail-kind">
-          <select id="avail-kind" className={tcSelect} value={kind} onChange={e => { const k = e.target.value as AvailabilityKind; setKind(k); if (k === 'AVAILABLE') setRecurring(false); }}>
+          <select id="avail-kind" className={tcSelect} value={kind} onChange={e => { const k = e.target.value as AvailabilityKind; setKind(k); if (k === 'AVAILABLE' || k === 'EXTRA') setRecurring(false); }}>
             <option value="BLOCKED">Blocked (not available)</option>
             <option value="BREAK">Break</option>
             <option value="MEETING">Meeting</option>
-            <option value="AVAILABLE">Extra working hours on a date</option>
+            <option value="EXTRA">Extra hours on a date (added to the usual ones)</option>
+            <option value="AVAILABLE">Only these hours on a date (instead of the usual ones)</option>
           </select>
         </Field>
         <div className="flex gap-4 text-sm" role="radiogroup" aria-label="How often">
           <label className="inline-flex items-center gap-2"><input type="radio" checked={!recurring} onChange={() => setRecurring(false)} disabled={!!block} /> One date</label>
-          <label className="inline-flex items-center gap-2"><input type="radio" checked={recurring} onChange={() => setRecurring(true)} disabled={!!block || kind === 'AVAILABLE'} /> Every week</label>
+          <label className="inline-flex items-center gap-2"><input type="radio" checked={recurring} onChange={() => setRecurring(true)} disabled={!!block || open} /> Every week</label>
         </div>
         {recurring
           ? <Field label="Day" htmlFor="avail-wd"><select id="avail-wd" className={tcSelect} value={weekday} onChange={e => setWeekday(Number(e.target.value))}>{[1, 2, 3, 4, 5, 6, 0].map(d => <option key={d} value={d}>{DAY_NAMES[d]}</option>)}</select></Field>
-          : <Field label="Date" htmlFor="avail-date"><input id="avail-date" type="date" className={tcInput} min={block ? undefined : today} value={date} onChange={e => setDate(e.target.value)} /></Field>}
+          : <div className="grid grid-cols-2 gap-3">
+              <Field label="Date" htmlFor="avail-date"><input id="avail-date" type="date" className={tcInput} min={block ? undefined : today} value={date} onChange={e => setDate(e.target.value)} /></Field>
+              {!block && <Field label="Until date (optional)" htmlFor="avail-last"><input id="avail-last" type="date" className={tcInput} min={date} value={lastDate} onChange={e => setLastDate(e.target.value)} /></Field>}
+            </div>}
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Start" htmlFor="avail-start"><input id="avail-start" type="time" step={900} className={tcInput} value={start} onChange={e => setStart(e.target.value)} /></Field>
+          <Field label="Start" htmlFor="avail-start"><input id="avail-start" type="time" step={900} className={tcInput} value={duration === 'day' ? '00:00' : start} disabled={duration === 'day'} onChange={e => setStart(e.target.value)} /></Field>
           <Field label="Length" htmlFor="avail-len">
             <select id="avail-len" className={tcSelect} value={duration} onChange={e => setDuration(e.target.value)}>
               {DURATIONS.map(d => <option key={d} value={d}>{d} minutes</option>)}
               <option value="custom">Until a time…</option>
+              <option value="day">The whole day</option>
             </select>
           </Field>
         </div>
@@ -418,7 +513,7 @@ const BlockDialog: React.FC<{ tz: string; today: string; demoMinutes: number[]; 
           <Field label="Until (optional)" htmlFor="avail-vu"><input id="avail-vu" type="date" className={tcInput} value={validUntil} onChange={e => setValidUntil(e.target.value)} /></Field>
         </div>}
         <Field label="Note (optional)" htmlFor="avail-note"><input id="avail-note" className={tcInput} maxLength={300} value={note} onChange={e => setNote(e.target.value)} /></Field>
-        <p className="text-xs text-slate-500 inline-flex items-start gap-1"><CalendarClock className="w-4 h-4 shrink-0" aria-hidden="true" /> {time12(toMin(start))} – {time12(endMin % 1440)} ({tz}). Time that already holds a booked demo cannot be blocked.</p>
+        <p className="text-xs text-slate-500 inline-flex items-start gap-1"><CalendarClock className="w-4 h-4 shrink-0" aria-hidden="true" /> {time12(startMin)} – {time12(endMin % 1440)}{several > 1 ? `, ${several} days` : ''} ({tz}). Time that already holds a booked demo cannot be blocked.</p>
         {error && <ErrorBanner message={error} />}
         <div className="flex justify-end gap-2">
           <button type="button" className={tcBtn.secondary} onClick={onClose}>Cancel</button>

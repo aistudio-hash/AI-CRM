@@ -15,16 +15,17 @@ export class DemoPipelineRepository {
   pincode(lead: string, pincode: string | null = null) { return this.rpc<string | null>('demo_business_pincode', { p_lead: lead, p_pincode: pincode }); }
   saveBusinessDetails(lead: string, details: Record<string, unknown>) { return this.rpc<DemoBusinessDetailsResult>('demo_business_details_save', { p_lead: lead, p: details }); }
   candidates(lead: string, service: string, language: string | null) { return this.rpc<string[]>('demo_candidate_ids', { p_lead: lead, p_service: service, p_language: language }); }
-  slots(lead: string, i: { service: string; language: string | null; tz: string; from: string | null; to: string | null; busy: Record<string, unknown>; ba?: string | null }) {
-    // a chosen Business Associate (20270426000100) uses its own function, so a search without one keeps working before that migration is run
-    const args = { p_lead: lead, p_service: i.service, p_language: i.language, p_client_tz: i.tz, p_from: i.from, p_to: i.to, p_busy: i.busy, p_limit: 12 };
-    return i.ba ? this.rpc<DemoSlots>('demo_slots_for_ba', { ...args, p_ba: i.ba }) : this.rpc<DemoSlots>('demo_slots', args);
+  slots(lead: string, i: { service: string; language: string | null; tz: string; from: string | null; to: string | null; busy: Record<string, unknown>; limit?: number }) {
+    const args = { p_lead: lead, p_service: i.service, p_language: i.language, p_client_tz: i.tz, p_from: i.from, p_to: i.to, p_busy: i.busy,
+      // a whole day of quarter hours (at most 30 before 20270627000100)
+      p_limit: i.limit ?? 96 };
+    return this.rpc<DemoSlots>('demo_slots', args);
   }
-  book(lead: string, i: { service: string; language: string | null; tz: string; start: string; key: string; busy: Record<string, unknown>; note: string | null; interpreterConfirmed?: boolean; ba?: string | null }) {
+  book(lead: string, i: { service: string; language: string | null; tz: string; start: string; key: string; busy: Record<string, unknown>; note: string | null; interpreterConfirmed?: boolean }) {
     // p_interpreter_confirmed (migration 20270423000100) is sent only when true, so a booking keeps working before that migration is run
     const args = { p_lead: lead, p_service: i.service, p_language: i.language, p_client_tz: i.tz, p_start: i.start, p_key: i.key, p_busy: i.busy, p_note: i.note,
       ...(i.interpreterConfirmed ? { p_interpreter_confirmed: true } : {}) };
-    return i.ba ? this.rpc<PipelineDemo>('demo_book_for_ba', { ...args, p_ba: i.ba }) : this.rpc<PipelineDemo>('demo_book', args);
+    return this.rpc<PipelineDemo>('demo_book', args);
   }
   /** Who could present this lead's demo (20270426000100); before that migration is run the answer says so and the system chooses. */
   async baOptions(lead: string, service: string, language: string | null): Promise<DemoBaOptions> {

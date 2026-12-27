@@ -28,6 +28,7 @@ export const DemoSetupPage: React.FC<{ manage?: boolean }> = ({ manage = false }
       {manage && config && <BusinessAssociates products={config.products} />}
       {manage && <TelecallerLinks />}
       {config && config.canEditProducts && <ProductLengths config={config} onSaved={setConfig} />}
+      {config && config.canEditProducts && config.defaultHours && <DefaultHoursCard config={config} onSaved={setConfig} />}
       {config && config.canEditHeadline && <Headline config={config} onSaved={setConfig} />}
     </div>
   );
@@ -155,6 +156,38 @@ const ProductLengths: React.FC<{ config: DemoConfig; onSaved: (c: DemoConfig) =>
             </div>
           );
         })}
+      </div>
+    </Card>
+  );
+};
+
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+/** (20270627000100) When demos can be booked with a Business Associate who has not set My availability yet, and how soon a demo may start. */
+const DefaultHoursCard: React.FC<{ config: DemoConfig; onSaved: (c: DemoConfig) => void }> = ({ config, onSaved }) => {
+  const [h, setH] = useState(config.defaultHours!);
+  const [notice, setNotice] = useState(String(config.minNoticeMinutes));
+  const [error, setError] = useState<string | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const save = async () => {
+    setError(null); setMsg(null);
+    try { onSaved(await demoPipelineApi.saveSettings({ defaultHours: h, minNoticeMinutes: Number(notice) || 0 })); setMsg('Saved.'); } catch (err) { setError(errorMessage(err)); }
+  };
+  return (
+    <Card>
+      <CardHead title="Default demo hours" hint="Used only for a Business Associate who has not set their own hours in My availability. Their own hours always win." />
+      <div className="px-5 pb-5 space-y-3">
+        {error && <ErrorBanner message={error} />}
+        <div className="flex flex-wrap items-end gap-3">
+          <Field label="From" htmlFor="dh-start"><input id="dh-start" type="time" step={900} className={`${tcInput} w-32`} value={h.start} onChange={e => setH({ ...h, start: e.target.value })} /></Field>
+          <Field label="To" htmlFor="dh-end"><input id="dh-end" type="time" step={900} className={`${tcInput} w-32`} value={h.end === '24:00' ? '00:00' : h.end} onChange={e => setH({ ...h, end: e.target.value === '00:00' ? '24:00' : e.target.value })} /></Field>
+          <Field label="Notice before a demo (minutes)" htmlFor="dh-notice"><input id="dh-notice" type="number" min={0} max={1440} className={`${tcInput} w-32`} value={notice} onChange={e => setNotice(e.target.value)} /></Field>
+        </div>
+        <div className="flex flex-wrap gap-x-4 gap-y-1" role="group" aria-label="Default days">
+          {[1, 2, 3, 4, 5, 6, 0].map(d => (
+            <label key={d} className="inline-flex items-center gap-1.5 text-sm"><input type="checkbox" checked={h.weekdays.includes(d)} onChange={e => setH({ ...h, weekdays: e.target.checked ? [...h.weekdays, d] : h.weekdays.filter(x => x !== d) })} /> {DAYS[d]}</label>
+          ))}
+        </div>
+        <div className="flex items-center gap-3"><button type="button" className={tcBtn.primary} onClick={() => void save()}>Save</button>{msg && <span role="status" className="text-sm text-emerald-700">{msg}</span>}</div>
       </div>
     </Card>
   );

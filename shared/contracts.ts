@@ -4190,6 +4190,9 @@ export interface BaDemo {
   description: string | null;
   startsAt: string;
   endsAt: string;
+  /** when a completed demo really took place (20270627000100); startsAt stays the booked time */
+  heldAt?: string | null;
+  endedAt?: string | null;
   mode: DemoMode;
   location: string | null;
   meetingLink: string | null;
@@ -8651,7 +8654,7 @@ export interface InvoiceSeriesSetResult { type: 'GST' | 'NON_GST'; fy: string; l
 
 // ---- Demo pipeline (20270316000100)
 export interface DemoSlot { start: string; end: string; localStart: string; localLabel: string; needsInterpreter: boolean }
-export interface DemoSlots { slots: DemoSlot[]; durationMinutes: number; clientTimezone: string; reason: string | null }
+export interface DemoSlots { slots: DemoSlot[]; durationMinutes: number; clientTimezone: string; reason: string | null; /** nobody is free in the days asked for: the next free times */ alternatives?: DemoSlot[] }
 /** Appointo choose-BA (20270426000100): who could present this lead's demo (the lead's department, with the product), ranked like the allocation.
  *  `unavailable` is true before that migration is run: the dialog then lets the system choose. */
 export interface DemoBaOption { id: string; name: string; speaks: boolean; preferred: boolean; weekLoad: number; upcoming: number }
@@ -8678,6 +8681,7 @@ export interface PipelineDemo {
   noShow: 'CLIENT' | 'BA' | null;
   createdAt: string;
   repeated?: boolean;
+  heldAt?: string | null;
 }
 export interface DemoProductSetting {
   serviceCode: string; name: string; durationMinutes: number; bufferMinutes: number; configured: boolean;
@@ -8690,6 +8694,8 @@ export interface DemoConfig {
   searchHorizonDays: number;
   minNoticeMinutes: number;
   slotGridMinutes: number;
+  /** hours of a Business Associate who has set none; absent before 20270627000100 */
+  defaultHours?: DefaultHours;
   canEditProducts: boolean;
   canEditHeadline: boolean;
   products: DemoProductSetting[];
@@ -8887,7 +8893,7 @@ export const DEMO_WORKFLOW_LABEL: Record<DemoWorkflowStatus, string> = {
 export const QUALIFICATION_LABEL: Record<LeadTemperature, string> = { HOT: 'Hot', WARM: 'Mediocre', COLD: 'Cold' };
 export interface SyncedDemo {
   id: string; title: string; status: DemoStatus; startsAt: string; endsAt: string; mode: 'ONLINE' | 'IN_PERSON'; location: string | null; meetingLink: string | null;
-  rescheduleCount: number; noShow: string | null; feedback: string | null; followUpNotes: string | null; updatedAt: string;
+  heldAt?: string | null; rescheduleCount: number; noShow: string | null; feedback: string | null; followUpNotes: string | null; updatedAt: string;
   /** set for a demo booked through the demo pipeline */
   service?: string | null; language?: string | null; clientLocalStart?: string | null; youInterpret?: boolean;
   /** Appointo V1 (20270423000100, optional): the Business Associate who presents it, who may differ from the client's Business Associate. */
@@ -10429,7 +10435,9 @@ export interface MeetingSummaryMdSettings {
 // ---------------------------------------------------------------------------
 // Demo allocation and Business Associate availability (20270419000100)
 // ---------------------------------------------------------------------------
-export type AvailabilityKind = 'AVAILABLE' | 'BLOCKED' | 'BREAK' | 'MEETING';
+/** AVAILABLE: the hours of that date instead of the weekly ones; EXTRA: additional hours, on top of them (20270627000100) */
+export type AvailabilityKind = 'AVAILABLE' | 'EXTRA' | 'BLOCKED' | 'BREAK' | 'MEETING';
+export interface DefaultHours { start: string; end: string; weekdays: number[] }
 export interface BaAvailabilityBlock {
   id: string;
   kind: AvailabilityKind;
@@ -10452,6 +10460,8 @@ export interface BaAvailability {
   from: string;
   to: string;
   defaultHours: boolean;
+  /** the company's hours that apply while they have set none; absent before 20270627000100 */
+  defaults?: DefaultHours;
   weekly: { weekday: number; start: string; end: string }[];
   blocks: BaAvailabilityBlock[];
   demos: { id: string; startsAt: string; endsAt: string; status: string; title: string; client: string; contactId: string }[];
@@ -10488,6 +10498,7 @@ export interface BaDemoBoardItem {
   service: string | null;
   meetingLink: string | null;
   rescheduleCount: number;
+  heldAt?: string | null;
   startedAt: string | null;
   endedAt: string | null;
   feedback: string | null;

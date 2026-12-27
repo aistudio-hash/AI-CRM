@@ -4,6 +4,7 @@ import { meetJoinPressed } from '../../lib/meetAssistant';
 import type { DemoDay, DemoDayItem } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
 import { demoPipelineApi } from '../../lib/api/endpoints';
+import { demoTime, heldOnOtherDay } from '../../lib/heldDay';
 import { Card, CardHead } from '../tasks/head/headParts';
 import { Dialog, ErrorBanner, Field, Spinner } from '../team-member/pipeline/shared';
 import { tcBtn, tcInput } from '../telecaller/ui';
@@ -80,7 +81,7 @@ export const DemoDayPanel: React.FC<{ onChanged?: () => void }> = ({ onChanged }
     return (
     <div key={d.id} className={`rounded-xl border p-3 space-y-2 ${d.running ? 'border-blue-300 bg-blue-50/40' : 'border-slate-200'}`} data-testid={`demo-${d.id}`}>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="font-semibold text-slate-900">{dated ? `${dayIn(d.startsAt, tz)}, ` : ''}{timeIn(d.startsAt, tz)} · {d.client?.company || d.client?.name}</span>
+        <span className="font-semibold text-slate-900">{dated ? `${dayIn(d.startsAt, tz)}, ` : ''}{timeIn(demoTime(d), tz)} · {d.client?.company || d.client?.name}</span>
         <span className="text-xs text-slate-500">{d.service} · {languageName(d.language)}{d.interpreter ? ` · ${d.interpreter.name} interprets` : ''}{d.handedBackFrom ? ` · handed over by ${d.handedBackFrom}` : ''}</span>
         {d.running && <span className="text-[11px] font-bold text-blue-700">Running</span>}
         {d.status === 'COMPLETED' && <span className="text-[11px] font-bold text-emerald-700">Completed</span>}
@@ -93,7 +94,7 @@ export const DemoDayPanel: React.FC<{ onChanged?: () => void }> = ({ onChanged }
       {d.status === 'COMPLETED' && (
         <div className="rounded-lg bg-slate-50 border border-slate-200 p-2.5 text-xs text-slate-700 space-y-0.5" data-testid={`details-${d.id}`}>
           <p className="font-semibold text-slate-800">Meeting details</p>
-          <p>{timeIn(d.startsAt, tz)} · {d.service}{d.startedAt ? ` · started ${timeIn(d.startedAt, tz)}` : ''}{d.endedAt ? ` · ended ${timeIn(d.endedAt, tz)}` : ''}</p>
+          <p>{heldOnOtherDay(d) ? `Booked for ${dayIn(d.startsAt, tz)}, ` : ''}{timeIn(d.startsAt, tz)} · {d.service}{d.startedAt ? ` · started ${timeIn(d.startedAt, tz)}` : ''}{d.endedAt ? ` · ended ${timeIn(d.endedAt, tz)}` : ''}</p>
           {!online ? <p>In person</p> : link ? <p className="break-all">Google Meet: {link.replace(/^https:\/\//i, '')}</p> : <p>No Google Meet link was made for this demo.</p>}
         </div>
       )}
