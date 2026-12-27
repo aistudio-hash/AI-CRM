@@ -83,7 +83,8 @@ function deniedBusiness(f: Folded, words: Phrases): boolean {
   const m = find(f, words);
   if (!m) return false;
   const after = f.text.slice(m.index + m[0].length).split(' ').filter(Boolean), before = f.text.slice(0, m.index).split(' ').filter(Boolean);
-  while (after.length && OF_BUSINESS.has(after[0]) && !DENIAL.has(after[0])) after.shift();
+  // Gujarati "no" is "of": a denial only when nothing but closing words comes after it
+  while (after.length && OF_BUSINESS.has(after[0]) && (!DENIAL.has(after[0]) || (after.length > 1 && !CLOSING.has(after[1])))) after.shift();
   if (after.length && DENIAL.has(after[0]) && after.slice(1).every(x => CLOSING.has(x))) return true;
   while (before.length && OF_BUSINESS.has(before[before.length - 1]) && !DENIAL.has(before[before.length - 1])) before.pop();
   return before.length > 0 && before[before.length - 1] === foldWord('not');
