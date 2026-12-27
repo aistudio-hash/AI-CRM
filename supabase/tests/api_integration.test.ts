@@ -18733,8 +18733,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   }
 }
 
-// ---- Appointo choose-BA (20270426000100): the booker sees who could present (the lead's department, with the product), may choose one, and
-// the booking goes to that Business Associate; a BA who may not present, a malformed id or somebody who may not book is refused.
+// ---- Appointo choose-BA (20270426000100): who could present (the lead's department, with the product). Since 20270627000100 the booker no longer
+// chooses: an id sent by an older screen changes nothing, the allocation decides; a malformed id or somebody who may not book is refused.
 {
   console.log('--- Appointo: choose the Business Associate');
   const mk = async (key: string, email: string, name: string, sub: string) => {
@@ -18759,14 +18759,16 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await api('a', 'GET', `/demo-pipeline/leads/${lead}/business-associates?serviceCode=${svc}`);
   check(r.status === 403 || r.status === 404, 'choose-BA API: somebody who may not book this lead cannot list them', r);
   r = await api('cbTc', 'GET', `/demo-pipeline/leads/${lead}/slots?serviceCode=${svc}&clientTimezone=Asia/Kolkata&from=${day}&to=${day}&baId=${baB}`);
-  check(r.status === 200 && r.json.data.slots.length > 0, 'choose-BA API: the chosen BA\'s free times', r);
+  check(r.status === 200 && r.json.data.slots.length > 0, 'choose-BA API: the free times', r);
   const slot = r.json.data.slots[0];
-  r = await api('cbTc', 'GET', `/demo-pipeline/leads/${lead}/slots?serviceCode=${svc}&clientTimezone=Asia/Kolkata&baId=${tc}`);
-  check(r.status === 422, 'choose-BA API: a Telecaller is never a presenter', r);
+  r = await api('cbTc', 'GET', `/demo-pipeline/leads/${lead}/slots?serviceCode=${svc}&clientTimezone=Asia/Kolkata&from=${day}&to=${day}&baId=${tc}`);
+  check(r.status === 200 && r.json.data.slots[0].start === slot.start, 'choose-BA API: whoever is named, the times are the same: the choice is not used', r);
   r = await api('cbTc', 'POST', `/demo-pipeline/leads/${lead}/book`, { serviceCode: svc, clientTimezone: 'Asia/Kolkata', startsAt: slot.start, idempotencyKey: 'api-cb-key-0001', baId: 'not-a-uuid' });
   check(r.status === 422, 'choose-BA API: a malformed Business Associate id is refused', r);
   r = await api('cbTc', 'POST', `/demo-pipeline/leads/${lead}/book`, { serviceCode: svc, clientTimezone: 'Asia/Kolkata', startsAt: slot.start, idempotencyKey: 'api-cb-key-0002', baId: baB });
-  check(r.status === 201 && r.json.data.businessAssociate.id === baB, 'choose-BA API: the booking goes to the chosen Business Associate', r);
+  const who = r.json.data?.businessAssociate?.id as string;
+  const allocated = (await db.query(`select a.ba_id, (select count(*)::int from public.ba_demo_events e where e.demo_id = a.demo_id and e.kind = 'BOOKED' and (e.data ->> 'chosenByBooker')::boolean) as chosen from public.demo_allocations a where a.demo_id = $1`, [r.json.data?.id])).rows[0];
+  check(r.status === 201 && who !== tc && allocated.ba_id === who && allocated.chosen === 0, 'choose-BA API: the allocation decides who presents, not the booker', { r, allocated });
   r = await api('cbTc', 'POST', `/demo-pipeline/leads/${lead}/book`, { serviceCode: svc, clientTimezone: 'Asia/Kolkata', startsAt: slot.start, idempotencyKey: 'api-cb-key-0002', baId: baB });
   check(r.status === 201 && r.json.data.repeated, 'choose-BA API: a retried booking books once', r);
   const n = (await db.query(`select count(*)::int n from public.ba_contacts where lead_id = $1`, [lead])).rows[0].n;
@@ -18778,7 +18780,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 {
   console.log('--- Appointo: the Telecaller workspace');
   const lead = (await db.query(`select id from public.customers where name = 'API CB Client'`)).rows[0].id as string;
-  const baB = (await db.query(`select p.id from public.profiles p join auth.users u on u.id = p.id where u.email = 'api.cb.bab@example.com'`)).rows[0].id as string;
+  const baB = (await db.query(`select d.assigned_to from public.ba_demos d join public.ba_contacts c on c.id = d.contact_id where c.lead_id = $1`, [lead])).rows[0].assigned_to as string;
   r = await api('cbTc', 'GET', '/telecaller/demos?assignment=ASSIGNED');
   const row = (r.json?.data?.items ?? []).find((i: any) => i.leadId === lead);
   check(r.status === 200 && row && row.assignmentStatus === 'ASSIGNED' && row.department?.id === wab.id && r.json.data.filtersApplied === true, 'workspace API: the booked lead is Assigned, with its department', r);

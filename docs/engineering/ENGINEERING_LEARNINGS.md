@@ -464,3 +464,10 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
   does, and says so. An unread amount or number of days is pointed out to the reader.
 * **Trap: a marker for "unknown word" must keep the word's identity.** Repetitions in a transcript are found by comparing words: with one marker for all of them, different sentences looked the same and were dropped. And it may hold no digit.
 * **Rule:** what an engine's documentation claims for a language is not a result. `evidence` in `packs.ts` says what we saw ourselves.
+
+### L-47 A calendar that is only written to is wrong sooner or later, and a used test database shows old functions (verified in the scratch database and with a stand-in for Google; the real Google side not verified here, 27 Dec 2026; `docs/APPOINTO_SLOTS.md`)
+* **Trap: "deleted" is what Google says, not what is missing.** A 404 can be another Google account, a 401 on opening a notification channel is about the address and not about the person's access. Only `status: cancelled` (or a 404 on the
+  account the event was written to) is a deletion; every error keeps the demo.
+* **Trap: "the event is gone, so make it again".** The sync re-created events the Business Associate had deleted by hand. A missing event is a question for the database (`demo_event_deleted`), not a reason to insert.
+* **Trap: the database the SQL suite leaves behind has old functions.** Its tests load older migrations again (`\i`), so `pg_get_functiondef` there can answer an old version: two functions copied from it had lost later rules. Copy from a
+  database that has run only the migrations (the first lines of `run-api.sh`).
