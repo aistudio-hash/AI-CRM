@@ -12039,3 +12039,67 @@ export interface SalesPerformanceHistoryItem extends SalesPerformanceScore {
 }
 /** The stored reports of one kind of period, the newest first. */
 export interface SalesPerformanceHistory { kind: Exclude<SalesPerformanceKind, 'CUSTOM'>; page: number; pageSize: number; total: number; items: SalesPerformanceHistoryItem[] }
+
+// ---------------------------------------------------------------------------
+// Sales performance evaluation stage 6: the managers' screen (database functions of 20270630000100; one person's report and its versions: 20270629000100).
+// ---------------------------------------------------------------------------
+export type SalesPerformanceShow = 'ALL' | 'BELOW_TARGET' | SalesPerformanceRating;
+export type SalesPerformanceSort = 'SCORE' | 'LOWEST' | 'NAME' | 'CONVERSIONS' | 'REVENUE';
+export interface SalesPerformanceOverviewItem extends SalesPerformanceScore {
+  employee: { id: string; name: string; salesRole: SalesMotivationRole; departmentId: string | null; departmentName: string | null; teamId: string | null; teamName: string | null };
+  categories: SalesPerformanceCategory[];
+  figures: SalesPerformanceFigures;
+  /** the stored report of a period that is over */
+  report: { id: string; version: number; correctedAt: string | null } | null;
+  /** the parts of the score whose target is not reached */
+  below: SalesPerformanceCategoryKey[];
+}
+/** One department, team or role, or everybody. A sale that two of its people share counts once in it. */
+export interface SalesPerformanceGroup {
+  people: number;
+  rated: number;
+  averageScore: number | null;
+  belowTarget: number;
+  /** of the people each part of the score applies to: how many reach its target */
+  targets: Partial<Record<SalesPerformanceCategoryKey, { met: number; of: number }>>;
+  conversions: number;
+  amountCollected: number;
+  amountReversed: number;
+  verifiedRevenue: number;
+}
+export interface SalesPerformanceOverview {
+  period: SalesPerformancePeriod;
+  generatedAt: string;
+  /** a period that is over and stored */
+  stored: boolean;
+  /** people whose report of that period could not be made */
+  failed: number;
+  /** whom the caller sees; the database decides */
+  scope: 'COMPANY' | 'DEPARTMENT' | 'TEAM' | 'SELF';
+  canCorrect: boolean;
+  page: number;
+  pageSize: number;
+  /** the people of the list, with the choice of whom to show applied; the totals are those of everybody */
+  total: number;
+  items: SalesPerformanceOverviewItem[];
+  totals: SalesPerformanceGroup & { ratings: Partial<Record<SalesPerformanceRating, number>> };
+  departments: (SalesPerformanceGroup & { departmentId: string; departmentName: string })[];
+  teams: (SalesPerformanceGroup & { teamId: string | null; teamName: string | null; departmentId: string | null; departmentName: string | null })[];
+  roles: (SalesPerformanceGroup & { salesRole: SalesMotivationRole })[];
+  options: { departments: { id: string; name: string }[]; teams: { id: string; name: string; departmentId: string }[] };
+}
+export interface SalesPerformanceTargetsInForce {
+  policy: Pick<SalesPerformancePolicy, 'weights' | 'ratings' | 'minCoverage' | 'effectiveFrom'>;
+  canEdit: boolean;
+  departments: { id: string; name: string }[];
+  targets: Pick<SalesPerformanceTarget, 'salesRole' | 'metric' | 'departmentId' | 'departmentName' | 'daily' | 'weekly' | 'monthly' | 'effectiveFrom'>[];
+}
+export interface SalesPerformanceVersion { id: string; version: number; current: boolean; score: number | null; rating: SalesPerformanceRating | null; createdAt: string; reason: string | null; by: string | null }
+/** One stored report with all its versions. It has no comparison with the period before. */
+export type SalesPerformanceStoredReport = Omit<SalesPerformanceEvaluated, 'previous' | 'change'> & { versions: SalesPerformanceVersion[] };
+/** What a stored report would become when it is calculated again. Nothing is written. */
+export interface SalesPerformanceCorrectionPreview {
+  changed: boolean;
+  before: Omit<SalesPerformanceEvaluated, 'previous' | 'change'>;
+  after: Omit<SalesPerformanceEvaluated, 'previous' | 'change' | 'report' | 'generatedAt'>;
+}

@@ -21,6 +21,7 @@ check(JSON.stringify(labels) === JSON.stringify(['Home', 'Company', 'Reports', '
 const at = (p: (typeof SUPER_ADMIN_PAGES)[number]) => workspaceOfPage(m, p)?.id;
 check(['departments', 'support-mapping', 'team', 'employee-transfer', 'wallet-admin', 'performance', 'top-performers'].every(p => at(p as any) === 'company'), 'Company: Departments, Support mapping, Team members, Employee transfer, Wallet, Performance, Rankings');
 check(['income', 'incentives', 'quotations', 'reports', 'report-performance'].every(p => at(p as any) === 'reports'), 'Money and reports: income, incentives, quotations, business reports, reports and performance');
+check(at('sales-performance') === 'reports' && at('sales-performance-settings') === 'automations', 'Sales performance: the scores in Money and reports, their settings in Automations');
 check(at('demo-setup') === 'demos' && at('demo-performance') === 'demos', 'Demos: Setup, Performance');
 check(['lead-whatsapp', 'lead-tags', 'crocodial', 'crocodial-activity', 'sales-automation'].every(p => at(p as any) === 'automations'), 'Automations: Lead WhatsApp, Lead tags, Crocodial, Crocodial activity, Sales API');
 check(at('security') === 'governance' && at('dashboard-explorer') === 'governance', 'Governance: Audit logs, Dashboard explorer');

@@ -39,8 +39,9 @@ const DemoPerformancePage = lazyPage(() => import('../demo-pipeline/DemoPerforma
 const IncentiveSetup = lazyPage(() => import('../income/IncentiveSetup'), 'IncentiveSetup');
 const TelecallerPerformance = lazyPage(() => import('../hr/performance/TelecallerPerformance'), 'TelecallerPerformance');
 const SalesMotivationBoard = lazyPage(() => import('../sales-motivation/SalesMotivationBoard'), 'SalesMotivationBoard');
+const TeamSalesPerformance = lazyPage(() => import('../sales-performance/TeamSalesPerformance'), 'TeamSalesPerformance');
 
-export const TEAM_LEAD_NAVS = ['overview', 'my-leads', 'my-potential', 'my-onboarding', 'my-part-payments', 'customers', 'assigned-tasks', 'performance', 'field-visits', 'team-members', 'chat', 'raise-issue', 'work-reports', 'notifications', 'crocodial', 'crocodial-me', 'crocodial-leads', 'my-income', 'incentive-setup', 'telecaller-performance', 'quotations', 'demo-performance', 'motivation-board'] as const;
+export const TEAM_LEAD_NAVS = ['overview', 'my-leads', 'my-potential', 'my-onboarding', 'my-part-payments', 'customers', 'assigned-tasks', 'performance', 'field-visits', 'team-members', 'chat', 'raise-issue', 'work-reports', 'notifications', 'crocodial', 'crocodial-me', 'crocodial-leads', 'my-income', 'incentive-setup', 'telecaller-performance', 'quotations', 'demo-performance', 'motivation-board', 'sales-performance'] as const;
 export type TeamLeadNav = (typeof TEAM_LEAD_NAVS)[number];
 
 const MY_SECTION: Record<'my-leads' | 'my-potential' | 'my-onboarding' | 'my-part-payments', PipelineSection> = {
@@ -115,7 +116,7 @@ export const TeamLeadDashboard: React.FC<TeamLeadDashboardProps> = ({ userName }
           { id: 'assigned-tasks', label: 'Assign Task', icon: ClipboardList },
           { id: 'performance', label: 'Performance Management', icon: LineChart },
           // the team's Telecallers: weekly calls against target (docs/hr-dashboard-upgrade.md, Phase 3; the database limits it to this team)
-          ...(sales ? [{ id: 'telecaller-performance', label: 'Telecaller Performance', icon: Headphones }, { id: 'motivation-board', label: 'Motivation Leaderboard', icon: Trophy }] : []),
+          ...(sales ? [{ id: 'sales-performance', label: 'Sales Performance', icon: LineChart }, { id: 'telecaller-performance', label: 'Telecaller Performance', icon: Headphones }, { id: 'motivation-board', label: 'Motivation Leaderboard', icon: Trophy }] : []),
           { ...REPORTS_NAV, badge: reportsBadge },
           { id: 'field-visits', label: 'Field Visits', icon: Navigation }
         ]
@@ -151,7 +152,7 @@ export const TeamLeadDashboard: React.FC<TeamLeadDashboardProps> = ({ userName }
       user={{ name: userName || 'Team Lead', role: 'Team Lead' }}
       onSignOut={() => void logout()}
       flush={nav === 'chat'}
-      wide={nav === 'team-members' || nav.startsWith('my-')}
+      wide={nav === 'team-members' || nav === 'sales-performance' || nav.startsWith('my-')}
       topActions={
         <>
           <LeaveCenter />
@@ -175,6 +176,7 @@ export const TeamLeadDashboard: React.FC<TeamLeadDashboardProps> = ({ userName }
       {nav === 'customers' && <TeamCustomers />}
       {nav === 'telecaller-performance' && sales && <TelecallerPerformance title="Team Telecaller Performance" />}
       {nav === 'motivation-board' && sales && <SalesMotivationBoard />}
+      {nav === 'sales-performance' && sales && <TeamSalesPerformance />}
       {nav === 'assigned-tasks' && <TeamLeadTasksView />}
       {nav === 'performance' && <PerformanceHub mode="TEAM_LEAD" />}
       {nav === 'field-visits' && (

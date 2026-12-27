@@ -45,6 +45,7 @@ const SalesDailyTasks = lazyPage(() => import('./SalesDailyTasks'), 'SalesDailyT
 const SalesPerformance = lazyPage(() => import('./SalesPerformance'), 'SalesPerformance');
 const TopPerformersPage = lazyPage(() => import('../top-performers/TopPerformersPage'), 'TopPerformersPage');
 const SalesMotivationBoard = lazyPage(() => import('../sales-motivation/SalesMotivationBoard'), 'SalesMotivationBoard');
+const TeamSalesPerformance = lazyPage(() => import('../sales-performance/TeamSalesPerformance'), 'TeamSalesPerformance');
 const SalesIncomePage = lazyPage(() => import('./SalesIncomePage'), 'SalesIncomePage');
 const DemoSetupPage = lazyPage(() => import('../demo-pipeline/DemoSetupPage'), 'DemoSetupPage');
 const DemoPerformancePage = lazyPage(() => import('../demo-pipeline/DemoPerformancePage'), 'DemoPerformancePage');
@@ -224,6 +225,7 @@ export const SalesHeadDashboard: React.FC = () => {
       {page === 'employee-reviews' && <MyReviews showSummary={!!profile?.isOperationsHead} />}
       {page === 'telecaller-performance' && <TelecallerPerformance />}
       {page === 'motivation-board' && <SalesMotivationBoard />}
+      {page === 'sales-performance' && <TeamSalesPerformance />}
       {page === 'team' && <TeamMemberManagement departmentSlug={profile?.department?.slug || ''} subDept="sales" />}
       {page === 'chat' && <ChatRoute />}
       {page === 'raise-issue' && <IssuesRoute />}

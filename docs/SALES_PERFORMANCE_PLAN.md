@@ -1,6 +1,6 @@
 # Sales performance evaluation: plan
 
-Status: **approved by the owner on 24 Dec 2026.** Stages 1 to 5 are built ([SALES_PERFORMANCE.md](SALES_PERFORMANCE.md)); stages 6 and 7 are not.
+Status: **approved by the owner on 24 Dec 2026.** Stages 1 to 6 are built ([SALES_PERFORMANCE.md](SALES_PERFORMANCE.md)); stage 7 is not.
 Marks: **decision** (the owner chose it), **proposal** (approved with this plan), **verified** (read in the code or the latest migration).
 
 ## 1. What the owner decided (decision, 24 Dec 2026)

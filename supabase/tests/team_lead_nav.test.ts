@@ -28,4 +28,5 @@ check(!ws(variants[0]).some(w => w.id === 'crocodial'), 'no Crocodial when there
 check(JSON.stringify(ws(variants[3]).find(w => w.id === 'crocodial')?.tabs.map(t => t.page)) === JSON.stringify(['crocodial-me', 'crocodial-leads', 'crocodial']), 'connected and leading connected people: My calls, My leads, Team activity');
 check(!ws(variants[3]).some(w => w.id === 'lead-assignment'), 'no lead assignment: Team Leads do not assign leads');
 check(ws(variants[0]).find(w => w.id === 'team')?.tabs.some(t => t.page === 'team-members'), 'Team holds Members and access (with the hand-overs held by Sales Executives)');
+check(ws(variants[0]).find(w => w.id === 'team')?.tabs.some(t => t.page === 'sales-performance'), 'and the Sales performance of the team');
 console.log(`=== ${passed} SALES TEAM LEAD MENU CHECKS PASSED ===`);

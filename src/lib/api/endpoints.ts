@@ -11,9 +11,10 @@ import type { NotificationHealthDetail, NotificationHealthReport, NotificationTe
 import type {
   SalesDemoTargets,
   SalesPerformancePolicy,
-  SalesPerformanceHistory, SalesPerformanceKind, SalesPerformanceReport, SalesPerformanceSettings,
+  SalesPerformanceCorrectionPreview, SalesPerformanceHistory, SalesPerformanceKind, SalesPerformanceOverview, SalesPerformanceReport, SalesPerformanceSettings, SalesPerformanceShow,
+  SalesPerformanceSort, SalesPerformanceStoredReport, SalesPerformanceTargetsInForce,
   SalesPerformanceTarget,
-  SalesMotivationBoard,
+  SalesMotivationRole, SalesMotivationBoard,
   SalesMotivationDeliveries,
   SalesMotivationMe,
   SalesMotivationNotice,
@@ -1642,6 +1643,10 @@ export const salesMotivationAdminApi = {
   deliveries: (q: { from?: string; to?: string; status?: string; page?: number; pageSize?: number } = {}) => api.get<SalesMotivationDeliveries>('/sales-motivation/deliveries', { ...q })
 };
 
+export interface SalesPerformanceOverviewQuery {
+  kind: SalesPerformanceKind; day?: string; from?: string; to?: string; departmentId?: string; teamId?: string; role?: SalesMotivationRole;
+  show?: SalesPerformanceShow; sort?: SalesPerformanceSort; page?: number; pageSize?: number;
+}
 /** Sales performance evaluation: the Managing Director's settings. Every change answers with the settings as they are now. */
 export const salesPerformanceApi = {
   settings: (history = false) => api.get<SalesPerformanceSettings>('/sales-performance/settings', history ? { history: 'true' } : {}),
@@ -1651,5 +1656,14 @@ export const salesPerformanceApi = {
   /** one's own report; the period that holds `day` (today when left out), or from–to */
   mine: (q: { kind: SalesPerformanceKind; day?: string; from?: string; to?: string }) => api.get<SalesPerformanceReport>('/sales-performance/me', { ...q }),
   /** null: the database stores no reports yet */
-  myHistory: (q: { kind: Exclude<SalesPerformanceKind, 'CUSTOM'>; page?: number; pageSize?: number }) => api.get<SalesPerformanceHistory | null>('/sales-performance/me/history', { ...q })
+  myHistory: (q: { kind: Exclude<SalesPerformanceKind, 'CUSTOM'>; page?: number; pageSize?: number }) => api.get<SalesPerformanceHistory | null>('/sales-performance/me/history', { ...q }),
+  /** the managers' screen: whom one sees is decided by the database */
+  overview: (q: SalesPerformanceOverviewQuery) => api.get<SalesPerformanceOverview>('/sales-performance/overview', { ...q }),
+  targets: () => api.get<SalesPerformanceTargetsInForce>('/sales-performance/targets'),
+  person: (id: string, q: { kind: SalesPerformanceKind; day?: string; from?: string; to?: string }) => api.get<SalesPerformanceReport>(`/sales-performance/people/${id}`, { ...q }),
+  personHistory: (id: string, q: { kind: Exclude<SalesPerformanceKind, 'CUSTOM'>; page?: number; pageSize?: number }) => api.get<SalesPerformanceHistory>(`/sales-performance/people/${id}/history`, { ...q }),
+  report: (id: string) => api.get<SalesPerformanceStoredReport>(`/sales-performance/reports/${id}`),
+  /** what the report would become; nothing is written */
+  previewCorrection: (id: string) => api.post<SalesPerformanceCorrectionPreview>(`/sales-performance/reports/${id}/correct`, { preview: true }),
+  correct: (id: string, reason: string) => api.post<SalesPerformanceStoredReport>(`/sales-performance/reports/${id}/correct`, { reason })
 };

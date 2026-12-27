@@ -116,7 +116,7 @@ HR and the Managing Director everybody. Anybody else gets "not found", also for 
 
 ## Stage 3: the settings screen (no migration)
 
-Super Admin dashboard, Management, Automations, tab **Sales performance**. It uses the functions of stage 1, so migration `20270618000100` must have been run; before that the page says
+Super Admin dashboard, Management, Automations, tab **Sales performance settings** (called *Sales performance* until stage 6, which uses that name for the scores). It uses the functions of stage 1, so migration `20270618000100` must have been run; before that the page says
 that the settings are not set up yet, and nothing else changes.
 
 | Part | What the Managing Director does there |
@@ -228,3 +228,56 @@ with its target until today, the achievement in percent and the target of the wh
   is refused; a Team Lead and a Support member get no score; a colleague's stored report is not in one's history).
 * Cost: three reports and one history when the page opens (0.2 to 0.8 s each on a scratch database). There is no timer; *Refresh* reads them again.
 * **Known limit:** a Business Partner has little recorded activity in the CRM today, so their score will mostly read "Not enough data".
+
+## Stage 6: Sales performance for the managers (migration `20270630000100_sales_performance_managers.sql`)
+
+One screen for everybody who answers for Sales people. The database decides whose scores it holds; the same page shows a Team Lead one team and the Managing Director the company.
+
+| Who | Where | Whose scores |
+| --- | --- | --- |
+| Team Lead (Sales) | Team, **Sales performance** | their own team |
+| Department Head and CEO (Sales) | Team, **Sales performance** | the department; for a CEO every Sales department they manage |
+| Managing Director | Money and reports, **Sales performance** | everybody |
+| HR | Reports, **Sales Performance** | everybody |
+| Department HR | Reports, **Sales Performance** | their department |
+
+Employees keep *My performance* (stage 5). Accounts, Support and clients have no such page, and the database gives them nobody. The International and Reseller departments are not evaluated and have no page.
+
+### What it shows
+
+* **Period**: day, week, month or other dates (at most 93 days), earlier ones with the arrows. A period that is over shows its stored reports ("Final reports").
+* **People**: average score, how many are below a target, customers won and verified revenue; then each person with score, rating, activity and result, follow-ups done of those due and overdue, demos booked and
+  completed, customers, conversion rate, verified revenue, and what is below target in words. Filters by department, team, role and rating; six orders; 25 a page.
+* **Compare**: departments, teams and roles side by side, with how many of their people reach the target of each part. A name opens its people.
+* **Targets**: the targets, points and rating limits in force today, read only. The Managing Director changes them under Automations, Sales performance settings (stage 3).
+* **One person**: the whole report of stage 5 with its history, and for a stored report its versions. Only the Managing Director sees *Calculate again*: it shows what would change, asks for a reason, and stores a
+  new version (the rules of stage 4). There is no field for a score or a figure anywhere.
+
+**Decision: "below target"** means that a part of the score that applies has a target above 0 and the person has not reached it. In a running period it is the target until today. A part that does not apply is not below target.
+
+**Decision: a sale that two people share** counts for each of them, in each of their teams and roles, and once in the total (the owner's rule of stage 2). The lines of a comparison can therefore add up to more than the total; the page says so.
+
+### API and database
+
+| Route | Function |
+| --- | --- |
+| `GET /sales-performance/overview` | `sales_performance_overview(kind, day, from, to, department, team, role, sort, page, page size, show)` (new) |
+| `GET /sales-performance/targets` | `sales_performance_targets()` (new); refused for anybody without people to answer for |
+| `GET /sales-performance/people/:id`, `/people/:id/history` | `sales_performance_get`, `sales_performance_history` |
+| `GET /sales-performance/reports/:id` | `sales_performance_report_get` |
+| `POST /sales-performance/reports/:id/correct` | `sales_performance_report_correct`; the body is `{ "preview": true }` or `{ "reason": "..." }` and nothing else (422) |
+
+* Somebody outside one's scope and somebody who does not exist get the same answer: not found. A department or team outside the scope gives an empty list.
+* `sales_performance_overview` replaces `sales_performance_list` of stage 4, which no screen used. It has a new name so that running an older migration again cannot leave two functions that PostgREST cannot tell apart.
+* **Before the migration is run** the page says that the reports are not set up yet; everything else in the CRM works as before. It needs `20270619000100` and `20270629000100` first and stops with a message without them.
+* **Verified**: `sales_performance_managers_test.sql` (each role and its refusals; the overview gives the same people, scores and totals as the list it replaces), `api_integration.test.ts`, `team_performance.test.ts`,
+  `ui_team_sales_performance.test.mjs` (desktop and phone width, with a fake API), and the menu tests.
+
+### Performance (measured on a scratch database, not the live one)
+
+107 people, a running month: 2.1 to 2.9 s, the same as the list it replaces; a period that is over reads its stored reports and is faster. The page asks once for People and Compare together and has no timer.
+
+### Known limits
+
+* A running month of the whole company is calculated anew for every filter, order or page.
+* Not run: the live or the testing database.

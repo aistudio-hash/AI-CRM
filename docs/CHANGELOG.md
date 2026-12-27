@@ -17,6 +17,9 @@ Management, attendance, notifications and mobile-first UI upgrade (Tasks 01-08).
 changed, and nothing existing was removed. It is therefore a **minor** release.
 
 ### Added
+* **Sales performance evaluation, stage 6: the managers' screen** (docs/SALES_PERFORMANCE.md). Team Leads, Department Heads, CEOs, HR and the Managing Director see the scores of their own Sales people for a day,
+  week, month or chosen dates: who is below target, departments, teams and roles compared, the targets in force, and each person's report. The Managing Director can correct a stored report with a reason. The
+  settings tab under Automations is now called *Sales performance settings*. Migration `20270630000100_sales_performance_managers.sql` (after `20270629000100`).
 * **Sales performance evaluation, stage 5: My performance** (docs/SALES_PERFORMANCE.md). Telecallers, Business Associates, Sales Executives and Business Partners see their own score for the day, week, month
   or chosen dates: rating, activity and result, target against achievement, follow-ups, funnel, revenue, the period before and a chart of past periods. For Telecallers it is the first tab of My performance; their
   calls are the second. Routes `GET /sales-performance/me` and `/me/history`. No migration; the page needs `20270619000100`, its chart `20270629000100`.

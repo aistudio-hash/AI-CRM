@@ -22,6 +22,7 @@ import { DepartmentIncome } from '../reports/DepartmentIncome';
 import { IncentiveSetup } from '../income/IncentiveSetup';
 import { SalesMotivationSettings } from '../sales-motivation/SalesMotivationSettings';
 import { SalesPerformanceSettings } from '../sales-performance/SalesPerformanceSettings';
+import { TeamSalesPerformance } from '../sales-performance/TeamSalesPerformance';
 import { SalesMotivationBoard } from '../sales-motivation/SalesMotivationBoard';
 import { TopPerformersPage } from '../top-performers/TopPerformersPage';
 import { ghostBtn, primaryBtn } from '../tasks/head/headParts';
@@ -105,7 +106,7 @@ export const SuperAdminDashboard: React.FC = () => {
       searchExtra={searchTabEntries(menu)}
       user={{ name: user?.name || 'Managing Director', role: 'Managing Director' }}
       onSignOut={() => void logout()}
-      wide={page === 'overview' || page === 'security' || page === 'reports' || page === 'income' || page === 'incentives' || page === 'top-performers' || page === 'report-performance' || page === 'performance' || page === 'team' || page === 'notification-health' || page === 'email' || page === 'dashboard-explorer'}
+      wide={page === 'overview' || page === 'sales-performance' || page === 'security' || page === 'reports' || page === 'income' || page === 'incentives' || page === 'top-performers' || page === 'report-performance' || page === 'performance' || page === 'team' || page === 'notification-health' || page === 'email' || page === 'dashboard-explorer'}
       flush={page === 'chat'}
       topActions={
         <>
@@ -141,6 +142,7 @@ export const SuperAdminDashboard: React.FC = () => {
       {page === 'sales-automation' && <SalesAutomationIntegrations />}
       {page === 'sales-motivation' && <SalesMotivationSettings />}
       {page === 'sales-motivation-board' && <SalesMotivationBoard />}
+      {page === 'sales-performance' && <TeamSalesPerformance />}
       {page === 'sales-performance-settings' && <SalesPerformanceSettings />}
       {page === 'team' && <TeamMemberManagement initialTab={teamTab.tab} openRequest={teamTab.n} />}
       {page === 'income' && <DepartmentIncome />}

@@ -31,7 +31,8 @@ const LEFT_OUT: Record<NonNullable<SalesPerformanceCategory['reason']>, string> 
   NOTHING_DUE: 'No follow-up was due.'
 };
 /** Why a category has no points, or null when it counts. */
-export const leftOut = (c: SalesPerformanceCategory): string | null => (c.applicable ? null : c.reason ? LEFT_OUT[c.reason] : 'It does not apply.');
+export const leftOut = (c: SalesPerformanceCategory, own = true): string | null =>
+  (c.applicable ? null : !c.reason ? 'It does not apply.' : own ? LEFT_OUT[c.reason] : LEFT_OUT[c.reason].replace('before you joined', 'before this person joined'));
 
 const fmt = (iso: string, o: Intl.DateTimeFormatOptions) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-IN', { ...o, timeZone: 'UTC' });
 export const dayText = (iso: string) => fmt(iso, { day: 'numeric', month: 'short', year: 'numeric' });
