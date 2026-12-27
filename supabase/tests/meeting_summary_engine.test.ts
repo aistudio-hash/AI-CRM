@@ -215,4 +215,21 @@ const hi1 = run({ clientName: 'Rahul', businessName: 'Galezo Dhaba', associateNa
 holds(hi1.summary, ['WhatsApp automation', 'digital QR menu', 'budget of ₹20,000', 'quotation', "3 o'clock"], 'benchmark, Hindi');
 lacks(hi1.summary, ['25,000', '1,000', 'Monday'], 'benchmark, Hindi: what was misheard');
 check(flagged(hi1, 'UNCLEAR', 'पर चीज हजार'), 'an amount that was said and not understood is pointed out', hi1.flags);
+// ---- the first real call with the extension's own speech recognition (27 Dec 2026): the transcript as it was written, mistakes included
+const names = { clientName: 'Riddhi', associateName: 'QA Business Associate' };
+const real = run({ ...names, transcript: 'Participants: Tata CLiQ ki.\nParticipants: Thik hai.\nQA Business Associate: Namaste sir, main amvaas se bol rahi hoon.\nQA Business Associate: Aapke business ke requirement bataie.\nParticipants: Hamaara requirement 01 50 to 200 aur ka hai.\nQA Business Associate: Main aapko WhatsApp automation aur AI calling aapke business ke according de sakti hoon aapka budget bataie.\nParticipants: Hamaara budget hai.\nParticipants: 20000?\nQA Business Associate: Thik hai sir main aapko quotation bhejti hoon.' });
+holds(real.summary, ['budget of ₹20,000', 'AI Calling and WhatsApp automation', 'quotation'], 'real call');
+lacks(real.summary, ['150', 'including WhatsApp automation'], 'real call: nobody can tell what the 150 to 200 are');
+check(flagged(real, 'UNCLEAR', '150 to 200') && !flagged(real, 'UNCLEAR', '20,000 was said, but not what'), 'real call: the broken number is pointed out, the budget is understood', real.flags);
+check(real.corrections.some(c => c.from === 'amvaas' && c.to === 'Amuwa Corporation'), 'real call: "amvaas" is Amuwa', real.corrections);
+// a pause in the middle of a sentence, with nobody asking before it
+const parted = run({ ...names, transcript: 'QA Business Associate: Ji sir.\nRiddhi: Hamaara budget hai.\nRiddhi: 20000?' });
+holds(parted.summary, ['budget of ₹20,000'], 'a sentence parted by a pause');
+check(flagged(parted, 'UNCLEAR', 'two parts'), 'and the reader is told that it was put together', parted.flags);
+holds(run({ ...names, transcript: 'Riddhi: Hello.\nQA Business Associate: Iska price hai.\nQA Business Associate: 25000 rupees.' }).summary, ['quoted ₹25,000'], 'a price parted by a pause');
+for (const [t, what] of [['Riddhi: Hamaara budget hai.\nQA Business Associate: 20000?', 'said by the other person'], ['Riddhi: Hamaara budget 30000 hai.\nRiddhi: 20000?', 'after a budget that has its amount'], ['Riddhi: Hamaara budget hai.\nRiddhi: 20000 log aate hain.', 'a number that stands for something else']] as const)
+  lacks(run({ ...names, transcript: `QA Business Associate: Hello.\n${t}` }).summary, ['budget of ₹20,000'], `not joined: ${what}`);
+const daily = run({ ...names, transcript: 'QA Business Associate: Hello.\nRiddhi: Roz 01 50 to 200 enquiries aati hain.' });
+holds(daily.summary, ['150 to 200 enquiries per day'], 'a broken 150 with its noun'); check(flagged(daily, 'UNCLEAR', '150 to 200'), 'is to be checked', daily.flags);
+lacks(run({ ...names, transcript: 'QA Business Associate: Hello.\nRiddhi: Amvaas ko dukaan band rehti hai.' }).corrections.map(c => c.to).join(), ['Amuwa'], '"amvaas" elsewhere');
 console.log(`\n=== ALL MEETING SUMMARY ENGINE TESTS PASSED (${passed}) ===`);

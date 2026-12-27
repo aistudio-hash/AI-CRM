@@ -2,7 +2,7 @@ import { CaptionTracker } from '../../shared/meetAssistant/captions';
 import { captionLanguage } from '../../shared/meetAssistant/languages';
 import type { MeetAppointment } from '../../shared/contracts';
 import type { MeetEventKind } from '../../shared/meetAssistant/timeline';
-import { captionRegion, captionRows, captionsOn, chooseLanguage, inCall, leaveButton, meetCode, micMuted, otherNames, others, turnCaptionsOn } from './meetDom';
+import { captionRegion, captionRows, captionsOn, chooseLanguage, inCall, leaveButton, meetCode, micMuted, otherNames, others, turnCaptionsOn, voiceNames } from './meetDom';
 import { get, put, type Appointments, type Auth, type Command, type EngineSetup, type EngineState, type End, type Method, type Message, type Run, type Sent, type StoredEvent } from './shared';
 import { Panel } from './panel';
 
@@ -24,7 +24,7 @@ let tabId: number | null = null, me = '', controlled = '', controlledAt = 0, eng
 /** Tells the hidden page what it may listen to. It stops by itself when this page falls silent. */
 async function control(discard = false): Promise<boolean> {
   if (!run) return false;
-  const names = otherNames(document).filter(n => n.toLowerCase() !== me.toLowerCase());
+  const names = voiceNames(otherNames(document), [me, run.ownName], others(document));
   const r = await chrome.runtime.sendMessage({ to: 'offscreen', type: 'CONTROL', demoId: run.demoId, discard, control: { capture: run.capture, muted: micMuted(document), language: run.language, others: names } }).catch(() => undefined) as { attached?: boolean; engine?: EngineState | null } | undefined;
   engine = r?.engine ?? engine;
   return !!r?.attached;
@@ -60,7 +60,7 @@ async function joined(): Promise<void> {
   run = {
     demoId: demo!.demoId, code: code!, clientName: demo!.clientName, businessName: demo!.businessName, startsAt: demo!.startsAt, inCall: true, joinedAt: new Date().toISOString(), before: same ? old!.before + (old!.inCall && old!.joinedAt ? (old!.aliveAt - Date.parse(old!.joinedAt)) / 1000 : 0) : 0,
     aliveAt: Date.now(), capture: same ? old!.capture : 'NOT_STARTED', captionsOn: false, consentAt: same ? old!.consentAt : null, language: same && old!.language ? old!.language : demo!.language, note: null, clientHere: false, seq: same ? old!.seq : 0, captions: same ? old!.captions : 0,
-    method: same ? old!.method ?? 'CAPTIONS' : 'CAPTIONS', tabId
+    method: same ? old!.method ?? 'CAPTIONS' : 'CAPTIONS', tabId, ownName: same ? old!.ownName ?? null : null
   };
   if (sent) await put(`sent|${demo!.demoId}`, { ...sent, done: false, awayAt: null } satisfies Sent);
   left = false; peers = null; tracker = null; lostAt = 0; triedCaptions = 0;
@@ -178,6 +178,8 @@ async function tick(): Promise<void> {
   goneSince = 0;
   const n = others(document);
   if (n !== null && peers === null) { await event('PRESENCE_KNOWN'); peers = false; }
+  // alone in the meeting: the only name on the page is the person's own
+  if (n === 0 && peers === false && !run.clientHere) { const alone = otherNames(document); if (alone.length === 1 && alone[0] !== run.ownName) { run.ownName = alone[0]; await save(); } }
   if (n !== null && n > 0 && peers !== true) { peers = true; run.clientHere = true; await event('PEER_JOINED'); }
   if (n === 0 && peers === true) { peers = false; run.clientHere = false; await event('PEER_LEFT'); }
   const on = captionsOn(document);

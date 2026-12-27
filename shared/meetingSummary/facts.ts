@@ -1,4 +1,4 @@
-import { dayIn, entitiesIn, speaksOfMoney, type Entity } from './entities.js';
+import { dayIn, entitiesIn, isBareAmount, partedNumber, speaksOfMoney, type Entity } from './entities.js';
 import * as X from './lexicon.js';
 import { type Folded, folded, has, type Phrases } from './phrases.js';
 import { DEVANAGARI, fold, GUJARATI, romanise, spokenWords, UNSUPPORTED_SCRIPT } from './script.js';
@@ -33,10 +33,27 @@ export function statementsOf(u: Utterance, turn: number, seq: () => number): Sta
       if (last === undefined || own) parts.push(p); else parts[parts.length - 1] = `${last} ${p}`;
     }
     return parts;
-  }).map(text => {
-    const roman = romanise(text), f = folded(fold(roman));
-    return { text, roman, f, role: u.role, speaker: u.speaker, question: /\?\s*$/.test(text) || X.QUESTION_START.test(f.text) || has(f, X.QUESTION), seq: seq(), turn };
-  });
+  }).map(text => statement(text, u, seq(), turn));
+}
+function statement(text: string, u: Pick<Statement, 'role' | 'speaker'>, seq: number, turn: number): Statement {
+  const roman = romanise(text), f = folded(fold(roman));
+  return { text, roman, f, role: u.role, speaker: u.speaker, question: /\?\s*$/.test(text) || X.QUESTION_START.test(f.text) || has(f, X.QUESTION), seq, turn };
+}
+/**
+ * "Hamaara budget hai" ... "20000": speech recognition closes a sentence at a pause. An amount alone goes with the sentence before it when the same person said
+ * that sentence just before and it speaks of a budget or a price without an amount. `joined` are the ones put together: the reader is told.
+ */
+function joinAmounts(all: Statement[]): { statements: Statement[]; joined: Set<Statement> } {
+  const statements: Statement[] = [], joined = new Set<Statement>();
+  for (const st of all) {
+    const last = statements[statements.length - 1];
+    if (last && last.speaker !== null && last.speaker === st.speaker && st.turn - last.turn <= 1 && !last.question && count(last.text) <= 10 && (has(last.f, X.BUDGET) || has(last.f, X.PRICE_TALK)) && !has(last.f, X.NOT)
+      && !entitiesIn(last.roman, true).length && isBareAmount(st.roman)) {
+      const whole = statement(`${last.text.replace(/[\s.,।]+$/, '')} ${st.text}`, last, last.seq, st.turn);
+      statements[statements.length - 1] = whole; joined.add(whole);
+    } else statements.push(st);
+  }
+  return { statements, joined };
 }
 
 const p = (s: string): Phrases => s.split(',').flatMap(x => X.phrasesOf(x));
@@ -54,7 +71,7 @@ export interface Found { statements: Statement[]; facts: Fact[]; flags: SummaryF
 
 export function findFacts(utterances: Utterance[]): Found {
   let n = 0;
-  const statements = utterances.flatMap((u, i) => statementsOf(u, i, () => n++));
+  const { statements, joined } = joinAmounts(utterances.flatMap((u, i) => statementsOf(u, i, () => n++)));
   const facts: Fact[] = [], flags: SummaryFlag[] = [], corrections: SummaryCorrection[] = [];
   const correct = (c: SummaryCorrection) => { if (!corrections.some(x => x.from === c.from && x.to === c.to)) corrections.push(c); };
   const flag = (kind: SummaryFlag['kind'], message: string, quote?: string) => { if (!flags.some(x => x.message === message && x.quote === quote)) flags.push({ kind, message, quote }); };
@@ -67,6 +84,9 @@ export function findFacts(utterances: Utterance[]): Found {
   for (const st of statements) {
     if (UNSUPPORTED_SCRIPT.test(st.text)) { flag('LANGUAGE', 'This part is in a language the engine does not know. It is not in the summary.', st.text); continue; }
     if (has(st.f, X.TROUBLE)) flag('INCOMPLETE', 'The connection or the sound was poor here, so something may be missing.', st.text);
+    if (joined.has(st)) flag('UNCLEAR', 'This was said in two parts and was put together. Please check the amount.', st.text);
+    const parted = partedNumber(st.roman);
+    if (parted) flag('UNCLEAR', `This was read as ${parted}. Please check the numbers, and what they stand for.`, st.text);
     const before = facts.length;
     const names = namesIn(st.f, spokenWords(st.roman), correct);
     const role = st.role !== 'UNKNOWN' ? st.role : guess(st, names);
@@ -85,8 +105,8 @@ export function findFacts(utterances: Utterance[]): Found {
     const said = facts.slice(before);
     if (said.some(x => MONEY_FACTS.has(x.kind) && x.text.startsWith('₹') || /₹/.test(x.text))) { moneyAt = st.seq; if (asked?.money) asked = null; }
     if (said.some(x => x.kind === 'WANT')) wished = st.seq;
-    if (st.question) asked = { money: speaksOfMoney(st.f) || has(st.f, X.PRICE_ASK), budget: has(st.f, X.BUDGET), time: has(st.f, X.TIME_ASK), seq: st.seq, role };
-    if (facts.length === before && role === 'CLIENT') leftOver();
+    if (st.question || (has(st.f, X.TELL) && (speaksOfMoney(st.f) || has(st.f, X.BUDGET) || has(st.f, X.TIME_ASK)))) asked = { money: speaksOfMoney(st.f) || has(st.f, X.PRICE_ASK), budget: has(st.f, X.BUDGET), time: has(st.f, X.TIME_ASK), seq: st.seq, role };
+    if (facts.length === before && role === 'CLIENT' && !parted) leftOver();
 
     function client() {
       const problems = X.PROBLEMS.filter(x => has(st.f, x.words) && !(x.id === 'spreadsheet' && has(st.f, X.CONNECT)));

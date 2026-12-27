@@ -82,11 +82,27 @@ function readNumber(t: string[], i: number): Num | null {
   return b?.scaled && b.value < a.value && b.value > 0 && a.value % 1e5 === 0 && b.value < 1e5 ? { ...a, value: a.value + b.value, next: b.next } : a;
 }
 
+/** Speech recognition writes "dedh sau se do sau" as "01 50 to 200": the hundred and the fifty of one number, parted. Only where the number after it shows that they belong together. */
+const PARTED = /(?<![\d.,])0?1 (\d0) (to|se|te|thi) (\d{3})(?![\d.,]*\d)/g;
+const together = (s: string) => s.replace(PARTED, (m, half: string, to: string, end: string) => (100 + Number(half) < Number(end) ? `1${half} ${to} ${end}` : m));
+/** "150 to 200" when the statement holds such a number: read so, and always shown to the reader. */
+export function partedNumber(romanised: string): string | null {
+  const t = together(romanised);
+  return t === romanised ? null : /1\d0 (?:to|se|te|thi) \d{3}/.exec(t)![0].replace(/ \w+ /, ' to ');
+}
+const BESIDE_FIGURE = new Set(words('hai he ahe aahe che chhe sir madam ji only bas sirf tak about around lagbhag karib approx is to ka ke ki'));
+/** Nothing but an amount: "20000?", "pachees hazaar rupees". */
+export function isBareAmount(romanised: string): boolean {
+  const t = fold(romanised.replace(/(\d),(?=\d)/g, '$1').replace(/₹/g, ' ₹ ')).trim().split(' ').filter(Boolean);
+  const figure = (w: string) => /^\d+(?:\.\d+)?k?$/.test(w) || NUMBER_WORDS.has(w) || MULTIPLIERS.has(w) || HALVES.has(w) || PLUS_HALF.has(w) || MINUS_QUARTER.has(w) || PLUS_QUARTER.has(w);
+  return t.length > 0 && t.length <= 8 && t.every(w => figure(w) || CURRENCY.has(w) || BESIDE_FIGURE.has(w)) && entitiesIn(romanised, true).filter(e => e.type === 'MONEY').length === 1;
+}
+
 const near = (t: string[], from: number, to: number) => folded(` ${t.slice(Math.max(0, from), to).join(' ')} `);
 
 /** `moneyAsked`: the statement answers a question about money, so a bare amount in it is one. `moneyBefore`: money was just spoken of, so "20 hazaar" is one. */
 export function entitiesIn(romanised: string, moneyAsked = false, moneyBefore = false): Entity[] {
-  const text = fold(romanised.replace(/(\d),(?=\d)/g, '$1').replace(/₹/g, ' ₹ ').replace(/\/-/g, ' rs ').replace(/%/g, ' % ').replace(/(\d)\s*-\s*(?=\d)/g, '$1 to ').replace(/(\d)([a-z]+)/g, (m, d: string, u: string) => (u === 'k' ? m : /^(?:st|nd|rd|th)$/.test(u) ? `${d} ${u}` : `${d} ${u}`)));
+  const text = fold(together(romanised).replace(/(\d),(?=\d)/g, '$1').replace(/₹/g, ' ₹ ').replace(/\/-/g, ' rs ').replace(/%/g, ' % ').replace(/(\d)\s*-\s*(?=\d)/g, '$1 to ').replace(/(\d)([a-z]+)/g, (m, d: string, u: string) => (u === 'k' ? m : /^(?:st|nd|rd|th)$/.test(u) ? `${d} ${u}` : `${d} ${u}`)));
   const t = text.trim().split(' ').filter(Boolean);
   const f = folded(text);
   const money = moneyAsked || speaksOfMoney(f);

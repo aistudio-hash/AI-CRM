@@ -55,8 +55,10 @@ try {
   await set.locator('#model').selectOption(pick); await set.locator('#get').click();
   await set.getByText(/Ready for transcription|Download failed/).waitFor({ timeout: 240_000 }); console.log('  ', await set.locator('#engine').textContent()); check((await set.locator('#engine').textContent()).startsWith('Ready'), 'downloaded, and it passed its own test'); if (SHOTS) await set.screenshot({ path: `${SHOTS}/setup.png` });
   const had = downloads; await set.reload(); await set.getByText('Ready for transcription').waitFor(); await set.close();
-  const meet = await ctx.newPage(); await meet.goto(`https://meet.google.com/${CODE}`); await meet.evaluate(() => { M.join(); M.people(['You', 'Rahul']); });
-  await meet.getByText('click the Amuwa icon').waitFor(); check(true, 'the card says how to start');
+  const meet = await ctx.newPage(); await meet.goto(`https://meet.google.com/${CODE}`); await meet.evaluate(() => { M.join(); M.people(['shreya']); });
+  // the person's name in Meet is not the one in the CRM: it is learned while nobody else is there
+  await sleep(3500); await meet.evaluate(() => M.people(['shreya', 'Rahul']));
+  await meet.getByText('Amuwa icon at the top right').waitFor(); check(true, 'the card says how to start');
   const pop = await ctx.newPage(); await pop.setViewportSize({ width: 340, height: 640 }); await pop.goto(`chrome-extension://${id}/popup.html`); await pop.getByRole('checkbox').check();
   await meet.bringToFront(); await pop.getByRole('button', { name: 'Start Transcription' }).click();
   await pop.getByText(/● Transcribing|could not|again/).first().waitFor({ timeout: 60_000 }); const s = await pop.locator('body').innerText(); check(s.includes('● Transcribing'), 'started from the popup', s);

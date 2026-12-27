@@ -1,6 +1,6 @@
 # Speech recognition in the Amuwa Meeting Assistant (phase 2.1)
 
-The extension (1.1.0) listens to a demo itself: the microphone (Business Associate) and the Google Meet tab (client), as two channels, and turns speech into text on the employee's computer. Google
+The extension (since 1.1.0) listens to a demo itself: the microphone (Business Associate) and the Google Meet tab (client), as two channels, and turns speech into text on the employee's computer. Google
 Meet's captions are only a second choice. The rest is phase 2 (`MEETING_ASSISTANT.md`).
 
 **State: testing environment only.** The CRM switches it on where `CRM_ENVIRONMENT` is `staging`; the variable `MEET_SPEECH_ENGINE` = `off` / `on` overrides that. Migration `20270625000100_meeting_speech_engine.sql`,
@@ -8,11 +8,11 @@ after `20270624000100`. Before it is run everything of phase 2 works, without th
 
 ## 1. Update or install
 
-1. Extract `amuwa-meeting-assistant-test-1.1.0.zip`. **Update:** copy its files over the ones in the folder you use. **New:** keep the folder.
+1. Extract `amuwa-meeting-assistant-test-1.1.1.zip`. **Update:** copy its files over the ones in the folder you use. **New:** keep the folder.
 2. `chrome://extensions`: press the round arrow on the extension's card (update) or **Load unpacked** (new, Developer mode on). Chrome may ask you to accept the new permissions.
-3. Click the Amuwa icon, **Set up speech recognition**: allow the microphone, press **Download** (once, about 565 to 760 MB for the recommended engine) and wait for **Ready for transcription**.
+3. Click the Amuwa icon, **Set up speech recognition**: allow the microphone, press **Download** (once: 105 MB for the small engine, 565 to 760 MB for the large one) and wait for **Ready for transcription**.
 
-**Roll back:** load the folder of `amuwa-meeting-assistant-test-1.0.0.zip` instead. The CRM works with both.
+**Roll back:** load the folder of the 1.1.0 or 1.0.0 zip instead. The CRM works with all of them.
 
 ## 2. A demo
 
@@ -35,7 +35,8 @@ cannot start it.) The two bars must move: You, Client. **Leave call**: the last 
 | Without that | Hinglish, small (trial), 105 MB, or Whisper Small, 250 MB, for English | 4 processor cores, 4 GB memory |
 | Weaker | Google Meet's captions | |
 
-The set-up page checks this, and tests the engine with a known sentence. The figures of memory and speed on real laptops are **not measured yet** (§5).
+Built-in Intel graphics up to the 11th generation get the small engine (measured, §5). The set-up page tests each engine with a known sentence: more than 5 seconds is too slow for a live meeting, and that engine is then
+not recommended on this computer any more.
 
 ## 4. How it works
 
@@ -67,7 +68,13 @@ Speed there, on the processor alone: Turbo 2.5 seconds for each second of speech
 **In the real extension** (`supabase/tests/meeting_speech_browser.mjs`): live microphone and live tab, captions off, a tiny Whisper: 10 of 10 sentences, each under the right person, both amounts right, muting, finishing after "Leave call", no sound sent.
 The graphics path ran with an imitated chip and passed its own test.
 
-**Not tested:** a real Google Meet, real voices and accents, Marathi and Gujarati, a real graphics chip, headphones, memory and processor use on a laptop, the download from huggingface.co, the two trial engines.
+**First real call** (27 December 2026, version 1.1.0, "Hinglish, small (trial)", a Windows laptop with Intel gen-9 graphics and 4 cores, two real people, real Google Meet, 22 seconds of speech):
+
+* Speed of the engine's own test: Large V3 Turbo 23.1 seconds, Hinglish small 4.6.
+* Both people were heard and kept apart; nothing was lost for speed. Most words were right. Wrong: "Amuwa" as "amvaas", "150 to 200" as "01 50 to 200", and "Tata CLiQ ki", which nobody is known to have said.
+* Mistakes of ours, fixed in 1.1.1 and summary engine 1.3.0: a budget parted by a pause was left out; the person's own Meet name counted as a second client ("Participants"); a second Start button on the card began Google's captions instead; the large engine was recommended.
+
+**Not tested:** a full-length demo, a price, days and a follow-up date by real voices, Marathi and Gujarati, headphones, the large engine on a strong graphics chip, memory use, "Hinglish, large (trial)".
 
 ## 6. Run the browser test
 

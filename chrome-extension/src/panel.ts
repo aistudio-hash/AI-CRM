@@ -12,7 +12,7 @@ label.ok{display:flex;gap:8px;align-items:flex-start;margin:10px 0;cursor:pointe
 select{width:100%;height:34px;border:1px solid #cbd5e1;border-radius:8px;padding:0 8px;background:#fff;color:#0f172a;font-size:13px}
 button{height:34px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;font-weight:600;font-size:13px;padding:0 12px;cursor:pointer}button.main{background:#2563eb;border-color:#2563eb;color:#fff}button:disabled{opacity:.5;cursor:not-allowed}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.dot{width:10px;height:10px;border-radius:50%;background:#94a3b8;display:inline-block;flex:none}.dot.on{background:#dc2626;animation:b 1.6s infinite}.dot.bad{background:#f59e0b}@keyframes b{50%{opacity:.35}}@media (prefers-reduced-motion:reduce){.dot.on{animation:none}}
-.link{border:0;background:none;padding:0;height:auto;color:#475569;text-decoration:underline;font-weight:500;font-size:12px}`;
+.steps{background:#eff6ff;color:#1e3a8a;border-radius:8px;padding:8px 10px}.link{border:0;background:none;padding:0;height:auto;color:#475569;text-decoration:underline;font-weight:500;font-size:12px}`;
 type Child = Node | string | null | false;
 const el = <T extends HTMLElement = HTMLElement>(tag: string, props: Record<string, unknown> = {}, ...children: Child[]): T => { const e = Object.assign(document.createElement(tag), props); e.append(...children.filter((c): c is Node | string => !!c)); return e as unknown as T; };
 
@@ -24,6 +24,8 @@ export class Panel {
   /** the last word after a meeting stands a few seconds */
   closing = false;
   private agreed = false;
+  /** Google's captions were chosen although the speech engine is ready */
+  private captions = false;
   constructor(private readonly on: Actions) {}
   remove(): void { this.host?.remove(); this.host = null; this.drawn = ''; }
   /** Draws only when something changed, so that a button is never replaced under the pointer. */
@@ -51,15 +53,22 @@ export class Panel {
       this.draw(`s${r.capture}`, () => el('div', { className: 'card small', role: 'status' }, el('span', { className: `dot ${r.capture === 'CAPTURING' ? 'on' : ''}` }), r.capture === 'CAPTURING' ? 'Transcribing' : r.capture === 'PAUSED' ? 'Paused' : 'Amuwa', el('span', { id: 'time' }), el('button', { className: 'link', onclick: () => { this.open = true; this.drawn = ''; this.show(r, sent, speech); } }, 'Open')));
       return time();
     }
-    this.draw(`f${r.capture}|${r.method === 'SPEECH' ? r.captions : ''}|${r.note}|${r.language}|${sent?.state === 'FAILED'}|${speech}|${r.method}`, () => {
+    this.draw(`f${r.capture}|${r.method === 'SPEECH' ? r.captions : ''}|${r.note}|${r.language}|${sent?.state === 'FAILED'}|${speech}|${r.method}|${this.captions}`, () => {
       const lang = this.languages(r), card = el('div', { className: 'card', role: 'region', ariaLabel: 'Amuwa Meeting Assistant' });
       const hide = el('button', { className: 'link', onclick: () => { this.open = false; this.drawn = ''; this.show(r, sent, speech); } }, 'Make small');
       const note = r.note ? el('p', { className: 'warn', role: 'alert' }, r.note) : '';
       if (r.capture === 'NOT_STARTED' || r.capture === 'STOPPED') {
         const box = el<HTMLInputElement>('input', { type: 'checkbox', checked: this.agreed }), go = el<HTMLButtonElement>('button', { className: 'main', disabled: !this.agreed, onclick: () => { this.agreed = false; this.on.start(lang.value || null); } }, r.capture === 'STOPPED' ? 'Start again' : 'Start transcription');
+        if (speech && !this.captions) {
+          // one place to start from: a second Start button here was taken for the speech engine's own
+          card.append(el('h2', {}, who), el('p', { className: 'muted' }, r.capture === 'STOPPED' ? 'The transcription is stopped. ' : 'Nothing is being written down yet. ', el('span', { id: 'time' })),
+            el('p', { className: 'steps' }, el('b', {}, 'To start: '), 'click the ', el('b', {}, 'Amuwa icon at the top right of Chrome'), ', beside the address, and press Start Transcription there.'),
+            el('div', { className: 'row' }, hide, el('button', { className: 'link', onclick: () => { this.captions = true; this.drawn = ''; this.show(r, sent, speech); } }, 'Use Google Meet\'s captions instead (less exact)')));
+          return card;
+        }
         box.onchange = () => { this.agreed = box.checked; go.disabled = !box.checked; };
         card.append(el('h2', {}, who), el('p', { className: 'muted' }, r.capture === 'STOPPED' ? 'The transcription is stopped. ' : 'Nothing is being written down. ', el('span', { id: 'time' })), note,
-          ...(speech ? [el('p', {}, el('b', {}, 'To start: '), 'click the Amuwa icon at the top right of Chrome, confirm that everyone agrees, and press Start Transcription.'), el('p', { className: 'muted' }, 'Or use Google Meet\'s captions, which are less exact:')] : []),
+          ...(speech ? [el('p', { className: 'muted' }, 'With Google Meet\'s captions, which are less exact. ', el('button', { className: 'link', onclick: () => { this.captions = false; this.drawn = ''; this.show(r, sent, speech); } }, 'Use the speech engine instead'))] : []),
           el('label', { className: 'ok' }, box, el('span', {}, 'I told everyone in this meeting that it is transcribed for our CRM, and they agree.')), lang, el('div', { className: 'row' }, go, hide));
       } else {
         const on = r.capture === 'CAPTURING';

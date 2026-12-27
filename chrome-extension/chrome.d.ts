@@ -23,5 +23,6 @@ declare namespace chrome {
     const onMessage: { addListener(f: (m: any, from: { id?: string; tab?: { id?: number } }, reply: (r: unknown) => void) => boolean): void };
     const onConnect: { addListener(f: (p: Port) => void): void };
     const onStartup: { addListener(f: () => void): void };
+    const onInstalled: { addListener(f: () => void): void };
   }
 }

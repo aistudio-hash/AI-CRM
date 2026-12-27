@@ -21,6 +21,7 @@ export interface Run {
   demoId: string; code: string; clientName: string | null; businessName: string | null; startsAt: string; inCall: boolean; joinedAt: string | null; /** seconds in the meeting before the present stay */ before: number; aliveAt: number;
   capture: Capture; captionsOn: boolean; consentAt: string | null; language: string | null; note: string | null; clientHere: boolean; seq: number; captions: number;
   /** how the words are found: Google Meet's captions, or the speech engine of the extension */ method: Method; tabId: number | null;
+  /** the person's own name in Google Meet, seen while nobody else was there */ ownName?: string | null;
 }
 export interface Sent { sessionId: string | null; state: 'SAVED' | 'WAITING' | 'FAILED'; error: string | null; done: boolean; summaryStatus: string | null; at: number; awayAt: number | null; engineAt?: number }
 export interface StoredEvent { id: string; kind: MeetEventKind; at: string; data?: Record<string, string | number | boolean | null> }
@@ -31,7 +32,7 @@ export type Message = { type: 'REFRESH' | 'HELLO' | 'POKE' | 'RETRY' | 'PAIRED' 
 
 // ---- the speech engine (docs/MEETING_SPEECH.md)
 export type Method = 'CAPTIONS' | 'SPEECH';
-export interface EngineSetup { status: 'NONE' | 'DOWNLOADING' | 'PREPARING' | 'READY' | 'FAILED' | 'UNSUITABLE'; model: string | null; percent: number; error: string | null; testMs: number | null; mic: boolean; at: number }
+export interface EngineSetup { status: 'NONE' | 'DOWNLOADING' | 'PREPARING' | 'READY' | 'FAILED' | 'UNSUITABLE'; model: string | null; percent: number; error: string | null; testMs: number | null; mic: boolean; /** engines that were too slow on this computer */ slow?: string[]; at: number }
 export interface EngineGap { from: string; to: string; reason: 'TOO_SLOW' | 'ENGINE_FAILED' | 'AUDIO_LOST' }
 /** What is known of the transcription itself: kept as eng|<demo> and sent to the CRM. Never a word of what was said. */
 export interface EngineState {

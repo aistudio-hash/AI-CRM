@@ -11,7 +11,7 @@ const term = (name: string, product: boolean, sure: string, maybe?: string, cont
 
 const BUSINESS_TALK = 'message*, number, api, business, bulk, reply, customer*, grahak*, automat*, verif*, blue tick, chat*, bhej*, pathav*, mokl*';
 export const VOCABULARY: VocabularyTerm[] = [
-  term('Amuwa Corporation', false, 'amuwa corporation, amuwa, amua, amuva, amuwah, a muwa', 'amoha|amova|amuha, am you a|wa', 'company, corporation, service*, product*, we, from, team'),
+  term('Amuwa Corporation', false, 'amuwa corporation, amuwa, amua, amuva, amuwah, a muwa', 'amoha|amova|amuha|amvaas|amvas|amva|amywa|amiwa, am you a|wa', 'company, corporation, service*, product*, we, from, team, se bol*, se baat|bat, tarfe|taraf'),
   term('AIQR', true, 'aiqr, ai qr, a iqr, a i q r, ai q r, aikyuar', 'i qr|kyuar, eye qr, ai cure, aqr', 'code, scan*, standee*, counter, payment*, menu, table, review*'),
   term('AI CRM', true, 'ai crm, a i c r m, aicrm, ai c r m', 'i crm, ai see arm, eye crm, ai serum', 'lead*, follow, customer*, system, software, dashboard, manage*'),
   term('WhatsApp Business API', true, 'whatsapp business api, whatsapp api, whats app api, whats app business api, whatsapp a p i, whatsapp business, whats app business, whatsapp cha api, whatsapp ka api, whatsapp ni api, whatsapp nu api, whatsapp chi api, whatsapp ki api',

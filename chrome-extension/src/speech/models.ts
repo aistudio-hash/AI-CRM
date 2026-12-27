@@ -16,10 +16,15 @@ export const MODELS: SpeechModel[] = [
 export const model = (id: string | null | undefined) => MODELS.find(m => m.id === id) ?? null;
 
 export interface Computer { webgpu: boolean; f16: boolean; adapter: string | null; memory: number | null; cores: number; chrome: boolean }
-/** `null`: this computer is not enough for any of them. */
-export function recommend(c: Computer): SpeechModel | null {
+/** Longer than this for the engine's own test sentence: the text runs further and further behind a conversation. */
+export const TOO_SLOW_MS = 5000;
+/** Built-in Intel graphics up to the 11th generation. Measured on one of them (gen-9, 27 Dec 2026): the large engine took 23.1 seconds for the test sentence, the small one 4.6. */
+const WEAK = /^intel gen-?(?:[1-9]|1[01])(?!\d)/i;
+/** `null`: this computer is not enough for any of them. `slow`: engines that failed the test of speed here. */
+export function recommend(c: Computer, slow: string[] = []): SpeechModel | null {
   if (!c.chrome) return null;
-  if (c.webgpu && (c.memory === null || c.memory >= 8)) return model(c.f16 ? 'turbo-f16' : 'turbo');
+  const large = c.f16 ? 'turbo-f16' : 'turbo';
+  if (c.webgpu && !WEAK.test(c.adapter ?? '') && !slow.includes(large) && (c.memory === null || c.memory >= 8)) return model(large);
   return c.cores >= 4 && (c.memory === null || c.memory >= 4) ? model('swift') : null;
 }
 
