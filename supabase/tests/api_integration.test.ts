@@ -20519,6 +20519,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   const id = async (email: string) => (await db.query(`select id from public.profiles where email = $1`, [email])).rows[0].id as string;
   const ba = await id('api.dal.ba@example.com'), tc = await id('api.dal.tc@example.com');
   const svc = (await db.query(`select service_code from public.ba_product_skills where ba_id = $1 and active`, [ba])).rows[0].service_code as string;
+  // the only one who demos this product here: what is offered follows this person's hours
+  await db.query(`update public.ba_product_skills set active = false where service_code = $1 and ba_id <> $2`, [svc, ba]);
   const lead = async (n: number) => (await db.query(`insert into public.customers (name, company, phone, department_id, team_id, owner_id, lifecycle_stage, lead_status) values ('API SLT ' || $4::text, 'API SLT ' || $4::text, '+91982229900' || $4::text, $1, $2, $3, 'LEAD', 'NEW') returning id`, [wab.id, sales.id, tc, n])).rows[0].id as string;
   const [l1, l2, l3] = [await lead(1), await lead(2), await lead(3)];
   const sunday = (await db.query(`select d::date::text as d from generate_series(current_date + 2, current_date + 13, interval '1 day') d where extract(dow from d) = 0 and not exists (select 1 from public.office_holidays h where h.day = d::date) order by d limit 1`)).rows[0]?.d as string | undefined;
@@ -20548,7 +20550,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(!(await slots(l3, day)).slots.some(x => x.start === night.start), 'appointo slots API: the time is taken');
   q = await api('dalBa', 'POST', `/demo-pipeline/demos/${demo}/start`, {});
   q = await api('dalBa', 'POST', `/demo-pipeline/demos/${demo}/end`, { completed: true, authorisedPersonAttended: true });
-  check(q.status === 200 && q.json.data.status === 'COMPLETED' && q.json.data.startsAt === night.start.replace('Z', '+00:00') || new Date(q.json.data.startsAt).getTime() === new Date(night.start).getTime(), 'appointo slots API: held days early, the booked time is kept', q);
+  check(q.status === 200 && q.json.data.status === 'COMPLETED' && new Date(q.json.data.startsAt).getTime() === new Date(night.start).getTime(), 'appointo slots API: held days early, the booked time is kept', q);
   check((await slots(l3, day)).slots.some(x => x.start === night.start), 'appointo slots API: and offered again');
   q = await book(l3, night.start, 'freed');
   check(q.status === 201, 'appointo slots API: to another client', q);
@@ -20558,12 +20560,15 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(!q.json.data.items.some((x: any) => x.id === demo), 'appointo slots API: and not among the upcoming ones', q);
   q = await api('dalTc', 'PATCH', '/demo-pipeline/config', { defaultHours: { start: '00:00', end: '24:00', weekdays: [0] } });
   check(q.status === 403, 'appointo slots API: a Telecaller cannot change the company\'s default hours (403)', q);
-  q = await api('dalBa', 'POST', '/internal/demos/calendar', {});
-  check(q.status === 401 || q.status === 403, 'appointo slots API: the scheduled check needs its own secret', q);
-  const post = (path: string, headers: Record<string, string>) => realFetch(`${base}${path}`, { method: 'POST', headers });
+  const keep = Object.fromEntries(['AUTOMATION_DISPATCH_SECRET', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_TOKEN_KEY'].map(k => [k, process.env[k]]));
+  for (const k of Object.keys(keep)) delete process.env[k];
+  process.env.AUTOMATION_DISPATCH_SECRET = 'dispatch-secret-0123456789';
+  const post = (path: string, headers: Record<string, string>) => fetch(`${base}${path}`, { method: 'POST', headers });
+  check([401, 403].includes((await post('/internal/demos/calendar', { authorization: `Bearer ${tokens.get('dalBa')}` })).status), 'appointo slots API: the scheduled check needs its own secret, not a login');
   const run = await post('/internal/demos/calendar', { authorization: 'Bearer dispatch-secret-0123456789' });
   check(run.status === 200 && (await run.json() as any).data.skipped === 'NOT_CONFIGURED', 'appointo slots API: with it, and without Google, it changes nothing');
   for (const h of [{}, { 'x-goog-channel-id': crypto.randomUUID(), 'x-goog-channel-token': 'forged', 'x-goog-resource-state': 'exists' }] as Record<string, string>[]) check((await post('/integrations/google/calendar-changes', h)).status === 200, 'appointo slots API: a forged Google message is answered and ignored');
+  for (const [k, v] of Object.entries(keep)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
   for (const fn of ['demo_event_deleted', 'demo_reservations_reconcile', 'demo_calendar_due']) { const x = (await db.query(`select has_function_privilege('authenticated', p.oid, 'execute') as ok from pg_proc p where p.proname = $1`, [fn])).rows[0]; check(x.ok === false, `appointo slots API: ${fn} is for the server only`); }
 }
 
