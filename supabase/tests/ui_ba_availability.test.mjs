@@ -126,6 +126,10 @@ try {
     await page.getByText('Demo · Gupta Sweets').first().click();
     check((await page.evaluate(() => window.nav)).some(n => n.page === 'demos'), 'a booked demo opens the Demos page (moved or cancelled there)');
 
+    const y = async l => (await l.boundingBox()).y;
+    check(Math.abs(await y(page.getByRole('button', { name: /at 11:00 am$/ })) - await y(page.getByTitle(/^Demo · Gupta Sweets/))) < 3 && Math.abs(await y(page.getByText('11:00 am', { exact: true })) - await y(page.getByTitle(/^Demo · Gupta Sweets/))) < 12,
+      'an entry stands at its own hour, and the hour labels beside it');
+
     // add a 30-minute block: refused first (a demo is booked then), then saved
     await page.getByRole('button', { name: 'Add time', exact: true }).click();
     await page.locator('#avail-date').fill('2026-12-10');
@@ -142,19 +146,59 @@ try {
       'the block is sent as 11:00-11:30 in Asia/Kolkata', posts[1]?.body);
 
     // remove asks first (the CRM's own dialog, not the browser's)
-    await page.getByRole('button', { name: 'Remove this entry' }).first().click();
-    await page.getByRole('button', { name: 'Remove', exact: true }).click();
-    await page.getByText(/^Removed\./).waitFor();
-    check(calls.some(c => c.m === 'DELETE' && c.p === '/demo-pipeline/availability/blocks/b-1'), 'removing an entry asks, then deletes it');
+    await page.getByRole('button', { name: 'Release', exact: true }).first().click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Release', exact: true }).click();
+    await page.getByText(/^Released\./).waitFor();
+    check(calls.some(c => c.m === 'DELETE' && c.p === '/demo-pipeline/availability/blocks/b-1'), 'releasing a blocked time asks, then deletes it');
+
+    // several days away: one entry a day, the whole day
+    await page.getByRole('button', { name: 'Add time', exact: true }).click();
+    await page.locator('#avail-date').fill('2026-12-20');
+    await page.locator('#avail-last').fill('2026-12-22');
+    await page.locator('#avail-len').selectOption('day');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.getByText('Saved. That time is no longer offered for demos.').waitFor();
+    const away = calls.filter(c => c.p === '/demo-pipeline/availability/blocks' && c.m === 'POST').slice(-3).map(c => c.body);
+    check(away.map(b => b.startsAt).join() === '2026-12-19T18:30:00.000Z,2026-12-20T18:30:00.000Z,2026-12-21T18:30:00.000Z' && away[2].endsAt === '2026-12-22T18:30:00.000Z', 'three days away are three whole-day entries, a Sunday among them', away);
+    // additional hours, after midnight's end of the usual day
+    await page.getByRole('button', { name: 'Add time', exact: true }).click();
+    await page.locator('#avail-kind').selectOption('EXTRA');
+    await page.locator('#avail-date').fill('2026-12-13');
+    await page.locator('#avail-start').fill('20:00');
+    await page.locator('#avail-len').selectOption('custom');
+    await page.locator('#avail-end').fill('00:00');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.getByText('Extra hours saved.', { exact: false }).waitFor();
+    const extra = calls.filter(c => c.p === '/demo-pipeline/availability/blocks' && c.m === 'POST').pop().body;
+    check(extra.kind === 'EXTRA' && extra.startsAt === '2026-12-13T14:30:00.000Z' && extra.endsAt === '2026-12-13T18:30:00.000Z', 'extra hours on a Sunday evening, until midnight', extra);
 
     // working hours
     await page.getByRole('button', { name: 'Working hours' }).click();
     await page.getByRole('heading', { name: 'Weekly working hours' }).waitFor();
-    await page.getByRole('button', { name: 'Remove this Friday period' }).click();
+    const row = d => page.getByTestId(`day-${d}`);
+    check(!(await page.getByLabel('Sunday available').isChecked()) && await row(0).getByText('Not available').isVisible(), 'Sunday is off until they switch it on');
+    await page.getByLabel('Friday available').uncheck();
+    await page.getByLabel('Monday start', { exact: true }).fill('06:30');
+    await page.getByLabel('Monday end', { exact: true }).fill('12:00');
+    await row(1).getByRole('button', { name: 'Add Time Range' }).click();
+    await page.getByLabel('Monday start 2').fill('11:00');
+    await page.getByLabel('Monday end 2').fill('00:00');
+    await page.getByRole('button', { name: 'Save hours' }).click();
+    await page.getByText('Monday: two time ranges overlap.').waitFor();
+    check(!calls.some(c => c.p === '/demo-pipeline/availability/weekly'), 'overlapping ranges are not sent');
+    await page.getByLabel('Monday start 2').fill('17:00');
+    await row(1).getByRole('button', { name: 'Apply to Multiple Days' }).click();
+    await page.getByRole('group', { name: 'Apply Monday to other days' }).getByLabel('Sunday').check();
+    await page.getByRole('group', { name: 'Apply Monday to other days' }).getByLabel('Tuesday').check();
+    if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/hours.png` });
+    await page.getByRole('button', { name: 'Apply', exact: true }).click();
     await page.getByRole('button', { name: 'Save hours' }).click();
     await page.getByText('Working hours saved.').waitFor();
     const weekly = calls.find(c => c.p === '/demo-pipeline/availability/weekly');
-    check(weekly.m === 'PATCH' && weekly.body.hours.length === 4 && !weekly.body.hours.some(h => h.weekday === 5), 'the hours are sent without Friday', weekly.body);
+    const of = d => weekly.body.hours.filter(h => h.weekday === d).map(h => `${h.start}-${h.end}`).join();
+    check(weekly.m === 'PATCH' && !of(5) && of(3) === '10:00-18:00', 'the hours are sent without Friday, Wednesday as it was', weekly.body);
+    check([1, 2, 0].every(d => of(d) === '06:30-12:00,17:00-24:00'), 'two ranges a day, before 10 and until midnight, applied to Tuesday and Sunday', weekly.body);
+    if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/availability.png` });
     check(errors.length === 0, 'no page errors on My availability', errors);
     await ctx.close();
   }

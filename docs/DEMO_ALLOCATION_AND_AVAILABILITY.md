@@ -49,13 +49,13 @@ fewest demos this week…") and every candidate with the facts above, taken just
 reason to the Business Associate, the booker, the lead's Telecaller and the person who added the field lead; only the Business
 Associate's managers and the MD see the other candidates.
 
-When nobody is free, the dialog shows no slot and the reason (`public.demo_slots`); the next free times are simply the slots offered for a
-later date range.
+When nobody is free on the days asked for, the dialog shows the reason (`public.demo_slots`) and the next free times.
 
 ## My availability (Business Associate › Me › My availability)
 
-* **Weekly working hours**: `public.meeting_availability` (the same hours the Meetings module uses; Mon–Sat 10:00–18:00 when none are set).
-* **Date-specific hours** (`AVAILABLE`, one date): replace the weekly hours of that date.
+* **Weekly working hours**: `public.meeting_availability` (the same hours the Meetings module uses; the company's default when none are set,
+  `docs/APPOINTO_SLOTS.md`). Several ranges a day, any day, any time.
+* **Date-specific hours** (`AVAILABLE`, one date): replace the weekly hours of that date. **Extra hours** (`EXTRA`, one date): added to them.
 * **Blocked time, breaks, meetings** (`BLOCKED`, `BREAK`, `MEETING`): one date, or every week (optionally between two dates).
 * Stored in `public.ba_availability_blocks` (RLS on, no table grants; read and written only through the functions below).
 * Day, week and month views; colours for available, booked demo, blocked, break, meeting, leave and holiday. Blocks are 15, 30, 45 or 60

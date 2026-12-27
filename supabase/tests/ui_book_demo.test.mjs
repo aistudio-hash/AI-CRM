@@ -32,6 +32,7 @@ const base = `http://127.0.0.1:${srv.address().port}`;
 
 // ---- the fake API
 const calls = [];
+let wide = false; // a whole day of times, from the morning to the night (20270627000100)
 let taken = true; // the first booking attempt finds the time just taken
 const slot = (h, interp) => ({ start: `2026-12-02T${h}:00:00.000Z`, end: `2026-12-02T${h}:45:00.000Z`, localStart: `2026-12-02T${h}:00`, localLabel: `Wed 02 Dec, ${h}:00`, needsInterpreter: interp });
 const demo = { id: 'd-1', contactId: 'c-1', title: 'Demo', startsAt: '2026-12-02T06:00:00Z', endsAt: '2026-12-02T06:45:00Z', status: 'SCHEDULED', serviceCode: 'STARTER', service: 'Starter package',
@@ -45,6 +46,9 @@ async function api(route) {
   const ok = (data, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ success: true, data }) });
   if (p === '/demo-pipeline/leads/lead-1') return ok({ lead: { id: 'lead-1', name: 'Gupta', company: 'Gupta Sweets', phone: '+971 50 123 4567', language: null, country: null, timezone: null },
     services: ['STARTER'], products: [{ serviceCode: 'STARTER', name: 'Starter package', durationMinutes: 45, bufferMinutes: 15, configured: true }], existingBa: null, upcoming: [] });
+  if (p === '/demo-pipeline/leads/lead-1/slots' && wide) return ok(u.searchParams.get('to')
+    ? { slots: [], durationMinutes: 45, clientTimezone: 'Asia/Dubai', reason: 'No Business Associate is free in this period.', alternatives: [slot('21', false)] }
+    : { slots: Array.from({ length: 18 }, (_, i) => slot(String(i + 6).padStart(2, '0'), false)), durationMinutes: 45, clientTimezone: 'Asia/Dubai', reason: null });
   if (p === '/demo-pipeline/leads/lead-1/slots') return ok({ slots: taken ? [slot('06', true), slot('07', true)] : [slot('08', true)], durationMinutes: 45, clientTimezone: u.searchParams.get('clientTimezone'), reason: null });
   if (p === '/demo-pipeline/leads/lead-1/book') {
     await new Promise(r => setTimeout(r, 150));
@@ -154,6 +158,28 @@ try {
   const sent = calls.filter(c => c.p.endsWith('/book')).slice(before);
   check(sent.length === 1 && sent[0].body.note === 'Customer requirements: Online ordering for two outlets\nTelecaller remarks: Call after 4 pm, owner decides\nAdditional notes: Prefers Hindi',
     'Send to Business Associate books once, with the requirements, remarks and notes', sent.map(c => c.body));
+  // a whole day of times: narrowed to a part of the day; nobody free on the days asked for: the next free times; the booker never picks the Business Associate
+  wide = true;
+  await page.reload();
+  await page.evaluate(() => window.mount('book'));
+  await page.getByRole('button', { name: 'Book a demo for Gupta Sweets' }).click();
+  await page.waitForFunction(() => document.querySelector('#bd-svc')?.value === 'STARTER');
+  check(await page.locator('#bd-ba').count() === 0 && !calls.some(c => c.p.endsWith('/business-associates')), 'there is no Business Associate to choose');
+  await page.getByRole('button', { name: 'Find free times' }).click();
+  await page.getByText('Wed 02 Dec, 06:00').waitFor();
+  check(await page.getByTestId('demo-slots').locator('label').count() === 18 && await page.getByText('Wed 02 Dec, 23:00').count() === 1, 'early and late times are offered, not only 10 to 6');
+  await page.getByRole('group', { name: 'Part of the day' }).getByRole('button', { name: 'Evening', exact: true }).click();
+  check((await page.getByTestId('demo-slots').innerText()).match(/\d\d:00/g).join() === '17:00,18:00,19:00,20:00', 'and narrowed to the evening', await page.getByTestId('demo-slots').innerText());
+  check(await noSideways(page), 'the long list does not scroll sideways at 390 px');
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/slots.png` });
+  await page.locator('#bd-to').fill('2030-01-01');
+  await page.getByRole('button', { name: 'Find free times' }).click();
+  await page.getByText('No Business Associate is free in this period.').waitFor();
+  await page.getByText('Wed 02 Dec, 21:00').click();
+  await page.getByRole('button', { name: 'Book demo', exact: true }).click();
+  await page.getByTestId('demo-booked').waitFor();
+  const alt = calls.filter(c => c.p.endsWith('/book')).pop().body;
+  check(alt.startsAt === '2026-12-02T21:00:00.000Z' && !('baId' in alt), 'one of the next free times is booked, without a Business Associate in the request', alt);
   // the full table at desktop width
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.reload();

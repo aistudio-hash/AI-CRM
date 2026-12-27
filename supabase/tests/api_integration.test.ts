@@ -20510,6 +20510,61 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(q.status === 200 && (await ext(key, 'GET', '/appointments')).status === 403, 'meeting assistant API: after Disconnect the key is worthless (403)', q);
 }
 
+// ---- Appointo slots (20270627000100): Sunday, early and late times through the booking screen's API, a demo held early gives its time back, the
+// lists follow the day it took place, and the calendar endpoints. Uses the people of "demo allocation and availability".
+{
+  console.log('--- appointo slots');
+  const id = async (email: string) => (await db.query(`select id from public.profiles where email = $1`, [email])).rows[0].id as string;
+  const ba = await id('api.dal.ba@example.com'), tc = await id('api.dal.tc@example.com');
+  const svc = (await db.query(`select service_code from public.ba_product_skills where ba_id = $1 and active`, [ba])).rows[0].service_code as string;
+  const lead = async (n: number) => (await db.query(`insert into public.customers (name, company, phone, department_id, team_id, owner_id, lifecycle_stage, lead_status) values ('API SLT ' || $4::text, 'API SLT ' || $4::text, '+91982229900' || $4::text, $1, $2, $3, 'LEAD', 'NEW') returning id`, [wab.id, sales.id, tc, n])).rows[0].id as string;
+  const [l1, l2, l3] = [await lead(1), await lead(2), await lead(3)];
+  const sunday = (await db.query(`select d::date::text as d from generate_series(current_date + 2, current_date + 13, interval '1 day') d where extract(dow from d) = 0 and not exists (select 1 from public.office_holidays h where h.day = d::date) order by d limit 1`)).rows[0]?.d as string | undefined;
+  const day = (await db.query(`select d::date::text as d from generate_series(current_date + 3, current_date + 10, interval '1 day') d where extract(dow from d) between 1 and 5 and not exists (select 1 from public.office_holidays h where h.day = d::date) order by d limit 1`)).rows[0].d as string;
+  const slots = async (l: string, on: string) => (await api('dalTc', 'GET', `/demo-pipeline/leads/${l}/slots?serviceCode=${svc}&clientTimezone=Asia/Kolkata&from=${on}&to=${on}`)).json.data as { slots: any[]; reason: string | null; alternatives?: any[] };
+  const book = (l: string, start: string, key: string, more = {}) => api('dalTc', 'POST', `/demo-pipeline/leads/${l}/book`, { serviceCode: svc, clientTimezone: 'Asia/Kolkata', startsAt: start, idempotencyKey: `api-slt-${key}`, ...more });
+  let q = await api('dalBa', 'PATCH', '/demo-pipeline/availability/weekly', { hours: [] });
+  check(q.status === 422, 'appointo slots API: a week without any hours is refused (422)', q);
+  q = await api('dalBa', 'PATCH', '/demo-pipeline/availability/weekly', { hours: [1, 2, 3, 4, 5, 6].flatMap(weekday => [{ weekday, start: '06:30', end: '13:00' }, { weekday, start: '14:00', end: '24:00' }]) });
+  check(q.status === 200 && q.json.data.weekly.length === 12 && q.json.data.defaults.start === '08:00', 'appointo slots API: two ranges a day, early and until midnight', q);
+  if (sunday) {
+    const none = await slots(l1, sunday);
+    check(none.slots.length === 0 && !!none.reason && (none.alternatives?.length ?? 0) > 0, 'appointo slots API: nobody opened Sunday: no time, the reason and the next free times', none);
+    q = await api('dalBa', 'POST', '/demo-pipeline/availability/blocks', { recurring: false, kind: 'EXTRA', startsAt: `${sunday}T11:00:00+05:30`, endsAt: `${sunday}T18:00:00+05:30` });
+    check(q.status === 201 || q.status === 200, 'appointo slots API: extra hours on a Sunday', q);
+    const open = await slots(l1, sunday);
+    check(open.slots.length > 10 && open.slots[0].localStart === `${sunday}T11:00`, 'appointo slots API: offered to the Telecaller at once', open.slots[0]);
+    q = await book(l1, open.slots[0].start, 'sunday');
+    check(q.status === 201 && q.json.data.businessAssociate.id === ba, 'appointo slots API: a Sunday demo is booked', q);
+  }
+  const all = (await slots(l2, day)).slots;
+  check(all[0].localStart === `${day}T06:30` && all.some(x => x.localStart === `${day}T21:00`) && !all.some(x => x.localStart === `${day}T13:15`), 'appointo slots API: from half past six to the night, not in the break between two ranges', all.map(x => x.localStart.slice(11)));
+  const night = all.find(x => x.localStart === `${day}T21:00`);
+  q = await book(l2, night.start, 'night', { baId: tc });
+  check(q.status === 201 && q.json.data.businessAssociate.id === ba, 'appointo slots API: a Business Associate sent with the booking is not used, the CRM allocates', q);
+  const demo = q.json.data.id as string;
+  check(!(await slots(l3, day)).slots.some(x => x.start === night.start), 'appointo slots API: the time is taken');
+  q = await api('dalBa', 'POST', `/demo-pipeline/demos/${demo}/start`, {});
+  q = await api('dalBa', 'POST', `/demo-pipeline/demos/${demo}/end`, { completed: true, authorisedPersonAttended: true });
+  check(q.status === 200 && q.json.data.status === 'COMPLETED' && q.json.data.startsAt === night.start.replace('Z', '+00:00') || new Date(q.json.data.startsAt).getTime() === new Date(night.start).getTime(), 'appointo slots API: held days early, the booked time is kept', q);
+  check((await slots(l3, day)).slots.some(x => x.start === night.start), 'appointo slots API: and offered again');
+  q = await book(l3, night.start, 'freed');
+  check(q.status === 201, 'appointo slots API: to another client', q);
+  q = await api('dalBa', 'GET', '/demo-pipeline/board?filter=TODAY');
+  check(q.json.data.items.filter((x: any) => x.id === demo && x.heldAt).length === 1, 'appointo slots API: the demo is on today\'s list, once', q);
+  q = await api('dalBa', 'GET', '/demo-pipeline/board?filter=UPCOMING');
+  check(!q.json.data.items.some((x: any) => x.id === demo), 'appointo slots API: and not among the upcoming ones', q);
+  q = await api('dalTc', 'PATCH', '/demo-pipeline/config', { defaultHours: { start: '00:00', end: '24:00', weekdays: [0] } });
+  check(q.status === 403, 'appointo slots API: a Telecaller cannot change the company\'s default hours (403)', q);
+  q = await api('dalBa', 'POST', '/internal/demos/calendar', {});
+  check(q.status === 401 || q.status === 403, 'appointo slots API: the scheduled check needs its own secret', q);
+  const post = (path: string, headers: Record<string, string>) => realFetch(`${base}${path}`, { method: 'POST', headers });
+  const run = await post('/internal/demos/calendar', { authorization: 'Bearer dispatch-secret-0123456789' });
+  check(run.status === 200 && (await run.json() as any).data.skipped === 'NOT_CONFIGURED', 'appointo slots API: with it, and without Google, it changes nothing');
+  for (const h of [{}, { 'x-goog-channel-id': crypto.randomUUID(), 'x-goog-channel-token': 'forged', 'x-goog-resource-state': 'exists' }] as Record<string, string>[]) check((await post('/integrations/google/calendar-changes', h)).status === 200, 'appointo slots API: a forged Google message is answered and ignored');
+  for (const fn of ['demo_event_deleted', 'demo_reservations_reconcile', 'demo_calendar_due']) { const x = (await db.query(`select has_function_privilege('authenticated', p.oid, 'execute') as ok from pg_proc p where p.proname = $1`, [fn])).rows[0]; check(x.ok === false, `appointo slots API: ${fn} is for the server only`); }
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

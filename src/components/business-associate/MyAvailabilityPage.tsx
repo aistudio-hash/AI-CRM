@@ -227,7 +227,7 @@ const TimeGrid: React.FC<{ a: BaAvailability; days: string[]; editable: boolean;
       <div className="flex min-w-[640px]" style={{ minWidth: days.length > 1 ? 760 : undefined }}>
         <div className="w-14 shrink-0">
           <div className="h-10 sticky top-0 z-20 bg-white" />
-          {hours.map(h => <div key={h} style={{ height: 60 * PX_PER_MIN }} className="text-[10px] text-slate-400 text-right pr-2 -mt-1.5">{time12(h)}</div>)}
+          {hours.map(h => <div key={h} style={{ height: 60 * PX_PER_MIN }} className="text-[10px] text-slate-400 text-right pr-2"><span className="relative -top-1.5">{h > GRID_FROM ? time12(h) : ''}</span></div>)}
         </div>
         {days.map(day => {
           const { segs, offDay } = daySegments(a, day);

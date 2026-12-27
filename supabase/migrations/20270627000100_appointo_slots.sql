@@ -699,8 +699,8 @@ exception when others then
   -- the demo itself must never fail because of the calendar
   raise warning 'meeting mirror of demo % failed: %', new.id, sqlerrm;
 end $function$;
-/* A meeting with the client whose record is closed (the Business Associate left, or did not come back) before the demo's booked time: the demo is
-   completed as of that meeting. Only when the client was seen in the meeting; a demo held at its booked time is ended by the Business Associate as
+/* A meeting with the client whose record is closed (the Business Associate left, or did not come back) at least half an hour before the demo's
+   booked time: the demo is completed as of that meeting. (Closer to it, both may only have been early: End Demo decides, as always.) Only when the client was seen in the meeting; a demo held at its booked time is ended by the Business Associate as
    before. Returns what it did: 'COMPLETED', 'EXTENDED' (they came back to the same meeting) or null. */
 create or replace function private.demo_complete_early(p_session uuid)
 returns text language plpgsql security definer set search_path = '' as $$
@@ -711,7 +711,7 @@ begin
   select * into s from public.meet_sessions where id = p_session;
   if s.id is null or s.finalised_at is null or s.meeting_status <> 'COMPLETED' or s.joined_at is null or s.client_joined_at is null or s.ended_at is null then return null; end if;
   select * into d from public.ba_demos where id = s.demo_id for update;
-  if d.id is null or d.assigned_to is distinct from s.ba_id or d.starts_at is distinct from s.scheduled_start or s.ended_at >= d.starts_at then return null; end if;
+  if d.id is null or d.assigned_to is distinct from s.ba_id or d.starts_at is distinct from s.scheduled_start or s.ended_at > d.starts_at - interval '30 minutes' then return null; end if;
   if d.status = 'COMPLETED' then
     if s.ended_at > d.ended_at and exists (select 1 from public.ba_demo_events e where e.demo_id = d.id and e.kind = 'COMPLETED' and e.data ->> 'by' = 'MEETING_RECORD') then
       update public.ba_demos set ended_at = s.ended_at, updated_at = now() where id = d.id;
@@ -972,7 +972,7 @@ begin
       select d.*, m.id as m_id, m.status as m_status, m.starts_at as m_start, m.google_event_id as m_event, m.google_sync_status as m_sync,
              coalesce(l.company, l.name) as who, p.full_name as ba,
              (select s.id from public.meet_sessions s where s.demo_id = d.id and s.ba_id = d.assigned_to and s.scheduled_start = d.starts_at and s.finalised_at is not null
-                 and s.meeting_status = 'COMPLETED' and s.client_joined_at is not null and s.joined_at is not null and s.ended_at < d.starts_at) as s_id
+                 and s.meeting_status = 'COMPLETED' and s.client_joined_at is not null and s.joined_at is not null and s.ended_at <= d.starts_at - interval '30 minutes') as s_id
         from public.ba_demos d join public.ba_contacts c on c.id = d.contact_id join public.customers l on l.id = c.lead_id join public.profiles p on p.id = d.assigned_to
         left join public.meetings m on m.source_type = 'ba_demo' and m.source_id = d.id
        where v_q is null or l.name ilike '%' || v_q || '%' or l.company ilike '%' || v_q || '%')

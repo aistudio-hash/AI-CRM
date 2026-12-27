@@ -25,7 +25,7 @@ A BA is a candidate when they are active, the product is among their skills, and
 
 All of these must hold:
 
-- the time is within their working hours, in their own time zone. These are the Meetings working hours; with none set, Mon–Sat 10:00–18:00 applies;
+- the time is within their working hours, in their own time zone. These are the Meetings working hours; with none set, the company's default applies (`APPOINTO_SLOTS.md`);
 - they are not on approved leave, and the day is not an office holiday;
 - they have no other demo or meeting then. The product's buffer and the BA's gap are counted around it;
 - they are not busy in their Google Calendar (the server reads this);
