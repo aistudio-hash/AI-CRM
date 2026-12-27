@@ -136,7 +136,9 @@ async function work(demoId: string): Promise<void> {
       // the last sentences are still being recognised: the end waits for them, not for ever
       if (end && w.engine && !(await get<number>(`drained|${demoId}`)) && Date.now() - end.at < 15 * 60_000 && await listening(demoId)) { await note(demoId, { state: 'WAITING', error: null }); return; }
       if (!end) { await note(demoId, { state: 'SAVED', error: null }); return; }
-      if ((await pending(demoId)).captions.length) continue;
+      // what came while the calls above were under way: the last sentences, and the engine's last report ("done"), which nothing would send after the end
+      const late = await pending(demoId);
+      if (late.captions.length || (late.engine && late.engine.at !== late.sent?.engineAt)) continue;
       const f = await call<MeetFinishResult>(`/sessions/${sessionId}/finish`, { final: end.final, reason: end.reason });
       if ((await get<End>(`end|${demoId}`))?.at === end.at) await chrome.storage.local.remove(`end|${demoId}`);
       await note(demoId, { state: 'SAVED', error: null, done: end.final, summaryStatus: f.summaryStatus ?? null });

@@ -17,7 +17,7 @@ if (!chromium) { console.log('SKIPPED - Playwright is not installed, the Meeting
 const work = mkdtempSync(path.join(os.tmpdir(), 'ama-')), sleep = ms => new Promise(r => setTimeout(r, ms));
 const D = { one: '11111111-1111-4111-8111-111111111111', two: '22222222-2222-4222-8222-222222222222' }, KEYS = { [`crmma_${'a'.repeat(43)}`]: 'one', [`crmma_${'b'.repeat(43)}`]: 'two' };
 const CODE = { one: 'aaa-bbbb-one', two: 'aaa-bbbb-two' }, soon = m => new Date(Date.now() + m * 60_000).toISOString(), STARTS = soon(5), ENDS = soon(35), sessions = new Map(), calls = [], heard = [], ranges = [];
-const packs = new Map(); let catalogue = [], down = false, speech = true, breakAt = -1, engineFails = 0, n = 0;
+const packs = new Map(); let catalogue = [], down = false, speech = true, breakAt = -1, engineFails = 0, engineTakes = 0, heardTakes = 0, nothing = false, asked = 0, n = 0;
 /** Never two alike: two people saying the same words at the same moment are an echo. */
 const sentence = l => { n++; const w = i => 'ka ri mo tu ne lo sa vi du pe'.split(' ')[Math.floor(n * 7.3 + i * 3 + i * n) % 10]; return `${l} ${w(1)}${w(2)}${n} ${w(3)}${w(4)}${n} ${w(5)}${w(6)}${n}`; };
 const fresh = () => ({ caps: new Map(), events: new Map(), finishes: [], opens: 0, engine: null }), of = w => sessions.get(D[w]) ?? fresh();
@@ -26,7 +26,7 @@ const srv = createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x'); let raw = ''; for await (const c of req) raw += c;
   if (req.method === 'OPTIONS') { res.writeHead(204, cors); return res.end(); }
   // the engine's stand-in asks what it heard
-  if (u.pathname === '/heard') { const b = JSON.parse(raw), a = engineFails > 0 ? (engineFails--, { error: 'made to fail' }) : { text: sentence(b.language) }; heard.push({ ...b, ...a }); res.writeHead(200, { ...cors, 'content-type': 'application/json' }); return res.end(JSON.stringify(a)); }
+  if (u.pathname === '/heard') { const b = JSON.parse(raw), a = engineFails > 0 ? (engineFails--, { error: 'made to fail' }) : { text: nothing ? '' : sentence(b.language) }; if (!nothing) heard.push({ ...b, ...a }); asked++; if (heardTakes) await sleep(heardTakes); res.writeHead(200, { ...cors, 'content-type': 'application/json' }); return res.end(JSON.stringify(a)); }
   // the download site
   if (u.pathname.includes('/resolve/main/')) {
     const file = packs.get(u.pathname), [, from, to] = /bytes=(\d+)-(\d+)/.exec(req.headers.range ?? '') ?? [];
@@ -45,7 +45,7 @@ const srv = createServer(async (req, res) => {
   if (p === '/sessions') { if (b.demoId !== D[who]) return send('This demo is not booked with you any more.', 404); const s = sessions.get(b.demoId) ?? fresh(); s.opens++; sessions.set(b.demoId, s); return send({ sessionId: b.demoId, nextSeq: 0 }); }
   const s = sessions.get(p.split('/')[2]);
   if (p.endsWith('/sync')) { for (const e of b.events) s.events.set(e.id, e); if (b.captions.length && ![...s.events.values()].some(e => e.kind === 'CONSENT')) return send('No permission', 403); for (const c of b.captions) if ((s.caps.get(c.id)?.version ?? 0) < c.version) s.caps.set(c.id, c); return send({ sessionId: p.split('/')[2], finalised: false, meetingStatus: 'IN_PROGRESS', summaryStatus: 'PENDING' }); }
-  if (p.endsWith('/engine')) { s.engine = b; return send(b); }
+  if (p.endsWith('/engine')) { s.engine = b; if (engineTakes) await sleep(engineTakes); return send(b); }
   s.finishes.push({ ...b, captions: s.caps.size }); return send({ summaryStatus: 'GENERATED', meetingStatus: 'COMPLETED' });
 });
 await new Promise(r => srv.listen(0, '127.0.0.1', r));
@@ -182,9 +182,10 @@ try {
   await b.page.close(); await until(async () => (await b.kept())[`sent|${D.two}`]?.awayAt, 'a closed tab is noticed; the meeting waits for a reconnection'); await b.ctx.close(); b = null;
 
   // ---- the end
-  await m.evaluate(() => document.getElementById('leave').click()); await until(() => of('one').finishes.length === 1 && of('one').finishes[0].final && of('one').finishes[0].reason === 'LEFT_CALL', '"Leave call": the last sentences are written, then the CRM is told', 60_000);
+  // the CRM answers slowly and the last sound is no sentence: the engine's last report comes while an earlier one is still under way
+  engineTakes = 2500; heardTakes = 1500; nothing = true; { const k = asked; while (asked === k) await sleep(50); } await m.evaluate(() => document.getElementById('leave').click()); await until(() => of('one').finishes.length === 1 && of('one').finishes[0].final && of('one').finishes[0].reason === 'LEFT_CALL', '"Leave call": the last sentences are written, then the CRM is told', 60_000);
   await until(async () => !Object.keys(await a.kept()).some(k => /^(?:cap|ev|end)\|/.test(k)), 'after the CRM confirmed it, nothing that was said stays on this computer');
-  await sleep(3000); check(of('one').finishes.length === 1 && of('one').finishes[0].captions === of('one').caps.size && of('one').engine.state === 'DONE', 'the end is sent once, and nothing comes after it');
+  await sleep(3000); check(of('one').finishes.length === 1 && of('one').finishes[0].captions === of('one').caps.size && of('one').engine.state === 'DONE', 'the end is sent once, and nothing comes after it', [of('one').finishes, of('one').caps.size, of('one').engine]);
   check(of('one').engine.packs.join() === 't-hi,t-ta' && of('one').engine.method === 'SPEECH', 'the CRM knows which engines wrote it', of('one').engine);
   check(!calls.some(c => /"audio"|base64|RIFF/.test(c.raw)) && Math.max(...calls.map(c => c.raw.length)) < 60_000, 'no sound was sent, only text');
   await pop.getByText('Yes, summary ready').waitFor(); check((await pop.locator('body').innerText()).includes('Ended'), 'the popup: ended, summary ready'); await pop.close();
