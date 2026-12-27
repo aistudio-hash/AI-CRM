@@ -11,7 +11,7 @@ import type { NotificationHealthDetail, NotificationHealthReport, NotificationTe
 import type {
   SalesDemoTargets,
   SalesPerformancePolicy,
-  SalesPerformanceSettings,
+  SalesPerformanceHistory, SalesPerformanceKind, SalesPerformanceReport, SalesPerformanceSettings,
   SalesPerformanceTarget,
   SalesMotivationBoard,
   SalesMotivationDeliveries,
@@ -1647,5 +1647,9 @@ export const salesPerformanceApi = {
   settings: (history = false) => api.get<SalesPerformanceSettings>('/sales-performance/settings', history ? { history: 'true' } : {}),
   setPolicy: (body: Pick<SalesPerformancePolicy, 'weights' | 'ratings' | 'minCoverage'>) => api.patch<SalesPerformanceSettings>('/sales-performance/settings', body),
   setTarget: (body: Pick<SalesPerformanceTarget, 'salesRole' | 'metric' | 'departmentId' | 'daily' | 'weekly' | 'monthly'>) => api.post<SalesPerformanceSettings>('/sales-performance/targets', body),
-  endTarget: (id: string) => api.post<SalesPerformanceSettings>(`/sales-performance/targets/${id}/end`, {})
+  endTarget: (id: string) => api.post<SalesPerformanceSettings>(`/sales-performance/targets/${id}/end`, {}),
+  /** one's own report; the period that holds `day` (today when left out), or from–to */
+  mine: (q: { kind: SalesPerformanceKind; day?: string; from?: string; to?: string }) => api.get<SalesPerformanceReport>('/sales-performance/me', { ...q }),
+  /** null: the database stores no reports yet */
+  myHistory: (q: { kind: Exclude<SalesPerformanceKind, 'CUSTOM'>; page?: number; pageSize?: number }) => api.get<SalesPerformanceHistory | null>('/sales-performance/me/history', { ...q })
 };

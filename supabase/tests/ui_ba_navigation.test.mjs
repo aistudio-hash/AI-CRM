@@ -199,6 +199,13 @@ try {
     check(pathOf(page) === `${BASE}/demos/scheduled`, 'global search finds Appointo › Upcoming and opens it', pathOf(page));
     await ctx.close();
   }
+  // ---- My performance (Sales performance stage 5)
+  for (const who of ['ba', 'se']) {
+    const { ctx, page } = await open({ who, at: `${BASE}/my-performance` });
+    await page.getByTestId('my-sales-performance').waitFor();
+    check(pathOf(page) === `${BASE}/my-performance` && await page.getByRole('heading', { name: 'My performance' }).count() === 1, `${who === 'ba' ? 'Business Associate' : 'Sales Executive'}: My performance opens by its address`, pathOf(page));
+    await ctx.close();
+  }
   check(errors.length === 0, 'no page errors or native dialogs', errors);
 } finally {
   await browser.close();

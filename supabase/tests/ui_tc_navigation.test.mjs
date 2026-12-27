@@ -109,6 +109,16 @@ try {
     check(await page.getByRole('navigation', { name: 'Telecaller navigation pages' }).getByRole('button', { name: /Calling lists/ }).getAttribute('aria-current') === 'page', 'the old Tasks address opens Calling lists');
     await ctx.close();
   }
+  // ---- My performance: the score first, the calls beside it (Sales performance stage 5)
+  {
+    const { ctx, page } = await open({ viewport: { width: 1280, height: 900 } });
+    await page.getByRole('navigation', { name: 'Telecaller navigation pages' }).getByRole('button', { name: /My performance/ }).click();
+    await page.getByTestId('my-sales-performance').waitFor();
+    check(pathOf(page) === `${BASE}/my-performance` && await selectedTab(page, 'My performance sections') === 'My score', 'My performance opens on My score', pathOf(page));
+    await page.getByRole('tab', { name: 'My calls' }).click(); await page.getByTestId('my-call-performance').waitFor();
+    check(pathOf(page) === `${BASE}/my-performance/calls` && await page.getByTestId('my-sales-performance').count() === 0, 'My call performance is its second tab', pathOf(page));
+    await ctx.close();
+  }
   check(errors.length === 0, 'no page errors or native dialogs', errors);
 } finally {
   await browser.close();

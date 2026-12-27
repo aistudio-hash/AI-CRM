@@ -79,6 +79,12 @@ check(resolvePage(se, 'availability', 'home') === 'home' && resolvePage(seHeld, 
   && resolvePage(se, 'crocodial-assigned', 'home') === 'home', 'a Sales Executive has no availability calendar, demo dashboard or assigned-client calls');
 check(pathOfPage(ba, 'demo-board') === 'demos/dashboard' && pathOfPage(ba, 'crocodial-assigned') === 'crocodial/assigned-clients', 'the new tabs have addresses');
 
+// Sales performance stage 5: everybody who is evaluated finds their own score under Me
+for (const [name, m] of [['Business Associate', ba], ['Sales Executive', se], ['Sales Executive who held a hand-over', seHeld]] as const) {
+  check(m.groups.find(g => g.label === 'Me')?.workspaces[0].id === 'my-performance' && pathOfPage(m, 'my-performance') === 'my-performance' && pageFromPath(m, ['my-performance'], 'home') === 'my-performance',
+    `${name}: My performance is in the menu and has an address`);
+}
+
 // old addresses
 const segs = (s: string) => s.split('/');
 check(pageFromPath(ba, segs('assigned-leads'), 'home') === 'tasks' && resolvePage(ba, 'assigned-leads', 'home') === 'tasks', 'old Assigned Leads address and links open Sales pipeline › My clients');

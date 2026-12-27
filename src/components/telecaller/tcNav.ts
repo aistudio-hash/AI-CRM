@@ -9,7 +9,9 @@ import type { NavWorkspace, RoleMenu } from '../layout/roleNav';
  */
 export type TcSection =
   | 'home' | 'tasks' | 'leads' | 'demos' | 'income' | 'call-performance' | 'raise-issue' | 'work-reports' | 'notifications' | FieldVisitPage
-  | 'crocodial-calls' | 'crocodial-leads';
+  | 'crocodial-calls' | 'crocodial-leads'
+  // their Sales performance score (stage 5 of docs/SALES_PERFORMANCE_PLAN.md); call-performance is the calls against the call target
+  | 'my-performance';
 
 type W = NavWorkspace<TcSection>;
 const one = (id: W['id'], page: TcSection): W => ({ id, tabs: [{ page, label: '', segment: '' }] });
@@ -23,7 +25,7 @@ export function tcMenu(): RoleMenu<TcSection> {
         { id: 'crocodial', tabs: [{ page: 'crocodial-calls', label: 'My calls', segment: '' }, { page: 'crocodial-leads', label: 'Crocodial leads', segment: 'leads' }] }
       ] },
       { label: 'Field', workspaces: [fieldVisitsWorkspace<TcSection>() as W] },
-      { label: 'Me', workspaces: [one('my-performance', 'call-performance'), one('daily-reports', 'work-reports')] },
+      { label: 'Me', workspaces: [{ id: 'my-performance', tabs: [{ page: 'my-performance', label: 'My score', segment: '' }, { page: 'call-performance', label: 'My calls', segment: 'calls' }] }, one('daily-reports', 'work-reports')] },
       { label: 'Help', workspaces: [one('notifications', 'notifications'), one('raise-issue', 'raise-issue')] }
     ],
     mobileTabs: [{ workspace: 'home' }, { workspace: 'calling-lists', label: 'Calling' }, { workspace: 'my-leads', label: 'Leads' }, { workspace: 'demos' }, { workspace: 'crocodial' }],

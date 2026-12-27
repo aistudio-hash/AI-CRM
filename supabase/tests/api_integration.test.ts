@@ -21319,6 +21319,66 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 422, 'sales performance settings: an id that is no id is refused (422)', r);
 }
 
+// ---- Sales performance evaluation stage 5: one's own score (functions of 20270619000100 and 20270629000100). Nobody can name somebody else.
+{
+  let r = await api(null, 'GET', '/sales-performance/me');
+  check(r.status === 401, 'my performance: 401 signed out', r);
+  r = await api(null, 'GET', '/sales-performance/me/history');
+  check(r.status === 401, 'my performance history: 401 signed out', r);
+  const mk = async (key: string, name: string, sub: string | null) => {
+    const { rows: [u] } = await db.query(`insert into auth.users (email, raw_user_meta_data, raw_app_meta_data) values ($1, $2::jsonb, $3::jsonb) returning id`,
+      [`api.myp.${key}@example.com`.toLowerCase(), JSON.stringify({ full_name: name }), JSON.stringify({ provider: 'email', providers: ['email'], provisioned_by: sa.id, provisioned_role: 'TEAM_MEMBER', provisioned_team_id: sales.id })]);
+    await db.query(`update public.profiles set status = 'ACTIVE', sales_sub_role = $2 where id = $1`, [u.id, sub]);
+    tokens.set(key, tokenFor(u.id));
+    return u.id as string;
+  };
+  const people = { mypTc: 'TELECALLER', mypBa: 'BUSINESS_ASSOCIATE', mypSe: null, mypBp: 'BUSINESS_PARTNER' } as const;
+  const ids: Record<string, string> = {};
+  for (const [key, sub] of Object.entries(people)) ids[key] = await mk(key, `My Perf ${key}`, sub);
+  for (const [key, sub] of Object.entries(people)) {
+    r = await api(key, 'GET', '/sales-performance/me');
+    const d = r.json.data;
+    check(r.status === 200 && d.evaluated === true && d.employee.id === ids[key] && d.employee.salesRole === (sub ?? 'SALES_EXECUTIVE') && d.period.kind === 'MONTH' && d.period.complete === false && d.report === null
+      && d.categories.length === 6 && d.figures.conversions === 0 && d.previous.to < d.period.from, `my performance: ${sub ?? 'a Sales Executive'} reads their own month`, r);
+  }
+  for (const kind of ['DAY', 'WEEK']) { r = await api('mypBa', 'GET', `/sales-performance/me?kind=${kind}`); check(r.status === 200 && r.json.data.period.kind === kind, `my performance: the running ${kind}`, r); }
+  r = await api('mypBa', 'GET', '/sales-performance/me?kind=CUSTOM&from=2026-01-01&to=2026-01-31');
+  check(r.status === 200 && r.json.data.period.from === '2026-01-01' && r.json.data.period.to === '2026-01-31' && r.json.data.previous.from === '2025-12-01', 'my performance: chosen dates, compared with as many days before', r);
+  for (const [q, why] of [
+    [`profileId=${ids.mypTc}`, 'the id of somebody else'], [`p_profile=${ids.mypTc}`, 'the id in the words of the database'], ['kind=YEAR', 'an unknown period'], ['kind=CUSTOM', 'chosen dates without dates'],
+    ['kind=CUSTOM&from=2026-02-01&to=2026-01-01', 'dates in the wrong order'], ['kind=CUSTOM&from=2026-01-01&to=2026-06-30', 'more than 93 days'], ['day=2026-02-30', 'a day that does not exist'],
+    ['kind=MONTH&day=2099-01-01', 'a month that has not started']
+  ]) {
+    r = await api('mypBa', 'GET', `/sales-performance/me?${q}`);
+    check(r.status === 422, `my performance: ${why} is refused (422)`, r);
+  }
+  // people who are not evaluated get their own answer, never a list or somebody else's score
+  for (const who of ['th', 'dh', 'sm']) {
+    r = await api(who, 'GET', '/sales-performance/me');
+    check(r.status === 200 && (r.json.data.evaluated === false ? !('score' in r.json.data) && !('figures' in r.json.data) : false), `my performance: ${who}, who is not evaluated, has no score`, r);
+  }
+  // the history: what was stored for them, and nobody else's
+  try {
+    r = await api('mypBa', 'GET', '/sales-performance/me/history');
+    check(r.status === 200 && r.json.data.total === 0 && r.json.data.items.length === 0, 'my performance history: empty at first', r);
+    const m = (await db.query(`select (date_trunc('month', now() at time zone 'Asia/Kolkata') - interval '1 month')::date::text as f, (date_trunc('month', now() at time zone 'Asia/Kolkata') - interval '1 day')::date::text as t`)).rows[0];
+    await db.query(`select private.sp_report_store($1::uuid[], 'MONTH', $2, $3)`, [[ids.mypBa, ids.mypTc], m.f, m.t]);
+    r = await api('mypBa', 'GET', '/sales-performance/me/history?kind=MONTH&page=1&pageSize=12');
+    const it = r.json.data?.items?.[0];
+    check(r.status === 200 && r.json.data.total === 1 && it.from === m.f && it.salesRole === 'BUSINESS_ASSOCIATE' && 'score' in it && 'activity' in it, 'my performance history: one stored month, their own', r);
+    r = await api('mypSe', 'GET', '/sales-performance/me/history');
+    check(r.status === 200 && r.json.data.total === 0, 'my performance history: a colleague does not see it', r);
+    r = await api('mypBa', 'GET', `/sales-performance/me?kind=MONTH&day=${m.f}`);
+    check(r.status === 200 && r.json.data.report?.version === 1 && r.json.data.report.id === it.id && r.json.data.period.complete === true, 'my performance: a month that is over is the stored report', r);
+    for (const [q, why] of [[`profileId=${ids.mypTc}`, 'the id of somebody else'], ['kind=CUSTOM', 'chosen dates'], ['pageSize=1000', 'a page that is too long']]) {
+      r = await api('mypSe', 'GET', `/sales-performance/me/history?${q}`);
+      check(r.status === 422, `my performance history: ${why} is refused (422)`, r);
+    }
+  } finally {
+    await db.query(`delete from public.sales_performance_reports where profile_id = any ($1::uuid[])`, [Object.values(ids)]);
+  }
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

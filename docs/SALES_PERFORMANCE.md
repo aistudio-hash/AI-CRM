@@ -199,3 +199,32 @@ A run with nothing to do: 1 ms. With 7 scored people and 300,000 calls, one peri
 * Somebody who left, or lost the Sales role, before a week or month was over has their daily reports, but none for that week or month.
 * Running an older sales performance migration again afterwards brings back its older functions: run this one again after it.
 * Not run: the live or the testing database.
+
+## Stage 5: My performance (no migration)
+
+Every person who is evaluated sees their own score. **Decision:** the page names nobody in its requests, so there is no id to change; the database answers for who is signed in.
+
+| Who | Where |
+| --- | --- |
+| Business Associate, Sales Executive | menu, Me, **My performance** |
+| Telecaller | menu, Me, **My performance**: tab *My score*; the calls against the call target (My Call Performance) are its second tab, *My calls*, and the old `call-performance` address still opens them |
+| Business Partner | their page has no dashboard yet; the score stands under that notice (**decision**: an evaluated person must be able to see it). Influencer and Visit Sales are not evaluated and see the notice only |
+
+What it shows: today, this week and this month at a glance; earlier periods and other dates (at most 93 days); the score, its rating, activity and result, and how many of the 100 points apply; each part
+with its target until today, the achievement in percent and the target of the whole period, or why the part is left out; follow-ups pending and overdue; the conversion funnel; six amounts, each on its own
+(quoted, sent to Accounts, verified sales, payments, reversals, verified revenue); the last 12 stored periods as a chart and a table; and every figure beside the period before.
+
+| Route | Function | Query |
+| --- | --- | --- |
+| `GET /sales-performance/me` | `sales_performance_get` | `kind` DAY, WEEK, MONTH (default) or CUSTOM; `day` (any day of the period, today when left out); `from` and `to` for CUSTOM |
+| `GET /sales-performance/me/history` | `sales_performance_history` | `kind` DAY, WEEK or MONTH, `page`, `pageSize` (at most 60) |
+
+* **Before the migrations are run:** without `20270619000100` the page says that the score is not set up yet; with it but without `20270629000100` everything works except the chart, which says that
+  reports are not stored yet (the history answers `null`).
+* A period that is over is the stored report; a corrected one says when, by whom and why.
+* **A running week or month stands beside the whole of the one before** in the table of figures, and the page says so. The score is not distorted: it is measured against the target until today.
+* The funnel counts what happened in the days shown, not one group of leads followed to the end: a later step can be larger than an earlier one, and the page says so.
+* **Verified**: `my_performance.test.ts`, `ui_my_sales_performance.test.mjs` (desktop and phone width, with a fake API), `api_integration.test.ts` (each of the four roles reads their own; somebody else's id
+  is refused; a Team Lead and a Support member get no score; a colleague's stored report is not in one's history).
+* Cost: three reports and one history when the page opens (0.2 to 0.8 s each on a scratch database). There is no timer; *Refresh* reads them again.
+* **Known limit:** a Business Partner has little recorded activity in the CRM today, so their score will mostly read "Not enough data".

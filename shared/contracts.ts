@@ -11966,3 +11966,76 @@ export interface SalesPerformanceSettings {
   targets: SalesPerformanceTarget[];
   departments: { id: string; name: string }[];
 }
+
+// ---------------------------------------------------------------------------
+// Sales performance evaluation stage 5: a person's own report (database functions of 20270619000100 and 20270629000100).
+// ---------------------------------------------------------------------------
+export type SalesPerformanceKind = 'DAY' | 'WEEK' | 'MONTH' | 'CUSTOM';
+export type SalesPerformanceRating = 'OUTSTANDING' | 'EXCELLENT' | 'GOOD' | 'NEEDS_IMPROVEMENT' | 'REQUIRES_ATTENTION' | 'NOT_ENOUGH_DATA';
+export type SalesPerformanceCategoryKey = 'LEAD_CONTACT' | 'FOLLOW_UPS' | 'DEMOS' | 'PITCHES' | 'CONVERSIONS' | 'REVENUE';
+/** What was counted in the days of the report. null: it could not be read (calls without Crocodial) or there is nothing to work a rate out of. */
+export type SalesPerformanceFigure =
+  | 'leadsHandled' | 'leadsAssigned' | 'leadsContacted' | 'conversations' | 'leadsPendingContact' | 'leadsInterested' | 'leadsNotInterested' | 'contactRate'
+  | 'callsMade' | 'callsConnected' | 'talkSeconds' | 'followUpsDue' | 'followUpsDone' | 'followUpsOnTime' | 'followUpsOverdue' | 'followUpRate'
+  | 'demosScheduled' | 'demosCompleted' | 'demosCancelled' | 'demosMissed' | 'demoConversionRate' | 'productsPitched' | 'leadsPitched' | 'packagesProposed'
+  | 'quotationsCreated' | 'quotationsSent' | 'quotationsAccepted' | 'conversions' | 'conversionsReversed' | 'awaitingVerification' | 'leadsLost' | 'conversionRate'
+  | 'quotationValue' | 'approvedSalesValue' | 'verifiedSalesValue' | 'amountCollected' | 'amountReversed' | 'verifiedRevenue';
+export type SalesPerformanceFigures = Partial<Record<SalesPerformanceFigure, number | null>>;
+export interface SalesPerformancePoints { points: number | null; of: number | null }
+export interface SalesPerformanceScore {
+  /** 0 to 100, over the categories that apply; null when none does */
+  score: number | null;
+  rating: SalesPerformanceRating | null;
+  /** how many of the 100 points apply to this person in these days */
+  coverage: number | null;
+  activity: SalesPerformancePoints;
+  result: SalesPerformancePoints;
+}
+export interface SalesPerformanceItem {
+  metric: string;
+  actual: number | null;
+  /** what the target asks for until today */
+  target: number | null;
+  /** and for the whole period */
+  fullTarget: number | null;
+  /** MONTH_TO_DATE: a day or a week measured against the month so far */
+  basis: 'PERIOD' | 'MONTH_TO_DATE';
+  percent: number | null;
+}
+export interface SalesPerformanceCategory {
+  key: SalesPerformanceCategoryKey;
+  group: 'ACTIVITY' | 'RESULT';
+  weight: number;
+  items: SalesPerformanceItem[];
+  applicable: boolean;
+  /** why it is left out of the score */
+  reason: 'NO_WEIGHT' | 'NO_TARGET' | 'DAY_OFF' | 'SOURCE_UNAVAILABLE' | 'NOTHING_DUE' | null;
+  points: number | null;
+}
+export interface SalesPerformancePeriod { kind: SalesPerformanceKind; from: string; to: string; until: string; complete: boolean; timezone: string }
+export interface SalesPerformanceNotEvaluated { evaluated: false; period: SalesPerformancePeriod; employee: { id: string; name: string } }
+export interface SalesPerformanceEvaluated extends SalesPerformanceScore {
+  evaluated: true;
+  period: SalesPerformancePeriod;
+  generatedAt: string;
+  /** the stored report of a period that is over; null (or absent before migration 20270629000100): calculated now */
+  report?: { id: string; version: number; correction: { reason: string | null; at: string; by: string | null } | null } | null;
+  employee: { id: string; name: string; salesRole: SalesMotivationRole; departmentName: string | null; teamName: string | null };
+  categories: SalesPerformanceCategory[];
+  figures: SalesPerformanceFigures;
+  policy: Pick<SalesPerformancePolicy, 'weights' | 'ratings' | 'minCoverage'>;
+  previous: SalesPerformanceScore & { from: string; to: string; figures: SalesPerformanceFigures | null };
+  change: { points: number; percent: number | null } | null;
+}
+export type SalesPerformanceReport = SalesPerformanceEvaluated | SalesPerformanceNotEvaluated;
+export interface SalesPerformanceHistoryItem extends SalesPerformanceScore {
+  id: string;
+  from: string;
+  to: string;
+  version: number;
+  correctedAt: string | null;
+  conversions: number | null;
+  verifiedRevenue: number | null;
+}
+/** The stored reports of one kind of period, the newest first. */
+export interface SalesPerformanceHistory { kind: Exclude<SalesPerformanceKind, 'CUSTOM'>; page: number; pageSize: number; total: number; items: SalesPerformanceHistoryItem[] }

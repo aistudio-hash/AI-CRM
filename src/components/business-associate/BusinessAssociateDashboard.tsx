@@ -45,6 +45,7 @@ const CrocodialWorkspacePage = lazyPage(() => import('./CrocodialWorkspacePage')
 const MyAvailabilityPage = lazyPage(() => import('./MyAvailabilityPage'), 'MyAvailabilityPage');
 const MyAppointmentsPage = lazyPage(() => import('../demo-pipeline/MyAppointmentsPage'), 'MyAppointmentsPage');
 const DemoBoardPage = lazyPage(() => import('./DemoBoardPage'), 'DemoBoardPage');
+const MySalesPerformance = lazyPage(() => import('../sales-performance/MySalesPerformance'), 'MySalesPerformance');
 const MeetingNotesPage = lazyPage(() => import('./MeetingNotesPage'), 'MeetingNotesPage');
 const AssignedClientsCallsPanel = lazyPage(() => import('./AssignedClientsCallsPanel'), 'AssignedClientsCallsPanel');
 
@@ -241,6 +242,7 @@ export const BusinessAssociateDashboard: React.FC = () => {
           {page === 'appointments' && <MyAppointmentsPage key={key} />}
           {page === 'income' && <OpenWalletInstead />}
           {page === 'raise-issue' && <IssuesRoute />}
+          {page === 'my-performance' && <MySalesPerformance />}
           {page === 'work-reports' && <ReportsRoute />}
         </div>
       )}

@@ -1,7 +1,7 @@
 import type React from 'react';
 import {
   Bell, CalendarCheck, CalendarClock, CalendarDays, CheckSquare, ClipboardList, FileSignature, FileText, Home, Languages, LifeBuoy, ListChecks, MapPinned,
-  MessageCircle, PackageCheck, PhoneCall, Plus, Receipt, Settings, Target, Users, PhoneOutgoing, Headphones, FileUp, ClipboardCheck, UsersRound, TrendingUp, SlidersHorizontal, Headset, Wallet, ArrowRightLeft, BadgeIndianRupee, Landmark, FolderOpen, Building2, Sparkles, Workflow, ShieldCheck, Megaphone, Microscope, Mail, Percent
+  MessageCircle, PackageCheck, PhoneCall, Plus, Receipt, Settings, Target, Users, PhoneOutgoing, Gauge, FileUp, ClipboardCheck, UsersRound, TrendingUp, SlidersHorizontal, Headset, Wallet, ArrowRightLeft, BadgeIndianRupee, Landmark, FolderOpen, Building2, Sparkles, Workflow, ShieldCheck, Megaphone, Microscope, Mail, Percent
 } from 'lucide-react';
 
 /**
@@ -64,7 +64,7 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
   // the contact sheets a Department Head gives a Telecaller to call (was "Tasks" on the Telecaller's menu)
   'calling-lists': { label: 'Calling lists', segment: 'calling-lists', icon: PhoneOutgoing },
   'my-leads': { label: 'My leads', segment: 'my-leads', icon: Target },
-  'my-performance': { label: 'My performance', segment: 'my-performance', icon: Headphones },
+  'my-performance': { label: 'My performance', segment: 'my-performance', icon: Gauge },
   'lead-assignment': { label: 'Lead assignment', segment: 'lead-assignment', icon: FileUp },
   'team-tasks': { label: 'Team tasks', segment: 'team-tasks', icon: ClipboardCheck },
   team: { label: 'Team', segment: 'team', icon: UsersRound },

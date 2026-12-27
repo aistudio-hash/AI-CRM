@@ -362,6 +362,9 @@ export const routes: RouteDef[] = [
   { method: 'PATCH', path: '/sales-performance/settings', handler: salesPerformance.setPolicy },
   { method: 'POST', path: '/sales-performance/targets', handler: salesPerformance.setTarget },
   { method: 'POST', path: '/sales-performance/targets/:id/end', handler: salesPerformance.endTarget },
+  // Sales performance evaluation stage 5: one's own score and its history (no person is named in the request)
+  { method: 'GET', path: '/sales-performance/me', handler: salesPerformance.mine },
+  { method: 'GET', path: '/sales-performance/me/history', handler: salesPerformance.myHistory },
   // (20270606000100) the reports of the pipeline: conversion, services, packages, follow-ups, lost reasons, sources, Sheets imports
   { method: 'GET', path: '/pipeline/reports/:report', handler: pipeline.salesReport },
   { method: 'POST', path: '/pipeline/customers/:id/pitches', handler: pipeline.addLeadPitch },
