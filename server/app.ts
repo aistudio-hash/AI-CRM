@@ -42,6 +42,7 @@ import { runWelcomeEmailDispatch, welcomeEmailQuietly } from './automations/welc
 import { handleAuthEmailHook } from './automations/authEmailHook.js';
 import { handleResendWebhook } from './email/resendWebhook.js';
 import { checkPendingRazorpayPayouts, handleRazorpayWebhook } from './services/PayoutService.js';
+import { deliverPaymentInvoice, handleQuotationPaymentWebhook, paymentClosed, paymentInvoiceFile, paymentState, runQuotationPayments, startPayment, verifyPayment } from './payments/quotationPayments.js';
 import { isPausedVercelCron } from './platform.js';
 import { runDecisionEmailDispatch } from './recruitment/emailDispatcher.js';
 import { runHrAutomation } from './automations/hrDispatcher.js';
@@ -287,6 +288,17 @@ app.post('/internal/razorpay/payouts', async c => {
   return c.json(ok(await handleRazorpayWebhook(raw, c.req.header('x-razorpay-signature'), c.req.header('x-razorpay-event-id'))));
 });
 
+// Razorpay Payment Gateway (20270628000300): a client paid a quotation. Signed with RAZORPAY_WEBHOOK_SECRET over the raw body; no session. Set it up in
+// Razorpay > Webhooks with this URL and payment.captured, payment.authorized, payment.failed, order.paid. Not the RazorpayX webhook above.
+app.post('/internal/razorpay/payments', async c => {
+  if (Number(c.req.header('content-length') || 0) > 50_000) throw new AppError('VALIDATION_ERROR', 'The event is too large.');
+  const raw = await c.req.text();
+  if (raw.length > 50_000) throw new AppError('VALIDATION_ERROR', 'The event is too large.');
+  const r = await handleQuotationPaymentWebhook(raw, c.req.header('x-razorpay-signature'));
+  if (r.invoiceId) await afterResponse(c, deliverPaymentInvoice(r.invoiceId));
+  return c.json(ok({ matched: r.matched, paid: r.paid ?? false, ignored: r.ignored ?? false }));
+});
+
 /** The scheduled runs' check: "Authorization: Bearer <AUTOMATION_DISPATCH_SECRET>" (or Vercel Cron's CRON_SECRET), compared in constant time. */
 function requireDispatchSecret(header: string | undefined): void {
   const secrets = automationSettings().dispatchSecrets;
@@ -417,7 +429,9 @@ app.post('/internal/attendance/reminders', async c => {
   // minutes, not at the next morning's dispatch, when the demo may be over. The link first: it is what queues the message.
   if (demoWhatsAppMode() !== 'off') await runMeetingsDispatch({ budgetMs: 8_000, limit: 5 }).catch(() => undefined);
   const demoWhatsApp = await runDemoWhatsApp({ limit: 5, budgetMs: 8_000 });
-  return c.json(ok({ ...run, chatWaiting, meetings, demos, mdSummaries, careerMail, demoWhatsApp }));
+  // online quotation payments: a missed webhook or an invoice still to send is put right within minutes. Never throws.
+  const onlinePayments = await runQuotationPayments(5);
+  return c.json(ok({ onlinePayments, ...run, chatWaiting, meetings, demos, mdSummaries, careerMail, demoWhatsApp }));
 });
 
 // Safety net + retries: call with "Authorization: Bearer <AUTOMATION_DISPATCH_SECRET>"
@@ -476,6 +490,7 @@ app.on(['GET', 'POST'], '/internal/automations/dispatch', async c => {
   const crocodial = await crocodialSyncQuietly(15_000);
   // RazorpayX payouts still being sent after 10 minutes (a missed webhook): ask Razorpay. Never throws.
   const razorpayPayouts = await checkPendingRazorpayPayouts();
+  const onlinePayments = await runQuotationPayments();
   // Performance reports (Team Lead / Department Head): refresh the weekly and monthly reports whose task figures changed, then write their analysis. Idempotent.
   // HR training: end the programs that are over, make the consolidated reports, remind HR of the day reports still missing. Idempotent.
   const careers = await runCareerAutomation().catch(() => ({ error: 'Candidate maintenance failed.' }));
@@ -503,7 +518,7 @@ app.on(['GET', 'POST'], '/internal/automations/dispatch', async c => {
     const { error } = await getServiceClient().rpc('email_purge_old');
     if (error && !/email_purge_old/.test(error.message)) log('error', 'email log purge failed', c, { message: error.message });
   }
-  return c.json(ok({ ...(await runDispatch({ limit: 50, budgetMs: 25_000 })), attendancePlaces, meetings, mdSummaries, quotationsExpired, ticketsEscalated, employeeTransfers, tcFollowups, hr, welcomeEmails, recruitmentEmails, financeMail, subscriptionReminders, subscriptionMessages, invoiceWhatsApp, leadWhatsApp, demoWhatsApp, proposalWhatsApp, careerWelcomeWhatsApp, crocodial, razorpayPayouts, performance, topPerformers, reportAnalysis, training, careers }));
+  return c.json(ok({ ...(await runDispatch({ limit: 50, budgetMs: 25_000 })), attendancePlaces, meetings, mdSummaries, quotationsExpired, ticketsEscalated, employeeTransfers, tcFollowups, hr, welcomeEmails, recruitmentEmails, financeMail, subscriptionReminders, subscriptionMessages, invoiceWhatsApp, leadWhatsApp, demoWhatsApp, proposalWhatsApp, careerWelcomeWhatsApp, crocodial, razorpayPayouts, onlinePayments, performance, topPerformers, reportAnalysis, training, careers }));
 });
 
 // Supabase "Send Email" auth hook: Supabase hands every sign-up / reset / invite e-mail to the CRM, which sends it through its own mail setup
@@ -724,6 +739,38 @@ app.post('/public/proposals/:token/message', async c => {
     'shared'
   );
   return c.json(ok(await messageProposal(c.req.param('token'), await readJson(c))));
+});
+
+// The accepted quotation's online payment (docs/QUOTATION_PAYMENTS.md). The page may ask for the state every few seconds while a payment is on its way.
+app.get('/public/proposals/:token/payment', async c => {
+  await enforce([{ key: `proposal-payment:${clientIp(c)}`, limit: 120, window: 300 }], 'memory');
+  c.header('cache-control', 'no-store');
+  const r = await paymentState(c.req.param('token'), c.req.query('check') === '1');
+  if (r.deliver) await afterResponse(c, deliverPaymentInvoice(r.deliver));
+  return c.json(ok(r.state));
+});
+const payLimit = (c: Context<Env>, what: string, perToken: number) => enforce(
+  [{ key: `proposal-${what}:ip:${clientIp(c)}`, limit: 40, window: 900 }, { key: `proposal-${what}:token:${String(c.req.param('token')).slice(0, 64)}`, limit: perToken, window: 3600 }], 'shared');
+app.post('/public/proposals/:token/payment', async c => {
+  await payLimit(c, 'pay', 20);
+  return c.json(ok(await startPayment(c.req.param('token'), await readJson(c))));
+});
+app.post('/public/proposals/:token/payment/verify', async c => {
+  await payLimit(c, 'pay-verify', 20);
+  const r = await verifyPayment(c.req.param('token'), await readJson(c));
+  if (r.deliver) await afterResponse(c, deliverPaymentInvoice(r.deliver));
+  return c.json(ok(r.state));
+});
+app.post('/public/proposals/:token/payment/closed', async c => {
+  await payLimit(c, 'pay-closed', 20);
+  const r = await paymentClosed(c.req.param('token'));
+  if (r.deliver) await afterResponse(c, deliverPaymentInvoice(r.deliver));
+  return c.json(ok(r.state));
+});
+app.get('/public/proposals/:token/invoice', async c => {
+  await payLimit(c, 'invoice', 30);
+  c.header('cache-control', 'no-store');
+  return c.json(ok(await paymentInvoiceFile(c.req.param('token'))));
 });
 
 // Candidate-portal registration (no login yet, so public): creates an already confirmed candidate account; the portal then signs the candidate in
@@ -1116,7 +1163,7 @@ const ROUTE_LABELS: { rx: RegExp; method: string; label: string }[] = [
   ...routes.map(r => ({ rx: new RegExp(`^${r.path.replace(/:[^/]+/g, '[^/]+')}$`), method: r.method, label: r.path })),
   ...clientRoutes.map(r => ({ rx: new RegExp(`^/client${r.path.replace(/:[^/]+/g, '[^/]+')}$`), method: r.method, label: `/client${r.path}` }))
 ];
-const STATIC_LABELS = new Set(['/health', '/health/database', '/internal/automations/dispatch', '/internal/attendance/reminders', '/internal/crocodial/sync', '/internal/crocodial/lead-events', '/internal/demos/meeting-notes', '/integrations/crocodial/lead-events', '/attendance/push-resubscribe', '/internal/bolify/call-status', '/internal/razorpay/payouts', '/internal/email/resend-webhook', '/internal/auth/email-hook', '/integrations/biometric/punch', '/integrations/n8n/research', '/integrations/customer-sheet/sync', '/integrations/lead-sheet/upload', '/integrations/lead-sheet/status', '/integrations/meet-assistant/appointments', '/integrations/meet-assistant/sessions', '/client-auth/forgot-password', '/auth/forgot-password', '/candidate-auth/register', '/auth/login-failed', '/integrations/google/callback']);
+const STATIC_LABELS = new Set(['/health', '/health/database', '/internal/automations/dispatch', '/internal/attendance/reminders', '/internal/crocodial/sync', '/internal/crocodial/lead-events', '/internal/demos/meeting-notes', '/integrations/crocodial/lead-events', '/attendance/push-resubscribe', '/internal/bolify/call-status', '/internal/razorpay/payouts', '/internal/razorpay/payments', '/internal/email/resend-webhook', '/internal/auth/email-hook', '/integrations/biometric/punch', '/integrations/n8n/research', '/integrations/customer-sheet/sync', '/integrations/lead-sheet/upload', '/integrations/lead-sheet/status', '/integrations/meet-assistant/appointments', '/integrations/meet-assistant/sessions', '/client-auth/forgot-password', '/auth/forgot-password', '/candidate-auth/register', '/auth/login-failed', '/integrations/google/callback']);
 
 /** The route PATTERN (never the raw path: no ids, no query string), or 'unmatched'. */
 function routeLabel(method: string, path: string): string {

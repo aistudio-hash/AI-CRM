@@ -4178,6 +4178,8 @@ export interface BaQuotationRow {
   updatedAt: string;
   finalizedAt: string | null;
   validUntil: string | null;
+  /** paid online and verified (20270628000300; absent before it) */
+  paidAt?: string | null;
   hasPdf: boolean;
   createdBy: string | null;
   client?: string;
@@ -11161,6 +11163,7 @@ export interface ProposalSummary {
   responseVersion: number | null;
   responseNote: string | null;
   responseAt: string | null;
+  paidAt?: string | null;
   state: ProposalState;
   client: { name: string; company: string | null; city: string | null; businessCategory: string | null } | null;
   total: number | null;
@@ -11257,6 +11260,32 @@ export interface PublicProposalExpired {
   business: PublicProposal['business'] | null;
   theme: ProposalTheme | null;
   associate: PublicProposal['associate'];
+}
+// ---- Online payment of an accepted quotation (migration 20270628000300) ----
+export interface PublicPaymentState {
+  /** NOT_ACCEPTED: nothing to pay yet. UNAVAILABLE: not set up, the associate arranges the payment. READY: Pay Now. PAID: verified at Razorpay. */
+  state: 'NOT_ACCEPTED' | 'UNAVAILABLE' | 'READY' | 'PAID';
+  /** whole rupees, decided by the database */
+  amount?: number;
+  /** the accepted total before rounding to whole rupees */
+  payable?: number;
+  /** invoice details the CRM does not have ("gstin" is optional) */
+  needs?: ('address' | 'state' | 'email' | 'gstin')[];
+  last?: 'PENDING' | 'FAILED' | 'CANCELLED' | null;
+  lastError?: string | null;
+  reference?: string; method?: string; paidAt?: string; test?: boolean; invoiceNumber?: string | null; invoiceReady?: boolean;
+}
+export interface PublicPaymentCheckout { keyId: string; orderId: string; amountPaise: number; currency: 'INR'; quotationNo: string; business: string; test: boolean }
+export interface OnlinePayment {
+  id: string; quotationNo: string; customerId: string; customer: string; associate: string | null; amount: number; mode: 'TEST' | 'LIVE'; status: 'OPEN' | 'PAID';
+  lastState: 'PENDING' | 'FAILED' | 'CANCELLED' | null; lastError: string | null; orderId: string | null; reference: string | null; method: string | null; paidAt: string | null; createdAt: string;
+  bookStatus: 'PENDING' | 'DONE' | 'FAILED' | 'DUPLICATE' | null; bookError: string | null; onboarding: string | null; invoiceId: string | null; invoiceNumber: string | null;
+  pdf: string | null; email: string | null; emailError: string | null; whatsapp: string | null;
+  events: { kind: string; source: string; detail: string | null; at: string }[];
+}
+export interface OnlinePaymentSettings {
+  enabled: boolean; actorId: string | null; ready: boolean; canEdit: boolean; people: { id: string; name: string }[];
+  server: { ready: boolean; mode: 'TEST' | 'LIVE' | null; problem: string | null };
 }
 export interface PublicProposalAnswer { response: ProposalResponse; version: number; respondedAt: string; negotiation?: PublicNegotiation | null }
 // ---- Negotiations (migration 20270607000200) ----

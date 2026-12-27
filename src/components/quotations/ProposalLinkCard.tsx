@@ -35,7 +35,7 @@ export const ProposalLinkCard: React.FC<{ quotation: QuotationDetail; reloadKey:
   return (
     <Card>
       <div className="p-5 space-y-3" data-testid="proposal-link">
-        <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2"><Globe2 className="w-4 h-4" aria-hidden="true" /> Proposal link {p && live && <ProposalBadge state={p.state} />}</h3>
+        <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2"><Globe2 className="w-4 h-4" aria-hidden="true" /> Proposal link {p && live && <ProposalBadge state={p.state} paid={!!p.paidAt} />}</h3>
         {error && <ErrorBanner message={error} />}
         {notice && <div role="status" className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm">{notice}</div>}
         {live && p ? (

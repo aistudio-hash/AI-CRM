@@ -1,5 +1,5 @@
 import type {
-  CatalogImportResult, CatalogList, CatalogPackage, NegotiationDetail, NegotiationList, PublicNegotiation, ProposalDetail, ProposalInsights, ProposalOfferSettings, ProposalRecommendation, ProposalList, ProposalSummary, ProposalTheme, ProposalWhatsAppRequest,
+  CatalogImportResult, CatalogList, CatalogPackage, NegotiationDetail, NegotiationList, PublicNegotiation, PublicPaymentCheckout, PublicPaymentState, ProposalDetail, ProposalInsights, ProposalOfferSettings, ProposalRecommendation, ProposalList, ProposalSummary, ProposalTheme, ProposalWhatsAppRequest,
   PublicProposal, PublicProposalAnswer, PublicProposalExpired
 } from '../../../shared/contracts';
 import { api } from './client';
@@ -57,6 +57,12 @@ export const publicProposalApi = {
   view: (token: string, preview = false) => publicCall<PublicProposal | PublicProposalExpired>('GET', `/public/proposals/${encodeURIComponent(token)}${preview ? '?preview=1' : ''}`),
   respond: (token: string, b: { version: number; kind: 'ACCEPTED' | 'CHANGES_REQUESTED'; name?: string; note?: string; website?: string; addons?: number[]; expectedPrice?: number }) =>
     publicCall<PublicProposalAnswer>('POST', `/public/proposals/${encodeURIComponent(token)}/respond`, b),
+  // online payment (20270628000300): the server decides the amount and asks Razorpay itself; nothing here can mark anything paid
+  payment: (token: string, check = false) => publicCall<PublicPaymentState>('GET', `/public/proposals/${encodeURIComponent(token)}/payment${check ? '?check=1' : ''}`),
+  pay: (token: string, b: { version: number; billing?: Record<string, string> }) => publicCall<PublicPaymentCheckout>('POST', `/public/proposals/${encodeURIComponent(token)}/payment`, b),
+  verifyPayment: (token: string, b: { orderId: string; paymentId: string; signature: string }) => publicCall<PublicPaymentState>('POST', `/public/proposals/${encodeURIComponent(token)}/payment/verify`, b),
+  paymentClosed: (token: string) => publicCall<PublicPaymentState>('POST', `/public/proposals/${encodeURIComponent(token)}/payment/closed`),
+  invoice: (token: string) => publicCall<{ url: string; fileName: string }>('GET', `/public/proposals/${encodeURIComponent(token)}/invoice`),
   message: (token: string, message: string) => publicCall<PublicNegotiation>('POST', `/public/proposals/${encodeURIComponent(token)}/message`, { message })
 };
 

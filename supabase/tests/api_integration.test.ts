@@ -20572,6 +20572,151 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   for (const fn of ['demo_event_deleted', 'demo_reservations_reconcile', 'demo_calendar_due']) { const x = (await db.query(`select has_function_privilege('authenticated', p.oid, 'execute') as ok from pg_proc p where p.proname = $1`, [fn])).rows[0]; check(x.ok === false, `appointo slots API: ${fn} is for the server only`); }
 }
 
+// --- Online payment of an accepted quotation (20270628000300): a local stand-in for Razorpay (no real call, no real keys). Pay Now makes one order for the
+// database's amount; the browser's word, a forged webhook or a wrong amount marks nothing paid; the captured payment is booked once with its invoice ---
+{
+  const { createHmac } = await import('node:crypto');
+  const one = async (sql: string, args: unknown[] = []) => (await db.query(sql, args)).rows[0];
+  const ENV = ['RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET', 'RAZORPAY_WEBHOOK_SECRET', 'RAZORPAY_BASE_URL', 'RAZORPAY_LIVE_PAYMENTS', 'AUTOMATION_MODE', 'EMAIL_PROVIDER', 'EMAIL_API_KEY', 'EMAIL_API_BASE_URL', 'EMAIL_FROM',
+    'AUTOMATION_MODE_INVOICE_WHATSAPP', 'WHATSAPP_WEBHOOK_URL', 'WABASTORE_WEBHOOK_URL', 'AUTOMATION_TEST_RECIPIENTS'];
+  const keep = Object.fromEntries(ENV.map(k => [k, process.env[k]]));
+  for (const k of ENV) delete process.env[k];
+  const rz = { orders: new Map<string, any>(), payments: new Map<string, any>(), down: false, captures: 0 };
+  const mails: any[] = [], whatsapps: any[] = [];
+  const srv = http.createServer((req, res) => {
+    let raw = ''; req.on('data', c => (raw += c)); req.on('end', () => {
+      const send = (s: number, b: unknown) => { res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify(b)); };
+      // the mail provider and the WhatsApp webhook of the paid invoice are stand-ins too
+      if (req.url === '/emails') { mails.push(JSON.parse(raw)); return send(200, { id: `mail_${mails.length}` }); }
+      if (req.url === '/whatsapp') { whatsapps.push(JSON.parse(raw)); return send(200, { ok: true }); }
+      if (rz.down) return send(503, { error: { description: 'down' } });
+      if (req.headers.authorization !== `Basic ${Buffer.from('rzp_test_abc123:secret_abc').toString('base64')}`) return send(401, { error: { description: 'Authentication failed' } });
+      const b = raw ? JSON.parse(raw) : {};
+      if (req.method === 'POST' && req.url === '/v1/orders') { const o = { id: `order_TEST${String(rz.orders.size + 1).padStart(6, '0')}`, amount: b.amount, currency: b.currency, receipt: b.receipt, payment_capture: b.payment_capture }; rz.orders.set(o.id, o); return send(200, o); }
+      let m = req.url?.match(/^\/v1\/orders\/([^/]+)\/payments$/);
+      if (m) return send(200, { items: [...rz.payments.values()].filter(p => p.order_id === m![1]) });
+      m = req.url?.match(/^\/v1\/payments\/([^/]+)\/capture$/);
+      if (m && req.method === 'POST') { const p = rz.payments.get(m[1]); if (!p || p.amount !== b.amount) return send(400, { error: { description: 'Capture amount must be equal' } }); p.status = 'captured'; rz.captures++; return send(200, p); }
+      m = req.url?.match(/^\/v1\/payments\/([^/]+)$/);
+      if (m && rz.payments.has(m[1])) return send(200, rz.payments.get(m[1]));
+      send(404, { error: { description: 'not found' } });
+    });
+  });
+  await new Promise<void>(r => srv.listen(0, r));
+  const ba = await one(`select id, department_id, team_id from public.profiles where email = 'ba.one@amuwa.com'`);
+  const acc = await one(`select p.id, p.email from public.profiles p join public.departments d on d.id = p.department_id where d.slug = 'accounts' and p.status = 'ACTIVE' and p.role = 'TEAM_MEMBER' order by p.created_at limit 1`);
+  const made = async (name: string, phone: string) => {
+    const lead = (await one(`insert into public.customers (name, company, phone, email, address, department_id, team_id, owner_id, lifecycle_stage, lead_status, business_category)
+      values ($4, $4 || ' Traders', $5, null, null, $1, $2, $3, 'LEAD', 'NEW', 'Jewellery') returning id`, [ba.department_id, ba.team_id, ba.id, name, phone])).id as string;
+    let r = await api('ba1', 'POST', '/quotations', { customerId: lead, gstApplicable: true, validityDays: 15, paymentTerms: '100% advance', items: [{ packageId: 'WP-API-A01', serviceCode: 'WHATSAPP_API', quantity: 1, unitPrice: 2000, discountPct: 0, gstRate: 18 }] });
+    const qid = r.json.data.id as string;
+    await api('ba1', 'PATCH', `/quotations/${qid}/proposal`, {});
+    await db.query(`update public.ba_quotations set status = 'FINAL', finalized_at = now(), valid_until = current_date + 15 where id = $1`, [qid]);
+    r = await api('ba1', 'GET', `/quotations/${qid}/proposal`);
+    r = await api('ba1', 'POST', `/proposals/${r.json.data.id}/publish`, {});
+    await db.query(`update public.quotation_proposals set offer_decided = true where id = $1`, [r.json.data.id]);
+    return { lead, qid, pid: r.json.data.id as string, link: `/public/proposals/${r.json.data.token}` };
+  };
+  const hook = (event: string, payment: any, secret = 'webhook_secret_0123456789') => {
+    const raw = JSON.stringify({ entity: 'event', event, payload: { payment: { entity: payment } } });
+    return api(null, 'POST', '/internal/razorpay/payments', undefined, raw, { 'x-razorpay-signature': createHmac('sha256', secret).update(raw).digest('hex') });
+  };
+  const sign = (o: string, p: string) => createHmac('sha256', 'secret_abc').update(`${o}|${p}`).digest('hex');
+  const billing = { address: '14 Station Road, Nagpur', stateCode: '27', email: 'online.payer@example.com' };
+
+  const a = await made('Online Payer', '+919811111199');
+  await api(null, 'POST', `${a.link}/respond`, { version: 1, kind: 'ACCEPTED', name: 'Meera' });
+  let r = await api(null, 'GET', `${a.link}/payment`);
+  check(r.status === 200 && r.json.data.state === 'UNAVAILABLE', 'online payment API: without keys the page offers no payment', r);
+  r = await api(null, 'POST', '/internal/razorpay/payments', undefined, '{}', { 'x-razorpay-signature': 'x' });
+  check(r.status === 503, 'online payment API: the webhook is closed without keys', r);
+  Object.assign(process.env, { RAZORPAY_KEY_ID: 'rzp_live_abc123', RAZORPAY_KEY_SECRET: 'secret_abc', RAZORPAY_WEBHOOK_SECRET: 'webhook_secret_0123456789', RAZORPAY_BASE_URL: `http://127.0.0.1:${(srv.address() as any).port}/v1` });
+  await db.query(`update public.quotation_payment_settings set actor_id = $1, enabled = true`, [acc.id]);
+  r = await api(null, 'GET', `${a.link}/payment`);
+  check(r.json.data.state === 'UNAVAILABLE', 'online payment API: a live key alone collects nothing (real payments are not approved)', r);
+  process.env.RAZORPAY_KEY_ID = 'rzp_test_abc123';
+  r = await api(null, 'GET', `${a.link}/payment`);
+  check(r.json.data.state === 'READY' && r.json.data.amount === 2360, 'online payment API: with the test key the amount is ready', r);
+  r = await api(null, 'POST', `${a.link}/payment`, { version: 1, amount: 1, billing });
+  check(r.status === 422, 'online payment API: the browser cannot send an amount (422)', r);
+  r = await api(null, 'POST', `${a.link}/payment`, { version: 1 });
+  check(r.status === 422 && /address/.test(r.json.error.message), 'online payment API: the missing invoice details are asked', r);
+  const two = await Promise.all([api(null, 'POST', `${a.link}/payment`, { version: 1, billing }), api(null, 'POST', `${a.link}/payment`, { version: 1, billing })]);
+  const order = two[0].json.data.orderId as string;
+  check(two.every(x => x.status === 200 && x.json.data.orderId === order && x.json.data.amountPaise === 236000 && x.json.data.keyId === 'rzp_test_abc123' && x.json.data.test === true) && !JSON.stringify(two).includes('secret_abc'),
+    'online payment API: two clicks open the same order of Rs 2,360; the secret stays on the server', two);
+  check(rz.orders.get(order).amount === 236000 && rz.orders.get(order).payment_capture === 1, 'online payment API: Razorpay got the exact amount, captured automatically');
+
+  r = await api(null, 'POST', `${a.link}/payment/closed`, {});
+  check(r.status === 200 && r.json.data.state === 'READY' && r.json.data.last === 'CANCELLED', 'online payment API: closing the window leaves it to pay', r);
+  rz.payments.set('pay_TESTFAIL01', { id: 'pay_TESTFAIL01', order_id: order, amount: 236000, currency: 'INR', status: 'failed', method: 'card', created_at: 1_800_000_000, error_description: 'Card declined.' });
+  r = await hook('payment.failed', rz.payments.get('pay_TESTFAIL01'));
+  check(r.status === 200, 'online payment API: a failed payment is recorded', r);
+  r = await api(null, 'GET', `${a.link}/payment`);
+  check(r.json.data.last === 'FAILED' && r.json.data.lastError === 'Card declined.', 'online payment API: and the client sees why', r);
+  const good = { id: 'pay_TESTGOOD01', order_id: order, amount: 236000, currency: 'INR', status: 'captured', method: 'upi', created_at: Math.floor(Date.now() / 1000) };
+  r = await api(null, 'POST', `${a.link}/payment/verify`, { orderId: order, paymentId: good.id, signature: 'a'.repeat(64) });
+  check(r.status === 422, 'online payment API: a wrong checkout signature is refused', r);
+  r = await api(null, 'POST', `${a.link}/payment/verify`, { orderId: order, paymentId: good.id, signature: sign(order, good.id) });
+  check(r.status === 200 && r.json.data.state === 'READY' && r.json.data.last === 'PENDING', 'online payment API: a good signature alone is not paid: Razorpay has to confirm it', r);
+  r = await hook('payment.captured', good, 'another_secret_0123456789');
+  check(r.status === 401, 'online payment API: a forged webhook is refused (401)', r);
+  r = await hook('payment.captured', { ...good, amount: 100 });
+  check(r.status === 200 && r.json.data.paid === false, 'online payment API: a signed event with a wrong amount marks nothing paid', r);
+  r = await hook('payment.captured', { ...good, order_id: 'order_SOMEBODYELSE' });
+  check(r.status === 200 && r.json.data.matched === false, 'online payment API: a payment of something else is ignored', r);
+  rz.payments.set(good.id, good);
+  const here = `http://127.0.0.1:${(srv.address() as any).port}`;
+  Object.assign(process.env, { AUTOMATION_MODE: 'live', EMAIL_PROVIDER: 'resend', EMAIL_API_KEY: 're_pay_key', EMAIL_API_BASE_URL: here, EMAIL_FROM: 'Amuwa Corporation <accounts@amuwa.com>', AUTOMATION_MODE_INVOICE_WHATSAPP: 'live', WHATSAPP_WEBHOOK_URL: `${here}/whatsapp` });
+  await db.query(`update public.invoice_whatsapp_settings set enabled = true, auto_send = true`);
+  const many = await Promise.all([hook('payment.captured', good), hook('order.paid', good), api(null, 'POST', `${a.link}/payment/verify`, { orderId: order, paymentId: good.id, signature: sign(order, good.id) }), hook('payment.captured', good)]);
+  check(many.every(x => x.status === 200), 'online payment API: webhook, repeated webhook and the browser at the same moment', many);
+  const n = await one(`select (select count(*)::int from public.customer_payments where customer_id = $1) as payments, (select count(*)::int from public.generated_invoices where customer_id = $1) as invoices,
+    (select count(*)::int from private.verified_income() where customer_id = $1) as income, (select lifecycle_stage from public.customers where id = $1) as stage, (select paid_at is not null from public.ba_quotations where id = $2) as paid`, [a.lead, a.qid]);
+  check(n.payments === 1 && n.invoices === 1 && n.income === 1 && n.stage === 'ONBOARDING' && n.paid === true, 'online payment API: one payment, one invoice, one income entry, onboarding started, the quotation paid', n);
+  r = await api(null, 'GET', `${a.link}/payment`);
+  check(r.json.data.state === 'PAID' && r.json.data.amount === 2360 && r.json.data.reference === good.id && r.json.data.invoiceReady === true && /^GST\//.test(r.json.data.invoiceNumber), 'online payment API: the page shows the payment and the invoice is ready', r);
+  r = await api(null, 'GET', `${a.link}/invoice`);
+  const pdf = r.status === 200 ? await fetch(r.json.data.url) : null;
+  check(!!pdf && pdf.status === 200 && Buffer.from(await pdf.arrayBuffer()).subarray(0, 5).toString() === '%PDF-', 'online payment API: Download Invoice opens the stored PDF', r);
+  const g = await one(`select paid_email_status, paid_email_to, invoice_number, (select string_agg(w.status, ',') from public.invoice_whatsapp_dispatches w where w.invoice_id = g.invoice_id) as wa from public.generated_invoices g where customer_id = $1`, [a.lead]);
+  check(g.paid_email_status === 'SENT' && g.paid_email_to === billing.email && mails.filter(m => JSON.stringify(m.to).includes(billing.email)).length === 1 && JSON.stringify(mails).includes(g.invoice_number), 'online payment API: the paid invoice was e-mailed once, to the address the client gave', { g, mails: mails.length });
+  check(g.wa === 'ACCEPTED' && whatsapps.length === 1 && whatsapps[0].stage_code === 'INVOICE_PAID' && whatsapps[0].invoice_number === g.invoice_number && /9811111199$/.test(whatsapps[0].whatsapp_number), 'online payment API: and sent once by WhatsApp with its PDF link', { g, whatsapps });
+  r = await api(null, 'POST', `${a.link}/payment`, { version: 1, billing });
+  check(r.status === 409, 'online payment API: a paid quotation cannot be paid again (409)', r);
+  r = await api('ba1', 'GET', `/quotations/${a.qid}`);
+  check(!!r.json.data.paidAt, 'online payment API: the Business Associate sees it as paid', r);
+
+  // a missed webhook: the scheduled run asks Razorpay; an authorised payment is captured first
+  const b = await made('Late Webhook', '+919811111200');
+  await api(null, 'POST', `${b.link}/respond`, { version: 1, kind: 'ACCEPTED' });
+  rz.down = true;
+  r = await api(null, 'POST', `${b.link}/payment`, { version: 1, billing: { ...billing, email: 'late@example.com' } });
+  check(r.status === 503 && /nothing was charged/.test(r.json.error.message), 'online payment API: Razorpay down: a clear message, nothing charged', r);
+  rz.down = false;
+  r = await api(null, 'POST', `${b.link}/payment`, { version: 1, billing: { ...billing, email: 'late@example.com' } });
+  const o2 = r.json.data.orderId as string;
+  rz.payments.set('pay_TESTLATE01', { id: 'pay_TESTLATE01', order_id: o2, amount: 236000, currency: 'INR', status: 'authorized', method: 'netbanking', created_at: Math.floor(Date.now() / 1000) });
+  await db.query(`update public.quotation_payments set created_at = now() - interval '10 minutes', checked_at = null where razorpay_order_id = $1`, [o2]);
+  const { runQuotationPayments } = await import('../../server/payments/quotationPayments.js');
+  const run = await runQuotationPayments();
+  const late = await one(`select status, book_status, method from public.quotation_payments where razorpay_order_id = $1`, [o2]);
+  check(late.status === 'PAID' && late.book_status === 'DONE' && rz.captures === 1, 'online payment API: the scheduled run captures and books a payment whose webhook never came', { run, late });
+
+  // Accounts > Online payments
+  const accKey = [...tokens.entries()].find(([, t]) => JSON.parse(Buffer.from(t.split('.')[1], 'base64url').toString()).sub === acc.id)?.[0] ?? 'accm';
+  r = await api(accKey, 'GET', '/accounts/online-payments?filter=PAID');
+  check(r.status === 200 && r.json.data.items.filter((x: any) => x.reference === good.id && x.bookStatus === 'DONE' && x.pdf === 'STORED').length === 1, 'online payment API: Accounts sees the payment with its invoice', r);
+  const row = r.json.data.items.find((x: any) => x.reference === good.id);
+  r = await api(accKey, 'POST', `/accounts/online-payments/${row.id}/retry`, {});
+  check(r.status === 200 && (await one(`select count(*)::int as c from public.generated_invoices where customer_id = $1`, [a.lead])).c === 1, 'online payment API: Retry finishes the delivery and never makes a second invoice', r);
+  r = await api(accKey, 'GET', '/accounts/online-payments/settings');
+  check(r.status === 200 && r.json.data.server.ready === true && r.json.data.server.mode === 'TEST' && !JSON.stringify(r.json).includes('secret'), 'online payment API: the settings say Test Mode and show no key', r);
+  for (const [who, status] of [['ba1', 403], [null, 401]] as const) check((await api(who, 'GET', '/accounts/online-payments')).status === status, `online payment API: ${who ?? 'nobody'} cannot open the Accounts list (${status})`);
+  for (const [k, v] of Object.entries(keep)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  await new Promise(x => srv.close(x));
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

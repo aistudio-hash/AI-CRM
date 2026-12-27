@@ -402,6 +402,99 @@ try {
       `${category}: its own picture fills the hero, moves gently and leaves the name room on the smallest phone`, { ...pic, bad });
     await p.close();
   }));
+
+  // ---- paying online (20270628000300): Razorpay's window is a stand-in; only the server's answer changes the page
+  const PAY = 'P'.repeat(40);
+  const payRun = async (width, state0, opts = {}) => {
+    const p = await browser.newPage({ viewport: { width, height: 850 } });
+    const errs = [], posts = []; p.on('pageerror', e => errs.push(String(e)));
+    let state = state0, accepted = opts.accepted ?? true;
+    await p.route('https://checkout.razorpay.com/**', route => route.fulfill({ status: 200, contentType: 'application/javascript', body: `window.Razorpay = function (o) { window.__opts = o; this.open = () => { window.__opened = (window.__opened || 0) + 1; }; this.on = () => {}; };` }));
+    await p.route('**/api/v1/public/proposals/**', route => {
+      const req = route.request(), at = new URL(req.url()).pathname.split('/').slice(6).join('/');
+      const ok = data => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data }) });
+      if (req.method() === 'POST') posts.push([at, req.postDataJSON?.() ?? null]);
+      if (at === '') return ok(snapshot(accepted ? { response: 'ACCEPTED', respondedAt: '2026-12-20T10:00:00Z' } : {}));
+      if (at === 'respond') { accepted = true; return ok({ response: 'ACCEPTED', version: 1, respondedAt: '2026-12-20T10:00:00Z' }); }
+      if (at === 'payment' && req.method() === 'POST') return opts.refuse ? route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ success: false, error: { message: opts.refuse } }) })
+        : ok({ keyId: 'rzp_test_x', orderId: 'order_TEST000001', amountPaise: 212400, currency: 'INR', quotationNo: 'QT-2026-00099', business: 'Ruby Jewellers', test: true });
+      if (at === 'payment/verify') { state = opts.afterVerify ?? PAID; return ok(state); }
+      if (at === 'payment/closed') { state = { ...state, last: 'CANCELLED' }; return ok(state); }
+      if (at === 'invoice') return ok({ url: `${base}/amuwa-logo.png`, fileName: 'x.pdf' });
+      return ok(accepted ? state : { state: 'NOT_ACCEPTED' });
+    });
+    await p.goto(`${base}/?t=${PAY}`);
+    await p.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();
+    return { p, errs, posts, set: s => { state = s; } };
+  };
+  const READY = { state: 'READY', amount: 2124, payable: 2124, needs: [], last: null, lastError: null };
+  const PAID = { state: 'PAID', amount: 2124, reference: 'pay_TESTGOOD01', method: 'UPI', paidAt: '2026-12-20T10:05:00Z', test: true, invoiceNumber: 'GST/26-27/101', invoiceReady: true };
+  const flat = async p => p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+  const snap = async (p, name) => { if (process.env.SHOTS) { await p.waitForTimeout(1300); await p.screenshot({ path: `${process.env.SHOTS}/${name}.png` }); } };
+  {
+    const { p, errs, posts } = await payRun(390, { ...READY, needs: ['address', 'state', 'email', 'gstin'] }, { accepted: false });
+    check(await p.getByTestId('payment-card').count() === 0 && await p.getByTestId('payment-dock').count() === 0, 'pay: nothing to pay before accepting');
+    await p.locator('#answer').getByRole('button', { name: 'Accept & Proceed to Payment' }).click();
+    await p.getByRole('button', { name: 'Confirm acceptance' }).click();
+    await p.getByTestId('payment-card').waitFor();
+    check((await p.getByTestId('pay-amount').innerText()).includes('2,124') && await p.getByTestId('cart-dock').count() === 0, 'pay: accepting shows Pay Now with the final amount');
+    await p.getByTestId('payment-dock').getByRole('button', { name: 'Pay Now' }).click();
+    check(posts.every(x => x[0] !== 'payment'), 'pay: with invoice details missing, the bar takes the client to them first');
+    await p.getByLabel('Business address').fill('14 Station Road, Nagpur, Maharashtra');
+    check(await p.getByLabel('State').inputValue() === '27', 'pay: the state is found in the address');
+    await p.getByLabel('E-mail for the invoice').fill('meera@example.com');
+    await snap(p, 'pay-390-form');
+    await p.getByTestId('payment-card').getByRole('button', { name: 'Pay Now' }).click();
+    await p.waitForFunction(() => window.__opened === 1);
+    const o = await p.evaluate(() => ({ key: window.__opts.key, order: window.__opts.order_id, amount: window.__opts.amount }));
+    check(o.key === 'rzp_test_x' && o.order === 'order_TEST000001' && o.amount === 212400, 'pay: Razorpay opens with the server\'s order and amount', o);
+    const sent = posts.find(x => x[0] === 'payment')[1];
+    check(sent.billing.stateCode === '27' && !('amount' in sent), 'pay: the browser sends the invoice details and never an amount', sent);
+    await p.evaluate(() => window.__opts.modal.ondismiss());
+    await p.getByText('Payment not completed.').waitFor();
+    check(await p.getByTestId('payment-card').getByRole('button', { name: 'Pay Now' }).isEnabled(), 'pay: closing the window leaves Pay Now ready');
+    await p.getByTestId('payment-card').getByRole('button', { name: 'Pay Now' }).click();
+    await p.waitForFunction(() => window.__opened === 2);
+    await p.evaluate(() => window.__opts.handler({ razorpay_order_id: 'order_TEST000001', razorpay_payment_id: 'pay_TESTGOOD01', razorpay_signature: 'a'.repeat(64) }));
+    await p.getByTestId('payment-success').waitFor();
+    const t = await p.getByTestId('payment-success').innerText();
+    check(/Payment successful/.test(t) && /2,124/.test(t) && /pay_TESTGOOD01/.test(t) && /GST\/26-27\/101/.test(t) && await p.getByRole('button', { name: 'Download Invoice' }).isEnabled(), 'pay: success shows the amount, the transaction and Download Invoice', t);
+    await snap(p, 'pay-390-success');
+    check(await flat(p) && errs.length === 0, 'pay: no sideways scroll and no page errors at 390 px', errs);
+    await p.close();
+  }
+  {
+    // the server could not confirm yet: on its way, no second Pay Now, and the page finds out by itself
+    const { p, set } = await payRun(1280, READY, { afterVerify: { ...READY, last: 'PENDING' } });
+    await snap(p, 'pay-1280-dock');
+    await p.getByTestId('payment-dock').getByRole('button', { name: 'Pay Now' }).click();
+    await p.waitForFunction(() => window.__opened === 1);
+    await p.evaluate(() => window.__opts.handler({ razorpay_order_id: 'order_TEST000001', razorpay_payment_id: 'pay_TESTGOOD01', razorpay_signature: 'a'.repeat(64) }));
+    await p.getByText('being confirmed by the bank').waitFor();
+    check(await p.getByTestId('payment-card').getByRole('button', { name: 'Pay Now' }).count() === 0, 'pay: while a payment is confirmed it cannot be paid twice');
+    set({ ...PAID, invoiceReady: false });
+    await p.getByTestId('payment-success').waitFor({ timeout: 9000 });
+    check(await p.getByRole('button', { name: 'Preparing your invoice' }).isDisabled(), 'pay: the page turns to paid by itself, the invoice still being made');
+    set(PAID);
+    await p.getByRole('button', { name: 'Download Invoice' }).waitFor({ timeout: 9000 });
+    check(true, 'pay: and offers the invoice when it is ready');
+    await snap(p, 'pay-1280-success');
+    await p.close();
+  }
+  {
+    const { p } = await payRun(320, { ...READY, last: 'FAILED', lastError: 'Card declined.' }, { refuse: 'This quotation cannot be paid online right now.' });
+    await p.getByText('The last payment did not go through: Card declined. You can try again.').waitFor();
+    await p.getByTestId('payment-card').getByRole('button', { name: 'Pay Now' }).click();
+    await p.getByText('This quotation cannot be paid online right now.').waitFor();
+    check(await p.evaluate(() => !window.__opened) && await flat(p), 'pay: a failed payment says why; a refused start opens nothing (320 px)');
+    await p.close();
+  }
+  {
+    const { p } = await payRun(390, { state: 'UNAVAILABLE' });
+    await p.getByTestId('accepted').waitFor();
+    check(await p.getByRole('button', { name: 'Pay Now' }).count() === 0, 'pay: where it is not set up, an accepted proposal reads as before');
+    await p.close();
+  }
 } finally {
   await browser.close();
   srv.close();

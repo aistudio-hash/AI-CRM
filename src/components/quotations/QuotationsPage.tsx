@@ -73,7 +73,7 @@ const QuotationTable: React.FC<{ approvals: boolean; fixed?: string; onOpen: (id
                     <td className="px-4 py-3 font-semibold text-slate-900 whitespace-nowrap">{q.number} · r{q.revision}</td>
                     <td className="px-4 py-3"><div className="font-semibold text-slate-900 text-[13px]">{q.client}</div>{q.company && <div className="text-xs text-slate-500">{q.company}</div>}</td>
                     <td className="px-4 py-3 text-slate-600 whitespace-nowrap">{q.isMine ? 'You' : q.owner?.name ?? '-'}</td>
-                    <td className="px-4 py-3"><DocBadge status={q.status} aiGenerated={q.aiGenerated} reviewed={q.reviewed} approval={approvalBadge(q)} /></td>
+                    <td className="px-4 py-3"><DocBadge status={q.paidAt ? 'PAID' : q.status} aiGenerated={q.aiGenerated} reviewed={q.reviewed} approval={approvalBadge(q)} /></td>
                     <td className="px-4 py-3 whitespace-nowrap">{inr(q.total)}</td>
                     <td className="px-4 py-3 text-slate-600 whitespace-nowrap">{dateText(q.validUntil)}</td>
                     <td className="px-4 py-3 text-slate-600 whitespace-nowrap">{dateText(q.updatedAt)}</td>

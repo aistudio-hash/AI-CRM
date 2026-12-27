@@ -34,7 +34,8 @@ const STATUS_BADGE: Record<string, [string, string]> = {
   SENT: ['Sent', 'bg-blue-50 text-blue-700 ring-blue-200'],
   ACCEPTED: ['Accepted', 'bg-emerald-100 text-emerald-800 ring-emerald-300'],
   REJECTED: ['Rejected', 'bg-rose-50 text-rose-700 ring-rose-200'],
-  EXPIRED: ['Expired', 'bg-amber-50 text-amber-800 ring-amber-200']
+  EXPIRED: ['Expired', 'bg-amber-50 text-amber-800 ring-amber-200'],
+  PAID: ['Paid', 'bg-emerald-600 text-white ring-emerald-600']
 };
 const APPROVAL_BADGE: Record<string, [string, string]> = {
   NEEDED: ['Needs the CEO\'s approval', 'bg-amber-50 text-amber-800 ring-amber-200'],
