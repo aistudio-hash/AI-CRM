@@ -94,7 +94,7 @@ export const DemoDayPanel: React.FC<{ onChanged?: () => void }> = ({ onChanged }
       {d.status === 'COMPLETED' && (
         <div className="rounded-lg bg-slate-50 border border-slate-200 p-2.5 text-xs text-slate-700 space-y-0.5" data-testid={`details-${d.id}`}>
           <p className="font-semibold text-slate-800">Meeting details</p>
-          <p>{heldOnOtherDay(d) ? `Booked for ${dayIn(d.startsAt, tz)}, ` : ''}{timeIn(d.startsAt, tz)} · {d.service}{d.startedAt ? ` · started ${timeIn(d.startedAt, tz)}` : ''}{d.endedAt ? ` · ended ${timeIn(d.endedAt, tz)}` : ''}</p>
+          <p>{heldOnOtherDay(d) ? `Booked for ${dayIn(d.startsAt, tz)}, ` : ''}{timeIn(d.startsAt, tz)} · {d.service}{d.heldUntil && d.heldAt ? ` · started ${timeIn(d.heldAt, tz)} · ended ${timeIn(d.heldUntil, tz)}` : `${d.startedAt ? ` · started ${timeIn(d.startedAt, tz)}` : ''}${d.endedAt ? ` · ended ${timeIn(d.endedAt, tz)}` : ''}`}</p>
           {!online ? <p>In person</p> : link ? <p className="break-all">Google Meet: {link.replace(/^https:\/\//i, '')}</p> : <p>No Google Meet link was made for this demo.</p>}
         </div>
       )}

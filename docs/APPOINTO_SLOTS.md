@@ -68,7 +68,10 @@ The booking screens never offer a Business Associate to choose. A choice sent by
 
 `ba_demos.held_at` is set for a completed demo: when the BA joined (Meeting Assistant), else Google's record, else Start Demo, else the booked time.
 `starts_at` never changes. Lists, counts, daily and weekly reports, performance and the daily limit use `coalesce(held_at, starts_at)`, in Indian time.
-A new report must do the same. The screens show the actual day and "Booked for …" beside it when they differ.
+A new report must do the same.
+
+Its length is `ba_demos.held_seconds` (`20270628000100`): the BA's time in the meeting as the Meeting Assistant measured it, else Google's record; `held_until` is when it
+ended. Start Demo to End Demo is only the last resort, because End Demo is often pressed much later. The screens show the actual day and "Booked for …" beside it when they differ.
 
 ## Repairing what was left behind
 

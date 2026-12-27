@@ -8682,6 +8682,8 @@ export interface PipelineDemo {
   createdAt: string;
   repeated?: boolean;
   heldAt?: string | null;
+  /** when the meeting itself ended, if it was measured (20270628000100); endedAt is when End Demo was pressed */
+  heldUntil?: string | null;
 }
 export interface DemoProductSetting {
   serviceCode: string; name: string; durationMinutes: number; bufferMinutes: number; configured: boolean;
