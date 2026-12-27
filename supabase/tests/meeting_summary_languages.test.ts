@@ -21,6 +21,20 @@ holds(gujarati.summary, ['WhatsApp automation', 'budget of ₹25,000', 'quotatio
 const punjabi = run(['ਸਾਨੂੰ ਆਪਣੇ business ਲਈ WhatsApp automation ਚਾਹੀਦੀ ਹੈ। ਸਾਡਾ budget 25,000 ਰੁਪਏ ਹੈ।']);
 holds(punjabi.summary, ['WhatsApp automation', 'budget of ₹25,000'], 'Punjabi and English');
 
+// ---- a denied business is never written as their business (the first Marathi call with real people, 27 December 2026)
+for (const said of ['माझा hotel चा business नाही', 'mera hotel ka business nahi hai', 'મારો hotel નો business નથી', 'My business is not a restaurant']) {
+  const r = run([said, 'My budget is 25,000 rupees.'], ['Ok sir.']);
+  check(!/sector/.test(r.summary) && r.flags.some(f => /is not the client's business/.test(f.message) && f.quote === said) && /₹25,000/.test(r.summary), `denied: ${said}`, { s: r.summary, f: r.flags });
+}
+for (const [said, over] of [['mera hotel ka business nahi hai mera budget 25,000 rupees hai', false], ['nahi majha budget 25,000 rupees aahe', false], ['25,000 rupees is not in my budget', true], ['mera budget 25,000 rupees nahi hai', true]] as [string, boolean][]) {
+  const r = run([said]);
+  check(/above their budget/.test(r.summary) === over && /₹25,000/.test(r.summary), `${over ? 'over budget' : 'a stated budget'}: ${said}`, r.summary);
+}
+for (const said of ['माझा hotel चा business आहे', 'mera hotel ka business hai', 'We have a restaurant business.', 'My restaurant business has no website.', 'mera hotel business hai lekin website nahi hai']) {
+  const r = run([said]);
+  check(/restaurant/.test(r.summary) && !r.flags.some(f => /is not the client's business/.test(f.message)), `not denied: ${said}`, { s: r.summary, f: r.flags });
+}
+
 // ---- the same conversation in every language: wish, enquiries, budget in words, how long, price, days, quotation tomorrow, call on Monday
 const TALK: Record<string, [string[], string[]]> = {
   Punjabi: [['ਸਾਨੂੰ whatsapp automation ਚਾਹੀਦੀ ਹੈ। ਰੋਜ਼ ਦੋ ਸੌ enquiries ਆਉਂਦੀਆਂ ਹਨ।', 'ਸਾਡਾ budget ਵੀਹ ਹਜ਼ਾਰ ਰੁਪਏ ਹੈ।', 'ਕਿੰਨੇ ਦਿਨ ਲੱਗਣਗੇ?', 'ਸੋਮਵਾਰ ਤਿੰਨ ਵਜੇ call ਕਰੋ।'], ['', 'ਇਸ ਦੀ ਕੀਮਤ ਪੱਚੀ ਹਜ਼ਾਰ ਰੁਪਏ ਹੈ।', 'ਸੱਤ working days ਲੱਗਣਗੇ। ਮੈਂ ਕੱਲ੍ਹ quotation ਭੇਜ ਦਿਆਂਗੀ।']],

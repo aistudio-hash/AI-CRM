@@ -1,8 +1,8 @@
 import { dayIn, entitiesIn, isBareAmount, partedNumber, speaksOfMoney, type Entity } from './entities.js';
 import { DICTIONARY, dictionaryLanguage, OF_ASSAMESE } from './languages/index.js';
 import * as X from './lexicon.js';
-import { type Folded, folded, has, type Phrases } from './phrases.js';
-import { DEVANAGARI, fold, GUJARATI, romanise, spokenWords, UNSUPPORTED_SCRIPT } from './script.js';
+import { find, type Folded, folded, has, type Phrases } from './phrases.js';
+import { DEVANAGARI, fold, foldWord, GUJARATI, romanise, spokenWords, UNSUPPORTED_SCRIPT } from './script.js';
 import type { DetectedLanguage, SpeakerRole, SummaryCorrection, SummaryFlag, Utterance } from './types.js';
 import { namesIn, type TermHit } from './vocabulary.js';
 
@@ -72,6 +72,24 @@ const UNAVAILABLE = p('not available|possible|supported|included|provide|offer|s
 const SETUP_NAMED = p('setup,set up,implement*,install*,live,go live,activat*,onboard*');
 const COUNTER = p('final,last,possible,de do|dijiye,kar do|dijiye|dya|do,karo,me|mein karo|kar|de|do|final,can you do|make,make it,manage,karun dya,madhe kara|karun|dya,ma kari|aapo|karo');
 const MONEY_FACTS = new Set<FactKind>(['BUDGET', 'OVER_BUDGET', 'PRICE', 'COUNTER', 'AMOUNT', 'SPEND', 'ADVANCE', 'BALANCE', 'ASK_PRICE', 'DISCOUNT_ASKED', 'DISCOUNT_OFFERED']);
+const foldedSet = (s: string) => new Set(s.split(' ').map(foldWord));
+const DENIAL = foldedSet('not no nahi nahin nai nahiye nathi naka nako nahit nay');
+const OF_BUSINESS = foldedSet('a an the in is into ka ki ke cha chi che chya ch no nu ni na business dhandha dhanda vyavsay vyapar shop dukan work kaam kam line sector field type'), CLOSING = foldedSet('hai he hain aahe ahe ahet aahet chhe che ye na re sir madam ji actually');
+/**
+ * "My hotel business, no" / "we are not a restaurant": the denial is about the business itself. Nothing but its small words may stand between the two, and nothing
+ * may follow, so "my restaurant has no website" and "hotel nahi chalta" are not denials.
+ */
+function deniedBusiness(f: Folded, words: Phrases): boolean {
+  const m = find(f, words);
+  if (!m) return false;
+  const after = f.text.slice(m.index + m[0].length).split(' ').filter(Boolean), before = f.text.slice(0, m.index).split(' ').filter(Boolean);
+  while (after.length && OF_BUSINESS.has(after[0]) && !DENIAL.has(after[0])) after.shift();
+  if (after.length && DENIAL.has(after[0]) && after.slice(1).every(x => CLOSING.has(x))) return true;
+  while (before.length && OF_BUSINESS.has(before[before.length - 1]) && !DENIAL.has(before[before.length - 1])) before.pop();
+  return before.length > 0 && before[before.length - 1] === foldWord('not');
+}
+/** "... nahi hai | my budget is 25,000": speech without full stops runs two sentences together. The denial belongs to the first one; the budget was stated, not exceeded. */
+const BUDGET_AFTER_DENIAL = / (?:not|no|nahi|nathi|nahit|nai)(?: (?:hai|ahe|aahe|che|na|sir|madam|ji))? (?:my|our|mera|mere|hamara|humara|maza|majha|majhe|amcha|amche|amaru|maru|maro)(?: (?:monthly|total|only))? budget (?!(?:\S+ ){0,8}?(?:not|no|nahi|nathi|nahit|nai) )/;
 const actionOf = (st: Statement) => X.ACTIONS.filter(a => has(st.f, a.words));
 
 export interface Found { statements: Statement[]; facts: Fact[]; flags: SummaryFlag[]; corrections: SummaryCorrection[] }
@@ -122,7 +140,11 @@ export function findFacts(utterances: Utterance[]): Found {
       const problems = X.PROBLEMS.filter(x => has(st.f, x.words) && !(x.id === 'spreadsheet' && has(st.f, X.CONNECT)));
       if (!st.question) {
         for (const x of problems) add('PROBLEM', x.id, x.en);
-        if (has(st.f, X.OWN_BUSINESS) || (has(st.f, OWN) && !has(st.f, X.WANT))) for (const x of X.SECTORS) if (has(st.f, x.words)) add('SECTOR', x.id, x.en);
+        if (has(st.f, X.OWN_BUSINESS) || (has(st.f, OWN) && !has(st.f, X.WANT))) for (const x of X.SECTORS) if (has(st.f, x.words)) {
+          // "my hotel business, no": never turned into "has a hotel business". The recogniser may also have heard "nahi" for "aahe", so a person decides
+          if (deniedBusiness(st.f, x.words)) flag('UNCLEAR', `The transcript says that ${x.en} is not the client's business. One word may have been misheard: please check, and add the business if it matters.`, st.text);
+          else add('SECTOR', x.id, x.en);
+        }
       }
       for (const x of X.OBJECTIONS) if (has(st.f, x.words) && !(x.id === 'price' && has(st.f, X.PRICE_ASK) && !/ (?:mehenga|mahanga|expensive|costly) /.test(st.f.text)) && !(x.id === 'not-interested' && (products.length || topics.length))) add('OBJECTION', x.id, x.en);
       const consult = X.CONSULT.find(x => has(st.f, x.words));
@@ -201,7 +223,7 @@ export function findFacts(utterances: Utterance[]): Found {
         if (role === 'UNKNOWN') { add(answers?.money || has(st.f, X.PRICE_TALK) ? 'PRICE' : 'AMOUNT', t, t, { product }); continue; }
         if (role === 'CLIENT') {
           const budget = has(st.f, X.BUDGET) || !!answers?.budget;
-          if (budget && not && !/^up to /.test(t)) { add('OVER_BUDGET', t, t); continue; }
+          if (budget && not && !BUDGET_AFTER_DENIAL.test(st.f.text) && !/^up to /.test(t)) { add('OVER_BUDGET', t, t); continue; }
           if (budget) add('BUDGET', t, t);
           else if (st.question) add('ASK_PRICE', t, `an amount of ${t}`);
           else if (has(st.f, X.PAST_SPEND)) add('SPEND', `past ${t}`, `${t} in the past`);
