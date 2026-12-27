@@ -1,6 +1,6 @@
 import { CAPTION_LANGUAGES, captionLanguageName } from '../../shared/meetAssistant/languages';
 import { model } from './speech/models';
-import { CAPTURE_TEXT, CRM_URL, duration, elapsed, ENVIRONMENT, put, type Appointments, type Auth, type Command, type EngineSetup, type EngineState, type LiveView, type Method, type Message, type Run, type Sent } from './shared';
+import { CAPTURE_TEXT, CRM_URL, duration, elapsed, ENVIRONMENT, get, put, type Appointments, type Auth, type Command, type EngineSetup, type EngineState, type LiveView, type Method, type Message, type Run, type Sent } from './shared';
 
 const main = document.getElementById('main')!, who = document.getElementById('who')!;
 let drawn = '', agreed = false, retrying = false, starting = false, problemNow = '', useCaptions = false, view: LiveView | null = null;
@@ -91,4 +91,5 @@ async function draw(): Promise<void> {
   main.replaceChildren(...nodes, buttons);
   void meters();
 }
+void get<Auth>('auth').then(a => (a ? chrome.runtime.sendMessage({ type: 'REFRESH' } satisfies Message).catch(() => undefined) : undefined));
 void draw(); setInterval(() => void draw(), 1000); setInterval(() => void meters(), 300); chrome.storage.onChanged.addListener(() => void draw());

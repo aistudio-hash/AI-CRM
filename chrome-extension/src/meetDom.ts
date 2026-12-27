@@ -79,7 +79,14 @@ export function micMuted(doc: Document): boolean | null {
 /** The other people's names, as Meet shows them. */
 export function otherNames(doc: Document): string[] {
   const n = [...doc.querySelectorAll('[data-participant-id] .notranslate')].map(e => e.textContent?.trim() ?? '').filter(t => t && !SELF.test(t) && !/\((?:you|presentation)\)/i.test(t));
-  return [...new Set(n)];
+  // the People list marks one's own name with "(You)": the same name on the tile is the same person
+  const mine = new Set([...doc.querySelectorAll('[data-participant-id]')].map(e => /^(.+?)\s*\((?:you|आप|तुम्ही|તમે)\)/i.exec((e.getAttribute('aria-label') || e.querySelector('.notranslate')?.parentElement?.textContent || '').trim())?.[1]?.trim()).filter(Boolean));
+  return [...new Set(n)].filter(t => !mine.has(t));
+}
+/** Whom the voice from the meeting belongs to. One's name in Google Meet is often another than in the CRM; when it is not certain who is who, one other person is the client. */
+export function voiceNames(names: string[], own: (string | null | undefined)[], count: number | null): string[] {
+  const mine = own.map(o => o?.trim().toLowerCase()).filter(Boolean), rest = names.filter(n => !mine.includes(n.toLowerCase()));
+  return count === 1 && rest.length > 1 ? [] : rest;
 }
 
 /** Meet's own drop-down for the language, beside the captions. */

@@ -1,5 +1,6 @@
 /** The speech engine's rules without a model (docs/MEETING_SPEECH.md): cutting speech out of sound, what is believed, echoes, which engine a computer gets, the switch, missing periods. */
 import { recommend, whisperLanguage } from '../../chrome-extension/src/speech/models.js';
+import { voiceNames } from '../../chrome-extension/src/meetDom.js';
 import { FRAME, RATE, Segmenter, type Piece } from '../../chrome-extension/src/speech/segmenter.js';
 import { believable, isEcho, withoutOverlap } from '../../chrome-extension/src/speech/text.js';
 import { finishOf, speechEngineAllowed } from '../../server/services/MeetAssistantService.js';
@@ -34,6 +35,14 @@ check(!isEcho(h('our budget is 20,000 rupees', 9000, 11_000), [h('Our budget is 
 
 const c = { webgpu: true, f16: true, adapter: null, memory: 8, cores: 8, chrome: true };
 check(recommend(c)!.id === 'turbo-f16' && recommend({ ...c, f16: false })!.id === 'turbo' && recommend({ ...c, webgpu: false })!.id === 'swift' && recommend({ ...c, memory: 4 })!.id === 'swift' && recommend({ ...c, webgpu: false, cores: 2 }) === null, 'each computer gets the engine it can run, a weak one none');
+// 27 Dec 2026, a real laptop: 23.1 seconds for the test sentence with the large engine on "intel gen-9", 4.6 with the small one
+check(recommend({ ...c, adapter: 'intel gen-9' })!.id === 'swift' && recommend({ ...c, adapter: 'intel gen-11' })!.id === 'swift' && recommend({ ...c, adapter: 'intel gen-12lp' })!.id === 'turbo-f16' && recommend({ ...c, adapter: 'nvidia lovelace' })!.id === 'turbo-f16', 'old built-in graphics get the small engine');
+check(recommend(c, ['turbo-f16'])!.id === 'swift' && recommend({ ...c, cores: 2 }, ['turbo-f16']) === null && recommend(c, ['swift'])!.id === 'turbo-f16', 'an engine that was too slow in its own test is not recommended again');
+// the same call: "shreya" in Google Meet is "QA Business Associate" in the CRM, and was taken for a second client
+const me = 'QA Business Associate';
+check(voiceNames(['shreya', 'Ashok'], [me, 'shreya'], 1).join() === 'Ashok', 'one\'s own Meet name is not a client');
+check(voiceNames(['shreya', 'Ashok'], [me, null], 1).length === 0, 'when it is not known who is who, one other person is "Client"');
+check(voiceNames(['Ashok'], [me], 1).join() === 'Ashok' && voiceNames(['shreya', 'Ashok', 'Priya'], [me, 'shreya'], 2).join() === 'Ashok,Priya' && voiceNames([], [me], null).length === 0, 'one client by name, several stay several');
 check(whisperLanguage('hinglish') === 'hi' && whisperLanguage('en') === 'en' && whisperLanguage(null) === 'hi' && whisperLanguage('en', { only: ['hi'] } as never) === 'hi', 'the language is told, never guessed');
 check(speechEngineAllowed({ CRM_ENVIRONMENT: 'staging' }) && !speechEngineAllowed({ CRM_ENVIRONMENT: 'production' }) && !speechEngineAllowed({}) && !speechEngineAllowed({ CRM_ENVIRONMENT: 'staging', MEET_SPEECH_ENGINE: 'off' }), 'only the testing environment has it, and it can be switched off there');
 

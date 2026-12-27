@@ -3,11 +3,14 @@ import { readTranscript } from './transcript.js';
 import type { DetectedLanguage, MeetingSummaryResult, SummaryEvidence, SummaryFlag, SummaryInput } from './types.js';
 
 /** Changes whenever the same transcript may give another summary; stored with every summary. */
-export const ENGINE_VERSION = '1.2.0';
+export const ENGINE_VERSION = '1.3.0';
 
 const list = (items: string[]): string => (items.length <= 1 ? items[0] ?? '' : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
 const unique = (facts: Fact[]): Fact[] => facts.filter((f, i) => facts.findIndex(x => x.id === f.id && x.text === f.text) === i);
 const clientLabel = (i: SummaryInput) => { const c = i.clientName?.trim(), b = i.businessName?.trim(); return c && b && c.toLowerCase() !== b.toLowerCase() ? `${c} of ${b}` : c || b || ''; };
+
+/** Topics that are services of their own, not features of a product. */
+const SERVICES = new Set(['whatsapp-automation', 'qr-menu']);
 
 interface Sentence { who: 'CLIENT' | 'ASSOCIATE' | null; says: string; from: Fact[] }
 
@@ -27,7 +30,8 @@ function build({ facts, flags }: Found, input: SummaryInput): Sentence[][] {
   const products = [...new Set(r.of('EXPLAIN_PRODUCT', 'WANT', 'ASK').filter(f => f.id === f.text).map(f => f.text))];
 
   // ---- 1. what the meeting was about, the client's business and its problems
-  const themes = [...products.slice(0, 4)];
+  const services = products.length ? texts(u('EXPLAIN', 'WANT', 'ASK').filter(f => SERVICES.has(f.id))).filter((t, i, a) => a.indexOf(t) === i) : [];
+  const themes = [...products, ...services].slice(0, 5);
   if (!themes.length) themes.push(...texts(unique([...wanted, ...r.of('EXPLAIN', 'ASK')])).filter((t, i, a) => a.indexOf(t) === i).slice(0, 3));
   const money = u('PRICE', 'BUDGET', 'ASK_PRICE', 'COUNTER', 'DISCOUNT_ASKED', 'DISCOUNT_OFFERED', 'ADVANCE');
   if (money.length) themes.push(themes.length ? 'pricing' : 'the pricing');
@@ -52,7 +56,9 @@ function build({ facts, flags }: Found, input: SummaryInput): Sentence[][] {
   // wanted first, refused later (or the other way round): both are said, and the reader is told
   for (const f of refused) if (wanted.some(x => x.id === f.id)) flag(flags, 'UNCLEAR', `The client both asked for and declined ${f.text}. Please check.`, f.st.text);
   r.add(1, 'CLIENT', `stated that ${list(texts(refused))} ${refused.length > 1 || /s$/.test(refused[0]?.text ?? '') && !/ads$/i.test(refused[0].text) && !/access/.test(refused[0].text) ? 'were' : 'was'} not required.`, refused);
-  const shown = u('EXPLAIN_PRODUCT').filter(f => f.role === 'ASSOCIATE'), shownTopics = u('EXPLAIN').filter(f => f.role === 'ASSOCIATE' && !(shown.length && wanted.some(x => x.id === f.id)));
+  const shownProducts = u('EXPLAIN_PRODUCT').filter(f => f.role === 'ASSOCIATE'), explained = u('EXPLAIN').filter(f => f.role === 'ASSOCIATE' && !(shownProducts.length && wanted.some(x => x.id === f.id)));
+  // WhatsApp automation is no part of AI Calling: a service of its own stands beside the product, not inside it
+  const shown = shownProducts.length ? [...shownProducts, ...explained.filter(f => SERVICES.has(f.id))] : [], shownTopics = explained.filter(f => !shown.includes(f));
   if (shown.length) r.add(1, 'ASSOCIATE', `explained Amuwa Corporation's ${list(texts(shown))}${shownTopics.length ? `, including ${list(texts(shownTopics.slice(0, 6)))}` : ''}.`, [...shown, ...shownTopics.slice(0, 6)]);
   else r.add(1, 'ASSOCIATE', `explained ${list(texts(shownTopics.slice(0, 6)))}.`, shownTopics.slice(0, 6));
   const spoken = u('EXPLAIN_PRODUCT', 'EXPLAIN').filter(f => f.role === 'UNKNOWN' && !shown.some(x => x.id === f.id) && !wanted.some(x => x.id === f.id));

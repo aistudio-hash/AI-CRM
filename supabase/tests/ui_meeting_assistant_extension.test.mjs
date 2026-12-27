@@ -17,7 +17,7 @@ const D = JSON.parse(process.env.E2E_DEMOS ?? '{"one":"11111111-1111-4111-8111-1
 const KEYS = { [process.env.E2E_KEY_1 ?? `crmma_${'a'.repeat(43)}`]: 'one', [process.env.E2E_KEY_2 ?? `crmma_${'b'.repeat(43)}`]: 'two' };
 const CODE = { one: 'aaa-bbbb-one', two: 'aaa-bbbb-two' }, soon = m => new Date(Date.now() + m * 60_000).toISOString();
 const STARTS = soon(5), ENDS = soon(35), sessions = new Map(), calls = [];
-let down = false;
+let down = false, speech = false;
 /** With a real API: what was sent to it, kept here too. */
 const note = (who, p, b) => { const s = who && sessions.get(D[who]); if (!s || !b) return; for (const e of b.events ?? []) s.events.set(e.id, e); for (const c of b.captions ?? []) if ((s.caps.get(c.id)?.version ?? 0) < c.version) s.caps.set(c.id, c); if (p.endsWith('/finish')) s.finishes.push(b); if (p === '/sessions') s.opens++; };
 const fake = { caps: s => [...s.caps.values()].sort((a, b) => a.seq - b.seq), of: w => sessions.get(D[w]) ?? { caps: new Map(), events: new Map(), finishes: [], opens: 0 } };
@@ -30,7 +30,7 @@ const srv = createServer(async (req, res) => {
   calls.push({ who, p, b, raw });
   if (real) { note(who, p, b); const r = await fetch(real + u.pathname, { method: req.method, headers: { authorization: req.headers.authorization, 'content-type': 'application/json' }, body: raw || undefined }), t = await r.text(); if (!r.ok) console.log('   API', r.status, t.slice(0, 200)); res.writeHead(r.status, { 'content-type': 'application/json' }); return res.end(t); }
   if (!who) return send('This browser is not connected to the CRM any more.', 403);
-  if (p === '/appointments') return send({ associate: { id: who, name: `Bina ${who}` }, reconnectMinutes: 5, demos: [{ demoId: D[who], code: CODE[who], clientName: 'Rahul', businessName: `Shop ${who}`, language: 'hi', startsAt: STARTS, endsAt: ENDS, joinedFromCrmAt: null }] });
+  if (p === '/appointments') return send({ associate: { id: who, name: `Bina ${who}` }, reconnectMinutes: 5, speech, demos: [{ demoId: D[who], code: CODE[who], clientName: 'Rahul', businessName: `Shop ${who}`, language: 'hi', startsAt: STARTS, endsAt: ENDS, joinedFromCrmAt: null }] });
   if (p === '/sessions') { if (b.demoId !== D[who]) return send('This demo is not booked with you any more.', 404); const s = sessions.get(b.demoId) ?? { caps: new Map(), events: new Map(), finishes: [], opens: 0 }; s.opens++; sessions.set(b.demoId, s); return send({ sessionId: b.demoId, nextSeq: 0 }); }
   const s = sessions.get(p.split('/')[2]);
   if (p.endsWith('/sync')) { for (const e of b.events) s.events.set(e.id, e); if (b.captions.length && ![...s.events.values()].some(e => e.kind === 'CONSENT')) return send('No permission', 403); for (const c of b.captions) if ((s.caps.get(c.id)?.version ?? 0) < c.version) s.caps.set(c.id, c); return send({ sessionId: p.split('/')[2], finalised: false, meetingStatus: 'IN_PROGRESS', summaryStatus: 'PENDING' }); }
@@ -150,5 +150,26 @@ try {
   check(!said('two').join().includes('Said after no') && kinds('two').includes('CONSENT_WITHDRAWN') && await b.card(b.page).getByRole('button', { name: 'Start again' }).isDisabled(), 'permission withdrawn: stopped at once, and it needs a new permission');
   await b.page.close();
   await until(async () => { const p = await b.kept(); return p[`sent|${D.two}`]?.awayAt; }, 'a closed tab is noticed; the meeting waits for a reconnection');
+  // ---- the speech engine: what a person meets before and at the start (its recognition: meeting_speech_browser.mjs)
+  if (!real) {
+    await a.page.goto('about:blank');
+    const c = await person('one'); await c.ctx.addInitScript(() => Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => 8 })); await c.pair();
+    const store = async v => { const p = await c.ctx.newPage(); await p.goto(`chrome-extension://${c.id}/setup.html`); await p.getByText('This computer').first().waitFor(); await p.evaluate(x => chrome.storage.local.set(x), v); return p; };
+    // as an older version left it: nothing is known of the speech engine
+    const old = await store({ appointments: { at: Date.now() - 60_000, reconnectMinutes: 5, demos: [] } }); await old.close(); speech = true;
+    pop = await c.popup(); await pop.getByRole('button', { name: 'Set up speech recognition' }).waitFor(); check(true, 'after an update the popup offers the set-up without a new connection'); await pop.close();
+    const ready = { status: 'READY', model: 'turbo-f16', percent: 100, error: null, testMs: 23_100, mic: true, slow: ['turbo-f16'], at: Date.now() };
+    const set = await store({ engine: ready }); await set.reload(); await set.getByText('too slow for a live meeting').waitFor();
+    check((await set.locator('#engine').textContent()).includes('Choose "Hinglish, small (trial)"') && (await set.locator('#model').innerText()).includes('Hinglish, small (trial), about 105 MB (recommended)'), 'too slow in its own test: said so, and the smaller engine is recommended', await set.locator('body').innerText()); await set.close();
+    const g = c.page; await g.goto(`https://meet.google.com/${CODE.one}`); await g.evaluate(() => { M.join(); M.people(['shreya']); });
+    await c.card(g).getByText('Amuwa icon at the top right').waitFor();
+    check(await c.card(g).getByRole('button', { name: /^Start/ }).count() === 0 && await c.card(g).getByRole('checkbox').count() === 0, 'the speech engine is ready: the card has no Start button of its own');
+    if (process.env.SHOTS) await g.screenshot({ path: `${process.env.SHOTS}/card-new.png` });
+    await until(async () => (await c.kept())[`run|${D.one}`]?.ownName === 'shreya', 'alone in the meeting: one\'s own Meet name is learned');
+    await g.evaluate(() => M.people(['shreya', 'Rahul'])); await sleep(2500); check((await c.kept())[`run|${D.one}`].ownName === 'shreya', 'and it stays when the client comes');
+    await c.card(g).getByRole('button', { name: /captions instead/ }).click(); check(await c.card(g).getByRole('button', { name: /^Start/ }).isDisabled(), 'captions can still be chosen, and need the permission');
+    await c.card(g).getByRole('button', { name: 'Use the speech engine instead' }).click(); check(await c.card(g).getByRole('button', { name: /^Start/ }).count() === 0, 'and back');
+    await c.ctx.close();
+  }
   console.log(`=== MEETING ASSISTANT EXTENSION TEST PASSED (${passed}) ===`);
 } catch (e) { console.error(e); process.exitCode = 1; for (const x of [a, b]) for (const p of x?.ctx.pages() ?? []) console.error('page', p.url(), await x.card(p).textContent({ timeout: 500 }).catch(() => '-')); console.error(JSON.stringify(Object.entries(await a.kept()).filter(([k]) => /^(?:run|sent|end)/.test(k)))); } finally { await a?.ctx.close(); await b?.ctx.close(); srv.close(); rmSync(work, { recursive: true, force: true }); }

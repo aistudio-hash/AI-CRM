@@ -116,6 +116,8 @@ export const CUSTOM = L('custom*, customis*, customiz*, as per .. requirement*, 
 
 export const DISCOUNT = L('discount*, less kar*, kam kar*|karo|karke, kami kar*|kara, ochhu kar*, ochha kar*, chhoot, chhut do|dijiye|milegi, savlat, soot, offer, concession, reduce, best price, last price, final price kya|kitna, %|percent off');
 export const ADVANCE = L('advance, token, upfront, up front, booking amount, aagau, deposit, first payment, pehle payment'), BALANCE = L('balance, remaining, baki, baaki, rest .. payment|amount, bacha hua, urlel*, urel*'), INSTALMENT = L('emi, installment*, instalment*, kist, kisht, kishton, hapta, hapte, hafto me payment, two|three|2|3 parts, monthly payment, part payment');
+/** "aapka budget bataiye" asks as much as "what is your budget?" */
+export const TELL = L('bataie, batao, batana, bata do|dijie|dena|de, sanga, sangu, sang, kaho, kahejo, janavo, janavjo, tell me|us, let me|us know');
 export const BUDGET = L('budget*, bajat, bajag, bajet, can spend, can invest, spend kar*, kharch kar sakt*, kharch karu|karun, afford, invest kar*, paryant karu|jau, itna de sakt*, de sakte hain, sudhi kharch');
 export const CURRENT_SPEND = L('kharch|spend karte|karta|kar_rahe, karto kharch, currently, already pay*|spend*, abhi .. de|kharch*|pay|spend|lagta|jata, sadhya, atyare, hal ma, we pay, we are paying|spending, right now .. pay*|spend*');
 export const PAST_SPEND = L('were|was paying|spending, used to pay|spend, paid .. previous|earlier|last, pehle .. dete|kharch, pehle .. dete the');

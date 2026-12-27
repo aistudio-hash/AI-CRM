@@ -127,6 +127,8 @@ chrome.alarms.onAlarm.addListener(() => void round().then(async () => {
   if (!busy && await offscreenThere()) await chrome.offscreen.closeDocument().catch(() => undefined);
 }));
 chrome.runtime.onStartup.addListener(() => void round());
+// a new version may ask the CRM for more than the old one kept (the speech engine's switch): asked again at once, not at the next meeting
+chrome.runtime.onInstalled.addListener(() => void get<Auth>('auth').then(a => (a ? refresh(true) : undefined)));
 chrome.runtime.onConnect.addListener(p => { p.onDisconnect.addListener(() => { setTimeout(() => void round(true), 13_000); }); });
 self.addEventListener('online', () => void round());
 
