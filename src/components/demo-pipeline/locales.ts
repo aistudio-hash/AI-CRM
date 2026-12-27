@@ -1,7 +1,7 @@
 /** Languages offered for clients and staff (ISO 639-1). More can be added here; the database accepts any two-letter code. */
 export const LANGUAGES: [string, string][] = [
   ['en', 'English'], ['hi', 'Hindi'], ['mr', 'Marathi'], ['gu', 'Gujarati'], ['ta', 'Tamil'], ['te', 'Telugu'], ['kn', 'Kannada'], ['ml', 'Malayalam'],
-  ['bn', 'Bengali'], ['pa', 'Punjabi'], ['ur', 'Urdu'], ['or', 'Odia'], ['ar', 'Arabic'], ['es', 'Spanish'], ['fr', 'French'], ['de', 'German'],
+  ['bn', 'Bengali'], ['pa', 'Punjabi'], ['ur', 'Urdu'], ['or', 'Odia'], ['as', 'Assamese'], ['ar', 'Arabic'], ['es', 'Spanish'], ['fr', 'French'], ['de', 'German'],
   ['pt', 'Portuguese'], ['ru', 'Russian'], ['zh', 'Chinese'], ['ja', 'Japanese'], ['id', 'Indonesian'], ['ms', 'Malay'], ['sw', 'Swahili'], ['tr', 'Turkish']
 ];
 export const languageName = (code: string | null | undefined) => LANGUAGES.find(([c]) => c === code)?.[1] ?? (code ? code.toUpperCase() : '-');

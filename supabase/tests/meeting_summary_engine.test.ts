@@ -175,7 +175,7 @@ Meera: Please send me the brochure on WhatsApp.
 Karan: Sure, I will send the brochure today and`, clientName: 'Meera' });
 holds(cut.summary, ['2 clinics', 'Appointo', '₹7,500 plus GST per month', 'sharing further details the same day'], 'WebVTT');
 check(flagged(cut, 'INCOMPLETE', 'middle of a sentence'), 'a transcript that breaks off is flagged');
-const bare = run({ transcript: 'we need AI calling for our clinic but not the website\nwhat is the price\nit is 18000 per month plus GST\nthe number is 45000 I think\nஎங்களுக்கு வேண்டும்' });
+const bare = run({ transcript: 'we need AI calling for our clinic but not the website\nwhat is the price\nit is 18000 per month plus GST\nthe number is 45000 I think\nเราต้องการ' });
 holds(bare.summary, ['AI Calling', 'A price of ₹18,000 plus GST per month was mentioned'], 'no speaker names');
 lacks(bare.summary, ['Business Associate quoted', '45,000', 'interest in AI Calling and a website'], 'no speaker names');
 check(flagged(bare, 'SPEAKERS') && flagged(bare, 'UNCLEAR', '45,000') && flagged(bare, 'LANGUAGE'), 'unnamed speakers, a number without a meaning and another language are flagged', bare.flags);

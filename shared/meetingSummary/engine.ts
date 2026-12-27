@@ -1,9 +1,10 @@
 import { type Fact, type FactKind, findFacts, type Found, languageOf, clean } from './facts.js';
+import { OF_ASSAMESE } from './languages/index.js';
 import { readTranscript } from './transcript.js';
 import type { DetectedLanguage, MeetingSummaryResult, SummaryEvidence, SummaryFlag, SummaryInput } from './types.js';
 
 /** Changes whenever the same transcript may give another summary; stored with every summary. */
-export const ENGINE_VERSION = '1.3.0';
+export const ENGINE_VERSION = '1.4.0';
 
 const list = (items: string[]): string => (items.length <= 1 ? items[0] ?? '' : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
 const unique = (facts: Fact[]): Fact[] => facts.filter((f, i) => facts.findIndex(x => x.id === f.id && x.text === f.text) === i);
@@ -95,6 +96,7 @@ function build({ facts, flags }: Found, input: SummaryInput): Sentence[][] {
   r.add(2, 'CLIENT', `referred to an amount of ${list(texts(theirs))}.`, theirs);
   r.add(2, null, `An amount of ${list(texts(others))} was also mentioned.`, others);
   for (const f of amounts) flag(flags, 'UNCLEAR', `It is not clear what ${f.text} was for.`, f.st.text);
+  const wishes = u('DEADLINE').slice(-1); r.add(2, 'CLIENT', `asked for the work to be completed ${list(texts(wishes))}.`, wishes);
   const times = u('TIMELINE'); r.add(2, 'ASSOCIATE', `indicated a timeline of ${list(texts(times))}.`, times);
 
   // ---- 4. doubts, decision and next steps
@@ -144,8 +146,9 @@ function write(p: Sentence[]): { text: string; statements: string[] } {
 
 function detect(found: Found, input: SummaryInput): DetectedLanguage {
   const tally = new Map<Exclude<DetectedLanguage, 'MIXED' | 'UNKNOWN'>, number>();
+  const assamese = found.statements.some(st => OF_ASSAMESE.test(st.text));
   let all = 0;
-  for (const st of found.statements) { const l = languageOf(st); if (l) { const n = st.text.split(/\s+/).length; tally.set(l, (tally.get(l) ?? 0) + n); all += n; } }
+  for (const st of found.statements) { const l = languageOf(st, assamese); if (l) { const n = st.text.split(/\s+/).length; tally.set(l, (tally.get(l) ?? 0) + n); all += n; } }
   const ranked = [...tally].sort((x, y) => y[1] - x[1]);
   if (!ranked.length) return input.language && input.language !== 'AUTO' ? input.language : 'UNKNOWN';
   return ranked[0][1] / all >= 0.6 ? ranked[0][0] : 'MIXED';

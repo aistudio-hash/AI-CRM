@@ -14,7 +14,8 @@ Not the same thing: `public.meeting_summaries` holds the written minutes of inte
 1. **Read** (`transcript.ts`): "Name: words", a name on its own line, time stamps, WebVTT, or bare lines. Captions that grow or overlap are joined, repeats are dropped.
 2. **Who is who**: the client's name typed in the form, the Business Associate's name, labels such as "Client" / "BA" / "You", and only then how each person speaks.
 3. **One spelling** (`script.ts`): Hindi and Marathi (Devanagari) and Gujarati are written in Roman letters by sound, and spelling habits are folded, so one word list
-   serves the original scripts and Hinglish. English words written in an Indian script are turned back into English.
+   serves the original scripts and Hinglish. English words written in an Indian script are turned back into English. **Punjabi, Tamil, Telugu, Kannada, Malayalam, Bengali, Assamese, Odia and Urdu** go through a dictionary first
+   (`languages/`): their words are replaced by the words the rules know, their number words by figures. A name of a thing that is nearly right (one letter in six) is still known and reported; a number, a "not" or a promise never is.
 4. **Names** (`vocabulary.ts`): Amuwa's products and how Google Meet mishears them. A doubtful mishearing is corrected only beside words that make it clear, and every correction is shown.
 5. **Figures and days** (`entities.ts`): amounts ("dedh lakh", "25k", "₹25,000", "20 to 25 thousand"), percentages, durations, counts, times, days. Nothing is calculated.
 6. **Facts** (`facts.ts`, `lexicon.ts`): rules on who speaks, what about, wishing / refusing / asking / promising, and the figures beside it. Each fact keeps its sentence.
@@ -39,14 +40,14 @@ Before the migration is run, generating, editing and copying work; saving and th
 * Without speaker names the roles are worked out from the words; that is flagged. With several people on Amuwa's side, name the client in the form.
 * The paragraphs follow the subject (business, needs, price, next steps). Within a paragraph, similar points are grouped, so the exact order of the conversation is only roughly kept.
 * "kal" and "parso" are read as days to come beside a promise; otherwise they are flagged. Days are relative ("the following day"), as they were said.
-* Hindi and Hinglish are covered best. Marathi and Gujarati have a smaller word list. Other languages are flagged and not summarised.
+* Hindi and Hinglish are covered best. Marathi and Gujarati have a smaller word list. The dictionaries of the nine other languages are new (1.4.0) and **no speaker has checked them yet**: every such summary says so under "Please check". Languages beyond these are flagged and not summarised.
 * Names typed in Devanagari or Gujarati appear in that script.
 * A transcript of 2,00,000 characters (the maximum) takes a little over a second of processor time; an ordinary meeting a few milliseconds.
 
 ## Teaching it something new
 
 Add the words to `lexicon.ts` or `vocabulary.ts` (Roman spelling; one spelling per sound is enough), raise `ENGINE_VERSION` in `engine.ts`, and add the conversation with made-up
-names to `supabase/tests/meeting_summary_engine.test.ts`. "Regenerate" on a saved record then uses the new version; edited texts are kept.
+names to `supabase/tests/meeting_summary_engine.test.ts`. For a language in `languages/`: add the word to its line in that file and a sentence to `meeting_summary_languages.test.ts`; a new language is one new file and its name in `languages/index.ts`. "Regenerate" on a saved record then uses the new version; edited texts are kept.
 
 ## Prepared, not built
 
@@ -55,4 +56,4 @@ names to `supabase/tests/meeting_summary_engine.test.ts`. "Regenerate" on a save
 
 Neither starts before the owner has approved the quality of phase 1.
 
-Tests: `meeting_summary_engine.test.ts`, `meeting_summary_service.test.ts`, `transcript_summaries_test.sql`, `ui_meeting_summary.test.mjs`, `ba_nav.test.ts`.
+Tests: `meeting_summary_engine.test.ts`, `meeting_summary_languages.test.ts`, `meeting_summary_service.test.ts`, `transcript_summaries_test.sql`, `ui_meeting_summary.test.mjs`, `ba_nav.test.ts`.

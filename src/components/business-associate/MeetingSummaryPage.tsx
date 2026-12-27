@@ -188,6 +188,8 @@ export const MeetingSummaryPage: React.FC = () => {
 const Badge: React.FC<{ cls: string; children: React.ReactNode }> = ({ cls, children }) => <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap ring-1 ring-inset ${cls}`}>{children}</span>;
 
 /** What the engine was unsure of, what it read as a product name, and the words behind every sentence. */
+/** Remarks stored by version 1.1.1 and earlier name Google Meet's captions, which are not used any more. */
+const plainWording = (m: string) => m.replace('Google Meet showed no captions', 'the transcription was not running');
 export const Checks: React.FC<{ details: Partial<MeetingSummaryDetails> }> = ({ details: { flags = [], corrections = [], evidence = [] } }) => {
   const groups = evidence.reduce<{ statement: string; quotes: { speaker: string | null; quote: string }[] }[]>((all, e) => { const g = all.find(x => x.statement === e.statement); if (g) g.quotes.push(e); else all.push({ statement: e.statement, quotes: [e] }); return all; }, []);
   if (!flags.length && !corrections.length && !groups.length) return null;
@@ -197,7 +199,7 @@ export const Checks: React.FC<{ details: Partial<MeetingSummaryDetails> }> = ({ 
         {flags.length > 0 && (
           <section data-testid="summary-flags">
             <h2 className="text-sm font-extrabold text-slate-900">Please check</h2>
-            <ul className="mt-2 space-y-2">{flags.map((f, i) => <li key={i} className="text-slate-700"><span>{f.message}</span>{f.quote && <q className="block mt-0.5 text-xs text-slate-500 break-words">{f.quote}</q>}</li>)}</ul>
+            <ul className="mt-2 space-y-2">{flags.map((f, i) => <li key={i} className="text-slate-700"><span>{plainWording(f.message)}</span>{f.quote && <q className="block mt-0.5 text-xs text-slate-500 break-words">{f.quote}</q>}</li>)}</ul>
           </section>
         )}
         {corrections.length > 0 && <p className="text-xs text-slate-600">Read as Amuwa names: {corrections.map(c => `"${c.from}" as ${c.to}`).join(', ')}.</p>}

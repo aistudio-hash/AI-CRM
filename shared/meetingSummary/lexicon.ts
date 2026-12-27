@@ -91,6 +91,8 @@ export const CONSULT: Wording[] = [
 export const AGREE = L('lets proceed|start|do it|go ahead|finalise|finalize|confirm, go ahead, we can proceed|start, we will proceed|go ahead, i am ready|ready to, ready to proceed|start, please proceed, proceed kar*|karte|karu, final kar*|karte|karu|karun, finalise|finalize kar*, chalu kar do|dya|do|karu|karo, shuru kar do|dijiye|dete|karo|karte, start kar do|dijiye|dya|dijie|do|karo|karte|karu, confirm kar*|hai|che|aahe, deal done, done deal, book kar do|dijiye, karun taka|taku, suru|chalu|start|final karuya|karuyat|karie|kariye, kari do|daiye|aapo');
 export const PRICE_ASK = L('how much, price|charge|charges|cost|rate|fees|kharcha|kharch kya|kitna|kitni|kay|kiti|shu|ketli, what .. price|cost|charges|charge|rate, kitna|kitne|kitni .. charge*|cost|price|paisa|paise|rate|kharch*|lagega|lagenge|lagta|ka|ki|padega|hoga, kitna lagega, kitne ka, kimat kya|kitni, kharcha kitna, price .. kitn*|kiti|ketl*, cost .. kitn*|kiti|ketl*, charges .. kitn*|kiti|ketl*|kya|kay|shu, kiti .. paise|charge*|kharch|price|yeil|yeel|lagtil|lagel, ketla|ketlo|ketlu .. paisa|rupiya|kharch|price|charge*|thase|thashe, kimat .. kay|kiti|shu|ketli, pricing, price details, tell me .. price|cost|charges, batao|bataiye .. price|cost|charges|rate, rate kya|kay|shu, kimat|kinmat|kimmat|price|rate|charge|charges .. sanga|batao|bataiye|batado|kaho|janavo');
 export const TIME_ASK = L('how long, how many days|weeks, how much time, kitne din, kitna time|samay, kiti divas|divsat|vel|diwas, ketla divas|samay|time, kab tak, kab se, kevha paryant|suru|hoil, kyare thase|sudhi|thashe|chalu, when .. start|live|ready|complete*, what .. timeline, timeline kya|kay|shu');
+/** What a client says of a wish with a date to it. */
+export const FINISH = L('complete*, finish*, ready, live, start*, implement*, install*, setup, set up, deliver*, need|want it in|within|by|before, urgent*, chalu, shuru, suru, purn, pura, poora, puru, taiyar, tayar, tayyar, ho jana, hona, hoil, zala|jhala pahije, vhayla, thavu, thai javu');
 export const SETUP = L('setup, set up, implement*, install*, live, go live, ready, delivery, deliver*, complete*, activat*, start, chalu, shuru, suru, taiyar, tayar, tayyar, timeline, process, lagega|lagenge|lagte|lagtil|lagtat|lagel, ho jayega|jaega, hoil, houn jail|jaeel, thai jase|jashe|jay, thase, thashe, launch*, onboard*');
 
 /** What a promise or a request is about: [promise, "sharing the quotation"], [request, "a quotation"]. */
@@ -139,5 +141,7 @@ export const SMALL_TALK = L('good morning|afternoon|evening, hello, hi, hey, nam
 /** Words that add nothing to a statement when it is quoted. */
 export const FILLER = /(?:^|\s)(?:u+m+|u+h+|e+r+m*|a+h+|hmm+|you know|i mean|basically|actually|like,|so,|well,|okay so|ok so|matlab|toh|arre|are bhai|na\?)(?=[\s,.?!]|$),?/gi;
 
+/** How a name that was read from nearly the same letters is shown to the reader. */
+export const NAME_OF: Record<string, string> = { whatsapp: 'WhatsApp', grahak: 'customers', monday: 'Monday', tuesday: 'Tuesday', wednesday: 'Wednesday', thursday: 'Thursday', friday: 'Friday', saturday: 'Saturday', sunday: 'Sunday', 'digital marketing': 'Digital Marketing' };
 /** One phrase as a list, for the short lists of the rules. */
 export const phrasesOf = (s: string): Phrases => phrases(s);

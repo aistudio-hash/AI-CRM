@@ -456,3 +456,11 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
   generated link as typed. The meeting then became `ONLINE_LINK`, and after a move the dashboard kept the old Meet.
 * **Rule:** never show a derived value in an editable field that saves back to the source column without a guard. The database now drops
   that write (`ba_demos_generated_link`, `20270621000100`). See `docs/DEMO_MEET_HOST.md`.
+
+### L-46 Speech recognition in the browser: what a wrong letter costs (measured with computer voices, 27 Dec 2026; `docs/MEETING_SPEECH.md` §5)
+* **Trap: an engine for many languages drifts into other letters and invents digits.** Omnilingual ASR ended Gujarati sentences in English letters and wrote "पंचवीस" (25) as "52ीस". Restricting its output to the letters of the
+  chosen language, without digits, was never worse and often better (Urdu 55% to 40% wrong letters).
+* **Trap: one wrong letter makes another number.** "सात दिन" (7 days) was heard as "साथ दिन", and "साथ" and "साठ" (60) are one word in Roman letters. The summary engine therefore never reads a number that is nearly right; a name of a thing it
+  does, and says so. An unread amount or number of days is pointed out to the reader.
+* **Trap: a marker for "unknown word" must keep the word's identity.** Repetitions in a transcript are found by comparing words: with one marker for all of them, different sentences looked the same and were dropped. And it may hold no digit.
+* **Rule:** what an engine's documentation claims for a language is not a result. `evidence` in `packs.ts` says what we saw ourselves.

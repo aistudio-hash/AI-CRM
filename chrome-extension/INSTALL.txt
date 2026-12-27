@@ -1,0 +1,21 @@
+Amuwa Meeting Assistant (test version)
+
+UPDATE
+1. Copy all files of this folder over the files in the folder that Chrome uses now.
+2. Open chrome://extensions and press the round arrow on the card "Amuwa Meeting Assistant".
+3. Reload the CRM page and the Google Meet page.
+4. Click the Amuwa icon, then Languages. Press Download at the languages your clients speak.
+
+INSTALL FOR THE FIRST TIME
+1. Keep this folder in a safe place, for example in Documents. Do not delete it: Chrome reads it from there.
+2. Open chrome://extensions, switch on Developer mode (top right), choose Load unpacked, select this folder.
+3. Pin "Amuwa Meeting Assistant" with the puzzle icon.
+4. Open the test CRM as a Business Associate. Then click the Amuwa icon, then Set up speech recognition.
+
+GO BACK TO VERSION 1.1.1
+Copy the files of the 1.1.1 ZIP over the same folder and press the round arrow. Then open Set up speech recognition and press Download once.
+
+NEEDED
+Google Chrome 116 or newer, 4 GB of memory (8 GB for the large engines). The network must allow huggingface.co and *.hf.co while a language is downloaded.
+
+No sound is saved or sent. Only text goes to the CRM, after everyone in the meeting agreed.
