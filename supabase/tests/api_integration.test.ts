@@ -20577,13 +20577,18 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 {
   const { createHmac } = await import('node:crypto');
   const one = async (sql: string, args: unknown[] = []) => (await db.query(sql, args)).rows[0];
-  const ENV = ['RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET', 'RAZORPAY_WEBHOOK_SECRET', 'RAZORPAY_BASE_URL', 'RAZORPAY_LIVE_PAYMENTS'];
+  const ENV = ['RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET', 'RAZORPAY_WEBHOOK_SECRET', 'RAZORPAY_BASE_URL', 'RAZORPAY_LIVE_PAYMENTS', 'AUTOMATION_MODE', 'EMAIL_PROVIDER', 'EMAIL_API_KEY', 'EMAIL_API_BASE_URL', 'EMAIL_FROM',
+    'AUTOMATION_MODE_INVOICE_WHATSAPP', 'WHATSAPP_WEBHOOK_URL', 'WABASTORE_WEBHOOK_URL', 'AUTOMATION_TEST_RECIPIENTS'];
   const keep = Object.fromEntries(ENV.map(k => [k, process.env[k]]));
   for (const k of ENV) delete process.env[k];
   const rz = { orders: new Map<string, any>(), payments: new Map<string, any>(), down: false, captures: 0 };
+  const mails: any[] = [], whatsapps: any[] = [];
   const srv = http.createServer((req, res) => {
     let raw = ''; req.on('data', c => (raw += c)); req.on('end', () => {
       const send = (s: number, b: unknown) => { res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify(b)); };
+      // the mail provider and the WhatsApp webhook of the paid invoice are stand-ins too
+      if (req.url === '/emails') { mails.push(JSON.parse(raw)); return send(200, { id: `mail_${mails.length}` }); }
+      if (req.url === '/whatsapp') { whatsapps.push(JSON.parse(raw)); return send(200, { ok: true }); }
       if (rz.down) return send(503, { error: { description: 'down' } });
       if (req.headers.authorization !== `Basic ${Buffer.from('rzp_test_abc123:secret_abc').toString('base64')}`) return send(401, { error: { description: 'Authentication failed' } });
       const b = raw ? JSON.parse(raw) : {};
@@ -20661,6 +20666,9 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await hook('payment.captured', { ...good, order_id: 'order_SOMEBODYELSE' });
   check(r.status === 200 && r.json.data.matched === false, 'online payment API: a payment of something else is ignored', r);
   rz.payments.set(good.id, good);
+  const here = `http://127.0.0.1:${(srv.address() as any).port}`;
+  Object.assign(process.env, { AUTOMATION_MODE: 'live', EMAIL_PROVIDER: 'resend', EMAIL_API_KEY: 're_pay_key', EMAIL_API_BASE_URL: here, EMAIL_FROM: 'Amuwa Corporation <accounts@amuwa.com>', AUTOMATION_MODE_INVOICE_WHATSAPP: 'live', WHATSAPP_WEBHOOK_URL: `${here}/whatsapp` });
+  await db.query(`update public.invoice_whatsapp_settings set enabled = true, auto_send = true`);
   const many = await Promise.all([hook('payment.captured', good), hook('order.paid', good), api(null, 'POST', `${a.link}/payment/verify`, { orderId: order, paymentId: good.id, signature: sign(order, good.id) }), hook('payment.captured', good)]);
   check(many.every(x => x.status === 200), 'online payment API: webhook, repeated webhook and the browser at the same moment', many);
   const n = await one(`select (select count(*)::int from public.customer_payments where customer_id = $1) as payments, (select count(*)::int from public.generated_invoices where customer_id = $1) as invoices,
@@ -20671,8 +20679,9 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await api(null, 'GET', `${a.link}/invoice`);
   const pdf = r.status === 200 ? await fetch(r.json.data.url) : null;
   check(!!pdf && pdf.status === 200 && Buffer.from(await pdf.arrayBuffer()).subarray(0, 5).toString() === '%PDF-', 'online payment API: Download Invoice opens the stored PDF', r);
-  const g = await one(`select paid_email_status, paid_email_to, (select count(*)::int from public.invoice_whatsapp_dispatches w where w.invoice_id = g.invoice_id) as wa from public.generated_invoices g where customer_id = $1`, [a.lead]);
-  check(g.paid_email_to === billing.email && g.wa === 1, 'online payment API: the e-mail went to the address the client gave and one WhatsApp message was queued', g);
+  const g = await one(`select paid_email_status, paid_email_to, invoice_number, (select string_agg(w.status, ',') from public.invoice_whatsapp_dispatches w where w.invoice_id = g.invoice_id) as wa from public.generated_invoices g where customer_id = $1`, [a.lead]);
+  check(g.paid_email_status === 'SENT' && g.paid_email_to === billing.email && mails.filter(m => JSON.stringify(m.to).includes(billing.email)).length === 1 && JSON.stringify(mails).includes(g.invoice_number), 'online payment API: the paid invoice was e-mailed once, to the address the client gave', { g, mails: mails.length });
+  check(g.wa === 'ACCEPTED' && whatsapps.length === 1 && whatsapps[0].stage_code === 'INVOICE_PAID' && whatsapps[0].invoice_number === g.invoice_number && /9811111199$/.test(whatsapps[0].whatsapp_number), 'online payment API: and sent once by WhatsApp with its PDF link', { g, whatsapps });
   r = await api(null, 'POST', `${a.link}/payment`, { version: 1, billing });
   check(r.status === 409, 'online payment API: a paid quotation cannot be paid again (409)', r);
   r = await api('ba1', 'GET', `/quotations/${a.qid}`);
