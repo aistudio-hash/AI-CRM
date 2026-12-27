@@ -125,7 +125,7 @@ const QuotationList: React.FC<{ negotiationFor?: string; onNew: () => void; onOp
                     <td className="px-4 py-3 font-semibold text-slate-900 whitespace-nowrap">{q.number} · r{q.revision}</td>
                     <td className="px-4 py-3"><div className="flex items-center gap-3"><Avatar name={q.client || q.number} /><span className="font-semibold text-slate-900 text-[13px] whitespace-nowrap">{q.client}</span></div></td>
                     <td className="px-4 py-3 text-slate-600">{q.company || '-'}</td>
-                    <td className="px-4 py-3"><DocBadge status={q.status} aiGenerated={q.aiGenerated} reviewed={q.reviewed} /></td>
+                    <td className="px-4 py-3"><DocBadge status={q.paidAt ? 'PAID' : q.status} aiGenerated={q.aiGenerated} reviewed={q.reviewed} /></td>
                     <td className="px-4 py-3 whitespace-nowrap">{inr(q.total)}</td>
                     <td className="px-4 py-3 text-slate-600 whitespace-nowrap">{dateText(q.validUntil)}</td>
                     <td className="px-4 py-3 text-slate-600 whitespace-nowrap">{dateText(q.updatedAt)}</td>
@@ -315,7 +315,7 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
       <PageTitle
         title={q ? `${q.number} · revision ${q.revision}` : 'New quotation'}
         subtitle={q ? undefined : source.proposalFirst ? 'Choose the client, add the services, set your selling prices and finalise: the proposal link is created for you.' : 'Choose the client, confirm the services and prices, then let the AI draft the text.'}
-        actions={q && <DocBadge status={q.status} aiGenerated={q.aiGenerated} reviewed={q.reviewed} approval={approval} />}
+        actions={q && <DocBadge status={q.paidAt ? 'PAID' : q.status} aiGenerated={q.aiGenerated} reviewed={q.reviewed} approval={approval} />}
       />
       {error && !(source.proposalFirst && !final) && <ErrorBanner message={error} />}
       {notice && <div role="status" className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium">{notice}</div>}

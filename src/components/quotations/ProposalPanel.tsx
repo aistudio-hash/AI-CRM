@@ -32,8 +32,8 @@ export const STATE_TONE: Record<ProposalState, string> = {
   ACCEPTED: 'bg-emerald-50 text-emerald-700', CHANGES_REQUESTED: 'bg-amber-50 text-amber-800', EXPIRED: 'bg-rose-50 text-rose-700',
   DELIVERY_FAILED: 'bg-rose-50 text-rose-700'
 };
-export const ProposalBadge: React.FC<{ state: ProposalState }> = ({ state }) => (
-  <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold ${STATE_TONE[state]}`}>{STATE_LABEL[state]}</span>
+export const ProposalBadge: React.FC<{ state: ProposalState; paid?: boolean }> = ({ state, paid }) => (
+  <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold ${paid ? 'bg-emerald-600 text-white' : STATE_TONE[state]}`}>{paid ? 'Paid' : STATE_LABEL[state]}</span>
 );
 
 type InsightText = { overview: string; hidden: ProposalInsightSection[] } & Record<ProposalInsightSection, string>;
@@ -166,7 +166,7 @@ export const ProposalPanel: React.FC<{ quotation: QuotationDetail }> = ({ quotat
         ) : (
           <>
             <div className="flex flex-wrap items-center gap-2 text-sm">
-              <ProposalBadge state={p.state} />
+              <ProposalBadge state={p.state} paid={!!p.paidAt} />
               {p.version > 0 && <span className="text-slate-600">Version {p.version}{p.publishedAt ? ` · published ${dateText(p.publishedAt)}` : ''}{p.expiresAt ? ` · valid until ${dateText(p.expiresAt)}` : ''}</span>}
               {p.version > 0 && <span className="text-slate-600">· {p.viewCount} view{p.viewCount === 1 ? '' : 's'}{p.lastViewedAt ? `, last ${dateText(p.lastViewedAt)}` : ''}</span>}
               {stale && <span className="text-amber-700 font-semibold">· The client still sees the previous revision: publish this one.</span>}
@@ -174,7 +174,7 @@ export const ProposalPanel: React.FC<{ quotation: QuotationDetail }> = ({ quotat
             {p.response === 'CHANGES_REQUESTED' && p.responseNote && (
               <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-900"><b>The client asked for changes{p.responseAt ? ` on ${dateText(p.responseAt)}` : ''}:</b> {p.responseNote}<br /><span className="text-xs">Create a revision, change it, generate it and publish it again: the link stays the same.</span></div>
             )}
-            {p.response === 'ACCEPTED' && <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-900"><b>The client accepted version {p.responseVersion}</b>{p.responseAt ? ` on ${dateText(p.responseAt)}` : ''}. Acceptance is not payment: raise the invoice through Accounts as usual.</div>}
+            {p.response === 'ACCEPTED' && <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-900"><b>The client accepted version {p.responseVersion}</b>{p.responseAt ? ` on ${dateText(p.responseAt)}` : ''}{p.paidAt ? <>. <b>Paid online</b> on {dateText(p.paidAt)}: the invoice is made and sent automatically.</> : '. Not paid yet: the client can pay from the same link, or Accounts raises the invoice as usual.'}</div>}
 
             <p className="text-sm text-slate-700" data-testid="research-status">{researchLine(p.contactId, research)}</p>
             <fieldset className="space-y-3" disabled={busy !== null}>

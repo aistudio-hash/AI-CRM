@@ -2,7 +2,7 @@ import type { NavWorkspace, RoleMenu } from '../layout/roleNav';
 
 /** The pages of the Accounts dashboard (remembered in the browser, as before). */
 export const ACCOUNTS_PAGES = ['overview', 'wallet-admin', 'income', 'confirmations', 'client-logins', 'business-verification', 'invoices', 'recharges', 'plans', 'part-payments',
-  'department-income', 'income-attribution', 'customer-revenue', 'finance-mails', 'business-reports', 'expenses', 'gst', 'customers', 'payouts', 'chat', 'raise-issue', 'work-reports',
+  'department-income', 'income-attribution', 'customer-revenue', 'finance-mails', 'business-reports', 'expenses', 'gst', 'customers', 'payouts', 'online-payments', 'chat', 'raise-issue', 'work-reports',
   'notifications'] as const;
 export type AccountsPage = (typeof ACCOUNTS_PAGES)[number];
 
@@ -37,7 +37,7 @@ export function accountsMenu(o: AccountsMenuOptions): RoleMenu<P> {
       { workspaces: [
         one('home', 'overview'),
         { id: 'payments', badge: sum(o.confirmations, o.verification, o.partPayments, o.recharges), tabs: [tab('confirmations', 'Confirmation', o.confirmations),
-          tab('client-logins', 'Client logins', undefined, 'client-logins'), tab('business-verification', 'Business verification', o.verification, 'business-verification'),
+          tab('online-payments', 'Online payments', undefined, 'online-payments'), tab('client-logins', 'Client logins', undefined, 'client-logins'), tab('business-verification', 'Business verification', o.verification, 'business-verification'),
           tab('part-payments', 'Part payment', o.partPayments, 'part-payments'), tab('invoices', 'Invoices', undefined, 'invoices'), tab('recharges', 'Recharge verification', o.recharges, 'recharges'),
           tab('plans', 'Monthly plans', undefined, 'plans')] },
         { id: 'finance', badge: o.payouts || undefined, tabs: [tab('income', 'Income'), tab('department-income', 'Department Income', undefined, 'department-income'), tab('income-attribution', 'Income by Division', undefined, 'income-by-division'),

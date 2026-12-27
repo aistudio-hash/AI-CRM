@@ -1,3 +1,4 @@
+import { OnlinePaymentService } from '../payments/quotationPayments.js';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { AccountsFinanceRepository } from '../repositories/AccountsFinanceRepository.js';
 import { AccountsDeskRepository } from '../repositories/AccountsDeskRepository.js';
@@ -199,6 +200,7 @@ export function createServices(db: SupabaseClient) {
     businessReport: new BusinessReportService(new BusinessReportRepository(db)),
     addons: new AddonInvoiceService(new AddonInvoiceRepository(db)),
     generatedInvoices: new GeneratedInvoiceService(new GeneratedInvoiceRepository(db), new StorageRepository()),
+    onlinePayments: new OnlinePaymentService(db, new GeneratedInvoiceService(new GeneratedInvoiceRepository(db), new StorageRepository())),
     customerImport: new CustomerImportService(db),
     sheetSync: new SheetSyncService(db),
     leadSheet: new LeadSheetService(db),

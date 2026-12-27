@@ -14,7 +14,7 @@ function check(ok: unknown, label: string, extra?: unknown) {
   console.log(`ok - ${label}`);
 }
 const OLD = (desk: boolean) => ['overview', 'confirmations', 'client-logins', 'business-verification', 'part-payments', 'invoices', 'recharges', 'plans', 'income',
-  'department-income', 'income-attribution', 'customer-revenue', 'finance-mails', 'expenses', ...(desk ? ['gst', 'customers'] : []), 'payouts', 'wallet-admin', 'business-reports',
+  'department-income', 'income-attribution', 'customer-revenue', 'finance-mails', 'expenses', ...(desk ? ['gst', 'customers'] : []), 'payouts', 'online-payments', 'wallet-admin', 'business-reports',
   'work-reports', 'raise-issue', 'chat', 'notifications'];
 const same = (a: string[], b: string[]) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
 for (const desk of [true, false]) {

@@ -2,7 +2,9 @@
  * Controllers: translate HTTP ⇄ service calls. No business rules here.
  */
 import type { PaymentInvoiceOutcome, PaymentOverview } from '../../shared/contracts.js';
+import { onlinePaymentSettingsSchema, onlinePaymentsQuerySchema, uuidSchema } from '../../shared/validation.js';
 import { AppError } from '../http/errors.js';
+import { parse } from '../http/validate.js';
 import type { Handler } from '../http/types.js';
 import { createServices } from '../services/index.js';
 import { walletPinForgot } from '../services/WalletPinService.js';
@@ -671,6 +673,14 @@ export const hrDocumentController = {
   previewOfferTemplate: (async ctx => ok(await svc(ctx).hrDocuments.previewOfferTemplate(ctx.req.body))) as Handler,
   uploadOfferTemplateFile: (async ctx => ok(await svc(ctx).hrDocuments.uploadOfferTemplateFile(ctx.req.body), 201)) as Handler,
   offerTemplateFileUrl: (async ctx => ok(await svc(ctx).hrDocuments.offerTemplateFileUrl(ctx.params.id))) as Handler
+};
+
+/** Accounts > Online Payments (20270628000300): the database checks that the caller is Accounts. */
+export const onlinePaymentController = {
+  list: (async ctx => ok(await svc(ctx).onlinePayments.list(parse(onlinePaymentsQuerySchema, ctx.req.query)))) as Handler,
+  settings: (async ctx => ok(await svc(ctx).onlinePayments.settings())) as Handler,
+  saveSettings: (async ctx => ok(await svc(ctx).onlinePayments.saveSettings(parse(onlinePaymentSettingsSchema, ctx.req.body)))) as Handler,
+  retry: (async ctx => ok(await svc(ctx).onlinePayments.retry(parse(uuidSchema, ctx.params.id)))) as Handler
 };
 
 export const payoutController = {

@@ -68,6 +68,7 @@ import {
   internshipsController as internships,
   hrDocumentController as hrDocs,
   payoutController as payouts,
+  onlinePaymentController as onlinePayments,
   hrEmployeeFilesController as hrFiles,
   generatedInvoiceController as generatedInvoices,
   workflowController as workflow,
@@ -1490,6 +1491,11 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/hr/documents', handler: hrDocs.list },
   { method: 'POST', path: '/hr/documents', handler: hrDocs.generate, options: S },
   { method: 'GET', path: '/hr/documents/:id/download', handler: hrDocs.download },
+  // online quotation payments (20270628000300): the list, who they are booked under, and Retry
+  { method: 'GET', path: '/accounts/online-payments', handler: onlinePayments.list },
+  { method: 'GET', path: '/accounts/online-payments/settings', handler: onlinePayments.settings },
+  { method: 'POST', path: '/accounts/online-payments/settings', handler: onlinePayments.saveSettings, options: S },
+  { method: 'POST', path: '/accounts/online-payments/:id/retry', handler: onlinePayments.retry, options: S },
   // incentive payouts (20270123000100): the payout slip PDF (base64 in the JSON answer)
   { method: 'GET', path: '/payouts/:id/slip', handler: payouts.slip },
   // RazorpayX (20270125000100): Accounts sends a withdrawal through Razorpay, or asks Razorpay about one still being sent

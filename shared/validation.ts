@@ -6356,6 +6356,21 @@ export const proposalRespondSchema = z
   })
   .strict()
   .refine(r => r.kind === 'ACCEPTED' || r.expectedPrice !== undefined || (r.note ?? '').length >= 3, { message: 'Tell us the price you expect or what you would like changed.', path: ['note'] });
+// ---- Online payment of an accepted quotation (migration 20270628000300) ----
+/** What the invoice needs and the CRM does not have. The database says which are missing and checks them; the browser never sends an amount. */
+export const paymentStartSchema = z.object({
+  version: z.coerce.number().int().min(1),
+  billing: z.object({
+    address: z.string().trim().max(500).optional(), stateCode: z.string().trim().max(2).optional(), email: z.string().trim().max(254).optional(), gstin: z.string().trim().max(20).optional()
+  }).strict().optional()
+}).strict();
+export const paymentVerifySchema = z.object({
+  orderId: z.string().regex(/^order_[A-Za-z0-9]{6,40}$/), paymentId: z.string().regex(/^pay_[A-Za-z0-9]{6,40}$/), signature: z.string().regex(/^[0-9a-f]{64}$/)
+}).strict();
+export const onlinePaymentsQuerySchema = z.object({
+  filter: z.enum(['ALL', 'PAID', 'ATTENTION', 'OPEN']).default('ALL'), page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(20)
+});
+export const onlinePaymentSettingsSchema = z.object({ enabled: z.boolean(), actorId: z.string().uuid().nullable() }).strict();
 // ---- Negotiations (migration 20270607000200) ----
 export const proposalMessageSchema = z.object({ message: z.string().trim().min(2, 'Write a message.').max(2000), website: z.string().max(200).optional() }).strict();
 export const negotiationListQuerySchema = z.object({

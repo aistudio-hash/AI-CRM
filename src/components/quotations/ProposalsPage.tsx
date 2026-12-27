@@ -43,7 +43,7 @@ export const ProposalsPage: React.FC<{ onOpen: (quotationId: string) => void }> 
                     <tr key={p.id} className="hover:bg-slate-50/60">
                       <td className="px-4 py-3"><div className="font-semibold text-slate-900">{p.client?.company || p.client?.name || '-'}</div>{p.client?.company && <div className="text-xs text-slate-500">{p.client.name}</div>}</td>
                       <td className="px-4 py-3 whitespace-nowrap">{p.quotationNo}{p.version > 0 ? ` · v${p.version}` : ''}</td>
-                      <td className="px-4 py-3"><ProposalBadge state={p.state} />{p.whatsapp && <div className="text-[11px] text-slate-500 mt-1">WhatsApp: {p.whatsapp.status.toLowerCase().replace('_', ' ')}</div>}</td>
+                      <td className="px-4 py-3"><ProposalBadge state={p.state} paid={!!p.paidAt} />{p.whatsapp && <div className="text-[11px] text-slate-500 mt-1">WhatsApp: {p.whatsapp.status.toLowerCase().replace('_', ' ')}</div>}</td>
                       <td className="px-4 py-3 whitespace-nowrap">{inr(p.total)}</td>
                       <td className="px-4 py-3 whitespace-nowrap text-slate-600">{dateText(p.publishedAt)}</td>
                       <td className="px-4 py-3 whitespace-nowrap text-slate-600">{dateText(p.sentAt)}</td>
@@ -52,7 +52,7 @@ export const ProposalsPage: React.FC<{ onOpen: (quotationId: string) => void }> 
                       <td className="px-4 py-3 text-slate-600 max-w-[220px]">{p.response === 'NONE' ? '-' : <><b>{p.response === 'ACCEPTED' ? 'Accepted' : 'Changes requested'}</b>{p.responseVersion ? ` (v${p.responseVersion})` : ''}{p.responseNote ? <div className="text-xs truncate" title={p.responseNote}>{p.responseNote}</div> : null}</>}</td>
                       <td className="px-4 py-3 whitespace-nowrap"><div className="flex gap-1.5">
                         <button type="button" className={tcBtn.row} onClick={() => onOpen(p.quotationId)} aria-label={`Open ${p.quotationNo}`}><Eye className="w-3.5 h-3.5" aria-hidden="true" /> Open</button>
-                        {p.version > 0 && !p.expired && <button type="button" className={tcBtn.row} onClick={() => void copy(p.id, p.token)} aria-label={`Copy the link of ${p.quotationNo}`}><Copy className="w-3.5 h-3.5" aria-hidden="true" /> {copied === p.id ? 'Copied' : 'Link'}</button>}
+                        {p.version > 0 && (!p.expired || p.response === 'ACCEPTED') && <button type="button" className={tcBtn.row} onClick={() => void copy(p.id, p.token)} aria-label={`Copy the link of ${p.quotationNo}`}><Copy className="w-3.5 h-3.5" aria-hidden="true" /> {copied === p.id ? 'Copied' : 'Link'}</button>}
                       </div></td>
                     </tr>
                   ))}

@@ -562,3 +562,7 @@ taken from it for the rest of the page and the offer pop-up. Every other industr
 * **Motion:** a moving object is cut from the same picture and laid back over its own shadow; only `transform`, `opacity` and the chalk's mask move. With
   reduced motion it is the finished still picture.
 * **Text colour:** jewellery and retail are light pictures (`light`), so their name is dark. A wash of the picture's own colour lies under the text.
+
+## Paying online (December 2026)
+
+After accepting, the client pays on the same link. Where an earlier section says there is no online payment, `docs/QUOTATION_PAYMENTS.md` is right.

@@ -38,6 +38,7 @@ const AccountsIncome = lazyPage(() => import('./finance/AccountsIncome'), 'Accou
 const AccountsDepartmentIncome = lazyPage(() => import('./finance/AccountsDepartmentIncome'), 'AccountsDepartmentIncome');
 const AccountsExpenses = lazyPage(() => import('./finance/AccountsExpenses'), 'AccountsExpenses');
 const PayoutRequests = lazyPage(() => import('./finance/PayoutRequests'), 'PayoutRequests');
+const OnlinePayments = lazyPage(() => import('./OnlinePayments'), 'OnlinePayments');
 const WalletAdmin = lazyPage(() => import('../wallet/WalletAdmin'), 'WalletAdmin');
 const CustomerRevenue = lazyPage(() => import('./finance/CustomerRevenue'), 'CustomerRevenue');
 const FinanceMails = lazyPage(() => import('./finance/FinanceMails'), 'FinanceMails');
@@ -175,6 +176,7 @@ export const AccountsDashboard: React.FC = () => {
       {page === 'gst' && (desk ? <GstPage /> : null)}
       {page === 'customers' && (desk ? <DeskCustomers key={pageKey} /> : null)}
       {page === 'payouts' && <PayoutRequests key={pageKey} />}
+      {page === 'online-payments' && <OnlinePayments key={pageKey} />}
       {page === 'wallet-admin' && <WalletAdmin title="Wallet credits & report" />}
       {page === 'chat' && <ChatRoute />}
       {page === 'raise-issue' && <IssuesRoute />}

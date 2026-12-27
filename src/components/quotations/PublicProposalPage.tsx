@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUpRight, Bot, Building2, CakeSlice, Car, Coffee, ConciergeBell, Cpu, Factory, Check, CheckCircle2, Clock3, Dumbbell, Gem, Gift, GraduationCap, Handshake, Mail, MessageCircle, Phone, Plus, Shirt, ShoppingBag, Sparkles, Stethoscope, TrendingUp, Users, UtensilsCrossed, X } from 'lucide-react';
+import { ArrowDown, ArrowUpRight, Bot, Building2, CakeSlice, Car, Check, CheckCircle2, Clock3, Coffee, ConciergeBell, Cpu, Download, Dumbbell, Factory, Gem, Gift, GraduationCap, Handshake, Lock, Mail, MessageCircle, Phone, Plus, Shirt, ShoppingBag, Sparkles, Stethoscope, TrendingUp, Users, UtensilsCrossed, X } from 'lucide-react';
 import type { ProposalOffer, ProposalTheme, PublicProposal, PublicProposalExpired } from '../../../shared/contracts';
 import { publicProposalApi } from '../../lib/api/proposals';
+import { ProposalPayment, useProposalPayment } from './ProposalPayment';
 import { Ambient, CineTitle, DrawnCheck, Magnet, Reveal, Roll, STYLE, Scene, Tilt, Words, deepWash, fill, loadFx, reduced } from './ProposalMotion';
 import { ProposalConversation } from './ProposalConversation';
 import { OfferSheet } from './ProposalOfferSheet';
@@ -139,7 +140,7 @@ interface Row { key: number; challenge: string; service: string; benefit: string
 export type ProposalAnswer = (kind: 'ACCEPTED' | 'CHANGES_REQUESTED', b: { name: string; note: string; website: string; addons: number[]; expectedPrice?: number }) => Promise<void>;
 
 /** The proposal itself; also the Business Associate's preview in the CRM (no answer buttons, no fixed cart bar there). */
-export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalAnswer; onMessage?: (text: string) => Promise<void>; preview?: boolean }> = ({ data, onAnswer, onMessage, preview }) => {
+export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalAnswer; onMessage?: (text: string) => Promise<void>; preview?: boolean; token?: string }> = ({ data, onAnswer, onMessage, preview, token }) => {
   const t = dress(pageTheme(data.theme ?? FALLBACK, data.business));
   const look = lookOf(t);
   const ins = data.insights ?? {};
@@ -233,6 +234,9 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
     if (c) loadFx().then(fx => fx.burst(c, { preset: t.preset, accent: t.accent, primary: t.primary, deep: t.deep, glow: t.glow, x, y, ...more }), () => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the palette is decided by the preset and its tokens
   }, [t.preset, t.accent, t.primary]);
+  const cheer = useCallback(() => { boom(0.1, 1, { angle: -Math.PI / 2 + 0.42, spread: 0.5, power: 1250 }); boom(0.9, 1, { angle: -Math.PI / 2 - 0.42, spread: 0.5, power: 1250 }); boom(0.5, 0.55, { n: 60 }); }, [boom]);
+  // the accepted quotation's online payment (20270628000300): one state for the card and the bar at the bottom
+  const pay = useProposalPayment(preview ? undefined : token, data.version, answered, t.primary, cheer);
   /** + Add to Cart: the service moves into the quotation at once; a pill flies from the button to the cart total and a line confirms it. */
   const add = (o: Row, e: React.MouseEvent<HTMLElement>) => {
     const from = e.currentTarget.getBoundingClientRect(), to = cartRef.current?.getBoundingClientRect();
@@ -298,7 +302,7 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
     try {
       await onAnswer(accepting ? 'ACCEPTED' : 'CHANGES_REQUESTED', { name: name.trim(), note: note.trim(), website, addons: added.map(o => o.key), expectedPrice: mode === 'changes' && price !== undefined ? Math.round(price * 100) / 100 : undefined });
       setMode('none'); setNote(''); setExpected('');
-      if (accepting) { boom(0.1, 1, { angle: -Math.PI / 2 + 0.42, spread: 0.5, power: 1250 }); boom(0.9, 1, { angle: -Math.PI / 2 - 0.42, spread: 0.5, power: 1250 }); boom(0.5, 0.55, { n: 60 }); }
+      if (accepting) cheer();
     } catch (e) { setError(e instanceof Error ? e.message : 'Something went wrong. Please try again.'); } finally { setBusy(false); }
   };
 
@@ -489,11 +493,13 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
         {/* 8. Customer reviews: none are approved yet (no testimonials or photo permissions in the data), so the section is not shown */}
 
         {/* 4. The final offer (a checkout-style sheet), then accept or negotiate */}
-        <Part theme={t} id="answer" title={answered ? 'Thank you for choosing Amuwa' : 'Your smarter business starts here'} tint>
+        <Part theme={t} id="answer" title={pay.state?.state === 'PAID' ? 'Welcome to Amuwa' : pay.state?.state === 'READY' ? 'Complete your payment' : answered ? 'Thank you for choosing Amuwa' : 'Your smarter business starts here'} tint>
           <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_21rem]">
             <div className="min-w-0">
             {data.negotiation && data.negotiation.messages.length > 0 && <ProposalConversation theme={t} negotiation={data.negotiation} ba={ba} money={money} onMessage={onMessage} />}
-            {answered ? (
+            {pay.state && (pay.state.state === 'READY' || pay.state.state === 'PAID') ? (
+              <ProposalPayment pay={pay} theme={t} card={card} cardCls={cardCls} fieldStyle={fieldStyle} field={field} button={primaryBtn} money={money} />
+            ) : answered ? (
               <div className={`${cardCls} pp-accepted p-5 text-center`} style={card} data-testid="accepted">
                 <DrawnCheck color={t.primary} />
                 <p className="mt-2 text-[15px] font-semibold" style={{ color: t.primary }}>You accepted this proposal{data.respondedAt ? ` on ${day(data.respondedAt)}` : ''}. {a?.name ?? 'Your associate'} has been notified and will send your invoice with the payment details.</p>
@@ -527,7 +533,7 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
                   <button type="submit" disabled={busy} className={`${primaryBtn} pp-fill`} style={fill(t)}>{busy ? 'Sending…' : mode === 'accept' ? 'Confirm acceptance' : 'Submit negotiation request'}</button>
                   <button type="button" disabled={busy} onClick={() => { setMode('none'); setError(null); }} className="min-h-[48px] px-4 rounded-xl font-semibold" style={{ color: t.muted }}>Cancel</button>
                 </div>
-                {mode === 'accept' && <p className="text-sm" style={{ color: t.muted }}>Accepting confirms this quotation; payment is arranged separately with our accounts team.</p>}
+                {mode === 'accept' && <p className="text-sm" style={{ color: t.muted }}>Accepting confirms this quotation; payment is the next step.</p>}
               </form>
             )}
             </div>
@@ -561,6 +567,20 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
               <p ref={cartRef} className="text-[15px] min-[375px]:text-base sm:text-[17px] font-semibold leading-tight tabular-nums" style={{ color: t.primary }}><Roll text={money(payable)} />{saving > 0 && <span className="ml-1 whitespace-nowrap text-xs font-medium min-[375px]:ml-1.5" style={{ color: t.muted }}>{neg ? 'negotiated' : `${offer?.pct}% off`}</span>}</p>
             </div>
             <Magnet type="button" onClick={() => setOfferOpen(true)} className="pp-cta inline-flex items-center gap-1.5 min-h-[44px] shrink-0 whitespace-nowrap px-3 min-[375px]:px-4 rounded-xl text-[13px] sm:text-sm font-semibold text-white" style={fill(t)}><Gift className={`w-4 h-4${wrapped ? ' pp-wiggle' : ''}`} aria-hidden="true" />View Your Offer</Magnet>
+          </div>
+        </div>
+      )}
+      {/* accepted: the bar carries the payment, so a client who opens the link again finds it at once; paid: the invoice */}
+      {!preview && pay.state && (pay.state.state === 'READY' || pay.state.state === 'PAID') && (
+        <div className="sticky bottom-0 z-30 border-t" style={{ background: t.surface, borderColor: `${t.muted}33` }} data-testid="payment-dock">
+          <div className="mx-auto flex max-w-[70rem] items-center gap-2 px-4 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] sm:px-6">
+            <div className="min-w-0 flex-1">
+              <p className="text-[11px] leading-tight" style={{ color: t.muted }}>{pay.state.state === 'PAID' ? 'Paid' : 'Amount to pay'}</p>
+              <p className="text-base font-semibold leading-tight tabular-nums sm:text-[17px]" style={{ color: t.primary }}>{money(pay.state.amount ?? 0)}</p>
+            </div>
+            <button type="button" onClick={pay.dock} disabled={pay.busy || (pay.state.state === 'PAID' && !pay.state.invoiceReady)} className="pp-fill inline-flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-4 text-sm font-semibold text-white disabled:opacity-60" style={fill(t)}>
+              {pay.state.state === 'PAID' ? <><Download className="h-4 w-4" aria-hidden="true" />{pay.state.invoiceReady ? 'Invoice' : 'Preparing invoice'}</> : <><Lock className="h-4 w-4" aria-hidden="true" />Pay Now</>}
+            </button>
           </div>
         </div>
       )}
@@ -644,7 +664,7 @@ const PublicProposalPage: React.FC<{ token: string }> = ({ token }) => {
     }
   };
   const message = async (text: string) => { const n = await publicProposalApi.message(token, text); setData(d => (d && !d.expired ? { ...d, negotiation: n } : d)); };
-  return <ProposalView data={data} onAnswer={preview ? undefined : answer} onMessage={preview ? undefined : message} preview={preview} />;
+  return <ProposalView data={data} onAnswer={preview ? undefined : answer} onMessage={preview ? undefined : message} preview={preview} token={token} />;
 };
 
 export default PublicProposalPage;
