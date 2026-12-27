@@ -5,6 +5,7 @@ import type { BaContactCrocodial, BaDemoBoard, BaDemoBoardFilter, BaDemoBoardIte
 import { errorMessage } from '../../lib/api/client';
 import { demoPipelineApi } from '../../lib/api/endpoints';
 import { useLiveReload } from '../../lib/useLiveReload';
+import { heldOnOtherDay } from '../../lib/heldDay';
 import { PageTitle } from '../layout/shell';
 import { Card } from '../tasks/head/headParts';
 import { Dialog, ErrorBanner, Spinner } from '../team-member/pipeline/shared';
@@ -152,7 +153,7 @@ const BoardItem: React.FC<{ d: BaDemoBoardItem; go: BaNavigate; googleEmail: str
         </span>
       </div>
       <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-4 gap-y-1 text-xs text-slate-600">
-        <div><dt className="inline font-semibold">When: </dt><dd className="inline">{dateTimeText(d.startsAt)}{d.rescheduleCount > 0 ? ` (moved ${d.rescheduleCount}×)` : ''}</dd></div>
+        <div><dt className="inline font-semibold">When: </dt><dd className="inline">{heldOnOtherDay(d) ? `${dateTimeText(d.heldAt!)}, booked for ${dateTimeText(d.startsAt)}` : dateTimeText(d.startsAt)}{d.rescheduleCount > 0 ? ` (moved ${d.rescheduleCount}×)` : ''}</dd></div>
         <div><dt className="inline font-semibold">How: </dt><dd className="inline">{d.mode === 'IN_PERSON' ? `In person${d.location ? ` · ${d.location}` : ''}` : 'Online'}</dd></div>
         <div><dt className="inline font-semibold">Service: </dt><dd className="inline">{d.service ?? '-'}{d.language ? ` · ${d.language}` : ''}</dd></div>
         <div><dt className="inline font-semibold">Phone: </dt><dd className="inline">{d.client.phone ?? '-'}{d.client.category ? ` · ${d.client.category}` : ''}</dd></div>

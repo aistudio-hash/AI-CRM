@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { DEMO_WORKFLOW_LABEL, DEMO_WORKFLOW_STATUSES, type DemoPerformanceRow, type TelecallerAppointoMetrics, type TelecallerDemoList, type TelecallerDemoMetrics, type TelecallerDemoRow } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
 import { businessAssociateApi, demoPipelineApi } from '../../lib/api/endpoints';
+import { demoTime, heldOnOtherDay } from '../../lib/heldDay';
 import { FEED_PAGE_SIZE } from '../../lib/paging';
 import { useLiveReload } from '../../lib/useLiveReload';
 import { DemoWorkflowBadge, QualificationBadge, TelecallerDemoCards, clockText, dayText, stampText } from '../business-associate/SyncParts';
@@ -170,8 +171,8 @@ export const MyDemosPage: React.FC<{ highlightLeadId?: string }> = ({ highlightL
                     <td className="px-3 py-3 whitespace-nowrap">{d.demoReadyAt ? stampText(d.demoReadyAt) : '-'}</td>
                     <td className="px-3 py-3 text-slate-600 max-w-[220px]"><span className="line-clamp-2" title={remarkOf(d)}>{remarkOf(d) || '-'}</span></td>
                     <td className="px-3 py-3 text-slate-600 whitespace-nowrap">{whoText(d) || '-'}</td>
-                    <td className="px-3 py-3 whitespace-nowrap">{dayText(d.demo?.startsAt)}</td>
-                    <td className="px-3 py-3 whitespace-nowrap">{d.demo ? `${clockText(d.demo.startsAt)} – ${clockText(d.demo.endsAt)}` : '-'}</td>
+                    <td className="px-3 py-3 whitespace-nowrap">{dayText(d.demo ? demoTime(d.demo) : undefined)}{heldOnOtherDay(d.demo) && <span className="block text-[11px] text-slate-500">Booked for {dayText(d.demo!.startsAt)}</span>}</td>
+                    <td className="px-3 py-3 whitespace-nowrap">{d.demo ? (heldOnOtherDay(d.demo) ? clockText(d.demo.heldAt!) : `${clockText(d.demo.startsAt)} – ${clockText(d.demo.endsAt)}`) : '-'}</td>
                     <td className="px-3 py-3"><DemoMeetLink demo={d.demo} live={liveDemo(d)} viewer="telecaller" compact /></td>
                     <td className="px-3 py-3"><AssignmentBadge value={d.assignmentStatus} /></td>
                     <td className="px-3 py-3"><DemoWorkflowBadge status={d.demoStatus} endsAt={d.demo?.endsAt} /></td>
@@ -193,7 +194,7 @@ export const MyDemosPage: React.FC<{ highlightLeadId?: string }> = ({ highlightL
               <li key={d.id} data-lead-id={d.leadId} className="px-4 py-3 space-y-1">
                 <div className="flex items-start justify-between gap-3"><div className="min-w-0"><div className="font-semibold text-slate-900 text-sm truncate">{d.businessName || d.clientName}{d.demo?.service ? ` · ${d.demo.service}` : ''}</div><div className="text-xs text-slate-500">{d.clientName}</div></div><DemoWorkflowBadge status={d.demoStatus} endsAt={d.demo?.endsAt} /></div>
                 <div className="text-xs text-slate-500">
-                  {d.demo ? `${d.demo.clientLocalStart ? `${d.demo.clientLocalStart} (client time)` : `${dayText(d.demo.startsAt)}, ${clockText(d.demo.startsAt)}`}` : 'Not scheduled yet'}
+                  {heldOnOtherDay(d.demo) ? `Held ${dayText(d.demo!.heldAt!)}, ${clockText(d.demo!.heldAt!)}; booked for ${dayText(d.demo!.startsAt)}` : d.demo ? `${d.demo.clientLocalStart ? `${d.demo.clientLocalStart} (client time)` : `${dayText(d.demo.startsAt)}, ${clockText(d.demo.startsAt)}`}` : 'Not scheduled yet'}
                   {d.demo?.language ? ` · ${languageName(d.demo.language)}` : ''} · {d.demo ? `with ${whoText(d) || 'a Business Associate'}` : `client's BA: ${d.businessAssociate?.name ?? 'not set'}`}{d.demo?.youInterpret ? ' · you interpret' : ''}
                 </div>
                 {(d.assignmentStatus || d.crocodial?.status) && <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500"><AssignmentBadge value={d.assignmentStatus} />{d.crocodial?.status && <span>Call: {d.crocodial.status}</span>}</div>}

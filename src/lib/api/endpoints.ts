@@ -41,7 +41,7 @@ import type {
   DepartmentEmployeeDirectory, EmployeeRequest, OperationsActivityEntry, OperationsDashboard, OperationsDepartmentDetail, OperationsFunction, OperationsHeadAdmin, OperationsHeadsAdmin, OperationsScopeItem, TeamAssignmentRecord, UnifiedSupervision, UnifiedSupervisionSection,
   ClientAccessMethod, PanelDetails, TcFollowUp, VerificationNote, VerificationRouteReviewItem, WorkflowSettings,
   BaAssignee, BaHeldHandover, BaClientResearch, BaDigitalProfile, BaResearchJob, BaResearchPitch, BaVideoPrompt, BaResearchStatus, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ServicePrice, BaResearchGoogle, BaResearchPdf,
-  CrocodialSchedulingRequest, DemoBaOptions, DemoBookingContext, DemoBusinessDetailsResult, DemoConfig, DemoDay, DemoDayItem, DemoLanguageGap, DemoPerformance, DemoSlots, PipelineDemo, StaffLocale,
+  CrocodialSchedulingRequest, DemoBookingContext, DemoBusinessDetailsResult, DemoConfig, DemoDay, DemoDayItem, DemoLanguageGap, DemoPerformance, DemoSlots, PipelineDemo, StaffLocale,
   QuotationDetail, QuotationList, QuotationSendResult,
   SalesSubRole,
   HeadDivision,
@@ -860,7 +860,6 @@ export const demoPipelineApi = {
   context: (leadId: string) => api.get<DemoBookingContext>(`/demo-pipeline/leads/${leadId}`),
   slots: (leadId: string, q: { serviceCode: string; language?: string; clientTimezone: string; from?: string; to?: string; baId?: string }) =>
     api.get<DemoSlots>(`/demo-pipeline/leads/${leadId}/slots`, { ...q }),
-  baOptions: (leadId: string, q: { serviceCode: string; language?: string }) => api.get<DemoBaOptions>(`/demo-pipeline/leads/${leadId}/business-associates`, { ...q }),
   book: (leadId: string, body: { serviceCode: string; language?: string; clientTimezone: string; startsAt: string; idempotencyKey: string; note?: string; interpreterConfirmed?: boolean; baId?: string }) =>
     api.post<PipelineDemo>(`/demo-pipeline/leads/${leadId}/book`, body),
   /** (20270502000200) the booking form's business details; the database fills only what the lead has empty */
@@ -870,7 +869,7 @@ export const demoPipelineApi = {
   mine: (page = 1, pageSize = 10) => api.get<{ total: number; items: PipelineDemo[] }>('/demo-pipeline/mine', { page, pageSize }),
   schedulingRequests: () => api.get<CrocodialSchedulingRequest[]>('/demo-pipeline/scheduling-requests'),
   config: () => api.get<DemoConfig>('/demo-pipeline/config'),
-  saveSettings: (body: Partial<Pick<DemoConfig, 'headlineMetric' | 'overrunWarningMinutes' | 'searchHorizonDays' | 'minNoticeMinutes' | 'slotGridMinutes'>>) => api.patch<DemoConfig>('/demo-pipeline/config', body),
+  saveSettings: (body: Partial<Pick<DemoConfig, 'headlineMetric' | 'overrunWarningMinutes' | 'searchHorizonDays' | 'minNoticeMinutes' | 'slotGridMinutes' | 'defaultHours'>>) => api.patch<DemoConfig>('/demo-pipeline/config', body),
   saveProduct: (code: string, body: { durationMinutes: number; bufferMinutes: number }) => api.patch<DemoConfig>(`/demo-pipeline/products/${code}`, body),
   businessAssociates: (page = 1, pageSize = 20) => api.get<{ total: number; items: StaffLocale[] }>('/demo-pipeline/business-associates', { page, pageSize }),
   setBusinessAssociate: (id: string, body: { skills: string[]; maxDemosPerDay?: number; minGapMinutes?: number }) => api.patch<StaffLocale>(`/demo-pipeline/business-associates/${id}`, body),

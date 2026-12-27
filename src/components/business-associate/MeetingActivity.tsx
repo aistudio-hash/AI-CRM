@@ -7,6 +7,7 @@ import { useAuth } from '../../context/AuthContext';
 import { errorMessage } from '../../lib/api/client';
 import { meetAssistantApi } from '../../lib/api/meetAssistant';
 import { meetingSummariesApi } from '../../lib/api/meetingSummaries';
+import { heldOnOtherDay } from '../../lib/heldDay';
 import { disconnectMeetAssistant, reconnectMeetAssistant, useMeetAssistant } from '../../lib/meetAssistant';
 import { confirmAction, toast } from '../feedback/AppFeedback';
 import { Card, StatCard, Tabs } from '../tasks/head/headParts';
@@ -30,6 +31,9 @@ const IST = 'Asia/Kolkata';
 const format = (o: Intl.DateTimeFormatOptions) => (iso: string | null | undefined) => (iso ? new Intl.DateTimeFormat('en-IN', { ...o, timeZone: IST }).format(new Date(iso)) : '-');
 const dayText = format({ day: 'numeric', month: 'short' }), timeText = format({ hour: 'numeric', minute: '2-digit' }), fullText = format({ day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 export const minutesText = (s: number | null | undefined) => { if (s === null || s === undefined) return '-'; const m = Math.round(s / 60); return s < 60 ? `${s} sec` : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
+/** The list follows the day a meeting took place (20270627000100): that day and time, with the booked one beside it when it was another day. */
+const otherDay = (i: MeetActivityItem) => heldOnOtherDay({ startsAt: i.scheduledStart, heldAt: i.joinedAt });
+const whenText = (i: MeetActivityItem) => { const at = otherDay(i) ?? i.scheduledStart; return `${dayText(at)}, ${timeText(at)}`; };
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: IST }).format(new Date());
 const shift = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 type Period = 'today' | 'yesterday' | 'day' | 'week' | 'month' | 'custom';
@@ -104,7 +108,7 @@ export const MeetingActivity: React.FC = () => {
                 <tbody>{data.items.map(i => (
                   <tr key={`${i.demoId}${i.scheduledStart}`} className="border-b border-slate-50">
                     <td className="px-4 py-3 font-semibold text-slate-900">{i.clientName || '-'}</td><td className="px-4 py-3">{i.businessName || '-'}</td>
-                    <td className="px-4 py-3 whitespace-nowrap">{dayText(i.scheduledStart)}, {timeText(i.scheduledStart)}</td><td className="px-4 py-3 whitespace-nowrap">{i.seconds === null ? (i.meetingStatus === 'COMPLETED' ? 'Not available' : '-') : minutesText(i.seconds)}</td>
+                    <td className="px-4 py-3 whitespace-nowrap">{whenText(i)}{otherDay(i) && <span className="block text-xs text-slate-500">Booked for {dayText(i.scheduledStart)}, {timeText(i.scheduledStart)}</span>}</td><td className="px-4 py-3 whitespace-nowrap">{i.seconds === null ? (i.meetingStatus === 'COMPLETED' ? 'Not available' : '-') : minutesText(i.seconds)}</td>
                     <td className="px-4 py-3"><Pill tone={MEETING[i.meetingStatus][1]}>{MEETING[i.meetingStatus][0]}</Pill></td>
                     <td className="px-4 py-3 whitespace-nowrap">{TRANSCRIPT[i.transcriptStatus]}</td><td className="px-4 py-3 whitespace-nowrap">{SUMMARY[i.summaryStatus]}</td>
                     <td className="px-4 py-3 text-right"><ViewButton i={i} onOpen={setOpen} /></td>
@@ -114,7 +118,7 @@ export const MeetingActivity: React.FC = () => {
             <ul className="md:hidden divide-y divide-slate-100">{data.items.map(i => (
               <li key={`${i.demoId}${i.scheduledStart}`} className="p-4 space-y-2 text-sm">
                 <div className="flex items-start justify-between gap-2"><div className="min-w-0"><p className="font-semibold text-slate-900 break-words">{i.clientName || '-'}</p><p className="text-slate-600 break-words">{i.businessName || '-'}</p></div><Pill tone={MEETING[i.meetingStatus][1]}>{MEETING[i.meetingStatus][0]}</Pill></div>
-                <p className="text-xs text-slate-500">{dayText(i.scheduledStart)}, {timeText(i.scheduledStart)} · {i.seconds === null ? (i.meetingStatus === 'COMPLETED' ? 'Not available' : '-') : minutesText(i.seconds)} · Transcript: {TRANSCRIPT[i.transcriptStatus]} · Summary: {SUMMARY[i.summaryStatus]}</p>
+                <p className="text-xs text-slate-500">{whenText(i)}{otherDay(i) ? ` (booked for ${dayText(i.scheduledStart)}, ${timeText(i.scheduledStart)})` : ''} · {i.seconds === null ? (i.meetingStatus === 'COMPLETED' ? 'Not available' : '-') : minutesText(i.seconds)} · Transcript: {TRANSCRIPT[i.transcriptStatus]} · Summary: {SUMMARY[i.summaryStatus]}</p>
                 <ViewButton i={i} onOpen={setOpen} />
               </li>))}</ul>
             <Pager page={data.page} pageSize={data.pageSize} total={data.total} noun="meetings" onPage={setPage} onPageSize={n => { setSize(n); setPage(1); }} />

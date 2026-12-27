@@ -5,7 +5,8 @@ import {
 } from '../../shared/validation.js';
 import { parse } from '../http/validate.js';
 import type { DemoPipelineRepository } from '../repositories/DemoPipelineRepository.js';
-import { googleBusy, runMeetingsDispatch } from '../meetings/worker.js';
+import { freshCalendars } from '../meetings/calendarCheck.js';
+import { googleBusy, meetingsQuietly, runMeetingsDispatch } from '../meetings/worker.js';
 import { runDemoNotes } from '../meetings/smartNotes.js';
 
 /** Send the meeting e-mails and calendar changes a re-match or a late notice created, now (never fails the request). */
@@ -28,7 +29,9 @@ export class DemoPipelineService {
     // a connected calendar that cannot be read counts as busy: the demo is never booked on unverified time (Appointo V1)
     private readonly busy: Busy = (ids, from, to) => googleBusy(ids, from, to, undefined, { onError: 'busy' }),
     private readonly deliver: Deliver = () => runMeetingsDispatch({ budgetMs: 6_000 }),
-    private readonly notesOn: NotesOn = demoId => runDemoNotes({ demoId, limit: 1, budgetMs: NOTES_ON_MS })
+    private readonly notesOn: NotesOn = demoId => runDemoNotes({ demoId, limit: 1, budgetMs: NOTES_ON_MS }),
+    // an event deleted in Google a moment ago frees its slot before the times are worked out (20270627000100)
+    private readonly fresh: (ids: string[]) => Promise<unknown> = ids => freshCalendars(ids, meetingsQuietly)
   ) {}
 
   // ---- performance and the language gap (heads, the CEO, the MD, HR; a person sees their own figures)
@@ -83,11 +86,11 @@ export class DemoPipelineService {
   }
 
   /** Google busy times of the candidate BAs over the window (a connected calendar that fails is busy for the whole window; see googleBusy). */
-  private async busyFor(lead: string, service: string, language: string | null, from: Date, to: Date, ba?: string): Promise<Record<string, unknown>> {
-    // a chosen Business Associate: only their calendar (the database still checks they are a candidate)
-    const ids = ba ? [ba] : await this.repo.candidates(lead, service, language);
+  private async busyFor(lead: string, service: string, language: string | null, from: Date, to: Date): Promise<Record<string, unknown>> {
+    const ids = await this.repo.candidates(lead, service, language);
     if (!ids.length) return {};
-    try { return await this.busy(ids, from, to); } catch { return {}; }
+    const [busy] = await Promise.all([this.busy(ids, from, to).catch(() => ({})), this.fresh(ids).catch(() => undefined)]);
+    return busy;
   }
 
   async context(lead: unknown): Promise<DemoBookingContext> {
@@ -114,21 +117,30 @@ export class DemoPipelineService {
   async slots(lead: unknown, query: unknown): Promise<DemoSlots> {
     const id = parse(uuidSchema, lead);
     const q = parse(demoSlotsQuerySchema, query ?? {});
-    const from = q.from ? new Date(`${q.from}T00:00:00Z`) : new Date();
-    const to = q.to ? new Date(new Date(`${q.to}T00:00:00Z`).getTime() + 2 * DAY) : new Date(Date.now() + 15 * DAY);
-    const busy = await this.busyFor(id, q.serviceCode, q.language ?? null, new Date(from.getTime() - DAY), to, q.baId);
+    // the Business Associate is never the booker's choice (20270627000100): an older screen's baId is accepted and not used
+    const search = async (first: string | null, last: string | null, limit?: number) => {
+      const from = first ? new Date(`${first}T00:00:00Z`) : new Date();
+      // without a last day: as far as anyone can book (at most 60 days ahead)
+      const to = last ? new Date(new Date(`${last}T00:00:00Z`).getTime() + 2 * DAY) : new Date(Math.max(Date.now(), from.getTime()) + 61 * DAY);
+      const busy = await this.busyFor(id, q.serviceCode, q.language ?? null, new Date(from.getTime() - DAY), to);
+      return this.repo.slots(id, { service: q.serviceCode, language: q.language ?? null, tz: q.clientTimezone, from: first, to: last, busy, limit });
+    };
     // a language nobody speaks is the hiring signal of the language gap report (recorded once a day per lead; never fails the search)
     if (q.language) await this.repo.logLanguageRequest(id, q.serviceCode, q.language).catch(() => undefined);
-    return this.repo.slots(id, { service: q.serviceCode, language: q.language ?? null, tz: q.clientTimezone, from: q.from ?? null, to: q.to ?? null, busy, ba: q.baId ?? null });
+    const r = await search(q.from ?? null, q.to ?? null);
+    if (r.slots.length || !q.to) return r;
+    // nobody is free in the days asked for: the next free times, whatever the day
+    const other = await search(null, null, 8).catch(() => null);
+    return other?.slots.length ? { ...r, alternatives: other.slots } : r;
   }
 
   async book(lead: unknown, body: unknown): Promise<PipelineDemo> {
     const id = parse(uuidSchema, lead);
     const b = parse(demoBookSchema, body);
     const start = new Date(b.startsAt);
-    const busy = await this.busyFor(id, b.serviceCode, b.language ?? null, new Date(start.getTime() - DAY / 4), new Date(start.getTime() + DAY / 4), b.baId);
+    const busy = await this.busyFor(id, b.serviceCode, b.language ?? null, new Date(start.getTime() - DAY / 4), new Date(start.getTime() + DAY / 4));
     return this.repo.book(id, { service: b.serviceCode, language: b.language ?? null, tz: b.clientTimezone, start: start.toISOString(), key: b.idempotencyKey, busy, note: b.note ?? null,
-      interpreterConfirmed: b.interpreterConfirmed === true, ba: b.baId ?? null });
+      interpreterConfirmed: b.interpreterConfirmed === true });
   }
 
   schedulingRequests() { return this.repo.schedulingRequests(); }

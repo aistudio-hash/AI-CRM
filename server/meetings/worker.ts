@@ -5,7 +5,7 @@ import { sendEmail } from '../automations/providers.js';
 import { getServiceClient, hasServiceClient } from '../db/supabase.js';
 import { sendBlocker } from '../invoices/mailer.js';
 import {
-  decryptToken, deleteEvent, eventBody, freeBusy, googleConfig, GoogleAuthLostError, insertEvent, patchEvent, refreshAccessToken,
+  decryptToken, deleteEvent, eventBody, eventState, freeBusy, GoogleApiError, googleConfig, GoogleAuthLostError, heldEventBody, insertEvent, patchEvent, refreshAccessToken,
   type BusyBlock, type CalendarMeeting, type GoogleConfig
 } from './google.js';
 import { GOOGLE_SENDS, ICS_KINDS, linkSecret, manageToken, meetingIcs, renderMeetingEmail, type MailMeeting, type MeetingMailKind } from './mail.js';
@@ -86,7 +86,19 @@ type ClaimedMeeting = CalendarMeeting & {
 export const organiserOf = (m: Pick<ClaimedMeeting, 'googleOwnerId' | 'createdBy' | 'hostId' | 'sourceType'>): string =>
   m.googleOwnerId ?? (m.sourceType === 'ba_demo' ? m.hostId : m.createdBy ?? m.hostId);
 
-async function syncOne(db: SupabaseClient, cache: TokenCache, m: ClaimedMeeting, tellOwner = false): Promise<boolean> {
+/**
+ * A demo's event that is not in the calendar any more. Deleted by its organiser: the database cancels the demo and frees the slot (or keeps a demo
+ * that is being held or completed), and no second event is made. True: settled. False: a new event is needed (moved in the CRM meanwhile, another
+ * Google account, or the migration 20270627000100 has not been run).
+ */
+async function settledDeletion(db: SupabaseClient, token: string, calendarId: string, m: ClaimedMeeting, owner: string): Promise<boolean> {
+  const { state } = await eventState(token, calendarId, m.googleEventId!);
+  if (state === 'LIVE') throw new GoogleApiError('Google answered two different things about the event', 409, true);
+  const r = await db.rpc('demo_event_deleted', { p_meeting: m.id, p_event: m.googleEventId, p_owner: owner, p_proof: state });
+  return !r.error && ['RELEASED', 'KEPT', 'STALE'].includes(String(r.data));
+}
+
+export async function syncOne(db: SupabaseClient, cache: Pick<TokenCache, 'connection' | 'access'>, m: ClaimedMeeting, tellOwner = false, isDemo = m.sourceType === 'ba_demo'): Promise<boolean> {
   const owner = organiserOf(m);
   // the calendar used is reported (mtg_sync_done, 20270430000100): a demo whose presenter changed meanwhile has this event removed, not recorded
   const result = (p: Record<string, unknown>) =>
@@ -111,12 +123,20 @@ async function syncOne(db: SupabaseClient, cache: TokenCache, m: ClaimedMeeting,
       await result({ p_ok: true, p_skipped: !m.googleEventId, p_event_removed: true });
       return true;
     }
-    if (m.status === 'COMPLETED' && m.googleEventId) {
+    if (m.status === 'COMPLETED' && (m.googleEventId || isDemo)) {
+      // a demo that took place: its event stands where it was held (the database gives that time), free and without reminders, so a booked time
+      // still to come is open again. An event deleted by hand stays deleted.
+      if (isDemo && m.googleEventId) await patchEvent(token, calendarId, m.googleEventId, heldEventBody(m), fetch, { notify: false });
       await result({ p_ok: true });
       return true;
     }
     const url = appUrl();
     let ev = m.googleEventId ? await patchEvent(token, calendarId, m.googleEventId, eventBody(m, url, m.mode === 'GOOGLE_MEET' && !m.meetLink), fetch, quiet) : null;
+    if (!ev && isDemo && m.googleEventId && await settledDeletion(db, token, calendarId, m, owner)) {
+      syncTrace(m, { ok: true, deletedInGoogle: true });
+      await result({ p_ok: true });
+      return true;
+    }
     if (!ev) ev = await insertEvent(token, calendarId, eventBody(m, url, m.mode === 'GOOGLE_MEET'), fetch, quiet);
     syncTrace(m, { ok: true, hasEvent: true, wantsMeet: m.mode === 'GOOGLE_MEET', hasMeetLink: !!ev.meetLink, conferenceStatus: ev.conferenceStatus ?? null });
     await result({ p_ok: true, p_event_id: ev.eventId, p_calendar_id: calendarId, p_meet_link: ev.meetLink });
@@ -293,7 +313,7 @@ export async function runMeetingsDispatch(opts: { budgetMs?: number; limit?: num
       for (const claimed of (data ?? []) as ClaimedMeeting[]) {
         if (Date.now() > deadline) break;
         const m = demosOnPresenter && !legacyDemoEvent(claimed) ? claimed : beforeDemoMigration(claimed);
-        if (await syncOne(db, cache, m, demosOnPresenter)) summary.synced++;
+        if (await syncOne(db, cache, m, demosOnPresenter, claimed.sourceType === 'ba_demo')) summary.synced++;
         else summary.syncFailed++;
       }
     }

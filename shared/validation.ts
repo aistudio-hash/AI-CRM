@@ -4728,7 +4728,11 @@ export const demoSettingsSchema = z
     overrunWarningMinutes: z.number().int().min(0).max(60).optional(),
     searchHorizonDays: z.number().int().min(1).max(60).optional(),
     minNoticeMinutes: z.number().int().min(0).max(1440).optional(),
-    slotGridMinutes: z.union([z.literal(5), z.literal(10), z.literal(15), z.literal(20), z.literal(30), z.literal(60)]).optional()
+    slotGridMinutes: z.union([z.literal(5), z.literal(10), z.literal(15), z.literal(20), z.literal(30), z.literal(60)]).optional(),
+    // the hours of a Business Associate who has set none (20270627000100)
+    defaultHours: z.object({ start: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Choose the start.'), end: z.string().regex(/^(([01]\d|2[0-3]):[0-5]\d|24:00)$/, 'Choose the end.'),
+      weekdays: z.array(z.number().int().min(0).max(6)).min(1, 'Choose at least one day.').max(7) }).strict()
+      .refine(h => h.end > h.start, { message: 'The end must be after the start.', path: ['end'] }).optional()
   })
   .strict();
 
@@ -5959,13 +5963,14 @@ export const baWeeklyHoursSchema = z
     hours: z
       .array(z.object({ weekday: z.number().int().min(0).max(6), start: availHhmm, end: z.union([availHhmm, z.literal('24:00')]) }).strict()
         .refine(p => p.end === '24:00' || p.end > p.start, { message: 'Each period ends after it starts.', path: ['end'] }))
-      .max(28, 'At most 28 periods.')
+      .min(1, 'Keep at least one day open. To be away, block the dates or apply for leave.')
+      .max(28, 'At most 28 time ranges.')
   })
   .strict();
 export const baAvailabilityBlockSchema = z.discriminatedUnion('recurring', [
   z.object({
     recurring: z.literal(false),
-    kind: z.enum(['AVAILABLE', 'BLOCKED', 'BREAK', 'MEETING'], { message: 'Choose available, blocked, break or meeting.' }),
+    kind: z.enum(['AVAILABLE', 'EXTRA', 'BLOCKED', 'BREAK', 'MEETING'], { message: 'Choose available, blocked, break or meeting.' }),
     startsAt: z.string().datetime({ offset: true, message: 'Choose the start.' }),
     endsAt: z.string().datetime({ offset: true, message: 'Choose the end.' }),
     note: optionalText(300)

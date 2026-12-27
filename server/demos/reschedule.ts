@@ -5,7 +5,8 @@ import { getServiceClient } from '../db/supabase.js';
 import { AppError, fromDatabaseError } from '../http/errors.js';
 import { parse } from '../http/validate.js';
 import { linkSecret, manageToken, verifyManageToken } from '../meetings/mail.js';
-import { googleBusy } from '../meetings/worker.js';
+import { freshCalendars } from '../meetings/calendarCheck.js';
+import { googleBusy, meetingsQuietly } from '../meetings/worker.js';
 
 /**
  * The client moves their own demo (no login) from the private link in the WhatsApp confirmation: /book/demo/<demo id>.<signature>
@@ -63,7 +64,8 @@ const publicView = ({ baId: _baId, ...view }: Row): PublicDemoView => view;
 
 /** The Business Associate's Google busy times; a connected calendar that cannot be read counts as busy, as in a booking. */
 async function busyOf(d: Row, from: Date, to: Date): Promise<Busy[]> {
-  return withoutOwnTime((await googleBusy([d.baId], from, to, undefined, { onError: 'busy' }))[d.baId] ?? [], d);
+  const [busy] = await Promise.all([googleBusy([d.baId], from, to, undefined, { onError: 'busy' }), freshCalendars([d.baId], meetingsQuietly)]);
+  return withoutOwnTime(busy[d.baId] ?? [], d);
 }
 
 export async function viewDemo(token: string): Promise<PublicDemoView> {
