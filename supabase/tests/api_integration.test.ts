@@ -20477,6 +20477,13 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   for (let i = 0; i < 2; i++) { q = await ext(key, 'POST', `/sessions/${session}/sync`, batch); check(q.status === 200, 'meeting assistant API: a batch, also sent twice', q); }
   q = await ext(key, 'POST', `/sessions/${session}/sync`, { ...batch, businessAssociateId: ba });
   check(q.status === 422, 'meeting assistant API: an id of a person in the request is refused, not trusted', q);
+  const engine = { method: 'SPEECH', model: 'turbo', state: 'DONE', mic: 'ON', tab: 'ON', micSpeechMs: 1000, tabSpeechMs: 2000, processedMs: 500, audioMs: 3000, unclear: 0, echoes: 0, gaps: [{ from: t(20), to: t(19), reason: 'TOO_SLOW' }] };
+  q = await ext(key, 'POST', `/sessions/${session}/engine`, engine);
+  check(q.status === 200 && q.json.data.method === 'SPEECH', 'meeting assistant API: how it was transcribed is kept', q);
+  q = await ext(key2, 'POST', `/sessions/${session}/engine`, engine);
+  check(q.status === 404, 'meeting assistant API: not by another key (404)', q);
+  q = await ext(key, 'POST', `/sessions/${session}/engine`, { ...engine, audio: 'AAAA' });
+  check(q.status === 422, 'meeting assistant API: sound is refused', q);
   q = await ext(key2, 'POST', `/sessions/${session}/finish`, { final: true, reason: 'LEFT_CALL' });
   check(q.status === 404, 'meeting assistant API: another key cannot end it (404)', q);
   let done: any;
@@ -20487,6 +20494,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(q.status === 200 && q.json.data.connected === true && q.json.data.cards.completed === 1 && q.json.data.items[0].seconds === 1980 && q.json.data.items[0].businessName === 'API MA Jewellers', 'meeting assistant API: Meeting activity', q);
   q = await api('maBa', 'GET', `/meeting-assistant/sessions/${session}`);
   check(q.status === 200 && q.json.data.waitingSeconds === 180 && q.json.data.interactionSeconds === 1800 && q.json.data.lines.length === 5 && q.json.data.captions[0].speaker === 'You', 'meeting assistant API: the details, the captured captions beside the cleaned ones', q);
+  check(q.json.data.engine?.method === 'SPEECH' && q.json.data.transcriptStatus === 'PARTIAL' && q.json.data.incomplete.some((x: any) => x.reason === 'TOO_SLOW'), 'meeting assistant API: a missing period makes the transcript partial', q.json.data.incomplete);
   q = await api('maBa', 'POST', `/meeting-assistant/sessions/${session}/retry`, {});
   check(q.status === 200 && q.json.data.summaryId === done.json.data.summaryId, 'meeting assistant API: Retry keeps the one record', q);
   for (const [who, status] of [['maBa2', 404], ['maTc', 403], [null, 401]] as const) { q = await api(who, 'GET', `/meeting-assistant/sessions/${session}`); check(q.status === status, `meeting assistant API: ${who ?? 'nobody signed in'} cannot read it (${status})`, q); }

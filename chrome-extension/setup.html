@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Set up the Amuwa Meeting Assistant</title><link rel="stylesheet" href="popup.css"></head>
+<body class="setup">
+  <header><img src="icons/48.png" alt="Amuwa" width="32" height="32"><div><h1>Set up the Meeting Assistant</h1><p>Once on this computer. Speech becomes text here, nothing is sent away.</p></div></header>
+  <main>
+    <section><h2>1. This computer</h2><p id="computer" role="status">Checking compatibility</p><label for="model" id="modelLabel" hidden>Speech engine</label><select id="model" hidden></select><p id="advice" class="note" hidden></p></section>
+    <section><h2>2. Your microphone</h2><p id="mic" role="status">Chrome asks once whether the extension may use it. Choose Allow.</p><button type="button" id="allow">Allow the microphone</button></section>
+    <section><h2>3. The speech engine</h2><p id="engine" role="status">Not on this computer yet.</p><progress id="bar" max="100" value="0" hidden></progress><button type="button" id="get" class="main" disabled>Download</button></section>
+  </main>
+  <script src="setup.js"></script>
+</body>
+</html>

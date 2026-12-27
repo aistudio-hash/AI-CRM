@@ -605,6 +605,7 @@ async function meetCall(c: Context<Env>): Promise<string | undefined> {
 app.get('/integrations/meet-assistant/appointments', async c => c.json(ok(await meetExtension.appointments(await meetCall(c)))));
 app.post('/integrations/meet-assistant/sessions', async c => c.json(ok(await meetExtension.start(await meetCall(c), await readJson(c)))));
 app.post('/integrations/meet-assistant/sessions/:id/sync', async c => c.json(ok(await meetExtension.sync(await meetCall(c), c.req.param('id'), await readJson(c)))));
+app.post('/integrations/meet-assistant/sessions/:id/engine', async c => c.json(ok(await meetExtension.engine(await meetCall(c), c.req.param('id'), await readJson(c)))));
 app.post('/integrations/meet-assistant/sessions/:id/finish', async c => c.json(ok(await meetExtension.finish(await meetCall(c), c.req.param('id'), await readJson(c)))));
 
 // Meetings: Google's return from an employee's "Connect Google Calendar" (no CRM login: the signed state names the employee, and the cookie

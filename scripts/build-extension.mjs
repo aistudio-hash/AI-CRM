@@ -3,6 +3,7 @@
 //   node scripts/build-extension.mjs --config=<file> --out=<folder>
 // Only the test CRM has a configuration here. A production one is added when the owner releases the feature.
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { build } from 'esbuild';
 import JSZip from 'jszip';
@@ -20,12 +21,25 @@ mkdirSync(path.join(out, 'icons'), { recursive: true });
 const manifest = JSON.parse(readFileSync(path.join(src, 'manifest.json'), 'utf8').replaceAll('__CRM__', `${url.protocol}//${url.hostname}`));
 manifest.name += config.nameSuffix ?? '';
 writeFileSync(path.join(out, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+const define = { __CRM_URL__: JSON.stringify(config.crmUrl), __ENVIRONMENT__: JSON.stringify(config.environment), __VERSION__: JSON.stringify(manifest.version) };
 await build({
   entryPoints: { background: path.join(src, 'src/background.ts'), meet: path.join(src, 'src/meet.ts'), crm: path.join(src, 'src/crm.ts'), popup: path.join(src, 'src/popup.ts') },
   outdir: out, bundle: true, format: 'iife', target: 'chrome116', charset: 'utf8', legalComments: 'none', logLevel: 'warning',
-  define: { __CRM_URL__: JSON.stringify(config.crmUrl), __ENVIRONMENT__: JSON.stringify(config.environment), __VERSION__: JSON.stringify(manifest.version) }
+  define
 });
-for (const f of ['popup.html', 'popup.css']) copyFileSync(path.join(src, f), path.join(out, f));
+await build({
+  entryPoints: { offscreen: path.join(src, 'src/speech/offscreen.ts'), setup: path.join(src, 'src/setup.ts') }, outdir: out, bundle: true, format: 'iife', target: 'chrome116', charset: 'utf8', legalComments: 'none', logLevel: 'warning', define
+});
+// the speech engine: its code and its WebAssembly are inside the extension; only the model's data file is downloaded
+await build({
+  entryPoints: { asr: path.join(src, 'src/speech/asr.worker.ts'), vad: path.join(src, 'src/speech/vad.worker.ts') }, outdir: out, bundle: true, format: 'esm', platform: 'browser', target: 'chrome116', minify: true, charset: 'utf8', legalComments: 'none', logLevel: 'error',
+  define: { __MODEL_HOST__: JSON.stringify(config.modelHost ?? '') }
+});
+const ort = path.dirname(createRequire(import.meta.url).resolve('onnxruntime-web/wasm'));
+for (const d of ['ort', 'assets']) mkdirSync(path.join(out, d), { recursive: true });
+for (const f of ['ort-wasm-simd-threaded', 'ort-wasm-simd-threaded.asyncify']) for (const e of ['mjs', 'wasm']) copyFileSync(path.join(ort, `${f}.${e}`), path.join(out, 'ort', `${f}.${e}`));
+for (const f of readdirSync(path.join(src, 'assets'))) copyFileSync(path.join(src, 'assets', f), path.join(out, 'assets', f));
+for (const f of ['popup.html', 'popup.css', 'offscreen.html', 'setup.html', 'THIRD_PARTY.txt']) copyFileSync(path.join(src, f), path.join(out, f));
 for (const f of readdirSync(path.join(src, 'icons'))) copyFileSync(path.join(src, 'icons', f), path.join(out, 'icons', f));
 
 const zip = new JSZip(), folder = zip.folder('amuwa-meeting-assistant');

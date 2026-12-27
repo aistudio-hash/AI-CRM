@@ -19,8 +19,9 @@ const MEETING: Record<MeetMeetingStatus, [string, Tone]> = {
   INTERRUPTED: ['Interrupted', 'orange'], MISSED: ['Missed', 'red'], CANCELLED: ['Cancelled', 'slate'], RESCHEDULED: ['Rescheduled', 'slate']
 } as Record<MeetMeetingStatus, [string, Tone]>;
 const TRANSCRIPT: Record<MeetTranscriptStatus, string> = { NOT_STARTED: 'Not started', CAPTURING: 'Capturing', PAUSED: 'Paused', CAPTURED: 'Captured', PARTIAL: 'Partial', SYNCHRONISING: 'Synchronising', SYNCHRONISED: 'Synchronised', SYNC_FAILED: 'Sync failed' };
-const SUMMARY: Record<MeetSummaryStatus, string> = { PENDING: 'Pending', GENERATING: 'Generating', GENERATED: 'Generated', REVIEW_REQUIRED: 'Review required', REVIEWED: 'Reviewed', FAILED: 'Failed' };
-const REASON = { CAPTIONS_OFF: 'Google Meet showed no captions', DISCONNECTED: 'You were not connected', PAUSED: 'Transcription paused', STARTED_LATE: 'Transcription started later than the client joined', STOPPED_EARLY: 'Transcription stopped before the meeting ended' } as const;
+const SUMMARY: Record<MeetSummaryStatus, string> = { PENDING: 'Pending', GENERATING: 'Generating', GENERATED: 'Generated', REVIEW_REQUIRED: 'Review required', REVIEWED: 'Reviewed', FAILED: 'Failed', NOT_CAPTURED: 'Not captured' };
+const REASON = { CAPTIONS_OFF: 'Google Meet showed no captions', DISCONNECTED: 'You were not connected', PAUSED: 'Transcription paused', STARTED_LATE: 'Transcription started later than the client joined', STOPPED_EARLY: 'Transcription stopped before the meeting ended',
+  TOO_SLOW: 'This computer could not keep up', ENGINE_FAILED: 'Speech recognition failed', AUDIO_LOST: 'The meeting could not be heard' } as const;
 const IST = 'Asia/Kolkata';
 const format = (o: Intl.DateTimeFormatOptions) => (iso: string | null | undefined) => (iso ? new Intl.DateTimeFormat('en-IN', { ...o, timeZone: IST }).format(new Date(iso)) : '-');
 const dayText = format({ day: 'numeric', month: 'short' }), timeText = format({ hour: 'numeric', minute: '2-digit' }), fullText = format({ day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -74,7 +75,7 @@ export const MeetingActivity: React.FC = () => {
         <StatCard label="Scheduled today" value={c?.scheduledToday ?? '-'} testId="card-today" />
         <StatCard label="Completed" value={c?.completed ?? '-'} testId="card-completed" />
         <StatCard label="Missed" value={c?.missed ?? '-'} testId="card-missed" />
-        <StatCard label="Total duration" value={c ? minutesText(c.totalSeconds) : '-'} testId="card-total" />
+        <StatCard label="Total duration" value={!c ? '-' : c.measured === 0 ? '-' : minutesText(c.totalSeconds)} testId="card-total" />
         <StatCard label="Average duration" value={c ? minutesText(c.averageSeconds) : '-'} testId="card-average" />
         <StatCard label="Pending summaries" value={c?.pendingSummaries ?? '-'} testId="card-pending" />
       </div>
@@ -99,7 +100,7 @@ export const MeetingActivity: React.FC = () => {
                 <tbody>{data.items.map(i => (
                   <tr key={`${i.demoId}${i.scheduledStart}`} className="border-b border-slate-50">
                     <td className="px-4 py-3 font-semibold text-slate-900">{i.clientName || '-'}</td><td className="px-4 py-3">{i.businessName || '-'}</td>
-                    <td className="px-4 py-3 whitespace-nowrap">{dayText(i.scheduledStart)}, {timeText(i.scheduledStart)}</td><td className="px-4 py-3 whitespace-nowrap">{minutesText(i.seconds)}</td>
+                    <td className="px-4 py-3 whitespace-nowrap">{dayText(i.scheduledStart)}, {timeText(i.scheduledStart)}</td><td className="px-4 py-3 whitespace-nowrap">{i.seconds === null ? (i.meetingStatus === 'COMPLETED' ? 'Not available' : '-') : minutesText(i.seconds)}</td>
                     <td className="px-4 py-3"><Pill tone={MEETING[i.meetingStatus][1]}>{MEETING[i.meetingStatus][0]}</Pill></td>
                     <td className="px-4 py-3 whitespace-nowrap">{TRANSCRIPT[i.transcriptStatus]}</td><td className="px-4 py-3 whitespace-nowrap">{SUMMARY[i.summaryStatus]}</td>
                     <td className="px-4 py-3 text-right"><ViewButton i={i} onOpen={setOpen} /></td>
@@ -109,7 +110,7 @@ export const MeetingActivity: React.FC = () => {
             <ul className="md:hidden divide-y divide-slate-100">{data.items.map(i => (
               <li key={`${i.demoId}${i.scheduledStart}`} className="p-4 space-y-2 text-sm">
                 <div className="flex items-start justify-between gap-2"><div className="min-w-0"><p className="font-semibold text-slate-900 break-words">{i.clientName || '-'}</p><p className="text-slate-600 break-words">{i.businessName || '-'}</p></div><Pill tone={MEETING[i.meetingStatus][1]}>{MEETING[i.meetingStatus][0]}</Pill></div>
-                <p className="text-xs text-slate-500">{dayText(i.scheduledStart)}, {timeText(i.scheduledStart)} · {minutesText(i.seconds)} · Transcript: {TRANSCRIPT[i.transcriptStatus]} · Summary: {SUMMARY[i.summaryStatus]}</p>
+                <p className="text-xs text-slate-500">{dayText(i.scheduledStart)}, {timeText(i.scheduledStart)} · {i.seconds === null ? (i.meetingStatus === 'COMPLETED' ? 'Not available' : '-') : minutesText(i.seconds)} · Transcript: {TRANSCRIPT[i.transcriptStatus]} · Summary: {SUMMARY[i.summaryStatus]}</p>
                 <ViewButton i={i} onOpen={setOpen} />
               </li>))}</ul>
             <Pager page={data.page} pageSize={data.pageSize} total={data.total} noun="meetings" onPage={setPage} onPageSize={n => { setSize(n); setPage(1); }} />
@@ -186,6 +187,11 @@ const MeetingDetails: React.FC<{ item: MeetActivityItem; onBack: () => void }> =
               <Fact label="Client joined">{s?.clientJoinedAt ? timeText(s.clientJoinedAt) : s?.waitingSeconds != null ? 'Did not join' : <span className="font-normal text-slate-500">Not available</span>}</Fact><Fact label="Ended">{timeText(s?.endedAt ?? item.endedAt)}</Fact>
               <Fact label="Your time in the meeting">{unknown(s?.connectedSeconds ?? item.seconds)}</Fact><Fact label="Waiting for the client">{unknown(s?.waitingSeconds)}</Fact><Fact label="With the client">{unknown(s?.interactionSeconds)}</Fact>
               <Fact label="Disconnected">{s?.disconnectedSeconds ? `${minutesText(s.disconnectedSeconds)}, came back ${s.rejoins} ${s.rejoins === 1 ? 'time' : 'times'}` : 'No'}</Fact>
+              <Fact label="Transcription">{s?.engine?.method === 'SPEECH' ? 'Speech recognition' : s?.captions.length ? 'Google Meet captions' : 'None'}</Fact>
+              <Fact label="Transcribed">{unknown(s?.captureSeconds)}</Fact>
+              {s?.engine?.method === 'SPEECH' && <><Fact label="Speech found">You {minutesText(Math.round(s.engine.micSpeechMs / 1000))}, client {minutesText(Math.round(s.engine.tabSpeechMs / 1000))}</Fact>
+                <Fact label="Heard">Microphone: {s.engine.mic === 'ON' ? 'yes' : s.engine.mic === 'NOT_ALLOWED' ? 'not allowed' : 'not available'}. Client: {s.engine.tab === 'ON' ? 'yes' : 'lost'}</Fact>
+                <Fact label="Recognition">{s.engine.state === 'DONE' ? 'Finished' : 'Not finished'}{s.engine.unclear ? `, ${s.engine.unclear} unclear` : ''}</Fact></>}
               <Fact label="Language">{captionLanguageName(s?.language ?? item.language)}</Fact><Fact label="Transcript">{TRANSCRIPT[s?.transcriptStatus ?? item.transcriptStatus]}</Fact>
               <Fact label="Permission">{s?.consentAt ? `Confirmed at ${timeText(s.consentAt)}${s.consentWithdrawnAt ? `, withdrawn at ${timeText(s.consentWithdrawnAt)}` : ''}` : 'Not recorded'}</Fact><Fact label="Next follow-up">{s?.nextFollowUp ? dayText(s.nextFollowUp) : 'Not set'}</Fact>
             </dl>

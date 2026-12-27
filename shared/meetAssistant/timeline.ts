@@ -2,7 +2,7 @@
 export type MeetEventKind = 'JOINED' | 'LEFT' | 'PEER_JOINED' | 'PEER_LEFT' | 'PRESENCE_KNOWN' | 'CONSENT' | 'CONSENT_WITHDRAWN' | 'CAPTURE_ON' | 'CAPTURE_OFF' | 'CAPTIONS_LOST' | 'CAPTIONS_BACK' | 'LANGUAGE' | 'STOPPED';
 export const MEET_EVENT_KINDS = ['JOINED', 'LEFT', 'PEER_JOINED', 'PEER_LEFT', 'PRESENCE_KNOWN', 'CONSENT', 'CONSENT_WITHDRAWN', 'CAPTURE_ON', 'CAPTURE_OFF', 'CAPTIONS_LOST', 'CAPTIONS_BACK', 'LANGUAGE', 'STOPPED'] as const;
 export interface MeetEvent { kind: MeetEventKind; at: string; data?: Record<string, unknown> }
-export type IncompleteReason = 'CAPTIONS_OFF' | 'DISCONNECTED' | 'PAUSED' | 'STARTED_LATE' | 'STOPPED_EARLY';
+export type IncompleteReason = 'CAPTIONS_OFF' | 'DISCONNECTED' | 'PAUSED' | 'STARTED_LATE' | 'STOPPED_EARLY' | 'TOO_SLOW' | 'ENGINE_FAILED' | 'AUDIO_LOST';
 export interface IncompletePeriod { from: string; to: string; reason: IncompleteReason }
 export interface MeetTimeline {
   joinedAt: string | null; endedAt: string | null; clientJoinedAt: string | null; presenceKnown: boolean;

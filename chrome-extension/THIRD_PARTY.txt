@@ -1,0 +1,13 @@
+Speech recognition in the Amuwa Meeting Assistant
+
+Inside this extension
+  Transformers.js 4.3.2 (Hugging Face)              Apache License 2.0
+  ONNX Runtime Web (Microsoft)                      MIT License
+  Silero VAD v5 (Silero Team), assets/silero_vad.onnx   MIT License
+
+Downloaded once by the extension from huggingface.co (data only, no code)
+  Whisper large-v3-turbo and Whisper small (OpenAI), converted for the browser by onnx-community
+  Whisper-Hindi2Hinglish Apex and Swift (Oriserve), Apache License 2.0, converted by arunava-ctrl and vikasghodke (trial options)
+  OpenAI publishes Whisper's code and model weights under the MIT License.
+
+All of them may be used commercially, free of charge.

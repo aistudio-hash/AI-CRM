@@ -68,6 +68,20 @@ export function others(doc: Document): number | null {
   return people.size ? people.size - 1 : null;
 }
 
+/** Is the person's own microphone off in Meet? null when the page does not show it. */
+export function micMuted(doc: Document): boolean | null {
+  const b = [...doc.querySelectorAll<HTMLElement>('button, [role="button"]')].find(x => (x.hasAttribute('data-is-muted') && /mic|माइक|मायक|માઇક/i.test(x.getAttribute('aria-label') ?? '')) || iconText(x).some(t => /^mic(?:_off)?$/.test(t)) && !x.closest('[data-participant-id]'));
+  if (!b) return null;
+  const said = b.getAttribute('data-is-muted');
+  if (said === 'true' || said === 'false') return said === 'true';
+  return iconText(b).includes('mic_off') || /^turn on microphone/i.test(b.getAttribute('aria-label') ?? '');
+}
+/** The other people's names, as Meet shows them. */
+export function otherNames(doc: Document): string[] {
+  const n = [...doc.querySelectorAll('[data-participant-id] .notranslate')].map(e => e.textContent?.trim() ?? '').filter(t => t && !SELF.test(t) && !/\((?:you|presentation)\)/i.test(t));
+  return [...new Set(n)];
+}
+
 /** Meet's own drop-down for the language, beside the captions. */
 function languageControl(doc: Document): HTMLElement | null {
   const area = captionRegion(doc)?.parentElement?.parentElement ?? doc.body;
