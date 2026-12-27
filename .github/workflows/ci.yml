@@ -87,10 +87,11 @@ jobs:
     # `if` counts as passed for a required check; a workflow skipped by `paths` would never report, so selection is done here and only here.
     needs: changes
     if: needs.changes.outputs.database == 'true'
-    # The database suite alone takes about 16 to 25 minutes: at 20 the job was cancelled mid-run on main (#349, #351) and on pull requests.
+    # The database suite runs alone here: at 20 minutes the job was cancelled mid-run on main (#349, #351) and on pull requests.
     # The API and Worker suites used to run after it in this same job; they now run beside it in the `api` job below (each job has its own
     # PostgreSQL), so a run takes as long as the longer of the two instead of their sum. This job keeps its name: it may be a required check.
-    timeout-minutes: 35
+    # Measured in December 2026: 17 to 35 minutes, depending on how fast the runner is. At 35 the job was cancelled on #721 after its last test had passed.
+    timeout-minutes: 50
     services:
       postgres:
         image: postgres:16
