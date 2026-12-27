@@ -233,6 +233,15 @@ Read only, through `sales_pipeline_report`; the lead reports use the same row so
 | CEO-wise pipeline | yes | no (`restricted`) | no | no | no |
 | Google Sheets import history | every import | own department's imports | no (`restricted`) | no (`restricted`) | no |
 
+### My performance (stage 5, docs/SALES_PERFORMANCE.md)
+
+| | Own score and history |
+| --- | --- |
+| Telecaller, Business Associate, Sales Executive, Business Partner | yes, their own only |
+| Everybody else | the routes answer "not evaluated", without a score |
+
+Routes: `GET /sales-performance/me`, `/sales-performance/me/history`. They accept no person's id (422); the database answers for who is signed in.
+
 ### Sales performance settings (migration 20270618000100, docs/SALES_PERFORMANCE.md)
 
 Screen: Super Admin, Management, Automations, Sales performance. Routes: `/sales-performance/settings`, `/sales-performance/targets`.

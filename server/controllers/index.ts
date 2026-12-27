@@ -799,7 +799,10 @@ export const salesPerformanceController = {
   settings: (async ctx => ok(await svc(ctx).salesPerformance.settings(ctx.req.query))) as Handler,
   setPolicy: (async ctx => ok(await svc(ctx).salesPerformance.setPolicy(ctx.req.body))) as Handler,
   setTarget: (async ctx => ok(await svc(ctx).salesPerformance.setTarget(ctx.req.body))) as Handler,
-  endTarget: (async ctx => ok(await svc(ctx).salesPerformance.endTarget(ctx.params.id))) as Handler
+  endTarget: (async ctx => ok(await svc(ctx).salesPerformance.endTarget(ctx.params.id))) as Handler,
+  // stage 5: the report of the person who is signed in
+  mine: (async ctx => ok(await svc(ctx).salesPerformance.mine(ctx.req.query))) as Handler,
+  myHistory: (async ctx => ok(await svc(ctx).salesPerformance.myHistory(ctx.req.query))) as Handler
 };
 
 export const pipelineController = {

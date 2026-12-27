@@ -6823,3 +6823,24 @@ export const salesPerformanceTargetSchema = z
   .strict()
   .refine(v => v.daily != null || v.weekly != null || v.monthly != null, 'Enter a daily, a weekly or a monthly target.')
   .refine(v => v.metric === 'REVENUE' || Math.max(v.daily ?? 0, v.weekly ?? 0, v.monthly ?? 0) <= 100000, 'That target is too large.');
+
+// ---------------------------------------------------------------------------
+// Sales performance evaluation stage 5: a person's own report. No person is named in the request: the database answers for who is signed in.
+// ---------------------------------------------------------------------------
+const spDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2027-06-12.')
+  .refine(v => { const d = new Date(`${v}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v; }, 'That date does not exist.');
+export const SALES_PERFORMANCE_MAX_DAYS = 93;
+export const salesPerformanceMineQuerySchema = z
+  .object({ kind: z.enum(['DAY', 'WEEK', 'MONTH', 'CUSTOM']).default('MONTH'), day: spDay.optional(), from: spDay.optional(), to: spDay.optional() })
+  .strict()
+  .superRefine((v, ctx) => {
+    const say = (message: string) => ctx.addIssue({ code: z.ZodIssueCode.custom, message });
+    if (v.kind !== 'CUSTOM') { if (v.from || v.to) say('Dates from and to are for a custom period only.'); return; }
+    if (v.day) say('A custom period has a first and a last day.');
+    if (!v.from || !v.to) { say('Choose both dates.'); return; }
+    if (v.to < v.from) say('The last day is before the first day.');
+    else if ((Date.parse(v.to) - Date.parse(v.from)) / 86_400_000 + 1 > SALES_PERFORMANCE_MAX_DAYS) say(`At most ${SALES_PERFORMANCE_MAX_DAYS} days.`);
+  });
+export const salesPerformanceHistoryQuerySchema = z
+  .object({ kind: z.enum(['DAY', 'WEEK', 'MONTH']).default('MONTH'), page: z.coerce.number().int().min(1).max(10000).default(1), pageSize: z.coerce.number().int().min(1).max(60).default(12) })
+  .strict();

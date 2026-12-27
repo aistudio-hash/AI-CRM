@@ -34,13 +34,15 @@ check(ws('my-leads')?.tabs[0].page === 'leads', 'My leads is the Telecaller\'s l
 check(JSON.stringify(ws('demos')?.tabs.map(t => t.label)) === JSON.stringify(['My appointments']), 'Appointo: My appointments (Appointo V1; was My bookings)');
 check(JSON.stringify(ws('crocodial')?.tabs.map(t => t.label)) === JSON.stringify(['My calls', 'Crocodial leads']), 'Crocodial: My calls, Crocodial leads');
 check(JSON.stringify(ws('field-visits')?.tabs.map(t => t.label)) === JSON.stringify(['Overview', 'Assigned', 'My visits', 'History']), 'Field visits: the four tabs');
-check(ws('my-performance')?.tabs[0].page === 'call-performance' && WORKSPACES['my-performance'].label === 'My performance', 'My Call Performance is "My performance"');
+check(JSON.stringify(ws('my-performance')?.tabs.map(t => [t.page, t.label])) === JSON.stringify([['my-performance', 'My score'], ['call-performance', 'My calls']]) && WORKSPACES['my-performance'].label === 'My performance',
+  'My performance: the score first, My Call Performance is its second tab');
+check(pageFromPath(m, ['my-performance'], 'home') === 'my-performance' && pathOfPage(m, 'call-performance') === 'my-performance/calls', 'and both have an address');
 check(!!ws('notifications') && !!ws('raise-issue') && !ws('chat') && !ws('settings'), 'Help: Notifications and Raise an issue (no Chat or Settings added)');
 
 // old addresses
 check(pageFromPath(m, ['tasks'], 'home') === 'tasks' && pathOfPage(m, 'tasks') === 'calling-lists', 'the old Tasks address opens Calling lists');
 check(pageFromPath(m, ['leads'], 'home') === 'leads' && pathOfPage(m, 'leads') === 'my-leads', 'the old Leads address opens My leads');
-check(pageFromPath(m, ['call-performance'], 'home') === 'call-performance', 'the old call-performance address opens My performance');
+check(pageFromPath(m, ['call-performance'], 'home') === 'call-performance', 'the old call-performance address opens the calls');
 check(pageFromPath(m, ['field-visit-my-visits'], 'home') === 'fv-my-visits' && pageFromPath(m, ['field-visit-all-leads'], 'home') === 'fv-overview', 'old field-visit addresses open the new tabs');
 check(pageFromPath(m, ['demos'], 'home') === 'demos' && workspaceOfPage(m, 'demos')?.id === 'demos', 'Appointo keeps the Demos address');
 check(pathOfPage(m, 'fv-add') === 'add-lead', 'Add lead keeps an address');

@@ -23,6 +23,8 @@ export type BaSection =
   | 'meeting-notes'
   // Appointo V1: a Sales Executive's appointments for the leads they added
   | 'appointments'
+  // their Sales performance score (stage 5 of docs/SALES_PERFORMANCE_PLAN.md)
+  | 'my-performance'
   // web proposals of their quotations (migration 20270520000100)
   | 'proposals';
 
@@ -78,14 +80,14 @@ export function baMenu(o: { businessAssociate: boolean; showDemos: boolean }): R
         { workspaces: [home, pipeline(true), demos(false, true), one('research', 'research'), crocodial(true), one('my-tasks', 'work-tasks')] },
         { label: 'Selling', workspaces: [quotations(true), one('customers', 'customers'), one('follow-ups', 'follow-ups'), fieldVisits, one('calendar', 'calendar')] },
         billing,
-        { label: 'Me', workspaces: [one('daily-reports', 'work-reports'), one('demo-languages', 'demo-languages')] },
+        { label: 'Me', workspaces: [one('my-performance', 'my-performance'), one('daily-reports', 'work-reports'), one('demo-languages', 'demo-languages')] },
         help
       ]
     : [
         { workspaces: [home, fieldVisits, pipeline(false), withDemos ? demos(true, false) : appointments, crocodial(false), one('my-tasks', 'work-tasks')] },
         { label: 'Customers', workspaces: [one('customers', 'customers'), one('follow-ups', 'follow-ups'), quotations(withDemos), one('calendar', 'calendar')] },
         billing,
-        { label: 'Me', workspaces: [one('daily-reports', 'work-reports')] },
+        { label: 'Me', workspaces: [one('my-performance', 'my-performance'), one('daily-reports', 'work-reports')] },
         help
       ];
   return {

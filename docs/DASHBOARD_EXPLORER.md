@@ -80,8 +80,8 @@ synthetic profile, the dashboard role production must give it (`expectedRole`), 
   * `supabase/tests/dashboard_explorer.test.ts` checks that every entry opens `expectedRole` through the production `toAuthUser` in every
     department it lists;
   * the same test checks that the migration's allowlist is the registry.
-* **Positions with no dashboard yet.** Visit Sales, Influencer and Business Partner show the production "dashboard not set up yet" page;
-  nothing is invented.
+* **Positions with no dashboard yet.** Visit Sales, Influencer and Business Partner show the production "dashboard not set up yet" page (a Business Partner's also
+  holds their Sales performance score, docs/SALES_PERFORMANCE.md stage 5); nothing is invented.
 
 ## Demonstration data
 

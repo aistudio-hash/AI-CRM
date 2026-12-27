@@ -28,6 +28,7 @@ const NotificationsPage = lazyPage(() => import('../notifications/NotificationsP
 const MyDemosPage = lazyPage(() => import('../demo-pipeline/MyDemosPage'), 'MyDemosPage');
 const TasksPage = lazyPage(() => import('./TasksPage'), 'TasksPage');
 const MyCallPerformance = lazyPage(() => import('../hr/performance/TelecallerProfile'), 'MyCallPerformance');
+const MySalesPerformance = lazyPage(() => import('../sales-performance/MySalesPerformance'), 'MySalesPerformance');
 const CrocodialWorkspacePage = lazyPage(() => import('../business-associate/CrocodialWorkspacePage'), 'CrocodialWorkspacePage');
 
 export type TelecallerPage = 'home' | 'tasks' | 'leads' | 'demos' | 'income' | 'call-performance' | 'raise-issue' | 'work-reports' | 'notifications' | FieldVisitPage;
@@ -122,6 +123,7 @@ export const TelecallerDashboard: React.FC = () => {
         {page === 'leads' && <LeadsPage key={`leads-${intent.n}`} scopeFilters openAdd={!!intent.addLead} renderRowAction={(lead, reload) => <span className="inline-flex flex-wrap items-center gap-1.5">{/* already with the Business Associate: only In Appointo and Client details, no second demo request */}{!lead.converted && <><RequestDemo lead={lead} onDone={reload} /><BookDemo lead={lead} onDone={reload} /></>}<ConvertLead lead={lead} onDone={reload} /></span>} />}
         {page === 'demos' && <MyDemosPage key={`demos-${intent.n}`} highlightLeadId={intent.leadId} />}
         {page === 'income' && <OpenWalletInstead />}
+        {page === 'my-performance' && <MySalesPerformance />}
         {page === 'call-performance' && <MyCallPerformance profileId={userId} />}
         {page === 'notifications' && <NotificationsPage />}
         {page === 'raise-issue' && <IssuesRoute />}

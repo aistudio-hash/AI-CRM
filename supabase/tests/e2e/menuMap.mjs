@@ -18,7 +18,7 @@ export const MENU_MAP = [
   }],
   // Telecaller (1.2)
   [/\/telecaller\/dashboard\//, {
-    'Leads': ['My leads'], 'Tasks': ['Calling lists'], 'My Demos': ['Appointo'], 'My Call Performance': ['My performance'], 'Daily Reports': ['Daily reports'],
+    'Leads': ['My leads'], 'Tasks': ['Calling lists'], 'My Demos': ['Appointo'], 'My Call Performance': ['My performance', 'My calls'], 'Daily Reports': ['Daily reports'],
     'Notification Center': ['Notifications'], 'Raise an Issue': ['Raise an issue'], 'Field Visit': ['Field visits'], 'Field Visit Overview': ['Field visits'],
     'My Field Visits': ['Field visits', 'My visits'], 'Visit History': ['Field visits', 'History'], 'Department Head Assigned Leads': ['Field visits', 'Assigned']
   }],

@@ -600,3 +600,9 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
 * **Trap:** `least(null, 1)` is 1 and `greatest(null, 0)` is 0. "Reached / target, at most 1" without a target therefore counts as fully reached: filter those rows out.
 * **Trap:** a department total "of its people" changes when somebody moves. Count by the department stored with the sale.
 * **Trap when measuring:** `select r -> 'a', r -> 'b' from (select f() r) x` runs `f()` twice.
+
+### L-47 Tests that fail once in a few runs: two causes found in this repository (verified, 25 and 27 Dec 2026)
+* **Trap:** a test that looks for its rows on page 1 of a paged list. Many rows with the same time are ordered by a random id, so the row is on page 1 only sometimes (`sales_motivation_summaries_test.sql`: 9 of
+  25 runs failed, 0 of 25 after). Read every page, or filter to the test's own rows.
+* **Trap:** measuring a page before scrolling to its end: lazy parts change the height (`ui_proposal_site.test.mjs`). Scroll first, then measure in the same step.
+* **Trap in a hand-made chart:** a grid line that is positioned lies above the bars and takes their clicks. Give the lines `pointer-events-none` and the bars `relative`.
