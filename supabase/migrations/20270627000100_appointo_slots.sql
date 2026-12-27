@@ -1451,8 +1451,7 @@ begin
     'completedDemos', (select count(*) from public.ba_demos d join public.ba_contacts c on c.id = d.contact_id where c.assigned_to = v_me and d.status = 'COMPLETED'),
     'cancelledDemos', (select count(*) from public.ba_demos d join public.ba_contacts c on c.id = d.contact_id where c.assigned_to = v_me and d.status = 'CANCELLED'),
     'pendingFollowUps', (select count(*) from public.ba_contacts c join public.customers l on l.id = c.lead_id
-                          where c.assigned_to = v_me and c.stage <> 'COMPLETED'
-                            and (c.demo_status = 'FOLLOW_UP_REQUIRED' or coalesce(c.next_follow_up, (l.next_follow_up_at at time zone 'Asia/Kolkata')::date) <= v_today)));
+                          where c.assigned_to = v_me and private.ba_follow_up_due(c, l, v_today)));
 end $function$;
 
 CREATE OR REPLACE FUNCTION public.ba_demos_list(p_from timestamp with time zone DEFAULT NULL::timestamp with time zone, p_to timestamp with time zone DEFAULT NULL::timestamp with time zone, p_status text DEFAULT NULL::text, p_contact uuid DEFAULT NULL::uuid)
@@ -1633,6 +1632,7 @@ CREATE OR REPLACE FUNCTION private.demo_rematch_pick(d ba_demos)
 AS $function$
   select c.ba_id from private.demo_candidates_open(coalesce(d.service_code, ''), d.language) c
    where c.ba_id <> d.assigned_to
+     and exists (select 1 from public.profiles p join public.ba_contacts k on k.id = d.contact_id where p.id = c.ba_id and p.department_id = k.department_id)
      and private.demo_ba_free(c.ba_id, d.starts_at, d.ends_at + make_interval(mins => coalesce((select x.buffer_minutes from public.demo_product_settings x where x.service_code = d.service_code), 15)), '[]'::jsonb, d.id)
    order by (select count(*) from public.ba_demos x where x.assigned_to = c.ba_id and x.status <> 'CANCELLED'
                and coalesce(x.held_at, x.starts_at) >= date_trunc('week', d.starts_at) and coalesce(x.held_at, x.starts_at) < date_trunc('week', d.starts_at) + interval '7 days'),
