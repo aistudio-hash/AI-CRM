@@ -7,6 +7,8 @@
 reset role;
 \i supabase/migrations/20270702000100_appointo_reschedule_and_summaries.sql
 \i supabase/migrations/20270702000100_appointo_reschedule_and_summaries.sql
+\i supabase/migrations/20270704000100_summary_to_hr.sql
+\i supabase/migrations/20270704000100_summary_to_hr.sql
 grant execute on all functions in schema test to anon, authenticated, service_role;
 begin;
 select set_config('request.jwt.claims', '', true);
@@ -140,6 +142,19 @@ select test.check((select count(*) filter (where x ->> 'demoId' = test.ars('d'):
 select test.check(jsonb_array_length(ba_demo_reports(test.ars_today(), test.ars_today(), null, null, 'ARS Foods') -> 'items') = 1, 'found by the client''s name');
 select test.login('slt_tc');
 select test.check(coalesce(jsonb_array_length(ba_demo_reports(test.ars_today(), test.ars_today()) -> 'items'), 0) = 0, 'a Telecaller reads nobody''s');
+
+-- nobody pressed End Demo: the summary still goes to HR, and the demo's status is left to its Business Associate
+select set_config('request.jwt.claims', '', true);
+update ba_demos set status = 'RESCHEDULED', ended_at = null where id = test.ars('d');
+select test.login('sa');
+select test.check((select x ->> 'summary' like '%AI Calling%' and (x ->> 'durationSeconds')::int = 1140 and (x ->> 'conducted')::boolean and x ->> 'demoStatus' = 'RESCHEDULED' from jsonb_array_elements(ba_demo_reports(test.ars_today(), test.ars_today(), null, test.id('slt_ba1')) -> 'items') x where x ->> 'demoId' = test.ars('d')::text), 'End Demo was not pressed: HR reads the summary and its length all the same');
+select set_config('request.jwt.claims', '', true);
+create temp table was on commit drop as select starts_at, ends_at from ba_demos where id = test.ars('d');
+update ba_demos set starts_at = test.ars_at(5, '10:00'), ends_at = test.ars_at(5, '10:45') where id = test.ars('d');
+select test.login('sa');
+select test.check(jsonb_array_length(ba_demo_reports(test.ars_day(5), test.ars_day(5), null, test.id('slt_ba1')) -> 'items') = 0, 'moved to a coming date: not reported before it is held');
+select set_config('request.jwt.claims', '', true);
+update ba_demos set starts_at = w.starts_at, ends_at = w.ends_at, status = 'COMPLETED', ended_at = now() from was w where id = test.ars('d');
 
 \echo '   whose words stand'
 select test.login('slt_ba1');
