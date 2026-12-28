@@ -22,6 +22,8 @@ Thumbs.db
 
 # Local test artefacts
 .api_test.tmp.mjs
+.api_test.*.tmp.mjs
+supabase/tests/.api_part.*.tmp.ts
 
 # Local test artefacts
 .unit_*.tmp.mjs

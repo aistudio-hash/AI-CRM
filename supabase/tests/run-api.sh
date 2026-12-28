@@ -50,8 +50,15 @@ for i in $(seq 1 900); do
 done
 [ "$ready" = 1 ] || { echo "PostgREST / the gateway did not start" >&2; tail -n 20 "$WORK/postgrest.log" "$WORK/gateway.log" >&2; exit 1; }
 
-npx esbuild supabase/tests/api_integration.test.ts --bundle --platform=node --format=esm \
-  --packages=external --outfile="$WORK/api_test.mjs" --log-level=warning
-cp "$WORK/api_test.mjs" ./.api_test.tmp.mjs
-GATEWAY_URL=http://127.0.0.1:${GW_PORT} node ./.api_test.tmp.mjs || { rm -f ./.api_test.tmp.mjs; cat "$WORK/postgrest.log" | tail -5; exit 1; }
-rm -f ./.api_test.tmp.mjs
+# API_PART=2/4 runs one part of the file (CI runs the parts beside each other; every block is in one of them: api-part.mjs)
+TEST_TS=supabase/tests/api_integration.test.ts
+if [ -n "${API_PART:-}" ] && [ "$API_PART" != 1/1 ]; then
+  TEST_TS="supabase/tests/.api_part.$$.tmp.ts"   # beside the original: its relative imports stay right
+  node supabase/tests/api-part.mjs "$API_PART" supabase/tests/api_integration.test.ts "$TEST_TS"
+fi
+OUT="./.api_test.$$.tmp.mjs"
+npx esbuild "$TEST_TS" --bundle --platform=node --format=esm --packages=external --outfile="$WORK/api_test.mjs" --log-level=warning
+cp "$WORK/api_test.mjs" "$OUT"
+[ "$TEST_TS" = supabase/tests/api_integration.test.ts ] || rm -f "$TEST_TS"
+GATEWAY_URL=http://127.0.0.1:${GW_PORT} node "$OUT" || { rm -f "$OUT"; cat "$WORK/postgrest.log" | tail -5; exit 1; }
+rm -f "$OUT"

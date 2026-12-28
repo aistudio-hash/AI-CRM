@@ -1,0 +1,71 @@
+name: Nightly regression
+
+# Every suite in one piece and in its written order, on both branches: no parts, no copies of the database, nothing left out. It checks what the quick
+# CI takes for granted (that its parts are independent), and catches what only shows with the whole suite in one database. Reads no secret.
+# GitHub starts schedules from the default branch only: this begins once the file is on main. Until then: Actions > Nightly regression > Run workflow.
+on:
+  schedule:
+    - cron: '7 20 * * *'   # 01:37 in India
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-regression
+  cancel-in-progress: true
+
+env:
+  PLAYWRIGHT_VERSION: 1.63.0
+  POSTGREST_VERSION: v12.2.3
+
+jobs:
+  regression:
+    name: ${{ matrix.branch }} - ${{ matrix.suite }}
+    runs-on: ${{ vars.CI_RUNS_ON && fromJSON(vars.CI_RUNS_ON) || 'ubuntu-latest' }}
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        branch: [main, staging]
+        suite: ['test:unit', 'test:db', 'test:api', 'test:worker']
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.branch }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Database tools
+        run: |
+          echo "PGPORT=${{ job.services.postgres.ports[5432] }}" >> "$GITHUB_ENV"
+          command -v psql || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; }
+          curl -fsSL -o "$RUNNER_TEMP/postgrest.tar.xz" "https://github.com/PostgREST/postgrest/releases/download/${POSTGREST_VERSION}/postgrest-${POSTGREST_VERSION}-linux-static-x64.tar.xz"
+          tar -xf "$RUNNER_TEMP/postgrest.tar.xz" -C "$RUNNER_TEMP"
+          echo "POSTGREST_BIN=$RUNNER_TEMP/postgrest" >> "$GITHUB_ENV"
+      - name: Chromium and the built app
+        if: matrix.suite == 'test:unit'
+        run: |
+          npm install --no-save --no-audit --no-fund "playwright@${PLAYWRIGHT_VERSION}"
+          if sudo -n true 2>/dev/null; then npx playwright install --with-deps chromium; else npx playwright install chromium; fi
+          npm run build
+      - name: ${{ matrix.suite }}
+        run: |
+          set -o pipefail
+          npm run ${{ matrix.suite }} 2>&1 | tee suite.log
+          if grep -n '^SKIPPED' suite.log; then echo "::error::Some tests were skipped"; exit 1; fi

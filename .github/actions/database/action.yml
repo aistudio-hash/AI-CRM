@@ -1,0 +1,22 @@
+name: Database tools
+description: The port of the job's PostgreSQL, the psql client and PostgREST
+inputs:
+  port:
+    description: The port of the PostgreSQL service container on this machine
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: echo "PGPORT=${{ inputs.port }}" >> "$GITHUB_ENV"
+    # GitHub's runners and the CI machine have it already; installed only where it is missing (the CI machine's runner has no sudo)
+    - shell: bash
+      run: command -v psql || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; }
+    # into this job's own temporary folder (emptied after every job): a shared /tmp on a self-hosted machine would let two jobs at once
+    # overwrite each other's copy, and a copy kept between jobs could be replaced by a branch's code
+    - shell: bash
+      run: |
+        curl -fsSL -o "$RUNNER_TEMP/postgrest.tar.xz" \
+          "https://github.com/PostgREST/postgrest/releases/download/${POSTGREST_VERSION}/postgrest-${POSTGREST_VERSION}-linux-static-x64.tar.xz"
+        tar -xf "$RUNNER_TEMP/postgrest.tar.xz" -C "$RUNNER_TEMP"
+        echo "POSTGREST_BIN=$RUNNER_TEMP/postgrest" >> "$GITHUB_ENV"
