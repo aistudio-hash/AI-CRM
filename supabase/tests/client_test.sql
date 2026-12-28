@@ -559,6 +559,59 @@ select test.check((jsonb_array_length(client_activity_list((select id from cl wh
 select test.login('cdash_a');
 select test.check((select count(*) = 0 from client_notifications where type = 'ACTIVITY_LOGGED'), 'and its notification goes with it');
 
+-- ---------------------------------------------------------------- campaigns the support team adds by hand (20270702000100)
+\echo '--- 29b. Client campaigns: support adds, corrects and removes them; the client sees them'
+reset role;
+-- safe to run twice
+\i supabase/migrations/20270702000100_support_client_campaigns.sql
+create temp table camp (name text primary key, id uuid);
+grant all on camp to authenticated;
+create function test.camp(p jsonb default '{}') returns jsonb language sql as $$
+  select '{"serviceCode":"WHATSAPP_API_BLUE_TICK","name":"Diwali offer","sent":1000,"delivered":950,"read":600,"replied":40,"failed":50,"status":"Completed"}'::jsonb
+         || jsonb_build_object('sentOn', current_date - 1) || p $$;
+grant execute on function test.camp(jsonb) to authenticated;
+set role authenticated;
+select test.login('sup_th');
+insert into camp select 'd', (save_client_campaign(null, (select id from cl where name = 'A'), test.camp()) ->> 'id')::uuid;
+select test.check((select client_campaign_list((select id from cl where name = 'A')) -> 'campaigns' -> 0 @> '{"name":"Diwali offer","sent":1000,"serviceName":"WhatsApp API + Blue Tick"}'::jsonb
+                     and jsonb_array_length(client_campaign_list((select id from cl where name = 'A')) -> 'services') >= 2), 'support adds a campaign and sees it');
+select test.must_fail($$select save_client_campaign(null, (select id from cl where name = 'A'), test.camp())$$, 'the same campaign is not added twice (a double click)', 'already has a campaign');
+select test.must_fail($$select save_client_campaign(null, (select id from cl where name = 'A'), test.camp('{"name":" "}'))$$, 'a name is required', 'campaign name');
+select test.must_fail($$select save_client_campaign(null, (select id from cl where name = 'A'), test.camp('{"serviceCode":"AI_QR"}'))$$, 'only one of the customer''s services', 'customer''s services');
+select test.must_fail($$select save_client_campaign(null, (select id from cl where name = 'A'), test.camp('{"serviceCode":null}'))$$, 'a service is required', 'customer''s services');
+select test.must_fail($$select save_client_campaign(null, (select id from cl where name = 'A'), test.camp(jsonb_build_object('sentOn', current_date + 1)))$$, 'not a future day', 'today or earlier');
+select test.must_fail($$select save_client_campaign(null, (select id from cl where name = 'A'), test.camp('{"sentOn":null}'))$$, 'a day is required', 'today or earlier');
+select test.must_fail($$select save_client_campaign(null, (select id from cl where name = 'A'), test.camp('{"delivered":1001}'))$$, 'delivered cannot exceed sent', 'more than sent');
+select test.must_fail($$select save_client_campaign(null, (select id from cl where name = 'A'), test.camp('{"sent":-1}'))$$, 'no negative numbers', 'negative');
+select test.must_fail($$select save_client_campaign(null, (select id from cl where name = 'A'), test.camp('{"sent":1000.5}'))$$, 'whole numbers only', 'whole numbers');
+select test.must_fail($$select save_client_campaign(null, (select id from cl where name = 'A'), test.camp('{"sent":99999999999}'))$$, 'nor numbers too large to store', 'whole numbers');
+select save_client_campaign((select id from camp where name = 'd'), null, test.camp('{"name":"Diwali offer (final)","read":700,"failed":null}'));
+select test.login('cdash_a');
+select test.check((select jsonb_array_length(client_campaigns()) = 1 and client_campaigns() -> 0 @> '{"name":"Diwali offer (final)","read":700,"failed":null}'::jsonb), 'the client sees the corrected campaign');
+select test.must_fail($$select client_campaign_list((select id from cl where name = 'A'))$$, 'a client cannot use the staff list', 'not found');
+select test.must_fail($$select save_client_campaign(null, (select id from cl where name = 'A'), test.camp('{"name":"Mine"}'))$$, 'nor add a campaign', 'not found');
+select test.must_fail($$select save_client_campaign((select id from camp where name = 'd'), null, test.camp())$$, 'nor change one', 'not found');
+select test.must_fail($$select delete_client_campaign((select id from camp where name = 'd'))$$, 'nor remove one', 'not found');
+select test.login('cdash_b');
+select test.check((select jsonb_array_length(client_campaigns()) = 0), 'another client does not see it');
+select test.login('tm_c');
+select test.must_fail($$select client_campaign_list((select id from cl where name = 'A'))$$, 'another department cannot read the campaigns', 'not found');
+select test.must_fail($$select save_client_campaign(null, (select id from cl where name = 'A'), test.camp('{"name":"Other"}'))$$, 'nor add one', 'not found');
+select test.must_fail($$select save_client_campaign((select id from camp where name = 'd'), (select id from cl where name = 'A'), test.camp())$$, 'nor change one', 'not found');
+select test.must_fail($$select delete_client_campaign((select id from camp where name = 'd'))$$, 'nor remove one', 'not found');
+select test.login('sup_th');
+select delete_client_campaign((select id from camp where name = 'd'));
+select test.must_fail($$select delete_client_campaign((select id from camp where name = 'd'))$$, 'a removed campaign is gone', 'not found');
+select test.login('cdash_a');
+select test.check((select jsonb_array_length(client_campaigns()) = 0), 'and gone from the client''s page');
+reset role;
+select test.check((select count(*) = 3 and bool_or(action = 'CLIENT_CAMPAIGN_UPDATED' and metadata -> 'before' ->> 'read' = '600' and metadata -> 'after' ->> 'read' = '700')
+                     from audit_logs where action like 'CLIENT_CAMPAIGN_%'), 'every change is in the audit log, with before and after');
+select test.check((select bool_and(not has_function_privilege('anon', f, 'execute') and has_function_privilege('authenticated', f, 'execute'))
+                     from unnest(array['public.client_campaign_list(uuid)', 'public.save_client_campaign(uuid, uuid, jsonb)', 'public.delete_client_campaign(uuid)']) f), 'signed-in people only');
+set role authenticated;
+select test.login('cdash_a');
+
 -- ---------------------------------------------------------------- documents: what the client may provide
 select test.login('cdash_a');
 select test.check((select count(*) > 0 from jsonb_array_elements(client_documents() -> 'items') i where i ->> 'code' = 'IMPORTANT_DOCUMENTS' and i ->> 'status' = 'MISSING' and i ->> 'kind' = 'FILE'),

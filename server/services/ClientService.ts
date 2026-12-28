@@ -2,6 +2,7 @@ import type { ClientDocumentUrl, DocumentUploadTicket } from '../../shared/contr
 import {
   clientActivityCustomersQuerySchema,
   clientActivitySchema,
+  clientCampaignSchema,
   clientCalendarQuerySchema,
   clientDetailSchema,
   clientDismissSchema,
@@ -189,6 +190,10 @@ export class ClientService {
   logActivity(customerId: string, body: unknown) { return this.repo.logActivity(parse(uuidSchema, customerId), this.activityInput(body)); }
   updateActivity(id: string, body: unknown) { return this.repo.updateActivity(parse(uuidSchema, id), this.activityInput(body)); }
   deleteActivity(id: string) { return this.repo.deleteActivity(parse(uuidSchema, id)).then(() => null); }
+  campaignList(customerId: string) { return this.repo.campaignList(parse(uuidSchema, customerId)); }
+  addCampaign(customerId: string, body: unknown) { return this.repo.saveCampaign(null, parse(uuidSchema, customerId), parse(clientCampaignSchema, body)); }
+  updateCampaign(id: string, body: unknown) { return this.repo.saveCampaign(parse(uuidSchema, id), null, parse(clientCampaignSchema, body)); }
+  deleteCampaign(id: string) { return this.repo.deleteCampaign(parse(uuidSchema, id)).then(() => null); }
   documentQueue(query: unknown) { return this.repo.documentQueue(parse(clientDocumentQueueQuerySchema, query ?? {}).status); }
   reviewDocument(customerId: string, itemCode: string, body: unknown) {
     const i = parse(clientDocumentReviewSchema, body);
