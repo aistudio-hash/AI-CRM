@@ -82,6 +82,14 @@ try {
     await ctx.close();
   }
   {
+    const { ctx, page } = await open({ at: `${M}/customers` });
+    check(await selectedTab(page, 'Customers sections') === 'Clients in onboarding', 'Customers opens on Clients in onboarding');
+    await page.getByText('No client is in onboarding with you right now.').waitFor();
+    await page.locator('main').getByRole('button', { name: 'Home' }).click();
+    check(pathOf(page) === M, 'an empty list says so and links to Home, where the existing customers are', pathOf(page));
+    await ctx.close();
+  }
+  {
     const { ctx, page } = await open({ who: 'lead', at: L });
     const labels = (await bar(page).getByRole('button').allInnerTexts()).map(s => s.trim());
     check(JSON.stringify(labels) === JSON.stringify(['Home', 'Customers', 'Support', 'Crocodial', 'Team']), 'Team Lead phone tabs: Home, Customers, Support, Crocodial, Team', labels);

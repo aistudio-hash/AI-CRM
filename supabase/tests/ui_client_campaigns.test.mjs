@@ -120,5 +120,57 @@ for (const [name, viewport] of [['desktop', { width: 1280, height: 900 }], ['pho
   check(errors.length === 0, `${name}: no script errors`, errors);
   await page.close();
 }
+// ---- the customer's own page: the same panel as a card, and Edit on the WhatsApp totals
+const { build } = await import('esbuild');
+const stub = path.resolve('supabase/tests/ui/customer_page_supabase_stub.ts'), auth = path.resolve('supabase/tests/ui/department_head_auth_stub.tsx');
+const pageBundle = (await build({
+  entryPoints: ['supabase/tests/ui/customer_page_harness.tsx'], bundle: true, format: 'iife', platform: 'browser', write: false, loader: { '.css': 'empty' }, define: { 'import.meta.env': '{}' }, jsx: 'automatic', logLevel: 'error',
+  plugins: [{ name: 'stubs', setup(b) { b.onResolve({ filter: /services\/supabaseClient$/ }, () => ({ path: stub })); b.onResolve({ filter: /context\/AuthContext$/ }, () => ({ path: auth })); } }]
+})).outputFiles[0].text;
+for (const [who, id, viewport] of [['their Team Member', 'me', { width: 1280, height: 1500 }], ['their Team Member (phone)', 'me', { width: 375, height: 740 }], ['someone else', 'other', { width: 1280, height: 900 }]]) {
+  const page = await browser.newPage({ viewport });
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.setContent(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style><div id="root"></div>`);
+  await page.evaluate(apiScript);
+  await page.evaluate(me => {
+    window.__profile = { id: me, role: 'TEAM_MEMBER', teamId: 't1' };
+    const real = window.fetch;
+    if (me === 'other') window.fetch = async () => new Response(JSON.stringify({ success: false, error: { code: 'NOT_FOUND', message: 'Customer not found.' } }), { status: 404, headers: { 'Content-Type': 'application/json' } });
+    else window.fetch = (u, i) => (/client-campaigns/.test(String(u)) ? real(u, i) : real('/api/v1/none/x', { method: 'GET' }));
+  }, id);
+  await page.addScriptTag({ content: pageBundle });
+  await page.evaluate(() => window.mount());
+  await page.getByText('Campaigns: Wedding Collection').waitFor();
+  if (id === 'other') {
+    await page.waitForTimeout(300);
+    check(!(await page.getByRole('heading', { name: 'Campaigns', exact: true }).count()) && !(await page.getByText('Customer not found').count()) && !(await page.getByRole('button', { name: 'Edit', exact: true }).count()),
+      `${who}: no campaign card, no Edit and no error on the customer's page`);
+    await page.close();
+    continue;
+  }
+  await page.getByText('Imported one').waitFor();
+  await page.getByRole('button', { name: 'Add campaign' }).click();
+  const form = page.getByRole('dialog', { name: 'Add campaign' });
+  await form.getByLabel('Campaign name').fill('Wedding Collection 2');
+  await form.getByLabel('Sent', { exact: true }).fill('1543');
+  await form.getByRole('button', { name: 'Add campaign' }).click();
+  await form.waitFor({ state: 'detached' });
+  await page.getByRole('heading', { name: 'Wedding Collection 2' }).waitFor();
+  check(true, `${who}: adds a campaign on the customer's page`);
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: /Edit WhatsApp API/ }).click();
+  await dialog.getByLabel('Campaigns sent').fill('5');
+  await dialog.getByLabel('Campaign details (optional)').fill('Wedding Collection, New Year');
+  await dialog.getByRole('button', { name: 'Save changes' }).click();
+  await page.getByText('Campaigns: Wedding Collection, New Year').waitFor();
+  const sent = await page.evaluate(() => window.__rpc.find(r => r.fn === 'update_support_customer').args);
+  check(sent.p_services[0].serviceDetails.campaignsSent === 5 && sent.p_services[0].serviceDetails.packageMessages === 300000 && sent.p_name === 'Asha Rao', `${who}: Edit changes the totals, keeps the rest, and the page shows them`, sent);
+  check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${who}: no sideways scrolling`);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/page-${viewport.width}.png`, fullPage: true });
+  check(errors.length === 0, `${who}: no script errors`, errors);
+  await page.close();
+}
 await browser.close();
 console.log(`=== ${passed} CLIENT CAMPAIGNS BROWSER CHECKS PASSED ===`);

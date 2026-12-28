@@ -28,6 +28,7 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   if (p === '/bugs/access') return json({ isDeveloper: false, isLead: false, developers: [] });
   if (p === '/notices/unread-count') return json({ unread: 0 });
   if (p === '/chat/unread') return json({ total: 0, conversations: [] });
+  if (p === '/pipeline/customers') return json({ items: [], total: 0, page: 1, pageSize: 12 });
   return json({ code: 'NOT_FOUND', message: 'not faked' }, 404);
 };
 w.mount = (who: 'ba' | 'se', held = 0) => {

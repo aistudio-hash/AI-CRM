@@ -17,12 +17,15 @@ Management, attendance, notifications and mobile-first UI upgrade (Tasks 01-08).
 changed, and nothing existing was removed. It is therefore a **minor** release.
 
 ### Added
-* **The sales performance report is sent to HR by itself** (docs/SALES_PERFORMANCE.md, "The report for HR"). On the first working day after each week and month, HR gets a notice (and a push) with the average score, the
-  ratings, the highest scores and who needs attention; it opens the whole report. A department's own HR gets their department only. Migration `20270704000100_sales_performance_hr_report.sql` (after `20270629000100`).
+* **Campaigns on the customer's page** (docs/CLIENT_DASHBOARD.md). Support opens a customer and adds, edits or removes their campaigns right there, and edits the WhatsApp API totals with one button. Fixes a Support
+  Team Member being refused for customers they added or imported themselves. Migration `20270703000100_client_campaigns_own_customers.sql` (after `20270702000100`).
+  The Support Team Member's *My clients* tab is now called *Clients in onboarding*, which is what it lists; when it is empty it points to Home, where their existing customers are.
 * **Support adds a client's campaigns by hand** (docs/CLIENT_DASHBOARD.md). Customers, *Calendar & campaigns*, choose the client, *Campaigns*: add a campaign after it was run, with its results, correct it or
   remove it. The client sees it on their Campaigns page. Until now campaigns could only come from the Excel import. Migration `20270702000100_support_client_campaigns.sql`.
 * **Sales performance evaluation, stage 7: motivation notices about the score** (docs/SALES_PERFORMANCE.md). Sales people are told when they reach 80% and 100% of a monthly target, when a week or month was their
   best, and when a week was better than the one before. Never about a lower score, no points, and within the motivation settings. Migration `20270701000100_sales_performance_notices.sql` (after `20270629000100`).
+* **The sales performance report is sent to HR by itself** (docs/SALES_PERFORMANCE.md, "The report for HR"). On the first working day after each week and month, HR gets a notice (and a push) with the average score, the
+  ratings, the highest scores and who needs attention; it opens the whole report. A department's own HR gets their department only. Migration `20270704000100_sales_performance_hr_report.sql` (after `20270629000100`).
 * **Sales performance evaluation, stage 6: the managers' screen** (docs/SALES_PERFORMANCE.md). Team Leads, Department Heads, CEOs, HR and the Managing Director see the scores of their own Sales people for a day,
   week, month or chosen dates: who is below target, departments, teams and roles compared, the targets in force, and each person's report. The Managing Director can correct a stored report with a reason. The
   settings tab under Automations is now called *Sales performance settings*. Migration `20270630000100_sales_performance_managers.sql` (after `20270629000100`).

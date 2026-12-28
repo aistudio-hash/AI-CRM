@@ -27,7 +27,7 @@ export function supportMemberMenu(o: { chatUnread?: number; reportsBadge?: numbe
     groups: [
       { workspaces: [
         one<P>('home', 'customers'),
-        { id: 'customers', tabs: [tab<P>('my-clients', 'My clients'), tab<P>('add-customer', 'Add customer', 'add'), tab<P>('import', 'Import', 'import'),
+        { id: 'customers', tabs: [tab<P>('my-clients', 'Clients in onboarding'), tab<P>('add-customer', 'Add customer', 'add'), tab<P>('import', 'Import', 'import'),
           tab<P>('client-documents', 'Documents', 'documents'), tab<P>('client-calendar', 'Calendar & campaigns', 'calendar')] },
         { id: 'support-desk', tabs: [tab<P>('tickets', 'Tickets'), tab<P>('delivery', 'Service delivery', 'service-delivery')] },
         { id: 'billing', tabs: [tab<P>('invoices', 'Invoices'), tab<P>('recharges', 'Recharges', 'recharges')] },
