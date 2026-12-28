@@ -490,3 +490,6 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
   there was not checked; it is the owner's decision.
 * **Trap: tests that passed by luck of the order.** Running in parallel showed a browser test that read a table before the row had left it, and API
   blocks that used a login an earlier block had left on a pooled connection. Wait for the state itself; say what a block needs.
+* **Trap: a comparison with an old function body can take 1 or 4 minutes by chance.** `chat_unread_summary_test` asks the previous body, whose filter calls
+  `private.chat_access` for each chat; with estimates of one row the planner's choice between "department first" and "access first" was a tie. `analyze` after
+  the fixtures and a high `cost` on the function, inside the test's transaction, made it steady (48 s).

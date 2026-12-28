@@ -139,6 +139,8 @@ try {
     await page.getByTestId('toast-success').getByText(/2 leads of expo.xlsx forwarded successfully to Chetan Lead/).waitFor();
     const fw = calls.find(c => c.path === '/sales-head/received-sheets/r1/forward');
     check(fw && fw.body.assigneeId === 't1' && fw.body.count === 2, `${label}: forwarding sends the member and the number`, fw?.body);
+    // the list is read again after the message: wait for it (not refreshed at all: this fails after the time limit)
+    await page.getByTestId('received-sheets').getByText(/1 open with you · 2 forwarded/).first().waitFor();
     check(/1 open with you · 2 forwarded/.test(await page.getByTestId('received-sheets').innerText()), `${label}: the list is refreshed`);
 
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
