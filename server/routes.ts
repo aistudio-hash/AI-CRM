@@ -75,7 +75,8 @@ import {
   emailController as email,
   organizationController as org,
   pipelineController as pipeline,
-  usersController as users
+  usersController as users,
+  leadInteractionController as leadInteractions
 } from './controllers/index.js';
 import { salesAutomationController as salesAutomation } from './controllers/salesAutomation.js';
 import type { RouteDef } from './http/types.js';
@@ -241,6 +242,9 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/lead-tags', handler: leadTags.save, options: S },
   { method: 'POST', path: '/lead-tags/:id/retire', handler: leadTags.retire, options: S },
   { method: 'POST', path: '/pipeline/leads/:id/tag', handler: leadTags.setOnLead, options: S },
+  // Contact history of a lead (20270702000100): read it; log a contact (the database checks who may work on the lead)
+  { method: 'GET', path: '/pipeline/leads/:id/interactions', handler: leadInteractions.get },
+  { method: 'POST', path: '/pipeline/leads/:id/interactions', handler: leadInteractions.add },
   { method: 'POST', path: '/pipeline/customers/:id/ai-website-onboarding', handler: pipeline.saveAiWebsiteOnboarding },
   // Upload Leads: preview, then start / send the rows in chunks / finish; history and the rows that were not created
   { method: 'POST', path: '/lead-uploads/check', handler: leadUploads.check },
