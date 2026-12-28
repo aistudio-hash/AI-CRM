@@ -40,7 +40,7 @@ begin
   if exists (select 1 from public.meetings m where m.host_id = p_ba and m.status in ('REQUESTED', 'PROPOSED', 'SCHEDULED')
                and (p_except is null or m.source_id is distinct from p_except)
                and tstzrange(m.starts_at - make_interval(mins => v_gap), m.ends_at + make_interval(mins => v_gap)) && tstzrange(p_start, p_end)) then return false; end if;
-  -- (20270701000100) a meeting of somebody else that this person is invited to and did not decline
+  -- (20270702000100) a meeting of somebody else that this person is invited to and did not decline
   if exists (select 1 from public.meeting_attendees a join public.meetings m on m.id = a.meeting_id
               where a.profile_id = p_ba and a.response <> 'DECLINED' and m.status = 'SCHEDULED' and m.host_id <> p_ba and (p_except is null or m.source_id is distinct from p_except)
                 and m.ends_at > p_start - make_interval(mins => v_gap) and m.starts_at < p_end + make_interval(mins => v_gap)) then return false; end if;
@@ -159,7 +159,7 @@ AS $function$
   select jsonb_build_object('id', d.id, 'contactId', d.contact_id, 'title', d.title, 'description', d.description, 'startsAt', d.starts_at, 'endsAt', d.ends_at, 'heldAt', d.held_at, 'endedAt', coalesce(d.held_until, d.ended_at),
     'mode', d.mode, 'location', d.location, 'meetingLink', d.meeting_link, 'assignedTo', d.assigned_to, 'assignee', (select p.full_name from public.profiles p where p.id = d.assigned_to),
     'internalNotes', d.internal_notes, 'status', d.status, 'rescheduleCount', d.reschedule_count,
-    -- (20270701000100) the earlier times of a moved demo, oldest first
+    -- (20270702000100) the earlier times of a moved demo, oldest first
     'moves', case when d.reschedule_count > 0 then coalesce((select jsonb_agg(jsonb_build_object('from', e.data ->> 'from', 'to', e.data ->> 'to', 'at', e.at, 'byClient', e.data ->> 'by' = 'CLIENT') order by e.at, e.id)
                from public.ba_demo_events e where e.demo_id = d.id and e.kind = 'RESCHEDULED' and e.data ? 'from'), '[]'::jsonb) else '[]'::jsonb end, 'feedback', d.feedback, 'followUpNotes', d.follow_up_notes,
     'authorisedPersonAttended', d.authorised_person_attended,
@@ -382,7 +382,7 @@ begin
           or (excluded.next_check_at > now() and n.actual_start is null and n.next_check_at is distinct from excluded.next_check_at));
 
   with wanted as (
-    -- (20270701000100) only when the meeting began and ended, where the Meeting Assistant did not measure it. No notes are switched on, asked for or waited for
+    -- (20270702000100) only when the meeting began and ended, where the Meeting Assistant did not measure it. No notes are switched on, asked for or waited for
     select n.id, 'SYNC' as kind, n.next_check_at as at
       from public.demo_meeting_notes n join public.ba_demos d on d.id = n.demo_id
       join public.google_calendar_connections g on g.profile_id = n.google_owner_id and g.status = 'CONNECTED' and g.scopes like '%/auth/meetings.space.readonly%'

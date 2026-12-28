@@ -356,7 +356,7 @@ app.post('/internal/crocodial/lead-events', async c => {
   return c.json(ok(await runLeadEventReads({ budgetMs: 20_000 })));
 });
 
-// When the Business Associates' demos really began and ended, from Google Meet's record (20270701000100), every 5 minutes. One database call when nothing is due. Never throws.
+// When the Business Associates' demos really began and ended, from Google Meet's record (20270702000100), every 5 minutes. One database call when nothing is due. Never throws.
 app.post('/internal/demos/meeting-times', async c => {
   requireDispatchSecret(c.req.header('authorization'));
   if (isPausedVercelCron(c.req.header('user-agent'))) return c.json(ok({ skipped: true, reason: 'VERCEL_CRON_PAUSED is true: the scheduled automations run on Cloudflare.' }));

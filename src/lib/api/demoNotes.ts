@@ -4,7 +4,7 @@ import { api } from './client';
 
 export interface DemoReportsFilter { from: string; to: string; departmentId?: string; associateId?: string; client?: string }
 
-/** The meeting notes of the Business Associates' demos and their reports (20270608000100, 20270701000100). Who may read or change them is decided by the database. */
+/** The meeting notes of the Business Associates' demos and their reports (20270608000100, 20270702000100). Who may read or change them is decided by the database. */
 export const demoNotesApi = {
   list: (q: { status?: DemoNotesStatus; search?: string; page?: number; pageSize?: number } = {}) => api.get<DemoMeetingList>('/demo-notes', { ...q }),
   get: (demoId: string) => api.get<DemoMeetingDetail>(`/demo-notes/${demoId}`),

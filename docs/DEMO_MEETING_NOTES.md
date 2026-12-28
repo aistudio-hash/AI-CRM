@@ -4,7 +4,7 @@ The notes of a Business Associate's demo are the summary the CRM's own engine wr
 Daily Demo Report, in HR's Business Associate Demo Reports, in the daily report's draft and in the PDFs by themselves. **Nothing is asked of Gemini since 28 Dec 2026** (the owner's
 decision): no notes are switched on, fetched or waited for, and no permission is asked for them.
 
-Migration: `20270701000100_appointo_reschedule_and_summaries.sql` (after `20270608000100`, `20270612000100`, `20270628000100`; safe to run twice). Before it is run the reports show
+Migration: `20270702000100_appointo_reschedule_and_summaries.sql` (after `20270608000100`, `20270612000100`, `20270628000100`; safe to run twice). Before it is run the reports show
 what is stored, without summaries of the engine; no permission warning is shown either way.
 
 ## Whose words stand (`private.demo_notes_row`, the one function behind every report)

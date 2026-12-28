@@ -4203,7 +4203,7 @@ export interface BaDemo {
   internalNotes: string | null;
   status: DemoStatus;
   rescheduleCount: number;
-  /** (20270701000100) the earlier times of a moved demo, oldest first */
+  /** (20270702000100) the earlier times of a moved demo, oldest first */
   moves?: { from: string; to: string; at: string; byClient: boolean }[];
   feedback: string | null;
   followUpNotes: string | null;
@@ -6513,7 +6513,7 @@ export interface PublicDemoTime { at: string; state: 'AVAILABLE' | 'BUSY' | 'UNA
 /** Free start times on `day` (without a day asked: the first day that has any; null when none has). */
 export interface PublicDemoSlots {
   day: string | null; slots: string[];
-  /** (20270701000100; absent before it runs) the day's half hours from the first to the last working time */
+  /** (20270702000100; absent before it runs) the day's half hours from the first to the last working time */
   times?: PublicDemoTime[];
   /** only without a day asked: every date that can be booked */
   days?: { day: string; state: 'AVAILABLE' | 'FULL' | 'CLOSED' }[];
@@ -11418,7 +11418,7 @@ export interface DemoMeeting {
   /** the Business Associate's version of each part when they changed it, else the original's */
   summary: string | null; requirements: string | null; discussion?: string | null; actionItems: string | null; followUp: string | null;
   nextFollowUp: string | null; quotation: { quotationNo: string; status: string; sentAt: string | null } | null;
-  /** AMUWA: the CRM's own summary engine (20270701000100). GEMINI: notes of Google Meet from before it */
+  /** AMUWA: the CRM's own summary engine (20270702000100). GEMINI: notes of Google Meet from before it */
   source: 'AMUWA' | 'GEMINI' | 'MANUAL' | null; edited: boolean; documentUrl?: string | null; summaryId?: string | null;
   syncStatus: DemoNotesStatus; syncNote: string | null; lastSyncAt: string | null; nextCheckAt: string | null; autoNotes: 'ON' | 'FAILED' | null;
 }

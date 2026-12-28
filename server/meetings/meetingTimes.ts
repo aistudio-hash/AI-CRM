@@ -6,7 +6,7 @@ import { lost, missingFunction, TokenCache } from './worker.js';
 
 /**
  * When a Business Associate's demo really began and ended, from Google Meet's own record of the meeting (docs/DEMO_MEETING_NOTES.md; migrations
- * 20270608000100 and 20270701000100). Only the times: the notes come from the CRM's own summary engine, and nothing is asked of Gemini.
+ * 20270608000100 and 20270702000100). Only the times: the notes come from the CRM's own summary engine, and nothing is asked of Gemini.
  *
  * It is the second source: the database asks for a demo only where the Meeting Assistant did not measure the meeting, and only of a Business Associate
  * who allowed the CRM to read their Meet records before. Read as the demo's organiser; the database decides what is due, when to look again and when to
@@ -15,7 +15,7 @@ import { lost, missingFunction, TokenCache } from './worker.js';
 const MEET = 'https://meet.googleapis.com/v2';
 const HOUR = 3_600_000, QUARTER = 900_000;
 
-/** CONFIGURE (switching Gemini's notes on) is only ever answered by a database without 20270701000100; it is not done any more. */
+/** CONFIGURE (switching Gemini's notes on) is only ever answered by a database without 20270702000100; it is not done any more. */
 export interface TimesJob { id: string; kind: 'CONFIGURE' | 'SYNC'; demoId: string; ownerId: string; meetingCode: string; startsAt: string; endsAt: string }
 export interface TimesResult {
   /** AWAITING: over, but somebody may still join again; UNAVAILABLE: settled (the database's word for "there is nothing more to fetch") */

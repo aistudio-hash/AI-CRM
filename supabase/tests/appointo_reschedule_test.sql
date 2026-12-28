@@ -1,12 +1,12 @@
--- The client's rescheduling page and the Amuwa summary in the demo reports (20270701000100, docs/DEMO_WHATSAPP.md, docs/DEMO_MEETING_NOTES.md).
+-- The client's rescheduling page and the Amuwa summary in the demo reports (20270702000100, docs/DEMO_WHATSAPP.md, docs/DEMO_MEETING_NOTES.md).
 -- One demo from booking to HR's report, presented by somebody else than the client's own Business Associate. Uses the people of appointo_slots_test.sql
 -- (department slt), everything in one transaction that is rolled back. Synthetic data; no message is sent.
 \set ON_ERROR_STOP 1
 \set QUIET 1
 \echo '--- Appointo reschedule and summaries'
 reset role;
-\i supabase/migrations/20270701000100_appointo_reschedule_and_summaries.sql
-\i supabase/migrations/20270701000100_appointo_reschedule_and_summaries.sql
+\i supabase/migrations/20270702000100_appointo_reschedule_and_summaries.sql
+\i supabase/migrations/20270702000100_appointo_reschedule_and_summaries.sql
 grant execute on all functions in schema test to anon, authenticated, service_role;
 begin;
 select set_config('request.jwt.claims', '', true);

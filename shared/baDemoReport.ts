@@ -24,7 +24,7 @@ export interface DemoState { label: 'Completed' | 'Summary processing'; /** what
 export function demoState(demo: ReportDemo, own = false): DemoState {
   if (hasNotes(demo)) return { label: 'Completed', message: null };
   if (demo.syncStatus === 'AWAITING_NOTES' || demo.syncStatus === 'IN_PROGRESS') return { label: 'Summary processing', message: 'The meeting summary is being prepared. It appears here by itself.' };
-  // before migration 20270701000100 the other states speak of Google's notes, which are not used any more
+  // before migration 20270702000100 the other states speak of Google's notes, which are not used any more
   const said = demo.syncStatus === 'NOTES_UNAVAILABLE' ? demo.syncNote : null;
   const why = own ? said : said?.replace(/\s*(You can still a|A)dd (them|the notes|notes) yourself\.?/, '').trim() || null;
   return { label: 'Completed', message: `No meeting notes. ${why ?? 'The meeting was not transcribed.'}` };

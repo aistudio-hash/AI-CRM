@@ -68,7 +68,7 @@ const ALIASES: Record<string, BaSection> = {
   'potential': 'potential', 'part-payments': 'part-payments', 'leads': 'leads', 'assigned-leads': 'assigned-leads', 'demo-management': 'demos-to-schedule',
   'tasks': 'tasks', 'quotation': 'quotation', 'customers': 'customers', 'follow-ups': 'follow-ups', 'my-tasks': 'work-tasks', 'calendar': 'calendar',
   'invoices': 'invoices', 'settings': 'settings', 'notifications': 'notifications', 'subscriptions': 'subscriptions', 'chat': 'chat', 'quotations': 'quotations',
-  // the notes of a demo are its AI Meeting Summary (20270701000100)
+  // the notes of a demo are its AI Meeting Summary (20270702000100)
   'meeting-notes': 'meeting-summary',
   ...FIELD_VISIT_ALIASES
 };

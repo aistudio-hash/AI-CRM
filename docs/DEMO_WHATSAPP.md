@@ -64,7 +64,7 @@ Migration `20270607000100`; `server/demos/reschedule.ts`; `src/components/meetin
   and meetings, daily limit, Google Calendar), checked again inside the BA's locks. Not once the demo started, ended, was cancelled, or is in person.
 * **It moves the same `ba_demos` row**, so there is never a second appointment. The existing triggers do the rest: meeting and Google event,
   the BA's and Telecaller's screens and notices, the client's e-mail, one new WhatsApp message.
-* **What the page shows** (`20270701000100`, `demo_public_slots`): every date of the booking period (free, full, closed) and the day's half hours from the first to the last working time:
+* **What the page shows** (`20270702000100`, `demo_public_slots`): every date of the booking period (free, full, closed) and the day's half hours from the first to the last working time:
   Available, Busy (another demo, a CRM meeting they host or are invited to, Google Calendar, a full day), Unavailable (outside the hours, a break, leave, a holiday) or the client's own
   time. Only the state is sent: never a reason, a name or another client. Before the migration the page offers the free times alone.
 * **The presenter's open screen follows at once.** The policy on `ba_demos` let only the client's Business Associate read the row, so Realtime told nobody when somebody else presented

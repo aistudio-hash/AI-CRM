@@ -83,7 +83,7 @@ export const DemoReschedulePage: React.FC<{ token: string }> = ({ token }) => {
   const date = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: tz });
   const partOf = (iso: string): Part => { const h = Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone: tz }).format(new Date(iso))); return h < 12 ? 'Morning' : h < 17 ? 'Afternoon' : 'Evening'; };
 
-  // a server without migration 20270701000100 answers only the free times
+  // a server without migration 20270702000100 answers only the free times
   const times = useMemo<PublicDemoTime[]>(() => free?.times ?? (free?.slots ?? []).map(s => ({ at: s, state: 'AVAILABLE' })), [free]);
   const parts = PARTS.filter(p => times.some(t => partOf(t.at) === p));
   const open = part ?? parts.find(p => times.some(t => t.state === 'AVAILABLE' && partOf(t.at) === p)) ?? parts[0];

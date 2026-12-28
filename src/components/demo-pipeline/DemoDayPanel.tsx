@@ -46,7 +46,7 @@ export const DemoDayPanel: React.FC<{ onChanged?: () => void }> = ({ onChanged }
   const joinAs = (link: string) => (google?.connected ? hostJoinLink(link, google.googleEmail) : link);
   const load = useCallback(() => { demoPipelineApi.day().then(setDay, err => setError(errorMessage(err))); }, []);
   useEffect(() => { load(); const t = setInterval(load, 60_000); return () => clearInterval(t); }, [load]);
-  // a demo the client moves from their own link stands at its new time at once (the presenter reads their demos' rows since 20270701000100)
+  // a demo the client moves from their own link stands at its new time at once (the presenter reads their demos' rows since 20270702000100)
   useLiveReload(load, ['ba_demos', 'ba_contacts']);
   const act = async (fn: () => Promise<unknown>, said?: string | ((r: any) => string)): Promise<boolean> => {
     if (busy.current) return false; // one action at a time (a double tap must not start or end twice)
