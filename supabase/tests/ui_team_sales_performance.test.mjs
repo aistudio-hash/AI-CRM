@@ -209,6 +209,12 @@ try {
     check(await page.getByTestId('correction').count() === 0, `${label}: and cannot correct a report`);
     await page.getByRole('button', { name: 'Close', exact: true }).click(); await tab('Targets'); await page.getByTestId('targets-BUSINESS_ASSOCIATE').waitFor(); check(/Only the Managing Director can change them/.test(await text('targets')), `${label}: nor change a target`);
 
+    // the report sent to HR: its notice opens the page on that week, also when the page is open already and shows something else
+    state = { calls: [], mode: 'ok', corrected: null }; await page.goto(base); await page.evaluate(() => { window.openSalesReport({ kind: 'WEEK', from: '2026-12-14' }); window.mountTeam(); }); await page.getByTestId('people').waitFor();
+    check(state.calls.filter(c => c.path === '/overview').length === 1 && last().kind === 'WEEK' && last().day === '2026-12-14' && /14 Dec/.test(await text('period')) && /20 Dec/.test(await text('period')), `${label}: the notice opens the page on that week`, await text('period'));
+    await tab('Targets'); await page.evaluate(() => window.openSalesReport({ kind: 'MONTH', from: '2026-11-01' })); check(await settled(q => q.kind === 'MONTH' && q.day === '2026-11-01') && await text('period') === 'November 2026' && await page.getByTestId('people').count() === 1, `${label}: and a page that is open changes to the month of the next notice`);
+    await page.evaluate(() => window.openSalesReport(null)); check(await text('period') === 'November 2026', `${label}: a notice without a period changes nothing`);
+
     // pages, nobody, failures
     await open('many'); await page.getByTestId('people').waitFor(); check(/1–25 of 30/.test(await page.getByRole('region', { name: 'People' }).innerText()), `${label}: a long list comes in pages`);
     await page.getByRole('button', { name: 'Next page' }).click(); await settled(q => q.page === '2'); check(/^26 Person 26/.test(await flat('person-Person 26')), `${label}: the second page goes on counting`);

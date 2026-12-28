@@ -17,6 +17,8 @@ Management, attendance, notifications and mobile-first UI upgrade (Tasks 01-08).
 changed, and nothing existing was removed. It is therefore a **minor** release.
 
 ### Added
+* **The sales performance report is sent to HR by itself** (docs/SALES_PERFORMANCE.md, "The report for HR"). On the first working day after each week and month, HR gets a notice (and a push) with the average score, the
+  ratings, the highest scores and who needs attention; it opens the whole report. A department's own HR gets their department only. Migration `20270702000100_sales_performance_hr_report.sql` (after `20270629000100`).
 * **Sales performance evaluation, stage 7: motivation notices about the score** (docs/SALES_PERFORMANCE.md). Sales people are told when they reach 80% and 100% of a monthly target, when a week or month was their
   best, and when a week was better than the one before. Never about a lower score, no points, and within the motivation settings. Migration `20270701000100_sales_performance_notices.sql` (after `20270629000100`).
 * **Sales performance evaluation, stage 6: the managers' screen** (docs/SALES_PERFORMANCE.md). Team Leads, Department Heads, CEOs, HR and the Managing Director see the scores of their own Sales people for a day,

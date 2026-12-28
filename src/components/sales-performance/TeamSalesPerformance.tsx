@@ -15,6 +15,7 @@ import { CATEGORY_LABEL, type Choice, count, type FixedKind, figureText, kindWor
 import { CATEGORIES } from './performanceTargets';
 import { CARD, CustomDates, Meter, periodQuery, PersonReport, RatingBadge, Section } from './PersonReport';
 import { ReportCorrection } from './ReportCorrection';
+import { clearPendingSalesReport, OPEN_SALES_REPORT_EVENT, pendingSalesReport } from './salesReportEvents';
 import { belowText, CATEGORY_KEYS, type GroupTable, groupTables, metRows, pair, place, SCOPE_TEXT, showChoices, SORTS, targetLines } from './teamPerformance';
 
 /**
@@ -182,7 +183,8 @@ const Person: React.FC<{ i: SalesPerformanceOverviewItem; start: Choice; canCorr
 
 export const TeamSalesPerformance: React.FC = () => {
   const today = todayIso();
-  const [choice, setChoice] = useState<Choice>({ kind: 'MONTH', day: null });
+  // HR opened the notice of a weekly or monthly report: that week or month
+  const [choice, setChoice] = useState<Choice>(() => { const r = pendingSalesReport(); return r ? { kind: r.kind, day: r.from } : { kind: 'MONTH', day: null }; });
   const [custom, setCustom] = useState(false);
   const [f, setF] = useState<Filters>(NO_FILTERS);
   const [view, setView] = useState<View>('people');
@@ -202,6 +204,17 @@ export const TeamSalesPerformance: React.FC = () => {
   }, [choice, f]);
   useEffect(load, [load]);
   useEffect(() => () => { seq.current++; }, []);
+
+  useEffect(() => {
+    clearPendingSalesReport();
+    const on = () => {
+      const r = pendingSalesReport();
+      clearPendingSalesReport();
+      if (r) { setCustom(false); setView('people'); setF(NO_FILTERS); setOpen(null); setChoice({ kind: r.kind, day: r.from }); }
+    };
+    window.addEventListener(OPEN_SALES_REPORT_EVENT, on);
+    return () => window.removeEventListener(OPEN_SALES_REPORT_EVENT, on);
+  }, []);
 
   const change = (p: Partial<Filters>) => setF(x => ({ ...x, page: 1, ...p }));
   const pick = (c: Choice) => { setCustom(false); setChoice(c); setF(x => ({ ...x, page: 1 })); };

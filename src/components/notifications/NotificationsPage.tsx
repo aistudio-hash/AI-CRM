@@ -6,6 +6,7 @@ import { notificationsApi } from '../../lib/api/endpoints';
 import { useNotifications } from '../../context/NotificationContext';
 import { categoryOf, fullTime } from '../../lib/notifications/notificationCategory';
 import { openNotificationTarget } from './openNotification';
+import { salesReportPeriod } from '../sales-performance/salesReportEvents';
 import { SalesMotivationCenter } from './SalesMotivationCenter';
 import { Empty, ErrorBanner, Loading, PageHeader, Pager } from '../support-member/SupportParts';
 
@@ -45,7 +46,8 @@ export const NotificationsPage: React.FC<{ onOpenItem?: (n: Notification) => voi
   const open = (n: Notification) => {
     // a dashboard that links its notifications to the item they are about (AI Studio: the task or the report) opens it; every other one goes where the bell goes
     if (onOpenItem) onOpenItem(n);
-    else openNotificationTarget({ type: n.type, entityType: n.entityType, entityId: n.entityId, messageId: typeof n.data?.messageId === 'string' ? n.data.messageId : null });
+    else openNotificationTarget({ type: n.type, entityType: n.entityType, entityId: n.entityId, messageId: typeof n.data?.messageId === 'string' ? n.data.messageId : null,
+      salesReport: salesReportPeriod(n.data?.reportKind, n.data?.reportFrom) });
     if (n.readAt) return;
     markAsRead(n.id);
     setData(d => (d ? { ...d, items: d.items.map(i => (i.id === n.id ? { ...i, readAt: new Date().toISOString() } : i)) } : d));

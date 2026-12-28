@@ -73,4 +73,6 @@ check(opened.at(-1) === 'https://crm.example.com/?open=notifications', 'tapped w
 windows = [{ url: 'https://crm.example.com/', focus: async () => undefined, postMessage: (m: unknown) => posted.push(m) }];
 await tap('/?open=attendance&view=today');
 check(posted.at(-1)?.type === 'open-attendance' && posted.at(-1)?.view === 'today', 'other taps open as before (attendance)');
+await tap('/?open=sales-report&kind=WEEK&from=2026-12-21');
+check(posted.at(-1)?.type === 'open-sales-report' && posted.at(-1)?.kind === 'WEEK' && posted.at(-1)?.from === '2026-12-21', 'the Sales performance report for HR opens its week (20270702000100)', posted.at(-1));
 console.log(`=== SALES MOTIVATION PUSH OPEN TESTS PASSED (${passed}) ===`);
