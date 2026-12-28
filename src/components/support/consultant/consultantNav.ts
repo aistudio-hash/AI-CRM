@@ -31,7 +31,7 @@ export function consultantMenu(o: ConsultantMenuOptions): RoleMenu<P> {
           tab('customers', 'Customers', o.newCount),
           ...(o.verifier ? [] : [tab('addons', 'Add-ons', o.addonsCount), tab('followups', 'Follow-ups', o.followUpsCount)]),
           tab('onboarding', o.verifier ? 'Verification' : 'Onboarding', o.onboardingCount)] },
-        { id: 'client-portal', tabs: [tab('client-documents', 'Documents'), tab('client-calendar', 'Calendar')] },
+        { id: 'client-portal', tabs: [tab('client-documents', 'Documents'), tab('client-calendar', 'Calendar & campaigns')] },
         { ...one('daily-reports', 'work-reports'), badge: o.reportsBadge || undefined }
       ] },
       { label: 'Help', workspaces: [{ ...one('chat', 'chat'), badge: o.chatUnread || undefined }, { ...one('notifications', 'notifications'), badge: o.notificationsUnread || undefined },

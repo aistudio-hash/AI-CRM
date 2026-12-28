@@ -242,7 +242,7 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/lead-tags', handler: leadTags.save, options: S },
   { method: 'POST', path: '/lead-tags/:id/retire', handler: leadTags.retire, options: S },
   { method: 'POST', path: '/pipeline/leads/:id/tag', handler: leadTags.setOnLead, options: S },
-  // Contact history of a lead (20270702000100): read it; log a contact (the database checks who may work on the lead)
+  // Contact history of a lead (20270704000100): read it; log a contact (the database checks who may work on the lead)
   { method: 'GET', path: '/pipeline/leads/:id/interactions', handler: leadInteractions.get },
   { method: 'POST', path: '/pipeline/leads/:id/interactions', handler: leadInteractions.add },
   { method: 'POST', path: '/pipeline/customers/:id/ai-website-onboarding', handler: pipeline.saveAiWebsiteOnboarding },
@@ -465,6 +465,10 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/pipeline/customers/:id/client-activity', handler: clientWork.logActivity, options: S },
   { method: 'PATCH', path: '/pipeline/client-activity/:id', handler: clientWork.updateActivity, options: S },
   { method: 'DELETE', path: '/pipeline/client-activity/:id', handler: clientWork.deleteActivity, options: S },
+  { method: 'GET', path: '/pipeline/customers/:id/client-campaigns', handler: clientWork.campaignList },
+  { method: 'POST', path: '/pipeline/customers/:id/client-campaigns', handler: clientWork.addCampaign, options: S },
+  { method: 'PATCH', path: '/pipeline/client-campaigns/:id', handler: clientWork.updateCampaign, options: S },
+  { method: 'DELETE', path: '/pipeline/client-campaigns/:id', handler: clientWork.deleteCampaign, options: S },
   { method: 'GET', path: '/pipeline/client-documents', handler: clientWork.documentQueue },
   { method: 'POST', path: '/pipeline/customers/:id/client-documents/:item/review', handler: clientWork.reviewDocument, options: S },
   { method: 'GET', path: '/pipeline/client-documents/:id/url', handler: clientWork.uploadUrl },

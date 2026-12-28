@@ -5,7 +5,7 @@ import { parse } from '../http/validate.js';
 import type { LeadInteractionRepository } from '../repositories/LeadInteractionRepository.js';
 
 /**
- * Contact history of a lead (migration 20270702000100). This layer validates the shape; the database decides who may log a contact for which lead,
+ * Contact history of a lead (migration 20270704000100). This layer validates the shape; the database decides who may log a contact for which lead,
  * writes the timeline entry, moves a NEW lead to CONTACTED after a connected contact and sets the next follow-up.
  */
 export class LeadInteractionService {

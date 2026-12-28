@@ -2461,6 +2461,13 @@ export interface ClientActivityInput {
   summary: string | null;
   metrics: ClientMetric[];
 }
+/** Staff side: the client's campaigns (the client sees them on Campaigns). */
+export interface ClientCampaignList {
+  hasClientLogin: boolean;
+  services: { code: string; name: string }[];
+  campaigns: ClientCampaign[];
+}
+export type ClientCampaignInput = Omit<ClientCampaign, 'id' | 'serviceName'>;
 export type ClientDocumentStatus = 'MISSING' | 'SAVED' | 'VERIFIED' | 'REJECTED';
 export interface ClientDocumentItem {
   code: string;

@@ -1067,6 +1067,10 @@ export const clientWorkflowController = {
   logActivity: (async ctx => ok(await svc(ctx).client.logActivity(ctx.params.id, ctx.req.body), 201)) as Handler,
   updateActivity: (async ctx => ok(await svc(ctx).client.updateActivity(ctx.params.id, ctx.req.body))) as Handler,
   deleteActivity: (async ctx => ok(await svc(ctx).client.deleteActivity(ctx.params.id))) as Handler,
+  campaignList: (async ctx => ok(await svc(ctx).client.campaignList(ctx.params.id))) as Handler,
+  addCampaign: (async ctx => ok(await svc(ctx).client.addCampaign(ctx.params.id, ctx.req.body), 201)) as Handler,
+  updateCampaign: (async ctx => ok(await svc(ctx).client.updateCampaign(ctx.params.id, ctx.req.body))) as Handler,
+  deleteCampaign: (async ctx => ok(await svc(ctx).client.deleteCampaign(ctx.params.id))) as Handler,
   documentQueue: (async ctx => ok(await svc(ctx).client.documentQueue(ctx.req.query))) as Handler,
   reviewDocument: (async ctx => ok(await svc(ctx).client.reviewDocument(ctx.params.id, ctx.params.item, ctx.req.body))) as Handler,
   uploadUrl: (async ctx => ok(await svc(ctx).client.uploadUrl(ctx.params.id, ctx.req.query))) as Handler
@@ -1708,7 +1712,7 @@ export const employeeTransferController = {
   reassignWork: (async ctx => ok(await svc(ctx).employeeTransfer.reassignWork(ctx.actor, ctx.params.id, ctx.req.body))) as Handler
 };
 
-// Contact history of a lead (20270702000100)
+// Contact history of a lead (20270704000100)
 export const leadInteractionController = {
   get: (async ctx => ok(await svc(ctx).leadInteractions.get(ctx.params.id))) as Handler,
   add: (async ctx => ok(await svc(ctx).leadInteractions.add(ctx.params.id, ctx.req.body), 201)) as Handler
