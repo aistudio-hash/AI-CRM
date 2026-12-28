@@ -1,23 +1,27 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUpRight, Bot, Building2, CakeSlice, Car, Check, CheckCircle2, Clock3, Coffee, ConciergeBell, Cpu, Download, Dumbbell, Factory, Gem, Gift, GraduationCap, Handshake, Lock, Mail, MessageCircle, Phone, Plus, Shirt, ShoppingBag, Sparkles, Stethoscope, TrendingUp, Users, UtensilsCrossed, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Building2, CakeSlice, Car, Check, CheckCircle2, Clock3, Coffee, ConciergeBell, Cpu, Download, Dumbbell, Factory, Gem, Gift, GraduationCap, Handshake, Lock, Mail, MessageCircle, Phone, Shirt, ShoppingBag, Sparkles, Stethoscope, UtensilsCrossed, X } from 'lucide-react';
 import type { ProposalOffer, ProposalTheme, PublicProposal, PublicProposalExpired } from '../../../shared/contracts';
 import { publicProposalApi } from '../../lib/api/proposals';
 import { ProposalPayment, useProposalPayment } from './ProposalPayment';
-import { Ambient, CineTitle, DrawnCheck, Magnet, Reveal, Roll, STYLE, Scene, Tilt, Words, deepWash, fill, loadFx, reduced } from './ProposalMotion';
+import { Ambient, CineTitle, DrawnCheck, Magnet, Reveal, Roll, STYLE, Scene, Words, deepWash, fill, loadFx, reduced } from './ProposalMotion';
 import { ProposalConversation } from './ProposalConversation';
 import { OfferSheet } from './ProposalOfferSheet';
 import { Backdrop, backdropOf } from './ProposalBackdrop';
 import { Emblem } from './ProposalEmblem';
-import { brief, hooksFor, punch } from './proposalHooks';
+import { punch } from './proposalHooks';
+import { SOLUTION_STYLE, Solutions, productsOf } from './ProposalSolutions';
+import type { Row } from './ProposalSolutions';
+import { Faqs } from './ProposalFaqs';
+import { faqsFor, industryName, outcomesFor, problemsFor, shortName } from './proposalStory';
 import { dress, pageTheme } from './proposalPalette';
 import type { Dress } from './proposalPalette';
 import { Reviews, TrustedBrands } from './ProposalProof';
 
 /**
  * The client's web proposal (/proposal/<token>): no login, a single-scrolling sales page in the business's own industry theme (the server picks
- * the theme from the category: server/proposals/theme.ts industryTheme; proposalPalette.ts dresses it in that industry's full palette). Parts: introduction, Amuwa, the business at a glance
- * (a few short points from the research), each challenge as a catchy line with its Amuwa solution (proposalHooks.ts; the client may add an approved package), the interactive
- * price, the brands Amuwa works with, the final offer, then accept or negotiate. Everything comes from the published snapshot; the server prices
+ * the theme from the category: server/proposals/theme.ts industryTheme; proposalPalette.ts dresses it in that industry's full palette). Parts: who it is for, the
+ * business's problems in short lines, the solutions in three tabs that share one cart (ProposalSolutions.tsx), the brands of the client's industry, the
+ * questions about what is chosen, the quotation, then accept or negotiate, and Pay Now. Everything comes from the published snapshot; the server prices
  * any added service again, decides expiry and records the answer against the exact version shown.
  * The motion (the industry scenes, the living background, the title, the reveals, the flight to the cart, the offer being opened, the
  * celebration) is in ProposalMotion.tsx, proposalFx.ts and proposalShaders.ts: decoration over a page that is complete without it.
@@ -99,13 +103,16 @@ const Shell: React.FC<{ theme: ProposalTheme | null; children: React.ReactNode }
     <div className="pp-root" data-skin={look.skin} style={{ background: t.background, color: t.text, fontFamily: stack(look.body, false), minHeight: '100vh', overflowX: 'clip', ['--pp-ring' as string]: t.primary, ['--pp-glow' as string]: `${t.accent}80`,
       ['--pp-accent' as string]: t.accent, ['--pp-light' as string]: t.glow, ['--pp-deep' as string]: t.deep[0], ['--pp-mark' as string]: `${t.accent}4d`, ['--pp-line' as string]: `${t.accent}80`, ['--pp-r' as string]: `${look.r}px`, ['--pp-ri' as string]: `${Math.max(4, Math.min(14, look.r - 6))}px`, ['--pp-br' as string]: `${look.br}px`,
       ['--font-heading' as string]: stack(look.display, t.font === 'serif'), ['--font-body' as string]: stack(look.body, false) }}>
-      <style>{STYLE}</style>
+      <style>{STYLE + SOLUTION_STYLE}</style>
       {children}
     </div>
   );
 };
 const Narrow: React.FC<{ children: React.ReactNode }> = ({ children }) => <div className="max-w-xl mx-auto px-4 py-16 sm:py-24">{children}</div>;
 const Wrap: React.FC<{ children: React.ReactNode; className?: string }> = ({ children, className = '' }) => <div className={`max-w-[70rem] mx-auto px-4 sm:px-6 ${className}`}>{children}</div>;
+
+/** A clean placeholder for the client's logo: the CRM keeps none before onboarding, and a guessed logo would be wrong. */
+const initials = (name: string) => { const w = name.replace(/[^\p{L}\p{N} ]/gu, ' ').split(/\s+/).filter(Boolean); return ((w[0]?.[0] ?? '') + (w.length > 1 ? w[1][0] : w[0]?.[1] ?? '')).toUpperCase(); };
 
 /** The page's type scale: a business name of any length stays between 22 and 32 pixels, a section title between 18 and 22. */
 const nameSize = (name: string) => (name.length > 30 ? 'text-[22px] sm:text-[28px]' : 'text-[24px] sm:text-[32px]');
@@ -130,13 +137,6 @@ const Part: React.FC<{ theme: Dress; id: string; title: string; children: React.
   );
 };
 
-/** "Service: detail" (how the research drafts a point) as a title and a body. */
-const split = (x: string) => { const i = x.indexOf(': '); return i > 0 && i < 80 ? { title: x.slice(0, i), body: x.slice(i + 2) } : { title: '', body: x }; };
-const NUMBER = /(₹?\d[\d,.]*\+?%?(?:\s(?:reviews|followers|stars?|years?))?)/;
-
-/** One row of "Your challenges. Our solutions.": a research challenge (may be empty) and the Amuwa service for it. */
-interface Row { key: number; challenge: string; service: string; benefit: string | null; plan: string | null; price: number | null; gstRate: number | null; included: boolean; noProduct?: boolean; offerEligible?: boolean }
-
 export type ProposalAnswer = (kind: 'ACCEPTED' | 'CHANGES_REQUESTED', b: { name: string; note: string; website: string; addons: number[]; expectedPrice?: number }) => Promise<void>;
 
 /** The proposal itself; also the Business Associate's preview in the CRM (no answer buttons, no fixed cart bar there). */
@@ -151,14 +151,8 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
   const biz = data.business;
   const picture = backdropOf(t);
   const display: React.CSSProperties = { fontFamily: stack(look.display, t.font === 'serif'), fontWeight: look.weight };
-  const eyebrow = ink(t.accent, t.surface, t.primary);
-  const strengths = ins.strengths ?? [];
-  const growth = [...(ins.weaknesses ?? []), ...(ins.opportunities ?? [])];
-  const research = (ins.recommendations ?? []).map(split);
-  // the challenges the saved research found (from the published offers), shown even when the Business Associate approved no written insights
-  const found = [...new Set((data.offers ?? []).filter(o => o.challenge).map(o => o.challenge))];
-  const hasResearch = strengths.length + growth.length + (ins.competitors ?? []).length + research.length + found.length > 0 || !!ins.overview;
-
+  const trade = t.preset;
+  const industry = industryName(trade);
   // challenges and solutions: the research's offers first, then every quoted service the offers do not cover ("Included in your plan")
   const offers = data.offers ?? [];
   // recommendations: only the new, priced services the database offers (the catalogue minus every quoted service, matched with the research);
@@ -170,19 +164,24 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
   // (20270602000100): never hidden for want of a price
   const unpriced: Row[] = shownOffers.filter((o: ProposalOffer) => o.price === null)
     .map(o => ({ key: o.key, challenge: o.challenge, service: o.service ?? 'Amuwa service', benefit: o.benefit || o.description, plan: o.plan, price: null, gstRate: null, included: false, noProduct: o.status === 'NO_PRODUCT' }));
-  const hooks = hooksFor([...addable, ...unpriced], t.preset === 'cafe' ? 'restaurant' : t.preset);
-  const hookOf = new Map([...addable, ...unpriced].map((o, i) => [o.key, hooks[i]]));
+  const expert = [...addable, ...unpriced].sort((x, y) => x.key - y.key);
+  const quoted = [...inv.lines.map(l => l.name), ...(data.negotiated?.addons ?? []).map(o => o.service)];
+  const products = useMemo(() => productsOf(data.catalogue, expert, quoted), [data]); // eslint-disable-line react-hooks/exhaustive-deps -- all of it comes from data
+  // everything with a price that is not quoted yet: the three tabs add from this one list
+  const sellable = useMemo(() => [...new Map([...addable, ...products.filter(p => !p.included).flatMap(p => p.plans.filter(x => x.price !== null))].map(o => [o.key, o])).values()], [products]); // eslint-disable-line react-hooks/exhaustive-deps
+  const problems = useMemo(() => problemsFor(offers, ins, trade), [data, trade]); // eslint-disable-line react-hooks/exhaustive-deps
+  const hasResearch = offers.some(o => o.challenge) || Object.values(ins).some(x => (Array.isArray(x) ? x.length > 0 : !!x));
   const answered = data.response === 'ACCEPTED';
 
   const [picked, setPicked] = useState<number[]>([]);
   // one package per service: choosing a second offer for the same service replaces the first (the database checks again)
   const toggle = (k: number) => setPicked(p => {
     if (p.includes(k)) return p.filter(x => x !== k);
-    const svc = addable.find(r => r.key === k)?.service.toLowerCase();
-    return [...p.filter(x => addable.find(r => r.key === x)?.service.toLowerCase() !== svc), k];
+    const svc = sellable.find(r => r.key === k)?.service.toLowerCase();
+    return [...p.filter(x => sellable.find(r => r.key === x)?.service.toLowerCase() !== svc), k];
   });
-  const added = addable.filter(o => picked.includes(o.key));
-  const available = addable.filter(o => !picked.includes(o.key));
+  const added = sellable.filter(o => picked.includes(o.key));
+  const faqs = faqsFor([...added.map(o => o.service), ...quoted], outcomesFor(trade).flatMap(([, re]) => products.find(p => re.test(p.service))?.service ?? []), trade);
   // shown to the client as an estimate; the database prices the chosen packages again from the published version
   const addGst = (o: Row) => (inv.gstApplicable ? Math.round((o.price ?? 0) * (o.gstRate ?? 18)) / 100 : 0);
   const addNet = added.reduce((s, o) => s + (o.price ?? 0), 0);
@@ -239,14 +238,15 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
   const pay = useProposalPayment(preview ? undefined : token, data.version, answered, t.primary, cheer);
   /** + Add to Cart: the service moves into the quotation at once; a pill flies from the button to the cart total and a line confirms it. */
   const add = (o: Row, e: React.MouseEvent<HTMLElement>) => {
+    if (added.length >= 12 && !added.some(x => x.service.toLowerCase() === o.service.toLowerCase())) { setToast({ id: Date.now(), text: `${ba} can add more than 12 services for you` }); return; }
     const from = e.currentTarget.getBoundingClientRect(), to = cartRef.current?.getBoundingClientRect();
     toggle(o.key);
     if (preview) return;
-    setToast({ id: Date.now(), text: `${o.service} added to your quotation` });
+    setToast({ id: Date.now(), text: `${shortName(o.service)} added to your quotation` });
     // sparks where it was pressed, the pill on its arc, and sparks again where it lands
     const spark = (r: DOMRect, n: number) => boom((r.left + r.width / 2) / window.innerWidth, (r.top + r.height / 2) / window.innerHeight, { n, power: 460, spread: 1.5 });
     if (!reduced()) spark(from, 26);
-    if (to) loadFx().then(fx => fx.flyTo(from, to, { label: `+ ${o.service}`, bg: t.primary, fg: '#fff', host: rootRef.current, glow: t.accent, onLand: () => spark(to, 18) }), () => undefined);
+    if (to) loadFx().then(fx => fx.flyTo(from, to, { label: `+ ${shortName(o.service)}`, bg: t.primary, fg: '#fff', host: rootRef.current, glow: t.accent, onLand: () => spark(to, 18) }), () => undefined);
   };
   useEffect(() => {
     if (!toast) return;
@@ -287,7 +287,7 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
   const open = (m: 'accept' | 'changes') => { setMode(m); setError(null); window.setTimeout(() => document.getElementById('answer')?.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' }), 0); };
   // "Request Price": the client's request goes to the Business Associate as a negotiation note (the existing answer and notification)
   const askPrice = (o: Row) => {
-    const line = `Please share the price for ${o.service}${o.plan ? ` (${o.plan})` : ''}.`;
+    const line = `Please share the price for ${shortName(o.service)}${o.plan ? ` (${o.plan})` : ''}.`;
     setNote(n => (n.includes(line) ? n : n.trim() ? `${n.trim()}\n${line}` : line));
     open('changes');
   };
@@ -315,9 +315,6 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
   const contact = 'inline-flex min-h-[44px] flex-auto items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-1.5 text-[13px] font-semibold';
   const gstTotal = inv.taxTotal + addTax + (neg ? neg.addons.reduce((x, o) => x + o.gst, 0) : 0);
   const validText = day(data.validUntil ?? data.expiresAt);
-  /** Research evidence with its numbers in bold ("222 Google reviews"). */
-  const evidence = (x: string) => x.split(NUMBER).map((p, i) => (i % 2 ? <b key={i} className="pp-num font-semibold" style={{ color: t.text }}>{p}</b> : p));
-
   /** One line of the quotation: the service, its billing period and its quantity. */
   const item = (service: string, plan: string | null, quantity: number, off?: string) => (
     <div className="min-w-0 flex-1">
@@ -349,15 +346,6 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
 
   const shine = shineOf(t);
 
-  // at a glance: at most three short points each, in the research's own facts; the full findings stay in the CRM
-  const room = growth.length ? growth : found.length ? found : ins.recommendations ?? [];
-  const glance = [
-    { title: "What's Working", icon: Check, items: strengths, max: 3 },
-    { title: 'Room to Grow', icon: ArrowUpRight, items: room, max: 3 },
-    { title: 'Meanwhile, Nearby', icon: Users, items: ins.competitors ?? [], max: 2, named: true },
-    { title: 'You Asked For', icon: MessageCircle, items: ins.requirements ?? [], max: 3 }
-  ].filter(c => c.items.length > 0);
-
   return (
     <Shell theme={t}>
       <Ambient theme={t} motif={pattern(look.motif, t.primary, 0.13)} preview={preview} />
@@ -373,10 +361,12 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
               <p className={`shrink-0 text-right text-xs leading-tight ${picture ? 'pp-ref' : 'opacity-85'}`}>{data.quotationNo}{data.revision > 1 ? ` · rev. ${data.revision}` : ''}{preview ? ' · preview' : ''}</p>
             </div>
             {/* who the quotation is for, and nothing else: name, place, trade */}
-            <div ref={heroRef} className={`pp-depth relative flex items-center gap-6 ${picture ? 'pb-7 pt-3 sm:pb-16 sm:pt-11' : 'pb-7 pt-3 sm:pb-12 sm:pt-7'}`}>
-              <div className={`pp-hero min-w-0 ${picture ? 'max-w-[80%] sm:max-w-[48%]' : 'flex-1'}`}>
+            <div ref={heroRef} className={`pp-depth relative flex items-center gap-3 sm:gap-5 ${picture ? 'pb-7 pt-3 sm:pb-16 sm:pt-11' : 'pb-7 pt-3 sm:pb-12 sm:pt-7'}`}>
+              <span aria-hidden="true" data-testid="client-mark" className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-[17px] sm:h-16 sm:w-16 sm:text-[22px]"
+                style={{ background: t.surface, color: t.primary, boxShadow: `0 0 0 1px ${t.accent}66`, borderRadius: 'var(--pp-r)' }}><span style={display}>{initials(biz.name)}</span></span>
+              <div className={`pp-hero min-w-0 ${picture ? 'max-w-[68%] sm:max-w-[54%] lg:max-w-[44%]' : 'flex-1'}`}>
                 <h1 className={`${nameSize(biz.name)} leading-[1.15]`} style={{ ...display, ['--pp-shine' as string]: shine[0], ['--pp-shine2' as string]: shine[1] }}><CineTitle text={biz.name} delay={120} /></h1>
-                {(biz.city || biz.category) && <p className="mt-1 truncate text-sm leading-snug sm:mt-1.5 sm:whitespace-normal opacity-90 sm:text-[15px]" data-testid="hero-facts">{[biz.city, biz.category].filter(Boolean).join(' · ')}</p>}
+                {(biz.city || biz.category) && <p className="mt-1 truncate text-sm leading-snug sm:mt-1.5 sm:whitespace-normal opacity-90 sm:text-[15px]" data-testid="hero-facts">{[biz.category, biz.city].filter(Boolean).join(', ')}</p>}
               </div>
               {/* the trade's own emblem, drawing itself, where there is room beside the name (a picture needs none) */}
               {!picture && <Emblem theme={t} className="pp-emblem hidden h-[104px] w-[104px] shrink-0 sm:-my-3 sm:mr-4 sm:block" />}
@@ -388,73 +378,31 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
           </svg>
         </header>
 
-        {/* 1b. Amuwa in one breath */}
-        <section id="amuwa" aria-label="Meet Amuwa Corporation" className="pb-3 pt-4 text-center sm:py-7">
-          <Wrap className="pp-reveal">
-            <h2 className="leading-tight" style={{ color: t.primary, ...display }}>
-              <span className="block text-[15px] sm:text-[17px]" style={{ color: t.muted }}><Words text="You're in the right place." delay={80} /></span>
-              <span className="mt-0.5 block text-[22px] min-[375px]:text-[26px] sm:mt-1 sm:text-[36px]"><Words text="Meet Amuwa Corporation." delay={420} /></span>
-            </h2>
-            <Reveal fx="up" delay={820} className="mt-1.5 hidden sm:block sm:text-[15px]" style={{ color: t.muted }}>Smarter automation. Stronger connections. Effortless growth.</Reveal>
-            <ul className="mt-3 flex items-center justify-center sm:mt-4">
-              {[{ icon: Bot, title: 'Automate' }, { icon: MessageCircle, title: 'Connect' }, { icon: TrendingUp, title: 'Grow' }].map((x, i) => (
-                <Reveal tag="li" fx="zoom" delay={1000 + i * 180} key={x.title} className="flex items-center">
-                  {i > 0 && <svg viewBox="0 0 40 8" className="mx-1 h-2 w-3 min-[375px]:mx-2 min-[375px]:w-6 sm:mx-4 sm:w-10" fill="none" strokeLinecap="round" aria-hidden="true"><path d="M2 4H38" stroke={t.primary} strokeOpacity=".2" strokeWidth="1.5" /><path className="pp-beam" d="M2 4H38" pathLength={1} stroke={t.accent} strokeWidth="2.4" style={{ animationDelay: `${i * 500}ms` }} /></svg>}
-                  <span className="pp-tile inline-flex items-center gap-1.5 text-sm font-semibold sm:text-[15px]" style={{ color: t.primary }}><x.icon className="h-[18px] w-[18px]" strokeWidth={1.7} aria-hidden="true" style={{ color: t.accent }} />{x.title}</span>
-                </Reveal>
-              ))}
-            </ul>
-          </Wrap>
-        </section>
-
-        {/* 3. The business at a glance: only what the research verified, as a few short points */}
-        <Part theme={t} id="research" title="Your Business at a Glance" tint>
-          {glance.length > 0 ? <div className={`${cardCls} grid gap-x-6 gap-2.5 max-sm:!border-0 max-sm:!bg-transparent max-sm:!shadow-none sm:gap-y-3 sm:p-5 ${['', '', 'sm:grid-cols-2', 'sm:grid-cols-2 lg:grid-cols-3', 'sm:grid-cols-2 lg:grid-cols-4'][glance.length]}`} style={card}>
-            {glance.map((c, ci) => (
-              <Reveal key={c.title} fx="up" delay={ci * 120} className={`pp-card rounded-[14px] border p-3 sm:rounded-none sm:border-0 sm:!bg-transparent sm:p-0 sm:!shadow-none ${ci > 1 ? 'hidden sm:block' : ''}`} style={card}>
-                <h3 className="text-[15px] font-semibold leading-tight sm:text-base" style={{ color: t.primary }}>{c.title}</h3>
-                <ul className="mt-1 space-y-1">{c.items.slice(0, c.max).map((x, i) => (
-                  <li key={i} title={x} className={`pp-pt items-start gap-2 text-sm leading-snug ${i > 1 ? 'hidden sm:flex' : 'flex'}`} style={{ color: t.text, transitionDelay: `${ci * 120 + 260 + i * 140}ms` }}>
-                    <c.icon className="mt-px h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" style={{ color: t.accent }} /><span className="min-w-0 break-words">{evidence(brief(x, c.named))}</span>
-                  </li>))}</ul>
-              </Reveal>
-            ))}
-          </div>
-            : ins.overview ? <p className="text-sm leading-relaxed" style={{ color: t.text }} title={ins.overview} data-testid="research-overview">{brief(ins.overview)}</p>
-            : <p className={`${cardCls} p-3.5 text-sm`} style={{ ...card, color: t.muted }}>Your detailed business review is being prepared. {a?.name ?? 'Your Business Associate'} will walk you through it on your next call.</p>}
-          {/* the centrepiece: a line that makes the client smile at the challenge, an arrow, and the Amuwa service for it */}
-          <div id="solutions" className="scroll-mt-2 mt-5">
-            <h3 className={H2} style={{ color: t.primary, ...display }}>Your Challenges. Our Smart Solutions.</h3>
-            {addable.length + unpriced.length === 0 && <p className="mt-1 text-sm" style={{ color: t.muted }}>{hasResearch ? 'We found no additional services you need beyond your quotation.' : 'Your business research is not completed yet. Your quotation is below.'}</p>}
-          {(available.length > 0 || unpriced.length > 0) && <ul className={`mt-3 grid gap-2.5 sm:grid-cols-2 sm:gap-3 ${['', 'lg:grid-cols-2', 'lg:grid-cols-2', 'lg:grid-cols-3', 'lg:grid-cols-4'][available.length + unpriced.length]}`} data-testid="recommendations">
-            {[...available, ...unpriced].map((o, i) => { const [setup, joke] = punch(hookOf.get(o.key)!); return (
-              <Reveal tag="li" fx="flip" delay={i * 90} key={o.key}>
-                <Tilt max={4} className={`${cardCls} flex h-full flex-col overflow-hidden`} style={card}>
-                  <div className="relative flex flex-1 flex-col justify-center px-3 pb-3.5 pt-2 text-white sm:px-4 sm:pb-4 sm:pt-2.5 lg:min-h-[104px]" style={{ backgroundColor: t.deep[0], backgroundImage: `${pattern(look.motif)}, ${deepWash(t)}`, backgroundSize: '32px 32px, 100% 100%, 100% 100%' }}>
-                    <p className="pp-display text-[16px] leading-[1.25] sm:text-[19px]" style={display} title={o.challenge || undefined} data-testid="hook">{setup}{joke && <> <span className="pp-pt block" style={{ color: ink(t.glow, t.deep[1], '#FFFFFF'), transitionDelay: `${i * 90 + 650}ms` }}>{joke}</span></>}</p>
-                    <span aria-hidden="true" className="pp-drop" style={{ background: t.surface, color: t.primary, borderColor: t.accent }}><ArrowDown className="h-4 w-4" strokeWidth={2.2} style={{ animationDelay: `${i * 300}ms` }} /></span>
-                  </div>
-                  <div className="flex items-center justify-between gap-2 px-3 pb-2 pt-3 sm:gap-3 sm:px-4 sm:pb-2.5 sm:pt-3.5 lg:flex-col lg:items-stretch lg:gap-2 lg:pb-3.5 lg:pt-4">
-                    <div className="min-w-0">
-                      <h4 className="break-words text-[15px] font-semibold leading-snug" style={{ color: t.primary }}>{o.service}</h4>
-                      {o.price !== null ? <p className="text-[15px] font-semibold leading-snug tabular-nums">{money(o.price).replace('.00', '')}<span className="text-xs font-normal" style={{ color: t.muted }}>{inv.gstApplicable ? ' + GST' : ''}{o.plan ? <span className="hidden sm:inline">, {o.plan.toLowerCase()}</span> : ''}</span></p>
-                        : o.noProduct && <p className="text-[13px] leading-snug" style={{ color: t.muted }}>{ba} will advise you.</p>}
-                    </div>
-                    {o.price !== null ? <Magnet type="button" disabled={answered} onClick={e => add(o, e)} aria-label={`Add to Cart: ${o.service}`}
-                      className="pp-add inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-xl border px-3 text-[13px] font-semibold disabled:opacity-60" style={{ borderColor: t.primary, color: t.primary }}><Plus className="h-4 w-4" aria-hidden="true" /> Add<span className="hidden sm:inline"> to Cart</span></Magnet>
-                      : !o.noProduct && <Magnet type="button" disabled={answered || !onAnswer} onClick={() => askPrice(o)} aria-label={`Request price for ${o.service}`}
-                      className="pp-add inline-flex min-h-[44px] shrink-0 items-center justify-center whitespace-nowrap rounded-xl border px-3 text-[13px] font-semibold disabled:opacity-60" style={{ borderColor: t.primary, color: t.primary }}>Request price</Magnet>}
-                  </div>
-                </Tilt>
+        {/* 2. The business's problems: the research and the client's words, as short lines; the trade's common questions only fill up */}
+        <Part theme={t} id="problems" title="Sound familiar?">
+          <ul className={`grid gap-2 sm:grid-cols-2 sm:gap-3 ${problems.length === 3 ? 'lg:grid-cols-3' : problems.length > 3 ? 'lg:grid-cols-4' : ''}`} data-testid="problems">
+            {problems.map((p, i) => { const [setup, joke] = punch(p.line); return (
+              <Reveal tag="li" fx="flip" delay={i * 90} key={p.line} className="pp-card flex flex-col rounded-[14px] px-3.5 py-3 text-white sm:p-4" style={{ backgroundColor: t.deep[0], backgroundImage: `${pattern(look.motif)}, ${deepWash(t)}`, backgroundSize: '32px 32px, 100% 100%, 100% 100%' }}>
+                <p className="pp-display text-[17px] leading-[1.25] sm:text-[20px]" style={display} title={p.detail} data-testid="hook">{setup}{joke && <> <span className="pp-pt inline-block" style={{ ...display, color: ink(t.glow, t.deep[1], '#FFFFFF'), transitionDelay: `${i * 90 + 500}ms` }}>{joke}</span></>}</p>
+                {p.found && <p className="mt-1 text-[13px] leading-snug opacity-85">{p.found}</p>}
               </Reveal>); })}
-          </ul>}
-          {addable.length > 0 && available.length === 0 && <p className={`${cardCls} mt-3 px-3.5 py-2.5 text-sm`} style={{ ...card, color: t.muted }}>Every recommended service is in your quotation now.</p>}
-          </div>
+          </ul>
         </Part>
+
+        {/* 3. Solutions: Industry | Product | Expert Recommended, one tab at a time, one cart */}
+        <Part theme={t} id="solutions" title={industry ? `Smarter solutions for ${industry}` : 'Your business. Smarter solutions.'} tint>
+          <Solutions shop={{ theme: t, trade, products, expert, picked, answered, canAsk: !!onAnswer, gst: inv.gstApplicable, ba, hasResearch, display, card, money, onAdd: add, onRemove: toggle, onAsk: askPrice }} />
+        </Part>
+
+        {/* 4. The brands of the client's own industry, or nothing */}
+        <TrustedBrands theme={t} heading={display} trade={trade} industry={industry} />
+
+        {/* 5. Questions about what is chosen */}
+        <Part theme={t} id="faqs" title="Quick answers"><Faqs theme={t} items={faqs} card={card} /></Part>
 
         {/* 5 and 6. The interactive price: the Business Associate's lines are fixed ("Included"); each extra service the database recommends
             (research, companions of quoted services, the industry; priced from the catalogue) is added with + and the total updates */}
-        <Part theme={t} id="pricing" title="Final Quotation">
+        <Part theme={t} id="pricing" title="Your Quotation" tint>
           <div className={`${cardCls} grid grid-cols-1 overflow-hidden lg:grid-cols-[minmax(0,1fr)_21rem]`} style={card}>
             <div className="border-b px-3.5 py-1.5 sm:px-4 lg:border-b-0 lg:border-r lg:py-3" style={{ borderColor: `${t.muted}26` }} data-testid="quote-cart">
               <ul className="divide-y" style={{ borderColor: `${t.muted}26` }}>
@@ -485,7 +433,6 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
             </div>
             {Summary}
           </div>
-          <TrustedBrands theme={t} heading={display} />
           <Reviews theme={t} />
         </Part>
 
@@ -493,7 +440,7 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
         {/* 8. Customer reviews: none are approved yet (no testimonials or photo permissions in the data), so the section is not shown */}
 
         {/* 4. The final offer (a checkout-style sheet), then accept or negotiate */}
-        <Part theme={t} id="answer" title={pay.state?.state === 'PAID' ? 'Welcome to Amuwa' : pay.state?.state === 'READY' ? 'Complete your payment' : answered ? 'Thank you for choosing Amuwa' : 'Your smarter business starts here'} tint>
+        <Part theme={t} id="answer" title={pay.state?.state === 'PAID' ? 'Welcome to Amuwa' : pay.state?.state === 'READY' ? 'Complete your payment' : answered ? 'Thank you for choosing Amuwa' : 'Ready when you are'}>
           <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_21rem]">
             <div className="min-w-0">
             {data.negotiation && data.negotiation.messages.length > 0 && <ProposalConversation theme={t} negotiation={data.negotiation} ba={ba} money={money} onMessage={onMessage} />}
@@ -510,8 +457,8 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
                 {/* the preview in the CRM has no bar at the bottom, so its offer opens from here */}
                 {preview && <button type="button" onClick={() => setOfferOpen(true)} className={`${ghostBtn} mb-2 w-full`} style={{ borderColor: t.primary, color: t.primary, background: t.surface }}><Gift className="h-4 w-4" aria-hidden="true" /> View Your Offer</button>}
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  <button type="button" disabled={!onAnswer} onClick={() => open('accept')} className={`${primaryBtn} pp-fill`} style={fill(t)}><CheckCircle2 className="h-[18px] w-[18px]" aria-hidden="true" /> Accept &amp; Proceed to Payment</button>
-                  <button type="button" disabled={!onAnswer} onClick={() => open('changes')} className={ghostBtn} style={{ borderColor: t.primary, color: t.primary, background: t.surface }}><Handshake className="h-[18px] w-[18px]" aria-hidden="true" /> Negotiate quotation</button>
+                  <button type="button" disabled={!onAnswer} onClick={() => open('accept')} className={`${primaryBtn} pp-fill`} style={fill(t)}><CheckCircle2 className="h-[18px] w-[18px]" aria-hidden="true" /> Accept Offer</button>
+                  <button type="button" disabled={!onAnswer} onClick={() => open('changes')} className={ghostBtn} style={{ borderColor: t.primary, color: t.primary, background: t.surface }}><Handshake className="h-[18px] w-[18px]" aria-hidden="true" /> Negotiate Offer</button>
                 </div>
               </>
             ) : (

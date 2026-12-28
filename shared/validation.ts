@@ -6348,7 +6348,7 @@ export const proposalRespondSchema = z
     name: z.string().trim().max(120).optional(),
     note: z.string().trim().max(2000).optional(),
     /** the keys of the extra services the client chose (20270528000100); the database prices them from the published version */
-    addons: z.array(z.coerce.number().int().min(1).max(20)).max(6).optional(),
+    addons: z.array(z.coerce.number().int().min(1).max(2147483647)).max(12).optional(),
     /** a negotiation's expected total, whole rupees */
     expectedPrice: z.coerce.number().positive().max(1000000000).optional(),
     /** honeypot: a person never fills it */

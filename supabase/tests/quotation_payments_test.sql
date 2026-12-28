@@ -10,6 +10,7 @@
 reset role;
 \i supabase/migrations/20270628000300_quotation_online_payments.sql
 \i supabase/migrations/20270628000300_quotation_online_payments.sql
+\i supabase/migrations/20270705000100_quotation_product_catalogue.sql
 grant usage on schema test to authenticated, service_role;
 create temp table if not exists qy (k text primary key, v text);
 delete from qy;

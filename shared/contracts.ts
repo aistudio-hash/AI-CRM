@@ -11216,6 +11216,8 @@ export interface PublicProposal {
   associate: { name: string | null; phone: string | null; email: string | null } | null;
   /** research problems with the recommended Amuwa service (20270528000100; absent before it): included, or an approved package to add */
   offers?: ProposalOffer[];
+  /** every product Amuwa sells, with its catalogue price (20270705000100; absent before it) */
+  catalogue?: ProposalCatalogueItem[];
   /** the Business Associate's offer while it lasts (20270604000300; absent before it, null after its deadline): which quotation lines take it, in order */
   offer?: { pct: number; until: string; lines: boolean[] } | null;
   /** the price agreed for this version (20270607000200): a counteroffer or an accepted request; it replaces the offer. `addons` are included in it */
@@ -11240,6 +11242,20 @@ export interface ProposalOffer {
   status?: ProposalOfferStatus;
   /** 20270604000300: the live offer applies to this service when it is added */
   offerEligible?: boolean;
+}
+/** One plan of one Amuwa product on the client's page (20270705000100). `key` answers like an offer's; `offerKey` names the recommendation of the same product. */
+export interface ProposalCatalogueItem {
+  key: number;
+  service: string;
+  category: CatalogCategory | 'SERVICE';
+  billing: string | null;
+  plan: string | null;
+  price: number | null;
+  gstRate: number;
+  status: 'PRICED' | 'REQUEST_PRICE';
+  included: boolean;
+  offerKey: number | null;
+  offerEligible: boolean;
 }
 /** The offer the Business Associate sets on a proposal (20270604000300). */
 export interface ProposalOfferSettings { pct: number | null; until: string | null; active: boolean; expiresAt: string | null; eligibleLines: number; lines: number; maxPct: number | null }
