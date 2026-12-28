@@ -91,7 +91,7 @@ export const ChangePlacementDialog: React.FC<{
   // what the person opens after the change (the database decides it the same way: private.tg_profiles_default_dashboard)
   const newDashboard = defaultDashboardLabel(role, team?.division, member.department?.name, position === 'TECHNICAL_CONSULTANT',
     member.department?.slug, salesSubRole, isHead ? member.headDivision : null, position === 'META_VERIFIER', false, member.hrSubRole);
-  // the job role of a Team Lead or Department Head alone changes only what HR's reports say
+  // the job role of a Team Lead or Department Head alone changes only what HR's reports say (and whether a Team Lead has a Sales performance score, 20270706000100)
   const dashboardMayChange = !placementUnchanged || !positionUnchanged;
   // a Meta Verifier / Technical Consultant who is moved to where nobody can be one (a Team Lead, a Department Head, another team) stops being one
   const losesPosition = startPosition && !jobRoles.includes(startPosition) ? startPosition : null;
@@ -178,7 +178,7 @@ export const ChangePlacementDialog: React.FC<{
             <select className={field} value={jobRole} onChange={e => setPickedJobRole(e.target.value as JobRole)} data-testid="placement-job-role">
               {jobRoles.map(j => <option key={j} value={j}>{JOB_ROLE_LABELS[j]}</option>)}
             </select>
-            {!isMember && <span className="block mt-1 font-normal text-slate-500">What they are listed as in HR's reports. It does not change their access or dashboard.</span>}
+            {!isMember && <span className="block mt-1 font-normal text-slate-500">What they are listed as in HR's reports{isHead ? '' : ' and scored as in Sales performance'}. It does not change their access or dashboard.</span>}
           </label>
         )}
 

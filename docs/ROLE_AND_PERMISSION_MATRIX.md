@@ -261,7 +261,7 @@ Screen: Super Admin, Management, Automations, Sales performance settings. Routes
 | See and change the weights, the rating limits and the role and department targets | yes | no (`FORBIDDEN`) |
 | Read or write a payment credit or a lead's owner history directly | no (no grant) | no (no grant) |
 
-Reading the score (migration 20270619000100): an employee their own; a Team Lead their people; a Department Head the department; a CEO the departments they manage; HR and the Managing Director
+Who has a score: Team Members in a Sales role and, since migration 20270706000100, a Sales Team Lead with a job role. Reading the score (migration 20270619000100): an employee their own; a Team Lead their people; a Department Head the department; a CEO the departments they manage; HR and the Managing Director
 everybody; Accounts, Support and the rest nobody else (`NOT_FOUND`, the same answer as for a person who does not exist).
 
 Stored reports and history (migration 20270629000100): the same, and who may see the department a report was made in may also read that report after the person has moved. Correcting a report: the Managing
