@@ -134,8 +134,9 @@ jobs:
         image: postgres:16
         env:
           POSTGRES_PASSWORD: postgres
-          # the database lives for this job only: nothing is lost when it does not wait for the disk
-          POSTGRES_INITDB_ARGS: -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c shared_buffers=512MB -c max_wal_size=4GB
+          # the database lives for this job only: nothing is lost when it does not wait for the disk. jit=off: compiling a query of ours costs up to
+          # 2 s and never pays off (the telecaller week: 18 s with it, 0.06 s without, the same answer; docs/engineering/PERFORMANCE_GUIDE.md)
+          POSTGRES_INITDB_ARGS: -c jit=off -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c shared_buffers=512MB -c max_wal_size=4GB
         # a free port of the machine, not 5432: two jobs on one self-hosted machine each get their own database
         ports: ['5432']
         options: >-
