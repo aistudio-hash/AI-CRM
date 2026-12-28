@@ -87,6 +87,11 @@ Locally every suite still runs in one piece, in its written order. CI shares the
 | `test:api` | 2 | `API_PART=2/2` | the top-level `{ ... }` blocks of `api_integration.test.ts`, balanced by `api-durations.json`; every part runs the shared beginning |
 | `test:worker` | 1 | `SKIP_BUILD=1` | uses the `dist` of the build job |
 
+Measured on GitHub's runners on 28 Dec 2026 (whole run, first job to last): before, 27 to 31 min for every pull request. After: 5 min 0 s for
+a screen-only change (6 min 26 s when other runs were using the machines), 7 min 47 s when everything runs. What limits it now: the
+database suite, whose files build on each other (each of its four jobs repeats about 4 to 6 min of them, depending on the machine
+GitHub gives), and GitHub's limit on jobs at the same time: a full run uses up to 15, so runs of two pull requests wait for each other.
+
 * **A new unit or browser test** needs nothing: a file without a known duration counts as average.
 * **A new API block** that uses something an earlier block made: people (`tokens.set('sh', ...)`) are found by themselves. For anything else write
   `// needs: <the first words of a check in the other block>` at its top. A forgotten one fails in CI in the part where the block runs alone.
