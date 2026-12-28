@@ -22,6 +22,8 @@ permissions:
 env:
   PLAYWRIGHT_VERSION: 1.63.0
   POSTGREST_VERSION: v12.2.3
+  # npm ci otherwise downloads GPU libraries for onnxruntime from Microsoft's server in every job: unused here, and a job fails when it is slow
+  ONNXRUNTIME_NODE_INSTALL: skip
 
 # runs-on: GitHub's runners unless the repository variable CI_RUNS_ON names others: ["self-hosted","linux","x64","ai-crm-ci"] sends the jobs to
 # the CI machine (docs/engineering/SELF_HOSTED_RUNNER.md). Deleting the variable sends them back, without a commit.
@@ -124,11 +126,16 @@ jobs:
           if grep -n '^SKIPPED' unit.log; then echo "::error::Some browser tests were skipped (Playwright or Chromium missing)"; exit 1; fi
 
   database:
-    name: RLS and database tests
+    name: RLS and database tests (${{ matrix.part }})
     needs: changes
     if: needs.changes.outputs.database == 'true'
     runs-on: ${{ vars.CI_RUNS_ON && fromJSON(vars.CI_RUNS_ON) || 'ubuntu-latest' }}
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # the slow files are shared between the two; everything else runs in both (supabase/tests/run-sql-file.sh)
+        part: [1/2, 2/2]
     services: &postgres
       postgres:
         image: postgres:16
@@ -155,7 +162,8 @@ jobs:
       # the slow files that no later file needs run beside the rest, each on a copy of the database at its turn (supabase/tests/run-sql-file.sh)
       - name: Authorization test-suite (every role × every table)
         env:
-          TEST_JOBS: '4'
+          TEST_JOBS: '3'
+          DB_PART: ${{ matrix.part }}
         run: npm run test:db
 
   api:

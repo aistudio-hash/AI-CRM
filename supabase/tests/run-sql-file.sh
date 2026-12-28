@@ -4,10 +4,17 @@
 # TEST_JOBS=3 (CI; default 0 = one after the other, exactly as before) runs the files named in sql-leaf-files.txt beside the rest. Such a file is
 # "a leaf": it is slow, and no later file needs what it leaves behind. When its turn comes the database is copied as it is at that moment and the
 # file runs on the copy, so it starts from exactly the state it has in the one-by-one order. The main run goes on without waiting. A leaf's output
-# and its result are printed at the end, and a leaf that fails fails the run. Whether a file may be a leaf is not an opinion: the suite must pass
+# and its result are printed at the end, and a leaf that fails fails the run. DB_PART=1/2 and 2/2 (CI) share the leaves between two jobs: line 1, 3, 5 ...
+# of the list in the first, 2, 4, 6 ... in the second. Every other file runs in both, because later files need it; the scripts under `once` run in the last. Whether a file may be a leaf is not an opinion: the suite must pass
 # both ways (the nightly run and every push to staging and main use the one-by-one order).
 SQL_DIR="$(mktemp -d)"
 SQL_JOBS="${TEST_JOBS:-0}"
+SQL_PART="${DB_PART:-1/1}"
+case "$SQL_PART" in 1/1 | [1-9]/[1-9]) ;; *) echo "DB_PART must look like 1/2, not $SQL_PART" >&2; exit 2 ;; esac
+[ "$SQL_PART" = 1/1 ] || [ "$SQL_JOBS" -gt 0 ] || { echo "DB_PART needs TEST_JOBS: only the files that run beside the others are shared out" >&2; exit 2; }
+
+# a check that needs nothing from the main database: in the last part only
+once() { if [ "${SQL_PART%/*}" = "${SQL_PART#*/}" ]; then "$@"; else echo "=== runs in the last part: $*"; fi; }
 : > "$SQL_DIR/times"
 
 run_sql() {
@@ -17,7 +24,11 @@ run_sql() {
     *) psql -v ON_ERROR_STOP=1 -q "$@"; return ;;
   esac
   name="$(basename "$file" .sql)"
-  if [ "$SQL_JOBS" -gt 0 ] && grep -qx "$name" supabase/tests/sql-leaf-files.txt; then run_leaf "$name" "$file"; return; fi
+  if [ "$SQL_JOBS" -gt 0 ] && grep -qx "$name" supabase/tests/sql-leaf-files.txt; then
+    local line; line="$(grep -nx "$name" supabase/tests/sql-leaf-files.txt | cut -d: -f1)"
+    if [ $(((line - 1) % ${SQL_PART#*/} + 1)) = "${SQL_PART%/*}" ]; then run_leaf "$name" "$file"; else echo "=== runs in another part: $name"; fi
+    return
+  fi
   started="$(date +%s%N)"
   psql -v ON_ERROR_STOP=1 -q "$@" || return
   echo "$((($(date +%s%N) - started) / 1000000)) $name" >> "$SQL_DIR/times"
@@ -51,7 +62,7 @@ sql_files_done() {
     sed -E "s/^psql:[^ ]+ NOTICE:  //" "$f"
     [ "$(cat "$SQL_DIR/$name.code" 2>/dev/null || echo none)" = 0 ] || failed="$failed $name"
   done
-  echo "Slowest SQL test files (ms):"; sort -rn "$SQL_DIR/times" | head -25
+  echo "Slowest SQL test files of part $SQL_PART (ms):"; sort -rn "$SQL_DIR/times" | head -25
   [ -z "${SQL_TIMES:-}" ] || cp "$SQL_DIR/times" "$SQL_TIMES"
   rm -rf "$SQL_DIR"
   [ -z "$failed" ] || { echo "FAILED (ran beside the others):$failed" >&2; return 1; }

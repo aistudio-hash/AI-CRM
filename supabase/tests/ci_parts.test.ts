@@ -21,6 +21,10 @@ const { weight } = await load('run-unit-tests.mjs');
 const load5 = Array.from({ length: 5 }, (_, i) => names(`${i + 1}/5`).reduce((s, n) => s + weight(n), 0));
 check(Math.max(...load5) - Math.min(...load5) < 15, 'five parts carry about the same work', load5);
 
+const runner = readFileSync('supabase/tests/run.sh', 'utf8');
+const leaves = readFileSync('supabase/tests/sql-leaf-files.txt', 'utf8').trim().split('\n');
+check(new Set(leaves).size === leaves.length && leaves.every(l => runner.split(`supabase/tests/${l}.sql`).length === 2), 'every database file that may run beside the others is one file of run.sh', leaves);
+
 const api = await load('api-part.mjs');
 const source = readFileSync('supabase/tests/api_integration.test.ts', 'utf8');
 const { lines, blocks } = api.blocksOf(source);

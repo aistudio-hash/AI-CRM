@@ -17,19 +17,27 @@ runs:
         cache: npm
     - run: npm ci --no-audit --no-fund
       shell: bash
-    # Chromium is kept between runs under its Playwright version; its system libraries and fonts are installed every time where the runner has sudo
+    # Chromium and its system packages are kept between runs under the Playwright version; the packages are installed every time where the runner has sudo
     # (GitHub's runners), once by the administrator on the CI machine (docs/engineering/SELF_HOSTED_RUNNER.md §3)
     - uses: actions/cache@v4
       if: inputs.browser == 'true'
       with:
-        path: ~/.cache/ms-playwright
-        key: playwright-${{ runner.os }}-${{ env.PLAYWRIGHT_VERSION }}
+        path: |
+          ~/.cache/ms-playwright
+          ~/.cache/apt-archives
+        key: playwright-${{ runner.os }}-${{ env.ImageOS }}-${{ env.PLAYWRIGHT_VERSION }}
     # Playwright is not a dependency of the app: installed for the run only (the tests look for it, and skip loudly without it)
     - if: inputs.browser == 'true'
       shell: bash
       run: |
         npm install --no-save --no-audit --no-fund "playwright@${PLAYWRIGHT_VERSION}"
-        if sudo -n true 2>/dev/null; then npx playwright install --with-deps chromium; else npx playwright install chromium; fi
+        if sudo -n true 2>/dev/null; then
+          # the packages apt downloads are kept with the browser: a slow Ubuntu mirror once made this step take two minutes
+          mkdir -p ~/.cache/apt-archives/partial
+          printf 'Dir::Cache::Archives "%s";\nAPT::Keep-Downloaded-Packages "true";\n' "$HOME/.cache/apt-archives" | sudo tee /etc/apt/apt.conf.d/90keep-packages > /dev/null
+          npx playwright install --with-deps chromium
+          sudo rm -rf ~/.cache/apt-archives/partial ~/.cache/apt-archives/lock; sudo chown -R "$(id -u)" ~/.cache/apt-archives
+        else npx playwright install chromium; fi
     - uses: actions/download-artifact@v4
       if: inputs.dist == 'true'
       with:

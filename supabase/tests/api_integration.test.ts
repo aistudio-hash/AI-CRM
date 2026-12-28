@@ -16194,7 +16194,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 // --- Amuwa Design Studio weekly reports (20270328000100): the Department Head's weekly view built from the daily reports, PDFs, forwarding to
 // HR / the Superadmin, the recipients' review; nobody else ---
 {
-  // needs: design studio roles: (setup) the General
+  // needs: access: Amuwa Design Studio cannot be given Sales
   const one = async (sql: string, args: unknown[] = []) => (await db.query(sql, args)).rows[0];
   const dsDept = (await one(`select id from public.departments where slug = 'designstudio'`)).id as string;
   const head = await one(`select id from public.profiles where role = 'DEPARTMENT_HEAD' and status = 'ACTIVE' and not coalesce(is_operations_head, false)

@@ -18,6 +18,8 @@ concurrency:
 env:
   PLAYWRIGHT_VERSION: 1.63.0
   POSTGREST_VERSION: v12.2.3
+  # npm ci otherwise downloads GPU libraries for onnxruntime from Microsoft's server in every job: unused here, and a job fails when it is slow
+  ONNXRUNTIME_NODE_INSTALL: skip
 
 jobs:
   regression:
