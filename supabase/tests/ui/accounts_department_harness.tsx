@@ -9,6 +9,9 @@ import './withAppFeedback';
   createRoot(document.getElementById('view-a')!).render(<CompanyOverview onOpenDepartment={() => undefined} />);
   createRoot(document.getElementById('view-b')!).render(<AccountsDepartmentPanel activeTab="dashboard" />);
 };
+(window as any).mountOnlinePayments = () => {
+  createRoot(document.getElementById('view-b')!).render(<AccountsDepartmentPanel activeTab="online_payments" />);
+};
 (window as any).mountDepartmentOnly = () => {
   createRoot(document.getElementById('view-b')!).render(<AccountsDepartmentPanel activeTab="dashboard" />);
 };

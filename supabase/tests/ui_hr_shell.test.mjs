@@ -99,6 +99,16 @@ try {
   const covered = await last.evaluate(el => { const r = el.getBoundingClientRect(); const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !(top && el.contains(top)); });
   check(!covered && await last.isVisible(), 'the last menu entry scrolls into view and is not hidden behind the documentation link');
 
+  // --- the Accounts department's menu: Online Payments sits with Confirmations and Part Payments
+  const acc = await open();
+  await acc.evaluate(() => window.mountAccountsMenu());
+  await sidebar(acc).getByRole('button', { name: 'Part Payments' }).waitFor();
+  const accLabels = (await sidebar(acc).locator('nav button, button').allInnerTexts()).map(s => s.trim());
+  check(accLabels.indexOf('Online Payments') === accLabels.indexOf('Part Payments') + 1, 'the Accounts menu has Online Payments below Part Payments', accLabels);
+  await sidebar(acc).getByRole('button', { name: 'Online Payments' }).click();
+  check(await acc.evaluate(() => window.__tab) === 'online_payments', 'and it opens the Online Payments page');
+  await acc.close();
+
   // --- the header
   check(await page.getByText('Active Sessions:').isVisible() && await page.getByText('Hema Head').isVisible() && await page.getByRole('button', { name: /sign out|log out|logout/i }).first().isVisible(),
     'the header keeps Active Sessions, the signed-in person and sign out');

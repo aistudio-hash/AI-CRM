@@ -26,7 +26,7 @@ no longer closes at its deadline, so the client can come back to pay or to downl
    * Secret: the same text as `RAZORPAY_WEBHOOK_SECRET`
    * Events: `payment.captured`, `payment.authorized`, `payment.failed`, `order.paid`
 5. Razorpay → Account & Settings → Payment Methods: switch on UPI, cards and net banking. The CRM shows whatever is enabled.
-6. CRM → Accounts → Payments → **Online payments**: the Accounts Department Head or the Super Admin chooses the Accounts member that automatic
+6. CRM → **Online payments** (Super Admin: Departments → Accounts → Online Payments; Accounts team: Payments → Online payments, to read): the Super Admin chooses the Accounts member that automatic
    payments are booked under. The page says "On, in Razorpay Test Mode" when everything is ready. Until then clients see no Pay Now.
 
 **Real payments** need a live key **and** `RAZORPAY_LIVE_PAYMENTS=approved`. A live key alone is ignored. Set neither before the owner approves.

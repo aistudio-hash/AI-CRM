@@ -1,5 +1,5 @@
 import React from 'react';
-import { LayoutDashboard, Users, GraduationCap, Settings, ArrowLeft, Radio, Palette, MessageSquare, Database, Bot, Send, ShoppingBag, ShoppingCart, MessageCircle, UserCheck, PhoneCall, PhoneForwarded, QrCode, BarChart3, Briefcase, ShieldCheck, Headphones, Target, Globe, FileSpreadsheet, Zap, Code, Share2, Phone, UserPlus, Bot as RobotIcon, Building2, HelpCircle, Bell, Edit3, BookOpen, DollarSign, Handshake, Filter, Award, FileText, LifeBuoy, AlertCircle, Clock, CheckCircle2, GitFork, Navigation, TrendingUp, Receipt, Wallet, Megaphone, MessageSquareWarning, CalendarClock, ClipboardCheck, MapPin, Clock3, CalendarDays, Crown, Bug } from 'lucide-react';
+import { LayoutDashboard, Users, GraduationCap, Settings, ArrowLeft, Radio, Palette, MessageSquare, Database, Bot, Send, ShoppingBag, ShoppingCart, MessageCircle, UserCheck, PhoneCall, PhoneForwarded, QrCode, BarChart3, Briefcase, ShieldCheck, Headphones, Target, Globe, FileSpreadsheet, Zap, Code, Share2, Phone, UserPlus, Bot as RobotIcon, Building2, HelpCircle, Bell, Edit3, BookOpen, DollarSign, Handshake, Filter, Award, FileText, LifeBuoy, AlertCircle, Clock, CheckCircle2, GitFork, Navigation, TrendingUp, Receipt, Wallet, CreditCard, Megaphone, MessageSquareWarning, CalendarClock, ClipboardCheck, MapPin, Clock3, CalendarDays, Crown, Bug } from 'lucide-react';
 import { useAiStudioHrAccess } from '../../lib/aiStudioHrAccess';
 import { useDswAccess } from '../../lib/designStudioWeeklyAccess';
 import { useCrocReportAccess } from '../../lib/crocodialReportAccess';
@@ -30,6 +30,7 @@ export type ActiveTab =
   | 'accounts'
   | 'confirmations'
   | 'part_payments'
+  | 'online_payments'
   | 'income'
   | 'expense'
   | 'invoice'
@@ -208,6 +209,8 @@ const DEPARTMENT_NAV_MAP: Record<string, { id: ActiveTab; label: string; icon: a
     { id: 'confirmations' as ActiveTab, label: 'Confirmations', icon: CheckCircle2 },
     // Customers who paid part of the amount: balance follow-ups.
     { id: 'part_payments' as ActiveTab, label: 'Part Payments', icon: Wallet },
+    // What clients paid from their quotation link (Razorpay), and the set-up of it.
+    { id: 'online_payments' as ActiveTab, label: 'Online Payments', icon: CreditCard },
     { id: 'income', label: 'Department Income', icon: TrendingUp },
     // Sales and Support business, salesperson-wise and Support member-wise
     { id: 'business_reports' as ActiveTab, label: 'Business Reports', icon: BarChart3 },
@@ -357,8 +360,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const profileRole = user?.profile?.role;
   const canManageStaff = user?.role === 'superadmin' || user?.role === 'admin' || user?.role === 'team-lead'
     || (user?.role === 'hr' && (profileRole === 'DEPARTMENT_HEAD' || profileRole === 'TEAM_HEAD'));
-  // Anchored entries stay together under the dashboard (e.g. Accounts: Confirmations, Part Payments).
-  const anchored = baseNavItems[1]?.id === 'confirmations' ? (baseNavItems[2]?.id === 'part_payments' ? 3 : 2) : 1;
+  // Anchored entries stay together under the dashboard (e.g. Accounts: Confirmations, Part Payments, Online Payments).
+  const anchored = baseNavItems[1]?.id === 'confirmations' ? (baseNavItems[2]?.id === 'part_payments' ? (baseNavItems[3]?.id === 'online_payments' ? 4 : 3) : 2) : 1;
   const isSalesSuperAdmin = user?.role === 'superadmin' && key === 'wabastore_sales';
   const isSupportSuperAdmin = user?.role === 'superadmin' && key === 'wabastore_support';
   // HR: adding a member and managing access are two separate pages; Client notices sit below HR & Operations.

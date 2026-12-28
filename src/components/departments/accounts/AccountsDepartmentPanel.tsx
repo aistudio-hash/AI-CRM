@@ -16,6 +16,7 @@ import { AccountsInvoices } from '../../accounts/AccountsInvoices';
 import { AccountsConfirmations } from '../../accounts/AccountsConfirmations';
 import { KpiStrip } from '../../superadmin/CompanyOverview';
 import { PartPaymentsView } from '../../payments/PartPaymentsView';
+import { OnlinePayments } from '../../accounts/OnlinePayments';
 
 interface AccountsDepartmentPanelProps {
   activeTab?: ActiveTab;
@@ -103,6 +104,8 @@ export const AccountsDepartmentPanel: React.FC<AccountsDepartmentPanelProps> = (
   if (activeTab === 'confirmations') return <AccountsConfirmations />;
   // Part-paid customers: the accountant follows up the balance.
   if (activeTab === 'part_payments') return <PartPaymentsView mode="accounts" />;
+  // Quotations clients paid online, and the set-up (the database lets the Super Admin change it).
+  if (activeTab === 'online_payments') return <OnlinePayments />;
 
   return (
     <div className="space-y-6 animate-fade-in font-sans">

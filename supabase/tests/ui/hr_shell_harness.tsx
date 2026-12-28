@@ -31,3 +31,10 @@ let root: Root | null = null;
   root = createRoot(document.getElementById('root')!);
   root.render(<Shell />);
 };
+
+// the Accounts department's menu, as the Super Admin opens it
+(window as any).mountAccountsMenu = () => {
+  root?.unmount();
+  root = createRoot(document.getElementById('root')!);
+  root.render(<Sidebar activeTab="dashboard" onSelectTab={t => { (window as any).__tab = t; }} departmentId="accounts" />);
+};
