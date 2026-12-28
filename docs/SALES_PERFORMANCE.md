@@ -319,3 +319,22 @@ motivation notice, so the rules of [SALES_MOTIVATION.md](SALES_MOTIVATION.md) ap
 * Follow-ups that stayed open from earlier days have no notice of their own: the evening reminder counts those of today, My performance shows all overdue ones.
 * The first "better" notice needs two stored weeks, the first "best" four weeks or three months after the reports of stage 4 begin.
 * Not run: the live or the testing database.
+
+## The report for HR (migration `20270704000100_sales_performance_hr_report.sql`, the 5-minute run)
+
+The owner asked (28 Dec 2026) that the report goes to HR by itself. Until then HR had to open the Sales performance screen.
+
+* **What:** a notice with the report in short: how many people, the average score, how many have each rating, the three highest (rated Good or better), who needs attention (Needs improvement or Requires
+  attention, at most 10 names), how many have not enough data. Opening it shows HR's Sales performance page on that week or month, with every person and every figure.
+* **When (decision):** the **weekly** report (Monday to Sunday) and the **monthly** report, on the first working day after the period, from 10:00 to 20:00 India time, after all its reports are stored. No daily one.
+  A report is sent up to 7 days after its period ended (somebody who joins HR in those days gets it too); older ones are not sent afterwards.
+* **To whom:** everybody in the HR department except a Recruiter and the Operations Head, about all Sales people; a department's own HR (Department HR) about their department only. The same people and the same scope as on the
+  screen (**verified** against `private.perf_visible`). A department without Sales people gets nothing.
+* **Push:** also on the devices where the person turned notifications on (kind `HR_REPORT`). It has the numbers only, **no employee's name**, because it shows on a locked phone. Tapping it opens the same page.
+* **Once:** `sales_performance_hr_sends` holds one row per person and report (no user can read it). A failure goes to the audit log (`SP_ERROR`, job `HR_REPORT`) and is tried again the next day. A report the Managing Director corrects
+  later is not sent again; the screen shows the corrected one.
+* It does not depend on the Sales Motivation switch, its quiet hours or its daily limit. No e-mail or WhatsApp is sent: the scores stay inside the CRM.
+* `public.sales_performance_hr_report_run(p_now)`, `service_role` only. **Before the migration is run** this step answers `MIGRATION_NOT_RUN` and everything else works as before.
+* The totals of customers won and revenue are not in the notice: a sale that two people share would count twice there. The screen counts it once.
+* **Verified:** `sales_performance_hr_report_test.sql` (158, 24 checks), `api_integration.test.ts`, `notification_open.test.ts`, `sales_motivation_push_open.test.ts` (the service worker) and `ui_team_sales_performance.test.mjs`.
+* **Not run:** the live or the testing database; a real push on a device.

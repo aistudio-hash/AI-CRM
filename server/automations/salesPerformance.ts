@@ -47,3 +47,18 @@ export async function runSalesPerformanceNotices(now?: Date): Promise<SalesPerfo
   const r = (data ?? {}) as { targets?: number; scores?: number; failed?: number; skipped?: string };
   return { targets: Number(r.targets) || 0, scores: Number(r.scores) || 0, failed: Number(r.failed) || 0, ...(r.skipped ? { skipped: r.skipped } : {}) };
 }
+
+/**
+ * The weekly and the monthly report, sent to HR (migration 20270704000100): on the first working day after the period, from 10:00, once for each person in HR. The database
+ * decides who gets it and about whom. It does not depend on the Sales Motivation switch. Before the migration is run this does nothing.
+ */
+export interface SalesPerformanceHrReport { sent: number; failed: number; skipped?: string }
+
+export async function runSalesPerformanceHrReport(now?: Date): Promise<SalesPerformanceHrReport> {
+  if (!hasServiceClient()) return { sent: 0, failed: 0, skipped: 'NO_DATABASE' };
+  const { data, error } = await getServiceClient().rpc('sales_performance_hr_report_run', now ? { p_now: now.toISOString() } : {});
+  if (isMissingFunction(error)) return { sent: 0, failed: 0, skipped: 'MIGRATION_NOT_RUN' };
+  if (error) throw new Error(`The Sales performance report could not be sent to HR: ${error.message}`);
+  const r = (data ?? {}) as { sent?: number; failed?: number; skipped?: string };
+  return { sent: Number(r.sent) || 0, failed: Number(r.failed) || 0, ...(r.skipped ? { skipped: r.skipped } : {}) };
+}

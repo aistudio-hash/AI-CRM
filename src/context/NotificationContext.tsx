@@ -10,6 +10,7 @@ import { notifyWorkUpdatesChanged } from '../lib/workUpdates';
 import { attendanceApi } from '../lib/attendance';
 import { relabelRoles } from '../../shared/roleNames';
 import { categoryOf, type NotificationCategory } from '../lib/notifications/notificationCategory';
+import { salesReportPeriod, type SalesReportPeriod } from '../components/sales-performance/salesReportEvents';
 import { applySoundPrefs, armAudioUnlock, onSoundPrefsChange, playNotificationSound } from '../lib/notifications/notificationSound';
 import { backoffMs, hasNewPlacementChange, pickNotificationToChime, reconnectDelayMs } from '../lib/notifications/notificationSync';
 import { toast } from '../lib/feedback/feedbackStore';
@@ -46,6 +47,8 @@ export interface AppNotification {
   entityId: string | null;
   /** The message an @mention points at (chat_mention notifications). */
   messageId?: string;
+  /** The week or month of a Sales performance report sent to HR (20270704000100). */
+  salesReport?: SalesReportPeriod | null;
 }
 
 export interface SendNotificationInput {
@@ -124,7 +127,8 @@ function toAppNotification(n: Notification): AppNotification {
     isRead: !!n.readAt,
     entityType: n.entityType,
     entityId: n.entityId,
-    ...(typeof n.data?.messageId === 'string' ? { messageId: n.data.messageId as string } : {})
+    ...(typeof n.data?.messageId === 'string' ? { messageId: n.data.messageId as string } : {}),
+    ...(n.entityType === 'sales_performance_report' ? { salesReport: salesReportPeriod(n.data?.reportKind, n.data?.reportFrom) } : {})
   };
 }
 

@@ -16,6 +16,7 @@ import { ChatRoute } from './components/chat/ChatRoute';
 import { useOpenChatRequest } from './components/chat/chatEvents';
 import { useOpenHrCaseRequest, useOpenIssuesRequest, type OpenHrCaseDetail } from './components/issues/issueEvents';
 import { useOpenHrTabRequest, type HrTab } from './components/hr/hrTabEvents';
+import { SalesReportLinks } from './components/sales-performance/SalesReportLinks';
 import { useOpenMeetingRequest } from './components/meetings/meetingEvents';
 import { useOpenNoticeRequest } from './components/notices/noticeEvents';
 import { useOpenWalletRequest } from './components/wallet/walletEvents';
@@ -590,6 +591,7 @@ const MainAppContent: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans">
+      {showSidebar && currentDeptId === 'hr' && <SalesReportLinks />}
       {/* Top Persistent Header */}
       <Header
         onNavigateHome={user.role === 'superadmin' ? handleReturnToHub : undefined}

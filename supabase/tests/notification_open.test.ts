@@ -31,5 +31,21 @@ check(open({ type: 'CHAT_MENTION', entityType: 'chat_mention', entityId: id, mes
   'a mention opens the group on the message', events);
 check(open({ type: 'MEETING_APPROVED', entityType: 'meeting', entityId: id }) && events.length >= 1, 'a meeting notification opens Meetings', events);
 check(open({ type: 'TASK_PRIORITY_CHANGED', entityType: 'work_task', entityId: id }) && events.length >= 1, 'a task notification opens the task', events);
+// the Sales performance report sent to HR (20270704000100): HR's page, on that week or month; without a usable period the page opens as usual
+const sales = await import('../../src/components/sales-performance/salesReportEvents.js');
+const { OPEN_HR_TAB_EVENT } = await import('../../src/components/hr/hrTabEvents.js');
+record(OPEN_HR_TAB_EVENT); record(sales.OPEN_SALES_REPORT_EVENT);
+events.length = 0;
+check(openNotificationTarget({ type: 'SALES_PERFORMANCE_REPORT', entityType: 'sales_performance_report', entityId: null, salesReport: { kind: 'WEEK', from: '2026-12-21' } })
+  && events[0]?.type === OPEN_HR_TAB_EVENT && events[0].detail === 'hr_sales_performance' && events[1]?.type === sales.OPEN_SALES_REPORT_EVENT && sales.pendingSalesReport()?.from === '2026-12-21', 'the Sales performance report opens HR\'s Sales performance page on that week', events);
+sales.clearPendingSalesReport();
+check(open({ type: 'SALES_PERFORMANCE_REPORT', entityType: 'sales_performance_report', entityId: null }) && sales.pendingSalesReport() === null, 'without a period it opens the page as usual', events);
+check(JSON.stringify(sales.salesReportPeriod('MONTH', '2026-12-01')) === '{"kind":"MONTH","from":"2026-12-01"}' && [['DAY', '2026-12-01'], ['WEEK', '2026-13-45'], ['WEEK', '1 Dec'], [null, null], ['WEEK', 5]].every(([k, f]) => sales.salesReportPeriod(k, f) === null),
+  'only a week or month with a real first day is taken over');
+check(sales.salesReportFromAddress('?open=sales-report&kind=WEEK&from=2026-12-21')?.period?.kind === 'WEEK' && sales.salesReportFromAddress('?open=sales-report&kind=x')?.period === null && sales.salesReportFromAddress('?open=meeting&id=1') === null,
+  'the address of a tapped push');
+check(sales.handleSalesReportWorkerMessage({ type: 'open-sales-report', kind: 'MONTH', from: '2026-11-01' }) && sales.pendingSalesReport()?.kind === 'MONTH' && !sales.handleSalesReportWorkerMessage({ type: 'open-chat' }) && !sales.handleSalesReportWorkerMessage(null),
+  'a push tapped while the CRM is open');
+sales.clearPendingSalesReport();
 check(open({ type: 'SOMETHING', entityType: null, entityId: null }) === false && events.length === 0, 'a notification about nothing in particular opens nothing (and says so)');
 console.log(`=== NOTIFICATION OPEN TESTS PASSED (${passed}) ===`);

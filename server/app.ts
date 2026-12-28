@@ -37,7 +37,7 @@ import { resolveAttendancePlaces } from './automations/attendancePlaces.js';
 import { runAttendanceReminders } from './automations/attendanceReminders.js';
 import { runChatUnansweredReminders } from './automations/chatWaiting.js';
 import { runSalesMotivation } from './automations/salesMotivation.js';
-import { runSalesPerformanceNotices, runSalesPerformanceReports } from './automations/salesPerformance.js';
+import { runSalesPerformanceHrReport, runSalesPerformanceNotices, runSalesPerformanceReports } from './automations/salesPerformance.js';
 import { messageIdFrom, pushChatMessage } from './automations/chatPush.js';
 import { runWelcomeEmailDispatch, welcomeEmailQuietly } from './automations/welcomeDispatcher.js';
 import { handleAuthEmailHook } from './automations/authEmailHook.js';
@@ -407,6 +407,11 @@ app.post('/internal/attendance/reminders', async c => {
     log('error', 'sales performance notices failed', c, { message: e instanceof Error ? e.message : 'error' });
     return { targets: 0, scores: 0, failed: 0, skipped: 'FAILED' };
   });
+  // the weekly and monthly report to HR (20270704000100); a failure never stops the reminders
+  const salesPerformanceHr = await runSalesPerformanceHrReport().catch(e => {
+    log('error', 'sales performance report to HR failed', c, { message: e instanceof Error ? e.message : 'error' });
+    return { sent: 0, failed: 0, skipped: 'FAILED' };
+  });
   // a demo whose Google Meet link was not ready right after the booking, or whose WhatsApp has to be tried again (+10, +30 minutes): within
   // minutes, not at the next morning's dispatch, when the demo may be over. The link first: it is what queues the message.
   if (demoWhatsAppMode() !== 'off') await runMeetingsDispatch({ budgetMs: 8_000, limit: 5 }).catch(() => undefined);
@@ -417,7 +422,7 @@ app.post('/internal/attendance/reminders', async c => {
     log('error', 'candidate e-mail run failed', c, { message: e instanceof Error ? e.message : 'error' });
     return { error: 'FAILED' } as Record<string, unknown>;
   });
-  return c.json(ok({ ...run, chatWaiting, salesMotivation, salesPerformance, salesPerformanceNotices, meetings, demos, mdSummaries, demoWhatsApp, careerMail }));
+  return c.json(ok({ ...run, chatWaiting, salesMotivation, salesPerformance, salesPerformanceNotices, salesPerformanceHr, meetings, demos, mdSummaries, demoWhatsApp, careerMail }));
 });
 
 // Safety net + retries: call with "Authorization: Bearer <AUTOMATION_DISPATCH_SECRET>"
