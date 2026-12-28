@@ -62,10 +62,10 @@ const NONE = { summary: null, requirements: null, discussion: null, actionItems:
   check(old({}) === 1 && old({ demoStatus: 'SCHEDULED', noShow: 'BA' }) === 1 && old({ demoStatus: 'SCHEDULED', actualEnd: null }) === 0 && old({ demoStatus: 'CANCELLED' }) === 0 && old({ demoStatus: 'SCHEDULED', noShow: 'CLIENT' }) === 0, 'the same rule for the demos of an older report');
   check(reportFigures(figuresOf(list)).map(f => `${f.label}: ${f.value}`).join('|') === 'Total demos conducted: 2|Total meeting duration: 58 min', 'two totals, of the conducted demos only', figuresOf(list));
   const st = (o: Partial<ReportDemo>, own = false) => demoState(demo(1, o), own);
-  check(st({}).label === 'Completed' && st({}).message === null && st(late).label === 'Awaiting notes' && st(late).message === 'Meeting notes will appear automatically when available.', 'Completed, or Awaiting notes until they are fetched');
+  check(st({}).label === 'Completed' && st({}).message === null && st(late).label === 'Summary processing' && st(late).message === 'The meeting summary is being prepared. It appears here by itself.', 'Completed, or Summary processing until it is written');
   const none = { ...NONE, syncStatus: 'NOTES_UNAVAILABLE' as const, syncNote: 'In-person demo: Google Meet took no notes. Add them yourself.' };
   check(st(none).label === 'Completed' && st(none).message === 'No meeting notes. In-person demo: Google Meet took no notes.' && st(none, true).message!.endsWith('Add them yourself.'), 'only the Business Associate is told to add notes', st(none));
-  check(st({ ...NONE, syncStatus: 'PERMISSION_REQUIRED', syncNote: 'Allow the CRM to read your notes.' }).message === 'Allow the CRM to read your notes.', 'a missing permission is said');
+  check(['PERMISSION_REQUIRED', 'SYNC_FAILED', 'SCHEDULED'].every(x => st({ ...NONE, syncStatus: x as any, syncNote: 'Allow the CRM to read your Google Meet notes.' }, true).message === 'No meeting notes. The meeting was not transcribed.'), 'an older database\'s Google permission warning is never shown');
   check(minutesText(1740) === '29 minutes' && minutesText(60) === '1 minute' && minutesText(20) === 'Under 1 minute' && minutesText(3900) === '1 h 5 min' && minutesText(null) === 'Duration not recorded' && lengthText(3240) === '54 min', 'lengths');
 }
 
@@ -103,7 +103,7 @@ const reports = (o: Partial<BaDemoReports> = {}): BaDemoReports => ({ from: '202
     check(doc.sections.map(s => s.heading).join('|') === heads[g].join('|') && doc.sections.flatMap(s => s.demos).length === 4, `${g}: its sections, every demo once`, doc.sections.map(s => s.heading));
     const bytes = await renderDemoReportPdf(doc), t = await textOf(bytes);
     if (process.env.SHOT_DIR) (await import('node:fs')).writeFileSync(`${process.env.SHOT_DIR}/${g}.pdf`, bytes);
-    check(['They want loyalty offers.', 'Karan spoke about QR menus.', 'A second visit to Business 1.', 'Meeting notes will appear', '29 minutes', 'TOTAL DEMOS CONDUCTED', 'TOTAL MEETING DURATION', 'Hema HR', 'Page 1 of'].every(w => t.includes(w)) && !/Never Came|No meeting took place|CONNECTED CALLS|Rs\. /.test(t), `${g}: the conducted demos with their notes, and nothing of the missed one`, t.slice(0, 1500));
+    check(['They want loyalty offers.', 'Karan spoke about QR menus.', 'A second visit to Business 1.', 'The meeting summary is being prepared', '29 minutes', 'TOTAL DEMOS CONDUCTED', 'TOTAL MEETING DURATION', 'Hema HR', 'Page 1 of'].every(w => t.includes(w)) && !/Never Came|No meeting took place|CONNECTED CALLS|Rs\. /.test(t), `${g}: the conducted demos with their notes, and nothing of the missed one`, t.slice(0, 1500));
   }
   check(groupedReport(reports(), 'TEAM').sections[0].figures?.demosConducted === 4 && groupedReport(reports(), 'DATE').sections[0].figures?.durationSeconds === 3480, 'each part has its own two totals');
   const one = groupedReport(reports({ associates: [reports().associates[0]] }), 'ASSOCIATE');

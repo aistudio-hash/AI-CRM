@@ -138,9 +138,9 @@ ${row(client && m.mode === 'IN_PERSON' ? 'Location' : client ? 'Meeting link' : 
 ${client && m.description ? row('Agenda', esc(m.description).replace(/\n/g, '<br>')) : ''}
 ${row(client ? 'Host' : 'With', esc(m.hostName) + (client && m.hostEmail ? ` &lt;<a href="mailto:${esc(m.hostEmail)}">${esc(m.hostEmail)}</a>&gt;` : ''))}
 ${row('Reference', esc(m.reference))}</table>`;
-  // a demo's client is told, before they join, that Google Meet may take notes (docs/DEMO_MEETING_NOTES.md); Google Meet also says so in the call
+  // a demo's client is told, before they join, that written notes may be taken (docs/DEMO_MEETING_NOTES.md); the Business Associate also asks in the call
   const notesNotice = m.sourceType === 'ba_demo' && m.mode === 'GOOGLE_MEET' && !signedBy && ['CONFIRMED', 'RESCHEDULED', 'HOST_CHANGED', 'REMINDER_24H', 'REMINDER_1H'].includes(kind)
-    ? '<p style="color:#666;font-size:12px">Google Meet may take automatic written notes of this demo, so that we can follow up on what you need. If you prefer no notes, tell your Business Associate before or during the meeting.</p>' : '';
+    ? '<p style="color:#666;font-size:12px">We may take automatic written notes of this demo, so that we can follow up on what you need. If you prefer no notes, tell your Business Associate before or during the meeting.</p>' : '';
   const manage = manageUrl ? `<p>To cancel${kind === 'PROPOSED' ? ' or answer the proposed time' : ''}, use your private link: <a href="${esc(manageUrl)}">${esc(manageUrl)}</a></p>` : '';
   const sign = `<p>Regards,<br>${esc(signedBy?.trim() || m.hostName)}<br>${esc(COMPANY.senderName)} · ${esc(COMPANY.companyPhone)}</p>`;
   const proposed = m.proposedStartsAt && m.proposedEndsAt ? esc(whenText(m.proposedStartsAt, m.proposedEndsAt, m.timezone)) : null;

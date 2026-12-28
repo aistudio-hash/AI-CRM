@@ -10,7 +10,7 @@ import { DemoDays, DemoFigures, DemoPdfButton, useDemoPeriod, useDemoRefresh } f
 import { longDateLabel } from './reportUi';
 
 /**
- * Daily Reports > Daily Demo Report (20270612000100): the demos the Business Associate conducted and Gemini's notes, date by date and client by client, straight from the
+ * Daily Reports > Daily Demo Report (20270612000100): the demos the Business Associate conducted with their meeting summaries, longest first within a date, straight from the
  * records. There is nothing to submit: HR reads the same report (HR > Reports > Business Associate Demo Reports). The only action is correcting the notes.
  */
 export const BaDailyDemoReport: React.FC<{ reloadKey?: number }> = ({ reloadKey = 0 }) => {
@@ -45,7 +45,6 @@ export const BaDailyDemoReport: React.FC<{ reloadKey?: number }> = ({ reloadKey 
       {data?.summary ? (
         <>
           <DemoFigures figures={data.summary} />
-          {data.google && data.google !== 'READY' ? <p role="note" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">Google Meet notes are not allowed yet. Open Appointo, Meeting notes, and choose Allow meeting notes once.</p> : null}
           {demos.length ? <DemoDays items={demos} showDates={!single} onCorrected={load} />
             : <p className="rounded-xl border border-dashed border-slate-200 bg-white px-4 py-8 text-center text-sm text-slate-500">No demos were conducted {single ? 'on this day' : 'in this period'}.</p>}
           {data.demos.length >= 300 ? <p className="text-xs text-amber-700">Only the first 300 demos are listed. Choose a shorter period for the others.</p> : null}

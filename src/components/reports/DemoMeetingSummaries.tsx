@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, ExternalLink, FileDown, Pencil, X } from 'lucide-react';
 import type { BaDemoFigures, BaDemoReport, CrocReportFile, ReportDemo } from '../../../shared/contracts';
 import { conductedOnly, demoState, figuresOf, hasNotes, minutesText, reportFigures } from '../../../shared/baDemoReport';
-import { allPoints, demosByDay, heldAt, mainPoints, noteSections, sameWords, type NotePoint, type NoteSection } from '../../../shared/demoNotesView';
+import { demosByDay, heldAt, mainPoints, noteSections, sameWords, type NotePoint, type NoteSection } from '../../../shared/demoNotesView';
 import { errorMessage } from '../../lib/api/client';
 import { demoNotesApi } from '../../lib/api/demoNotes';
 import { savePdf } from '../../lib/api/designStudioWeekly';
@@ -13,7 +13,7 @@ import { dateLabel, longDateLabel, timeLabel } from './reportUi';
 
 /**
  * The parts every demo report shares (Business Associate, HR, beside a submitted daily report): the period, the two totals, and the demos that took place, date by
- * date and client by client, with their notes as short points. A missed, cancelled or coming demo is not listed (Appointo has it). Nothing here is typed in or sent by anybody.
+ * date with the longest meeting first, with their notes as short points. A missed, cancelled or coming demo is not listed (Appointo has it). Nothing here is typed in or sent by anybody.
  */
 const MODES: [PeriodMode, string][] = [['day', 'Daily'], ['week', 'Weekly'], ['month', 'Monthly'], ['custom', 'Custom']];
 const dateCls = 'h-9 rounded-lg border border-slate-200 bg-white px-2 text-sm text-slate-800';
@@ -54,11 +54,11 @@ export function useDemoPeriod(first: PeriodMode = 'day'): DemoPeriod {
 }
 
 const WAITING_MS = 120_000, TODAY_MS = 300_000;
-/** Reads the report again when the person comes back to it; every two minutes while a demo in it waits for its notes, every five while today can still bring one. */
+/** Reads the report again when the person comes back to it; every two minutes while a summary in it is being written, every five while today can still bring one. */
 export function useDemoRefresh(load: () => void, items: ReportDemo[] | undefined, to: string) {
   const latest = useRef(load);
   latest.current = load;
-  const every = !items ? 0 : conductedOnly(items).some(d => demoState(d).label === 'Awaiting notes') ? WAITING_MS : to >= todayIst() ? TODAY_MS : 0;
+  const every = !items ? 0 : conductedOnly(items).some(d => demoState(d).label === 'Summary processing') ? WAITING_MS : to >= todayIst() ? TODAY_MS : 0;
   useEffect(() => {
     const again = () => { if (document.visibilityState === 'visible') latest.current(); };
     window.addEventListener('focus', again);
@@ -90,7 +90,7 @@ const Points: React.FC<{ points: NotePoint[]; all: boolean }> = ({ points, all }
 );
 
 const EDIT = [['summary', 'Meeting summary'], ['discussion', 'Discussion points'], ['requirements', 'Client requirements'], ['actionItems', 'Action items']] as const;
-/** Corrects one demo's notes. Gemini's original is kept by the database; every report shows the corrected text at once. */
+/** Corrects one demo's notes. The original is kept by the database; every report shows the corrected text at once. */
 const NotesEditor: React.FC<{ demo: ReportDemo; onSaved: () => void; onClose: () => void }> = ({ demo, onSaved, onClose }) => {
   const uid = useId();
   const [text, setText] = useState(() => {
@@ -108,7 +108,7 @@ const NotesEditor: React.FC<{ demo: ReportDemo; onSaved: () => void; onClose: ()
   };
   return (
     <form className="space-y-2" onSubmit={e => void save(e)} data-testid="demo-notes-editor">
-      <p className="text-xs text-slate-500">One point per line. Gemini's original notes are kept.</p>
+      <p className="text-xs text-slate-500">One point per line. The original summary is kept.</p>
       <div className="grid gap-2 md:grid-cols-2">
         {EDIT.map(([key, label]) => (
           <div key={key}>
@@ -127,48 +127,12 @@ const NotesEditor: React.FC<{ demo: ReportDemo; onSaved: () => void; onClose: ()
 };
 
 const linkCls = 'inline-flex items-center gap-1 py-1 text-xs font-semibold text-blue-700 hover:underline';
-/** One demo of a client: the product, how long it took, and its notes. `onCorrected`: the reader is its Business Associate. */
-const DemoEntry: React.FC<{ demo: ReportDemo; name: string; chip: boolean; showAssociate: boolean; onCorrected?: () => void }> = ({ demo: d, name, chip, showAssociate, onCorrected }) => {
-  const [all, setAll] = useState(false);
-  const [editing, setEditing] = useState(false);
-  const sections = noteSections(d), every = allPoints(sections), main = mainPoints(sections), { message } = demoState(d, !!onCorrected);
-  const cut = every.length > main.length || every.some(p => p.more);
-  return (
-    <div className="space-y-1.5" data-testid="demo-entry">
-      <div className="flex items-start justify-between gap-2">
-        <p className="text-xs text-slate-500">{[d.service, minutesText(d.durationSeconds), showAssociate ? d.businessAssociate?.name : null].filter(Boolean).join(' · ')}</p>
-        {chip ? <Chip demo={d} /> : null}
-      </div>
-      {editing ? <NotesEditor demo={d} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); toast.success('The notes were saved.'); onCorrected?.(); }} /> : (
-        <>
-          {sections.length ? (
-            <div>
-              <h5 className="text-xs font-semibold text-slate-500">Meeting notes</h5>
-              {all ? sections.map(s => <div key={s.key} className="mt-1"><h6 className="text-xs text-slate-500">{s.label}</h6><Points points={s.points} all /></div>) : <Points points={main} all={false} />}
-            </div>
-          ) : null}
-          {message ? <p className="text-sm text-slate-500" data-testid="demo-no-notes">{message}</p> : null}
-          {d.notesAddedLater ? <p className="text-xs text-slate-500">These notes became available after the daily report was submitted.</p> : null}
-          {cut || onCorrected || d.documentUrl || d.edited ? (
-            <div className="flex flex-wrap items-center gap-x-4">
-              {cut ? <button type="button" className={linkCls} aria-expanded={all} onClick={() => setAll(a => !a)}>{all ? 'Show less' : 'Show all notes'}</button> : null}
-              {onCorrected ? <button type="button" className={linkCls} onClick={() => setEditing(true)} aria-label={`${hasNotes(d) ? 'Correct' : 'Add'} the notes of ${name}`}><Pencil className="h-3 w-3" aria-hidden="true" /> {hasNotes(d) ? 'Correct notes' : 'Add notes'}</button> : null}
-              {d.documentUrl ? <a className={linkCls} href={d.documentUrl} target="_blank" rel="noopener noreferrer">Original in Google Docs <ExternalLink className="h-3 w-3" aria-hidden="true" /></a> : null}
-              {d.edited ? <span className="text-xs text-slate-500">{d.source === 'MANUAL' ? 'Written by the Business Associate' : 'Corrected by the Business Associate'}</span> : null}
-            </div>
-          ) : null}
-        </>
-      )}
-    </div>
-  );
-};
-
 const clientLabel = (d: ReportDemo) => d.businessName || d.clientName || 'Client';
 const clockIst = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true });
 const clock = (iso: string) => clockIst.format(new Date(iso)).toUpperCase();
 const DETAIL_PARTS: [NoteSection['key'], string][] = [['summary', 'Meeting summary'], ['discussion', 'Discussion points'], ['requirements', 'Client requirements'], ['actions', 'Action items']];
 
-/** HR: everything about one demo, in a pop-up. Gemini's complete notes part by part; the Google Docs original only when the database gave it to this reader. */
+/** Everything about one demo, in a pop-up: the complete notes part by part. An older demo's Google Docs original only when the database gave it to this reader. */
 const DemoDetailsDialog: React.FC<{ demo: ReportDemo; onClose: () => void }> = ({ demo: d, onClose }) => {
   const sections = noteSections(d), { message } = demoState(d);
   const facts: [string, string | null][] = [
@@ -194,7 +158,7 @@ const DemoDetailsDialog: React.FC<{ demo: ReportDemo; onClose: () => void }> = (
           {message ? <p className="text-sm text-slate-500">{message}</p> : null}
           {sections.length ? DETAIL_PARTS.map(([key, label]) => {
             const part = sections.find(x => x.key === key);
-            if (!part && (key === 'summary' || key === 'requirements')) return null;
+            if (!part && (key === 'summary' || key === 'requirements' || d.source === 'AMUWA')) return null;
             return (
               <div key={key}>
                 <h4 className="text-xs font-semibold text-slate-500">{label}</h4>
@@ -213,27 +177,38 @@ const DemoDetailsDialog: React.FC<{ demo: ReportDemo; onClose: () => void }> = (
   );
 };
 
-/** HR: one demo kept short (service, length, who, status, a line of the notes); the rest is behind View Meeting Details. */
-const CompactDemoEntry: React.FC<{ demo: ReportDemo; chip: boolean; showAssociate: boolean }> = ({ demo: d, chip, showAssociate }) => {
+/** One demo: the product, how long it took, its main notes, and the rest behind View Meeting Details. `onCorrected`: the reader is its Business Associate. */
+const DemoEntry: React.FC<{ demo: ReportDemo; name: string; chip: boolean; showAssociate: boolean; onCorrected?: () => void }> = ({ demo: d, name, chip, showAssociate, onCorrected }) => {
   const [open, setOpen] = useState(false);
-  const preview = mainPoints(noteSections(d)).slice(0, 2).map(p => p.text).join(' '), { message } = demoState(d);
+  const [editing, setEditing] = useState(false);
+  const points = mainPoints(noteSections(d)), { message } = demoState(d, !!onCorrected);
   return (
     <div className="space-y-1.5" data-testid="demo-entry">
       <div className="flex items-start justify-between gap-2">
         <p className="text-xs text-slate-500">{[d.service, minutesText(d.durationSeconds), showAssociate ? d.businessAssociate?.name : null].filter(Boolean).join(' · ')}</p>
         {chip ? <Chip demo={d} /> : null}
       </div>
-      <p className={`line-clamp-2 break-words text-sm leading-snug ${preview ? 'text-slate-700' : 'text-slate-500'}`} data-testid="demo-notes-preview">{preview || message}</p>
-      <button type="button" className={btn.secondary} onClick={() => setOpen(true)} aria-label={`View meeting details of ${clientLabel(d)}`}>View Meeting Details</button>
+      {editing ? <NotesEditor demo={d} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); toast.success('The notes were saved.'); onCorrected?.(); }} /> : (
+        <>
+          {points.length ? <div data-testid="demo-notes"><h5 className="text-xs font-semibold text-slate-500">Meeting notes</h5><Points points={points} all={false} /></div> : null}
+          {message ? <p className="text-sm text-slate-500" data-testid="demo-no-notes">{message}</p> : null}
+          {d.notesAddedLater ? <p className="text-xs text-slate-500">These notes became available after the daily report was submitted.</p> : null}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-0.5">
+            <button type="button" className={btn.secondary} onClick={() => setOpen(true)} aria-label={`View meeting details of ${clientLabel(d)}`}>View Meeting Details</button>
+            {onCorrected ? <button type="button" className={linkCls} onClick={() => setEditing(true)} aria-label={`${hasNotes(d) ? 'Correct' : 'Add'} the notes of ${name}`}><Pencil className="h-3 w-3" aria-hidden="true" /> {hasNotes(d) ? 'Correct notes' : 'Add notes'}</button> : null}
+            {d.edited ? <span className="text-xs text-slate-500">{d.source === 'MANUAL' ? 'Written by the Business Associate' : 'Corrected by the Business Associate'}</span> : null}
+          </div>
+        </>
+      )}
       {open ? <DemoDetailsDialog demo={d} onClose={() => setOpen(false)} /> : null}
     </div>
   );
 };
 
-/** The demos that took place, date by date, and within a date client by client. */
-export const DemoDays: React.FC<{ items: ReportDemo[]; showDates?: boolean; showAssociate?: boolean; onCorrected?: () => void; /** HR: longest meeting first, short entries with a details pop-up */ compact?: boolean }> = ({ items, showDates = true, showAssociate = false, onCorrected, compact = false }) => (
+/** The demos that took place, date by date, and within a date the longest meeting first (every report: Business Associate, HR, submitted). */
+export const DemoDays: React.FC<{ items: ReportDemo[]; showDates?: boolean; showAssociate?: boolean; onCorrected?: () => void }> = ({ items, showDates = true, showAssociate = false, onCorrected }) => (
   <div className="space-y-4" data-testid="demo-days">
-    {demosByDay(conductedOnly(items), { order: compact ? 'duration' : 'time' }).map(({ day, clients }) => (
+    {demosByDay(conductedOnly(items), { order: 'duration' }).map(({ day, clients }) => (
       <section key={day} className="space-y-2" aria-label={`Demos of ${dateLabel(day)}`}>
         {showDates ? <h3 className="text-sm font-bold text-slate-800">{longDateLabel(day)} <span className="font-normal text-slate-500">· {clients.length} client{clients.length === 1 ? '' : 's'}</span></h3> : null}
         <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">
@@ -243,8 +218,7 @@ export const DemoDays: React.FC<{ items: ReportDemo[]; showDates?: boolean; show
                 <h4 className="min-w-0 break-words text-sm font-bold text-slate-900">{c.name}{c.person && c.person !== c.name ? <span className="font-normal text-slate-500"> · {c.person}</span> : null}</h4>
                 {c.demos.length === 1 ? <Chip demo={c.demos[0]} /> : null}
               </div>
-              {c.demos.map(d => compact ? <CompactDemoEntry key={d.demoId} demo={d} chip={c.demos.length > 1} showAssociate={showAssociate} />
-                : <DemoEntry key={d.demoId} demo={d} name={c.name} chip={c.demos.length > 1} showAssociate={showAssociate} onCorrected={onCorrected} />)}
+              {c.demos.map(d => <DemoEntry key={d.demoId} demo={d} name={c.name} chip={c.demos.length > 1} showAssociate={showAssociate} onCorrected={onCorrected} />)}
             </li>
           ))}
         </ul>

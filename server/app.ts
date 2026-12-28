@@ -3,7 +3,7 @@ import { CareerRepository } from './repositories/CareerRepository.js';
 import { candidateRoutes } from './candidateRoutes.js';
 import { finishGoogleConnect } from './meetings/connect.js';
 import { answerBookingProposal, bookingPage, bookSlot, cancelBooking, viewBooking } from './meetings/publicBooking.js';
-import { runDemoNotes } from './meetings/smartNotes.js';
+import { runMeetingTimes } from './meetings/meetingTimes.js';
 import { calendarChanged, CALENDAR_CHANGES_PATH, openChannels, runCalendarCheck } from './meetings/calendarCheck.js';
 import { meetingsQuietly, runMeetingsDispatch } from './meetings/worker.js';
 import { changesDemos } from './meetings/demoKick.js';
@@ -356,13 +356,13 @@ app.post('/internal/crocodial/lead-events', async c => {
   return c.json(ok(await runLeadEventReads({ budgetMs: 20_000 })));
 });
 
-// Gemini's meeting notes of the Business Associates' demos (20270608000100), every 5 minutes. One database call when nothing is due. Never throws.
-app.post('/internal/demos/meeting-notes', async c => {
+// When the Business Associates' demos really began and ended, from Google Meet's record (20270702000100), every 5 minutes. One database call when nothing is due. Never throws.
+app.post('/internal/demos/meeting-times', async c => {
   requireDispatchSecret(c.req.header('authorization'));
   if (isPausedVercelCron(c.req.header('user-agent'))) return c.json(ok({ skipped: true, reason: 'VERCEL_CRON_PAUSED is true: the scheduled automations run on Cloudflare.' }));
-  const notes = await runDemoNotes();
+  const times = await runMeetingTimes();
   // meetings of the Meeting Assistant that broke off, and summaries to be tried again (20270624000100)
-  return c.json(ok({ ...notes, meetings: await runMeetSessions().catch(() => ({ skipped: 'FAILED' })) }));
+  return c.json(ok({ ...times, meetings: await runMeetSessions().catch(() => ({ skipped: 'FAILED' })) }));
 });
 
 // The demos' Google calendars (20270627000100), every 5 minutes: what waits for Google (an event to make, move, free or remove, also one that failed
@@ -1163,7 +1163,7 @@ const ROUTE_LABELS: { rx: RegExp; method: string; label: string }[] = [
   ...routes.map(r => ({ rx: new RegExp(`^${r.path.replace(/:[^/]+/g, '[^/]+')}$`), method: r.method, label: r.path })),
   ...clientRoutes.map(r => ({ rx: new RegExp(`^/client${r.path.replace(/:[^/]+/g, '[^/]+')}$`), method: r.method, label: `/client${r.path}` }))
 ];
-const STATIC_LABELS = new Set(['/health', '/health/database', '/internal/automations/dispatch', '/internal/attendance/reminders', '/internal/crocodial/sync', '/internal/crocodial/lead-events', '/internal/demos/meeting-notes', '/integrations/crocodial/lead-events', '/attendance/push-resubscribe', '/internal/bolify/call-status', '/internal/razorpay/payouts', '/internal/razorpay/payments', '/internal/email/resend-webhook', '/internal/auth/email-hook', '/integrations/biometric/punch', '/integrations/n8n/research', '/integrations/customer-sheet/sync', '/integrations/lead-sheet/upload', '/integrations/lead-sheet/status', '/integrations/meet-assistant/appointments', '/integrations/meet-assistant/sessions', '/client-auth/forgot-password', '/auth/forgot-password', '/candidate-auth/register', '/auth/login-failed', '/integrations/google/callback']);
+const STATIC_LABELS = new Set(['/health', '/health/database', '/internal/automations/dispatch', '/internal/attendance/reminders', '/internal/crocodial/sync', '/internal/crocodial/lead-events', '/internal/demos/meeting-times', '/integrations/crocodial/lead-events', '/attendance/push-resubscribe', '/internal/bolify/call-status', '/internal/razorpay/payouts', '/internal/razorpay/payments', '/internal/email/resend-webhook', '/internal/auth/email-hook', '/integrations/biometric/punch', '/integrations/n8n/research', '/integrations/customer-sheet/sync', '/integrations/lead-sheet/upload', '/integrations/lead-sheet/status', '/integrations/meet-assistant/appointments', '/integrations/meet-assistant/sessions', '/client-auth/forgot-password', '/auth/forgot-password', '/candidate-auth/register', '/auth/login-failed', '/integrations/google/callback']);
 
 /** The route PATTERN (never the raw path: no ids, no query string), or 'unmatched'. */
 function routeLabel(method: string, path: string): string {

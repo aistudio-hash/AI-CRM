@@ -1,10 +1,10 @@
 import type { ReportDemo } from './contracts.js';
 
 /**
- * Gemini's meeting notes as short points, for the screen and the PDF. Pure and deterministic, no AI: every word shown is a word of the notes. Long
+ * A demo's meeting notes (the CRM's own summary, or older notes of Google Meet) as short points, for the screen and the PDF. Pure and deterministic, no AI: every word shown is a word of the notes. Long
  * paragraphs become points (one per topic), what is said twice is shown once, and Google's own footer is left out. The stored notes are never changed.
  */
-export interface NotePoint { /** the topic Gemini named, when it named one */ topic: string | null; text: string; /** the rest of the paragraph */ more: string | null }
+export interface NotePoint { /** the topic the notes name, when they name one */ topic: string | null; text: string; /** the rest of the paragraph */ more: string | null }
 export interface NoteSection { key: 'summary' | 'discussion' | 'requirements' | 'actions'; label: string; points: NotePoint[] }
 
 const LABEL: Record<NoteSection['key'], string> = { summary: 'Meeting summary', discussion: 'Discussion points', requirements: 'Client requirements', actions: 'Action items' };

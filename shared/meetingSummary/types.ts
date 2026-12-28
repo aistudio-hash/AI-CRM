@@ -17,10 +17,13 @@ export interface SummaryEvidence { statement: string; speaker: string | null; qu
 export type SummaryFlagKind = 'UNCLEAR' | 'INCOMPLETE' | 'LANGUAGE' | 'SPEAKERS' | 'NOT_SUMMARISED';
 export interface SummaryFlag { kind: SummaryFlagKind; message: string; quote?: string }
 export interface SummaryCorrection { from: string; to: string }
+/** The same sentences by what they are for, each standing on its own (the demo reports show them so). Every sentence of the summary is in one of them. */
+export interface SummarySections { summary: string[]; requirements: string[]; discussion: string[]; actionItems: string[] }
 export interface MeetingSummaryResult {
   engineVersion: string;
   /** paragraphs parted by an empty line; '' when the transcript holds nothing that can be summarised */
   summary: string;
+  sections: SummarySections;
   language: DetectedLanguage;
   evidence: SummaryEvidence[];
   flags: SummaryFlag[];

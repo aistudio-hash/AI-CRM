@@ -20,16 +20,11 @@ to it any more, so delete it by hand. The migration does this once for the upcom
 
 ## Notes
 
-* Switched on when booked, when Start Demo is tapped, and while the demo runs. Looked up from the real start, and within about five minutes of End Demo.
-* The CRM has no minimum length. **Google decides whether Gemini writes notes**: it advises 15 minutes or more, needs a Workspace edition or Google AI
-  plan that includes "Take notes for me", and may write nothing for two or three minutes of talk. Then the feedback written at End Demo is shown
-  as the Business Associate's own notes; Gemini's notes replace it if they arrive.
-* When Google refuses to switch the notes on, Meeting notes shows the reason.
+Since 28 Dec 2026 the notes of a demo are the CRM's own meeting summary, not Gemini's (`DEMO_MEETING_NOTES.md`). The feedback written at End Demo is shown while there is none.
 
 ## To check on the test site
 
-Real Google behaviour cannot be tested in the development container: (1) start a demo of another day, talk three minutes with a second person, end it, and
-look at Meeting notes ten minutes later; (2) after the migration, the demos booked before the Google account was changed have a new Meet link and
+Real Google behaviour cannot be tested in the development container: (1) start a demo of another day, talk three minutes with a second person and end it; (2) after the migration, the demos booked before the Google account was changed have a new Meet link and
 the Business Associate is the host.
 
 Tests: `demo_start_any_time_test.sql`, `demo_runtime.test.ts`, `ui_demo_day.test.mjs`.

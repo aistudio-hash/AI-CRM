@@ -471,3 +471,10 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
 * **Trap: "the event is gone, so make it again".** The sync re-created events the Business Associate had deleted by hand. A missing event is a question for the database (`demo_event_deleted`), not a reason to insert.
 * **Trap: the database the SQL suite leaves behind has old functions.** Its tests load older migrations again (`\i`), so `pg_get_functiondef` there can answer an old version: two functions copied from it had lost later rules. Copy from a
   database that has run only the migrations (the first lines of `run-api.sh`).
+
+### L-48 A list that is right after a refresh and stale before it: ask the policy, not the query (verified in the scratch database, 28 Dec 2026; `docs/DEMO_WHATSAPP.md`)
+* **Symptom:** a demo the client moved stood at its old time on the Business Associate's open Appointo. The row, the list function, the notification and the Google event were all right.
+* **Cause:** Realtime sends a change only to people whose **select policy** lets them read the row. The screens read through `security definer` functions, which show the presenter their
+  demos; the policy let only the client's own Business Associate read them. With automatic allocation these are often two people, so the presenter's channel stayed silent.
+* **Rule:** when a function shows a table's rows to somebody new, check the table's policy for the same person if a screen listens to it. Prove it as that person:
+  `set role authenticated` and `select count(*)` from the table, not from the function.

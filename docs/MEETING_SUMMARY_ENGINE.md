@@ -19,14 +19,15 @@ Not the same thing: `public.meeting_summaries` holds the written minutes of inte
 4. **Names** (`vocabulary.ts`): Amuwa's products and how Google Meet mishears them. A doubtful mishearing is corrected only beside words that make it clear, and every correction is shown.
 5. **Figures and days** (`entities.ts`): amounts ("dedh lakh", "25k", "₹25,000", "20 to 25 thousand"), percentages, durations, counts, times, days. Nothing is calculated.
 6. **Facts** (`facts.ts`, `lexicon.ts`): rules on who speaks, what about, wishing / refusing / asking / promising, and the figures beside it. Each fact keeps its sentence.
-7. **Writing** (`engine.ts`): fixed English wordings filled from the facts, in up to five paragraphs; one or two for a short meeting.
+7. **Writing** (`engine.ts`): fixed English wordings filled from the facts, in up to five paragraphs; one or two for a short meeting. The same sentences are also kept by
+   part (`sections`: summary, requirements, discussion, action items; 1.5.0) for the demo reports.
 
 What the rules do not understand is **never guessed**: it is left out and listed under "Please check". "What each sentence is based on" shows the words of the meeting behind every sentence.
 
 ## Records and permissions
 
 `public.transcript_summaries` keeps the original transcript (a trigger refuses any change), the generated text and the edited text apart, with the engine's version. The
-demo, meeting and lead ids are read from the demo in the database. A Business Associate reaches only their own records; nobody else has access yet, HR included.
+demo, meeting and lead ids are read from the demo in the database. A Business Associate reaches only their own records; HR and management read the summary of a demo (never the transcript) in the demo reports (`DEMO_MEETING_NOTES.md`).
 The stored generated text is always made on the server. A summary stays "Not reviewed" until its Business Associate marks it, and a changed text must be reviewed again.
 **No performance figure uses these records.**
 

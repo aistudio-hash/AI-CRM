@@ -19,8 +19,6 @@ export type BaSection =
   | 'demos-to-schedule' | 'demos-done' | 'crocodial-calls' | 'crocodial-leads'
   // demo allocation and availability (migration 20270419000100)
   | 'demo-board' | 'availability' | 'crocodial-assigned'
-  // Gemini's meeting notes of their demos (migration 20270608000100)
-  | 'meeting-notes'
   // the CRM's own meeting summaries (migration 20270623000100)
   | 'meeting-summary'
   // Appointo V1: a Sales Executive's appointments for the leads they added
@@ -47,7 +45,7 @@ const demos = (withScope: boolean, ba: boolean): W => ({ id: 'demos', tabs: [
   // a Business Associate's handed-over leads are Sales pipeline › My clients; a Sales Executive who held a hand-over keeps these two tabs
   ...(!ba ? [{ page: 'assigned-leads' as const, label: 'All handovers', segment: 'all-handovers' }, { page: 'tasks' as const, label: 'Board', segment: 'board' }] : []),
   // Business Associate: every demo booked with them, with the lead's source and why it was given to them, and when they can be booked
-  ...(ba ? [{ page: 'meeting-notes' as const, label: 'Meeting notes', segment: 'meeting-notes' }, { page: 'demo-board' as const, label: 'Dashboard', segment: 'dashboard' }, { page: 'availability' as const, label: 'My availability', segment: 'availability' }] : []),
+  ...(ba ? [{ page: 'demo-board' as const, label: 'Dashboard', segment: 'dashboard' }, { page: 'availability' as const, label: 'My availability', segment: 'availability' }] : []),
   ...(withScope ? [{ page: 'scope' as const, label: 'Project scope', segment: 'project-scope' }] : []),
   // Sales Executive: the demos booked for the leads they added in the field
   ...(!ba ? [{ page: 'appointments' as const, label: 'My appointments', segment: 'my-appointments' }] : [])
@@ -70,6 +68,8 @@ const ALIASES: Record<string, BaSection> = {
   'potential': 'potential', 'part-payments': 'part-payments', 'leads': 'leads', 'assigned-leads': 'assigned-leads', 'demo-management': 'demos-to-schedule',
   'tasks': 'tasks', 'quotation': 'quotation', 'customers': 'customers', 'follow-ups': 'follow-ups', 'my-tasks': 'work-tasks', 'calendar': 'calendar',
   'invoices': 'invoices', 'settings': 'settings', 'notifications': 'notifications', 'subscriptions': 'subscriptions', 'chat': 'chat', 'quotations': 'quotations',
+  // the notes of a demo are its AI Meeting Summary (20270702000100)
+  'meeting-notes': 'meeting-summary',
   ...FIELD_VISIT_ALIASES
 };
 

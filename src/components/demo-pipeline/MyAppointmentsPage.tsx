@@ -52,8 +52,8 @@ export const MyAppointmentsPage: React.FC = () => {
     return () => { gone = true; };
   }, [page, pageSize, tick]);
   useEffect(() => setPage(1), [pageSize]);
-  // the presenter's outcome, a reschedule or a cancellation shows here without a refresh
-  useEffect(() => { try { return listenToTables(['ba_demos', 'ba_contacts'], reload); } catch { return undefined; } }, []);
+  // the presenter's outcome, a reschedule or a cancellation shows here without a refresh: whoever added the lead is notified of each
+  useEffect(() => { try { return listenToTables(['notifications', 'ba_demos', 'ba_contacts'], reload); } catch { return undefined; } }, []);
 
   return (
     <div className="space-y-5" data-testid="my-appointments">

@@ -312,7 +312,7 @@ export const meetingsController = {
   saveBookingLink: (async ctx => ok(await svc(ctx).meetings.saveBookingLink(ctx.req.body))) as Handler,
   setDelegates: (async ctx => ok(await svc(ctx).meetings.setDelegates(ctx.req.body))) as Handler,
   googleStatus: (async ctx => ok(await svc(ctx).meetings.googleStatus())) as Handler,
-  googleConnect: (async ctx => { const { url, cookie } = svc(ctx).meetings.googleConnect(ctx.actor, ctx.req.body); return { ...ok({ url }), setCookie: cookie }; }) as Handler,
+  googleConnect: (async ctx => { const { url, cookie } = svc(ctx).meetings.googleConnect(ctx.actor); return { ...ok({ url }), setCookie: cookie }; }) as Handler,
   googleDisconnect: (async ctx => ok(await svc(ctx).meetings.googleDisconnect(ctx.actor))) as Handler,
   // post-meeting summaries and the CEO's Meeting Decisions (20270124000200)
   summary: (async ctx => ok(await svc(ctx).meetings.summary(ctx.params.id))) as Handler,
@@ -1236,12 +1236,11 @@ export const businessAssociateController = {
 };
 
 /** The demo pipeline (20270316000100): booking a Business Associate's demo from a lead, BA products and capacity, demo settings. */
-/** Gemini's meeting notes of the Business Associates' demos (20270608000100) */
+/** The meeting notes of the Business Associates' demos and their reports (20270608000100, 20270702000100) */
 export const demoNotesController = {
   list: (async ctx => ok(await svc(ctx).demoNotes.list(ctx.req.query))) as Handler,
   get: (async ctx => ok(await svc(ctx).demoNotes.get(ctx.params.id))) as Handler,
   save: (async ctx => ok(await svc(ctx).demoNotes.save(ctx.params.id, ctx.req.body))) as Handler,
-  sync: (async ctx => ok(await svc(ctx).demoNotes.sync(ctx.params.id))) as Handler,
   myReport: (async ctx => ok(await svc(ctx).demoNotes.myReport(ctx.req.query))) as Handler,
   myReportPdf: (async ctx => ok(await svc(ctx).demoNotes.myReportPdf(ctx.req.query))) as Handler,
   reports: (async ctx => ok(await svc(ctx).demoNotes.reports(ctx.req.query))) as Handler,

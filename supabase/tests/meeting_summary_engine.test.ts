@@ -232,4 +232,12 @@ for (const [t, what] of [['Riddhi: Hamaara budget hai.\nQA Business Associate: 2
 const daily = run({ ...names, transcript: 'QA Business Associate: Hello.\nRiddhi: Roz 01 50 to 200 enquiries aati hain.' });
 holds(daily.summary, ['150 to 200 enquiries per day'], 'a broken 150 with its noun'); check(flagged(daily, 'UNCLEAR', '150 to 200'), 'is to be checked', daily.flags);
 lacks(run({ ...names, transcript: 'QA Business Associate: Hello.\nRiddhi: Amvaas ko dukaan band rehti hai.' }).corrections.map(c => c.to).join(), ['Amuwa'], '"amvaas" elsewhere');
+// ---- the parts the demo reports show (1.5.0)
+const parts = run({ ...names, transcript: 'QA Business Associate: Today I will explain our AI Calling Agent.\nRiddhi: We miss many calls in the evening.\nRiddhi: I need appointment booking. My budget is 25,000.\nQA Business Associate: The price is 30,000 rupees.\nRiddhi: Please send me the quotation.\nQA Business Associate: I will send the quotation tomorrow.' });
+holds(parts.sections.requirements.join(' '), ['appointment booking', '₹25,000'], 'what the client wants is a requirement'); holds(parts.sections.discussion.join(' '), ['₹30,000'], 'the price is a point of discussion');
+holds(parts.sections.actionItems.join(' '), ['The client requested a quotation', 'The Business Associate committed to sharing the quotation'], 'the next steps are action items, each saying who');
+const plainly = (t: string) => t.replace(/\b(?:They|The client|The Business Associate)(?: also| further)? /g, '');
+const told = Object.values(parts.sections).flat();
+check(told.every(x => plainly(parts.summary).includes(plainly(x))) && plainly(parts.summary).replace(/\s+/g, '').length === told.map(plainly).join('').replace(/\s+/g, '').length, 'every sentence of the summary is in exactly one part, and nothing else is', { parts: parts.sections, summary: parts.summary });
+check(Object.values(run({ ...names, transcript: 'QA Business Associate: Hello.' }).sections).every(x => !x.length), 'nothing to say, no parts');
 console.log(`\n=== ALL MEETING SUMMARY ENGINE TESTS PASSED (${passed}) ===`);

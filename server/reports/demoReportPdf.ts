@@ -29,7 +29,7 @@ export function ownReport(r: BaDemoReport): DemoReportDoc {
     title: r.from === r.to ? 'Daily Demo Report' : 'Demo Report', period: periodOf(r), fileName: fileName(r.associate.name, r), figures: r.demos.length >= 300 && r.summary ? r.summary : figuresOf(demos),
     facts: [['Business Associate', r.associate.name], ['Date', periodOf(r)], ...(r.submittedAt ? [['Daily report submitted', crocIstText(r.submittedAt)] as [string, string]] : [])],
     note: r.demos.length >= 300 ? 'Only the first 300 demos are listed. Choose a shorter period for the others.' : undefined,
-    sections: byDays(demos, {})
+    sections: byDays(demos, {}, false, 'duration')
   };
 }
 
@@ -88,7 +88,7 @@ export async function renderDemoReportPdf(r: DemoReportDoc): Promise<Uint8Array>
     if (s.figures) { w.text(reportFigures(s.figures).map(f => `${f.label}: ${f.value}`).join('   |   '), { size: 8.5, color: GREY }); w.gap(3); }
     for (const d of s.demos) drawDemo(w, d, s.show);
   }
-  addFooters(w.pages, regular, bold, 'Notes: Google Meet (Gemini), or the Business Associate where corrected.  |  Confidential');
+  addFooters(w.pages, regular, bold, 'Notes: Amuwa meeting summary, or the Business Associate where corrected.  |  Confidential');
   return doc.save();
 }
 

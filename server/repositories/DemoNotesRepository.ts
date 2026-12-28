@@ -12,7 +12,6 @@ export class DemoNotesRepository {
   }
   get(demo: string) { return this.rpc<DemoMeetingDetail>('demo_notes_get', { p_demo: demo }); }
   save(demo: string, content: DemoNotesContent | null) { return this.rpc<DemoMeetingDetail>('demo_notes_save', { p_demo: demo, p_content: content }); }
-  requestSync(demo: string) { return this.rpc<boolean>('demo_notes_request_sync', { p_demo: demo }); }
   dailyDraft(date: string | null) { return this.rpc<BaDailyFacts | null>('demo_notes_daily_draft', { p_date: date }); }
   // the Daily Demo Report (20270611000100)
   myReport(from: string, to: string) { return this.rpc<BaDemoReport>('ba_demo_report', { p_from: from, p_to: to }); }
