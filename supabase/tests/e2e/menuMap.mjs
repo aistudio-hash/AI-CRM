@@ -45,7 +45,7 @@ export const MENU_MAP = [
   // Support Team Member and Team Lead (1.4)
   [/\/support-member\/dashboard\//, {
     'Dashboard - Existing Customers': ['Home'], 'My Clients': ['Customers'], 'Add Customer': ['Customers', 'Add customer'], 'Import Customers': ['Customers', 'Import'],
-    'Client documents': ['Customers', 'Documents'], 'Client calendar': ['Customers', 'Calendar'], 'Tickets': ['Support desk'], 'Delivery Queue': ['Support desk', 'Service delivery'],
+    'Client documents': ['Customers', 'Documents'], 'Client calendar': ['Customers', 'Calendar & campaigns'], 'Tickets': ['Support desk'], 'Delivery Queue': ['Support desk', 'Service delivery'],
     'Invoices': ['Billing and renewals'], 'Recharges': ['Billing and renewals', 'Recharges'], 'My Leads': ['Sales leads'], 'My Assigned Tasks': ['My tasks'],
     'Daily Reports': ['Daily reports'], 'Notification Center': ['Notifications'], 'Raise an Issue': ['Raise an issue']
   }],
@@ -53,12 +53,12 @@ export const MENU_MAP = [
   [/\/(technical-support|meta-verifier)(\/|$)/, {
     'Customers': ['Customers'], 'Add-ons Services': ['Customers', 'Add-ons'], 'Follow-ups': ['Customers', 'Follow-ups'],
     'Onboarding Customers': ['Customers', 'Onboarding'], 'Verification Customers': ['Customers', 'Verification'],
-    'Client documents': ['Client portal'], 'Client calendar': ['Client portal', 'Calendar'], 'Notification Center': ['Notifications'],
+    'Client documents': ['Client portal'], 'Client calendar': ['Client portal', 'Calendar & campaigns'], 'Notification Center': ['Notifications'],
     'Raise an Issue': ['Raise an issue']
   }],
   [/\/support-lead\/dashboard\//, {
     'Dashboard': ['Home'], 'Customers': ['Customers'], 'Client Hand-overs': ['Customers', 'Client handover'], 'Import Customers': ['Customers', 'Import'],
-    'Team Leads': ['Customers', "Team's sales leads"], 'Client documents': ['Customers', 'Documents'], 'Client calendar': ['Customers', 'Calendar'],
+    'Team Leads': ['Customers', "Team's sales leads"], 'Client documents': ['Customers', 'Documents'], 'Client calendar': ['Customers', 'Calendar & campaigns'],
     'Tickets': ['Support desk'], 'Delivery Queue': ['Support desk', 'Service delivery'], 'Invoices': ['Billing and renewals'], 'Recharges': ['Billing and renewals', 'Recharges'],
     'Assign Task': ['Team tasks'], 'Team Members & Access': ['Team'], 'Performance Management': ['Team', 'Team performance'], 'Daily Reports': ['Daily reports'],
     'Notification Center': ['Notifications'], 'Raise an Issue': ['Raise an issue']

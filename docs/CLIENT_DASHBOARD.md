@@ -56,6 +56,11 @@ and DM Sans body, pill status badges), adapted to a desktop dashboard with a sli
   Super Admin too): choose a client, **Log an activity** (date, what it was, service, title, details, insights) - edit or
   remove an entry later. Migration `20261031000100_client_calendar_documents.sql` (`log_client_activity`,
   `update_client_activity`, `delete_client_activity`, `client_activity_list`, `client_activity_customers`).
+* **Client campaigns** (the **Campaigns** tab of the same screen, menu "Calendar & campaigns", same people): add a campaign after it was run
+  (name, day, service, status, template, audience, sent / delivered / read / replied / failed), correct or remove it. It shows on the client's
+  **Campaigns** page. Every change is in the audit log with before and after. Importing an old Excel sheet again still overwrites a campaign with
+  the same name and date, and adds it a second time if the name or date was changed on screen. Migration
+  `20270702000100_support_client_campaigns.sql` (`client_campaign_list`, `save_client_campaign`, `delete_client_campaign`).
 * **Client documents**: what clients uploaded or typed lands in a queue (**To verify** / **Reviewed**). The reviewer opens the
   file, **Verify**s it or **Sends it back** with a note; the client gets a notification either way and can upload again.
   Verification is available **after the hand-over too** (the normal onboarding review closes then), to the same people who

@@ -46,6 +46,7 @@ const PAGED: string[] = [
   'src/components/business-associate/HomePage.tsx',
   'src/components/business-associate/TasksPage.tsx',
   'src/components/client-portal/ClientActivityManager.tsx',
+  'src/components/client-portal/ClientCampaignsPanel.tsx',
   'src/components/common/ScopeOverviewPanel.tsx',
   'src/components/crocodial/CrocodialAdminPage.tsx',
   'src/components/crocodial/CrocodialLeadActivityCard.tsx',

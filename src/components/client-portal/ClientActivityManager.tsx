@@ -7,6 +7,7 @@ import { Empty, ErrorBanner, FormField, Loading, PageHeader, inputClass } from '
 import { btn } from '../team-member/pipeline/shared';
 import { confirmAction } from '../feedback/AppFeedback';
 import { Paged } from '../common/Paged';
+import { ClientCampaignsPanel } from './ClientCampaignsPanel';
 
 const KIND_LABEL: Record<ClientActivityKind, string> = {
   CAMPAIGN: 'Campaign', CALL_CAMPAIGN: 'Call campaign', POST: 'Post', AD: 'Ad', SETUP: 'Setup / configuration', REPORT: 'Report', MEETING: 'Meeting / call with the client', OTHER: 'Other update'
@@ -23,7 +24,7 @@ const SUGGESTIONS: Partial<Record<ClientActivityKind, string[]>> = {
 
 /**
  * Support: log what was done for a client on a date (a campaign, a post, a call campaign ...) with its insights.
- * The client sees it on their Calendar.
+ * The client sees it on their Calendar. Campaigns with their numbers have their own tab (the client's Campaigns page).
  */
 export const ClientActivityManager: React.FC = () => {
   const [search, setSearch] = useState('');
@@ -40,7 +41,7 @@ export const ClientActivityManager: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Client calendar" subtitle="Log what your team did for a client on a date, with the results. The client sees it on their dashboard Calendar." />
+      <PageHeader title="Client calendar and campaigns" subtitle="Log what your team did for a client, and add their campaigns with the results. The client sees both on their dashboard." />
       {error && <ErrorBanner message={error} />}
       {!customer ? (
         <div className="bg-white rounded-2xl border border-slate-200/80 p-5 space-y-4">
@@ -75,6 +76,7 @@ const CustomerActivity: React.FC<{ customer: { id: string; name: string }; onBac
   const [data, setData] = useState<ClientActivityList | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<ClientCalendarEvent | 'new' | null>(null);
+  const [tab, setTab] = useState<'calendar' | 'campaigns'>('calendar');
   const load = useCallback(() => {
     pipelineApi.clientActivity(customer.id).then(r => { setData(r); setError(null); }, e => setError(errorMessage(e)));
   }, [customer.id]);
@@ -97,8 +99,15 @@ const CustomerActivity: React.FC<{ customer: { id: string; name: string }; onBac
           <h2 className="text-lg font-bold text-slate-900 truncate">{customer.name}</h2>
           {data && !data.hasClientLogin && <p className="text-[11px] text-amber-700">This client has no dashboard login yet. What you log is saved and shows once they sign in.</p>}
         </div>
-        <button type="button" className={btn.primary} onClick={() => setEditing('new')} disabled={!data}><CalendarPlus className="w-4 h-4" /> Log an activity</button>
+        {tab === 'calendar' && <button type="button" className={btn.primary} onClick={() => setEditing('new')} disabled={!data}><CalendarPlus className="w-4 h-4" /> Log an activity</button>}
       </div>
+      <div className="flex gap-1.5" role="tablist" aria-label="What to manage">
+        {([['calendar', 'Calendar'], ['campaigns', 'Campaigns']] as const).map(([id, label]) => (
+          <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${tab === id ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-50'}`}>{label}</button>
+        ))}
+      </div>
+      {tab === 'campaigns' ? <ClientCampaignsPanel customerId={customer.id} /> : <>
       {error && <ErrorBanner message={error} onRetry={load} />}
       {!data && !error ? <Loading label="Loading..." /> : null}
       {data && data.events.length === 0 && <Empty title="Nothing logged yet" hint="Log a campaign, a post or a call campaign and it appears on the client's Calendar with its insights." />}
@@ -136,6 +145,7 @@ const CustomerActivity: React.FC<{ customer: { id: string; name: string }; onBac
         <ActivityForm customerId={customer.id} services={data.services} event={editing === 'new' ? null : editing}
           onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />
       )}
+      </>}
     </div>
   );
 };

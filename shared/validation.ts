@@ -1599,6 +1599,28 @@ export const clientActivitySchema = z
   })
   .strict();
 
+const campaignCount = z.number().int('Use whole numbers.').min(0, 'Use numbers of 0 or more.').max(1_000_000_000, 'This number is too large.').nullable();
+/** A campaign the support team adds or corrects; the client sees it on Campaigns. */
+export const clientCampaignSchema = z
+  .object({
+    serviceCode: z.string({ required_error: 'Choose a service.' }).regex(/^[A-Z][A-Z0-9_]{1,59}$/, 'Choose a service.'),
+    name: trimmed(200).min(1, 'Enter the campaign name.'),
+    template: trimmed(200).nullable(),
+    sentOn: isoDate,
+    audienceType: trimmed(60).nullable(),
+    audienceSize: campaignCount,
+    sent: campaignCount,
+    delivered: campaignCount,
+    read: campaignCount,
+    replied: campaignCount,
+    failed: campaignCount,
+    status: trimmed(40).nullable()
+  })
+  .strict()
+  .refine(v => v.sent === null || [v.delivered, v.read, v.replied, v.failed].every(n => n === null || n <= v.sent!), {
+    message: 'Delivered, read, replied and failed cannot be more than sent.', path: ['sent']
+  });
+
 export const clientDocumentReviewSchema = z
   .object({
     decision: z.enum(['VERIFIED', 'REJECTED']),
