@@ -30,7 +30,7 @@ const lostL = OLD_LEAD.filter(id => id !== 'dashboard' && resolvePage(lead, id, 
 check(lostL.length === 0, 'Team Lead: every page of the old menu is still reachable', lostL);
 
 const ws = (m: typeof member, id: string) => m.groups.flatMap(g => g.workspaces).find(w => w.id === id);
-check(JSON.stringify(ws(member, 'customers')?.tabs.map(t => t.label)) === JSON.stringify(['My clients', 'Add customer', 'Import', 'Documents', 'Calendar & campaigns']), 'member Customers tabs');
+check(JSON.stringify(ws(member, 'customers')?.tabs.map(t => t.label)) === JSON.stringify(['Clients in onboarding', 'Add customer', 'Import', 'Documents', 'Calendar & campaigns']), 'member Customers tabs');
 check(JSON.stringify(ws(member, 'support-desk')?.tabs.map(t => t.label)) === JSON.stringify(['Tickets', 'Service delivery']), 'Support desk: Tickets, Service delivery');
 check(JSON.stringify(ws(member, 'billing')?.tabs.map(t => t.label)) === JSON.stringify(['Invoices', 'Recharges']), 'Billing and renewals: Invoices, Recharges');
 check(ws(member, 'pipeline')?.label === 'Sales leads' && ws(member, 'pipeline')?.tabs.map(t => t.label).join() === 'My leads,Potential customers,Onboarding,Payment status', 'Sales leads: the member\'s own pipeline');

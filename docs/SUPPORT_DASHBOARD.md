@@ -36,7 +36,7 @@ every page; every old one-segment address still opens its page).
 | | Support Team Member | Support Team Lead |
 | --- | --- | --- |
 | Phone tabs | Home · Customers · Tickets · Crocodial · Tasks | Home · Customers · Support · Crocodial · Team |
-| Customers | My clients, Add customer, Import, Documents, Calendar | Customers, Client handover, Import, Documents, Calendar, Team's sales leads (was "Team Leads") |
+| Customers | Clients in onboarding (was "My clients"), Add customer, Import, Documents, Calendar & campaigns | Customers, Client handover, Import, Documents, Calendar & campaigns, Team's sales leads (was "Team Leads") |
 | Support desk | Tickets, Service delivery (was Delivery Queue) | the same |
 | Billing and renewals | Invoices, Recharges | the same |
 | Sales leads | My leads, Potential customers, Onboarding, Payment status (own records only, as before) | — |

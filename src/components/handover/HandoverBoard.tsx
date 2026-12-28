@@ -49,7 +49,7 @@ const TABS: Record<BoardRole, { key: HandoverStage; label: string }[]> = {
     { key: 'TEAM_LEAD', label: 'To assign' },
     { key: 'TEAM_MEMBER', label: 'Assigned' }
   ],
-  TEAM_MEMBER: [{ key: 'TEAM_MEMBER', label: 'My clients' }]
+  TEAM_MEMBER: [{ key: 'TEAM_MEMBER', label: 'Clients in onboarding' }]
 };
 
 const COPY: Record<BoardRole, { title: string; subtitle: string; empty: string }> = {
@@ -64,9 +64,9 @@ const COPY: Record<BoardRole, { title: string; subtitle: string; empty: string }
     empty: 'Nothing has been passed to you yet.'
   },
   TEAM_MEMBER: {
-    title: 'My clients',
-    subtitle: 'Verified customers your Team Lead assigned to you.',
-    empty: 'No client has been assigned to you yet.'
+    title: 'Clients in onboarding',
+    subtitle: 'New clients your Team Lead assigned to you, until their onboarding is finished.',
+    empty: 'No client is in onboarding with you right now.'
   }
 };
 
@@ -79,7 +79,7 @@ const STAGE_PILL: Record<HandoverStage, { label: string; tone: 'indigo' | 'orang
 
 const PAGE_SIZE = 9;
 
-export const HandoverBoard: React.FC<{ role: BoardRole }> = ({ role }) => {
+export const HandoverBoard: React.FC<{ role: BoardRole; /** A Team Member's existing customers are on Home, not here. */ onHome?: () => void }> = ({ role, onHome }) => {
   const tabs = TABS[role];
   const copy = COPY[role];
   const { byCode } = useServiceCatalog();
@@ -190,7 +190,9 @@ export const HandoverBoard: React.FC<{ role: BoardRole }> = ({ role }) => {
       {loading && !data ? (
         <Spinner label="Loading clients…" />
       ) : data && data.items.length === 0 ? (
-        <Card className="py-12 text-center text-sm text-slate-500">{debounced ? 'No clients match.' : copy.empty}</Card>
+        <Card className="py-12 text-center text-sm text-slate-500">{debounced ? 'No clients match.' : copy.empty}
+          {onHome && <p className="mt-2">Your existing customers are on <button type="button" onClick={onHome} className="font-semibold text-blue-700 hover:underline">Home</button>.</p>}
+        </Card>
       ) : (
         <ul className={`grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 ${loading ? 'opacity-60' : ''}`} aria-busy={loading}>
           {data?.items.map(c => {
