@@ -101,8 +101,8 @@ const Details: React.FC<OfferSheetProps & { live: boolean; fresh: boolean; close
           </div>
         </div>
         {!p.answered && <div className="grid grid-cols-1 gap-2">
-          <Magnet type="button" disabled={!p.canAnswer} onClick={p.onAccept} className={`${primaryBtn} pp-cta`} style={fill(t)}><CheckCircle2 className="h-[18px] w-[18px]" aria-hidden="true" /> {p.offer ? 'Accept Offer' : 'Accept & Proceed to Payment'}</Magnet>
-          <button type="button" disabled={!p.canAnswer} onClick={p.onNegotiate} className={ghostBtn} style={{ borderColor: t.primary, color: t.primary }}><Handshake className="h-[18px] w-[18px]" aria-hidden="true" /> {p.offer ? 'Negotiate Offer' : `Negotiate with ${p.ba}`}</button>
+          <Magnet type="button" disabled={!p.canAnswer} onClick={p.onAccept} className={`${primaryBtn} pp-cta`} style={fill(t)}><CheckCircle2 className="h-[18px] w-[18px]" aria-hidden="true" /> Accept Offer</Magnet>
+          <button type="button" disabled={!p.canAnswer} onClick={p.onNegotiate} className={ghostBtn} style={{ borderColor: t.primary, color: t.primary }}><Handshake className="h-[18px] w-[18px]" aria-hidden="true" /> Negotiate Offer</button>
         </div>}
         {live && breakdown}
         {!p.answered && <p className="text-center text-xs" style={{ color: t.muted }}>Accepting is not a payment. Your invoice follows.</p>}

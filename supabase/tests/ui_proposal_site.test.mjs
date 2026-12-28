@@ -1,11 +1,7 @@
-// Browser test of the client's proposal website (src/components/quotations/PublicProposalPage.tsx) against a fake public API: the four parts in
-// order, a #section link scrolling after load, research shown only when there is some, each identified problem with a NEW service (never one
-// already quoted), Add to Cart moving it into the quotation and out of the recommendations with the total updating, the final offer screen,
-// a negotiation carrying the chosen services and the expected price, the mobile cart bar, and nothing scrolling sideways at 390 px. The
-// database decides which services are new and prices the chosen ones again (supabase/tests/quotation_proposals_test.sql).
-// The motion: the opening (once per tab, lifted by a tap, absent with reduced motion), the industry scene drawn behind the hero, the
-// confirmation and the cart count when a service is added, the offer that opens wrapped and shows its figures and a live countdown only
-// after "Reveal Your Offer", and the page working in full with reduced motion.
+// Browser test of the client's quotation page (src/components/quotations/PublicProposalPage.tsx) against a fake public API: the header, the problems,
+// the solutions in three tabs over one cart (Industry, Product, Expert Recommended), only the brands of the client's industry, the questions that
+// follow the cart, the quotation, the offer, a negotiation, acceptance, online payment, and nothing scrolling sideways at any width. The database decides
+// which products exist and prices the chosen ones again (supabase/tests/quotation_proposals_test.sql).
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -47,10 +43,19 @@ const snapshot = (over = {}) => ({
     { key: 2, challenge: 'Customers cannot message you on WhatsApp', benefit: 'Customers can message in one tap', service: 'WhatsApp API Panel', included: true, plan: 'Monthly', description: null, price: null, gstRate: null },
     { key: 3, challenge: '', benefit: 'Simplify campaign template setup', service: 'Template Approval', included: false, plan: 'Monthly', description: null, price: 1000, gstRate: 18 }
   ],
+  catalogue: [
+    { key: 5001, service: 'WhatsApp Chatbot', category: 'AUTOMATION', billing: 'MONTHLY', plan: 'Monthly', price: null, gstRate: 18, status: 'REQUEST_PRICE', included: false, offerKey: 1, offerEligible: false },
+    { key: 5002, service: 'WhatsApp API Panel', category: 'CHANNEL', billing: 'MONTHLY', plan: 'Monthly', price: 2000, gstRate: 18, status: 'PRICED', included: true, offerKey: null, offerEligible: false },
+    { key: 5003, service: 'AIQR', category: 'AUTOMATION', billing: 'MONTHLY', plan: 'Monthly', price: 500, gstRate: 18, status: 'PRICED', included: false, offerKey: null, offerEligible: false },
+    { key: 5004, service: 'AIQR', category: 'AUTOMATION', billing: 'ANNUAL', plan: 'Annual (Yearly)', price: 5000, gstRate: 18, status: 'PRICED', included: false, offerKey: null, offerEligible: false },
+    { key: 5005, service: 'Appointo', category: 'SERVICE', billing: null, plan: null, price: null, gstRate: 18, status: 'REQUEST_PRICE', included: false, offerKey: null, offerEligible: false },
+    { key: 5006, service: 'Brand New Service', category: 'SERVICE', billing: null, plan: null, price: 300, gstRate: 18, status: 'PRICED', included: false, offerKey: null, offerEligible: false }
+  ],
   validUntil: '2027-01-03', expiresAt: '2027-01-03T18:30:00Z', paymentTerms: null, timeline: null, associate: { name: 'Asha Patil', phone: '9820011111', email: null },
   expired: false, response: 'NONE', respondedAt: null, ...over
 });
 const browser = await chromium.launch();
+const tab = (p, name) => p.getByRole('tab', { name }).click();
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   const errors = []; page.on('pageerror', e => errors.push(String(e)));
@@ -64,24 +69,39 @@ try {
   await page.goto(`${base}/?t=${'T'.repeat(40)}`);
   await page.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();
   const heads = await page.locator('h1, section h2').allInnerTexts();
-  const want = ['Ruby Jewellers', "You're in the right place", 'Your Business at a Glance', 'Final Quotation', 'Your smarter business starts here'];
-  check(want.map(w => heads.findIndex(h => h.includes(w))).every((x, i, a) => x >= 0 && (i === 0 || x > a[i - 1])), 'the parts come in the approved order: introduction, business analysis, your package, final offer', heads);
-  const inAnalysis = await page.locator('#research').evaluate(r => !!r.querySelector('#solutions'));
-  const inPackage = await page.locator('#pricing').evaluate(r => !!r.querySelector('#brands'));
-  check(inAnalysis && inPackage, 'challenges and solutions sit in the business analysis; the brands in the package');
+  const want = ['Ruby Jewellers', 'Sound familiar?', 'Smarter solutions for jewellery', 'Trusted by brands in jewellery', 'Quick answers', 'Your Quotation', 'Ready when you are'];
+  check(heads.length === want.length && want.every((w, i) => heads[i].includes(w)), 'the parts come in the approved order: client, problems, solutions, brands, questions, quotation, accept or negotiate', heads);
+  check(await page.getByTestId('client-mark').innerText() === 'RJ' && await page.locator('header').getByText('QT-2026-00099').isVisible(), 'the header: initials where there is no logo (never a guessed one) and the quotation number');
   const brands = await page.locator('#brands [data-brand]').evaluateAll(els => Promise.all(els.map(async e => { const i = e.querySelector('img'); await i.decode().catch(() => {}); const r = i.getBoundingClientRect(); return { name: e.innerText.trim(), drawn: i.naturalWidth > 0, ratio: Math.abs(r.width / r.height / (i.naturalWidth / i.naturalHeight) - 1) < 0.02 }; })));
-  check(brands.map(b => b.name).join('|') === "Tanishq|Reliance Trends|Malabar Gold & Diamonds|PNG Jewellers|Bharati Vidyapeeth|Lodha|J.K. Shah Classes|Kolte-Patil Developers|Raymond" && brands.every(b => b.drawn && b.ratio), 'the nine client brands show with their names and logos, undistorted', brands);
-  check(await page.getByText('Trusted by Leading Brands').count() === 1 && await page.getByText(/Part of the Amuwa group/i).count() === 0 && await page.locator('#brands img:not([src^="/logos/clients/"])').count() === 0, 'one brands section, with none of the Amuwa group\'s own logos');
-  check(await page.getByText('Rated 4.6 on Google from 120 reviews').isVisible() && await page.getByText('Gold Palace').first().isVisible(), 'the research shows strengths and competitors');
+  check(brands.map(b => b.name).join('|') === 'Tanishq|Malabar Gold & Diamonds|PNG Jewellers' && brands.every(b => b.drawn && b.ratio), 'a jeweller sees the jewellery brands only, undistorted', brands);
+  const hooks = (await page.getByTestId('hook').allInnerTexts()).map(x => x.replace(/\s+/g, ' ').trim());
+  check(hooks.length >= 3 && hooks.length <= 4 && new Set(hooks).size === hooks.length && hooks.every(h => h.split(' ').length <= 13) && await page.locator('#problems [title="Missed customer enquiries"]').count() === 1, 'three or four short problems, the researched ones first', hooks);
   const recs = page.getByTestId('recommendations');
-  check(await recs.locator('[title="Missed customer enquiries"]').isVisible() && await recs.getByText('WhatsApp Chatbot').isVisible()
-        && await recs.getByText('Customers cannot message you on WhatsApp').count() === 0 && await recs.getByText('WhatsApp API Panel').count() === 0,
-    'Problem -> Solution: an identified problem with a NEW service; the quoted WhatsApp API Panel is never recommended (even an old "included" offer)');
-  check(await recs.getByText('Template Approval').isVisible() && await recs.getByTestId('hook').nth(1).getAttribute('title') === null, 'a catalogue service without a research problem is recommended, with no problem claimed for it');
-  const hooks = (await recs.getByTestId('hook').allInnerTexts()).map(x => x.replace(/\s+/g, ' ').trim());
-  check(new Set(hooks).size === hooks.length && hooks.every(h => h.split(' ').length >= 5 && h.split(' ').length <= 12), 'each recommendation opens with its own line of 5 to 12 words', hooks);
-  const points = await page.locator('#research .pp-pt:is(li) > span').allInnerTexts();
-  check(points.length > 0 && points.every(x => x.split(/\s+/).length <= 13) && await page.locator('#research').getByText("What's Working").isVisible() && await page.locator('#research').getByText('Room to Grow').isVisible(), 'the business at a glance is short points only', points);
+  check(await page.getByRole('tabpanel').count() === 1 && await page.getByTestId('solutions-industry').isVisible() && await recs.count() === 0, 'only the open tab is on the page');
+  check(await page.getByTestId('solutions-industry').getByText('Happy customers, more reviews').isVisible() && await page.getByTestId('solutions-industry').getByText('Bishi').count() === 0, 'Industry: what the trade needs, and only products the catalogue sells');
+  await page.getByRole('tab', { name: 'Industry' }).press('ArrowRight');
+  check(await page.getByTestId('solutions-product').isVisible() && await page.getByRole('button', { name: /^More services: 1 service$/ }).isVisible(), 'the arrow keys change the tab; a product nobody grouped is still there');
+  await page.getByRole('button', { name: /^WhatsApp API:/ }).click();
+  const fam = page.getByTestId('family');
+  check(await fam.getByText('In your quotation').isVisible() && await fam.getByRole('button', { name: 'Add to Cart: WhatsApp API Panel' }).count() === 0, 'a family opens to its services; a quoted one cannot be added again');
+  await page.getByRole('button', { name: 'Back to all products' }).click();
+  await page.getByRole('button', { name: /^AIQR:/ }).click();
+  await page.getByRole('button', { name: 'Annual' }).click();
+  await page.getByRole('button', { name: 'Add to Cart: AIQR' }).click();
+  await page.getByRole('button', { name: 'Monthly' }).click();
+  await page.waitForFunction(() => document.querySelector('[data-testid="quote-total"]').textContent.includes('2,950'));
+  check(await page.getByTestId('quote-cart').getByText('AIQR').count() === 1, 'another plan replaces the first: one line, ₹2,360 + ₹500 + GST');
+  await tab(page, 'Industry');
+  check(await page.getByRole('button', { name: 'Take out of cart: AIQR' }).isVisible() && await page.getByTestId('faqs').getByText('What does AIQR do at my counter?').isVisible(), 'the other tabs know it is in the cart, and the questions follow the cart');
+  await page.getByRole('button', { name: 'Take out of cart: AIQR' }).click();
+  await page.waitForFunction(() => document.querySelector('[data-testid="quote-total"]').textContent.includes('2,360'));
+  const faq = page.getByTestId('faqs').getByRole('button').first();
+  await faq.click();
+  check(await faq.getAttribute('aria-expanded') === 'true' && await page.getByTestId('faqs').getByRole('button').count() <= 5, 'at most five questions, opened one at a time');
+  await tab(page, 'Expert Recommended');
+  check(await recs.locator('[title="Missed customer enquiries"]').isVisible() && await recs.getByText('WhatsApp Chatbot').isVisible() && await recs.getByText('WhatsApp API Panel').count() === 0,
+    'Expert Recommended: the reviewed recommendations, never one already quoted (even an old "included" offer)');
+  check(await recs.getByText('Template Approval').first().isVisible() && await recs.locator('li').nth(1).locator('[title]').count() === 0, 'a catalogue service without a research problem claims none');
   const total = () => page.getByTestId('quote-total').innerText();
   // the total rolls to its new value; its text is the real amount at once
   const totalBecomes = async x => { for (let i = 0; i < 40 && !(await total()).includes(x); i++) await page.waitForTimeout(50); return (await total()).includes(x); };
@@ -89,26 +109,23 @@ try {
   await page.getByRole('button', { name: 'Add to Cart: WhatsApp Chatbot' }).click();
   // the confirmation leaves after 2.6 s: read it as soon as it is there
   const confirmed = await page.getByTestId('cart-toast').innerText();
-  check(await totalBecomes('3,540') && await recs.getByText('WhatsApp Chatbot').count() === 0 && await page.getByTestId('quote-cart').getByText('WhatsApp Chatbot').isVisible(),
-    '+ Add to Cart: the chatbot (₹1,000 + GST) moves into the quotation, leaves the recommendations, and the total becomes ₹3,540');
+  check(await totalBecomes('3,540') && await recs.getByRole('button', { name: 'Take out of cart: WhatsApp Chatbot' }).isVisible() && await page.getByTestId('quote-cart').getByText('WhatsApp Chatbot').isVisible(),
+    '+ Add to Cart: the chatbot (₹1,000 + GST) moves into the quotation, its card says Added, and the total becomes ₹3,540');
   check(confirmed.includes('WhatsApp Chatbot added to your quotation') && (await page.getByTestId('cart-dock').innerText()).includes('1 added'),
     'adding a service is confirmed in words and the cart dock counts it (the dock is there on a wide screen too)');
   check(await page.locator('header [data-testid="pp-backdrop"][data-trade="jewellery"]').count() === 1 && await page.locator('header canvas').count() === 0, 'a jeweller sees pearls and diamonds behind the name, not the drawn scene');
   await page.getByRole('button', { name: 'Remove WhatsApp Chatbot' }).click();
-  check(await totalBecomes('2,360') && await recs.getByText('WhatsApp Chatbot').isVisible() && await page.getByTestId('quote-cart').getByText('WhatsApp Chatbot').count() === 0, 'removing it from the quotation puts it back among the recommendations');
+  check(await totalBecomes('2,360') && await recs.getByRole('button', { name: 'Add to Cart: WhatsApp Chatbot' }).isVisible() && await page.getByTestId('quote-cart').getByText('WhatsApp Chatbot').count() === 0, 'removing it from the quotation lets it be added again');
   await page.getByRole('button', { name: 'Add to Cart: WhatsApp Chatbot' }).click();
   check(await totalBecomes('3,540'), 'adding it again updates the total once more');
   check(await page.getByRole('button', { name: /View Your Offer/ }).count() >= 1 && await page.getByRole('button', { name: /final offer/i }).count() === 0, '"View Your Offer" replaces "View final offer"');
   check(await page.getByRole('link', { name: 'WhatsApp' }).isVisible() && await page.getByRole('link', { name: 'Call' }).isVisible(), 'the associate can be reached on WhatsApp and by phone when a number exists');
-  const cardWords = (await recs.locator('li').first().innerText()).replace(await recs.getByTestId('hook').first().innerText(), '').replace(/\s+/g, ' ').trim();
-  check(cardWords === 'Template Approval ₹1,000 + GST, monthly Add to Cart', 'a recommendation shows its line, the service, the price and Add to Cart, nothing else', cardWords);
   check(await page.getByTestId('quote-cart').getByText('Template Approval').count() === 0, 'a recommendation not added is not in the quotation');
   const line = (await page.getByTestId('quote-cart').locator('li').first().innerText()).replace(/\s+/g, ' ').trim();
   check(line === 'WhatsApp API Panel Monthly · Qty 1 ₹2,000.00' && await page.getByRole('button', { name: 'Remove WhatsApp API Panel' }).count() === 0, 'a quotation line: service, billing period, quantity and price; the Business Associate\'s own line cannot be removed', line);
-  check(await page.locator('#pricing > div > div:first-child').innerText() === 'Final Quotation' && await page.locator('#answer').getByText('₹').count() === 0, 'the quotation has only its heading, and its amount is not repeated below it');
+  check(await page.locator('#pricing > div > div:first-child').innerText() === 'Your Quotation' && await page.locator('#answer').getByText('₹').count() === 0, 'the quotation has only its heading, and its amount is not repeated below it');
   await page.getByRole('button', { name: 'Add to Cart: Template Approval' }).click();
   check(await totalBecomes('4,720') && (await page.getByTestId('quote-pretax').innerText()).includes('4,000'), '+ adds the service: the total and the amount before GST update');
-  check(await page.getByText(/Every recommended service is in your quotation now/).isVisible(), 'with everything added, the recommendations say so');
   await page.getByRole('button', { name: 'Remove Template Approval' }).click();
   check(await totalBecomes('3,540'), 'removing it brings the total back');
   check(await page.locator('input').evaluateAll(els => els.filter(e => e.type !== 'hidden' && !e.className.includes('hidden')).length) === 0, 'the client cannot type a price into the quotation');
@@ -116,10 +133,10 @@ try {
   const dlg = page.getByRole('dialog', { name: 'Your offer' });
   check(await dlg.getByText('WhatsApp Chatbot').isVisible() && (await dlg.innerText()).includes('3,540') && (await dlg.innerText()).includes('3 January 2027'), 'the final offer lists the chosen services, the total and the validity');
   const bd = await dlg.getByTestId('offer-breakdown').innerText();
-  check(/Original quotation value\s*₹2,000/.test(bd) && /Additional services \(1\)\s*\+ ₹1,000/.test(bd) && !/discount/i.test(bd) && await dlg.getByRole('button', { name: 'Accept & Proceed to Payment' }).isVisible(),
-    'the offer screen: original value, additional charges, no discount unless approved, and Accept & Proceed to Payment', bd);
+  check(/Original quotation value\s*₹2,000/.test(bd) && /Additional services \(1\)\s*\+ ₹1,000/.test(bd) && !/discount/i.test(bd) && await dlg.getByRole('button', { name: 'Accept Offer' }).isVisible(),
+    'the offer screen: original value, additional charges, no discount unless approved, and Accept Offer', bd);
   check(!/%\s*off|countdown|hurry|limited time/i.test(await dlg.innerText()), 'no invented discount, deadline or countdown');
-  await dlg.getByRole('button', { name: 'Negotiate' }).click();
+  await dlg.getByRole('button', { name: 'Negotiate Offer' }).click();
   await page.getByLabel(/price you expect/).fill('4000');
   await page.getByRole('button', { name: 'Submit negotiation request' }).click();
   check(await page.getByText(/Your price is already ₹3,540/).isVisible() && answers.length === 0, 'an expected price that is not lower is questioned before anything is sent');
@@ -144,6 +161,7 @@ try {
   });
   await op.goto(`${base}/?t=${'F'.repeat(40)}`);
   await op.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();
+  await tab(op, 'Expert Recommended');
   await op.getByRole('button', { name: 'Add to Cart: WhatsApp Chatbot' }).click();
   await op.getByRole('button', { name: /View Your Offer/ }).first().click();
   const wrapped = op.getByRole('dialog', { name: 'Your personalised offer awaits' });
@@ -201,7 +219,7 @@ try {
     return send(200, { success: true, data: { response: b.kind, version: b.version, respondedAt: '2026-12-23T06:00:00Z', negotiation: { status: 'NEW_REQUEST', closed: false, expectedAmount: 2000, agreedAmount: null, messages: [msg(1, 'CLIENT', 'REQUEST', 2000, null)] } } });
   });
   await nego.goto(`${base}/?t=${'N'.repeat(40)}`);
-  await nego.getByRole('button', { name: 'Negotiate quotation' }).click();
+  await nego.getByRole('button', { name: 'Negotiate Offer' }).click();
   await nego.getByLabel(/price you expect/).fill('2000');
   await nego.getByRole('button', { name: 'Submit negotiation request' }).click();
   await nego.getByRole('alert').waitFor();
@@ -223,7 +241,7 @@ try {
   if (process.env.SHOT_DIR) await nego.locator('#answer').screenshot({ path: path.join(process.env.SHOT_DIR, 'client-conversation.png') });
   await nego.getByRole('button', { name: 'View Your Offer', exact: true }).last().click();
   check(/Negotiated discount incl\. GST\s*− ₹236/.test(await nego.getByRole('dialog', { name: 'Your negotiated price' }).innerText()), 'the pop-up shows the negotiated price, not a percentage offer');
-  await nego.getByRole('button', { name: 'Accept & Proceed to Payment' }).last().click();
+  await nego.getByRole('button', { name: 'Accept Offer' }).last().click();
   await nego.getByRole('button', { name: 'Confirm acceptance' }).click();
   await nego.getByText(/You accepted this proposal/).waitFor();
   check(nposts.at(-1)[1].version === 2 && nposts.at(-1)[1].kind === 'ACCEPTED' && !('total' in nposts.at(-1)[1]), 'accepting answers the version of the counteroffer and sends no amount', nposts.at(-1));
@@ -250,13 +268,14 @@ try {
   await still.route('**/api/v1/public/proposals/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: withOffer() }) }));
   await still.goto(`${base}/?t=${'M'.repeat(40)}`);
   await still.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();
-  check(await still.getByText('Rated 4.6 on Google from 120 reviews').evaluate(e => getComputedStyle(e.closest('.pp-rv')).opacity === '1')
+  check(await still.getByTestId('hook').first().evaluate(e => getComputedStyle(e.closest('.pp-rv')).opacity === '1')
         && await still.evaluate(() => document.getAnimations().filter(a => a.playState === 'running').length) === 0,
     'reduced motion: nothing waits to be animated in and nothing keeps moving');
+  await tab(still, 'Expert Recommended');
   await still.getByRole('button', { name: 'Add to Cart: WhatsApp Chatbot' }).click();
   await still.getByRole('button', { name: 'View Your Offer', exact: true }).last().click();
   await still.getByRole('button', { name: 'Reveal Your Offer' }).click();
-  check((await still.getByTestId('offer-payable').innerText()).includes('3,186') && await still.getByRole('button', { name: 'Accept Offer' }).isVisible(), 'reduced motion: the offer opens straight to its figures');
+  check((await still.getByTestId('offer-payable').innerText()).includes('3,186') && await still.getByRole('dialog').getByRole('button', { name: 'Accept Offer' }).isVisible(), 'reduced motion: the offer opens straight to its figures');
   await calm.close();
   // the Business Associate's preview inside the CRM (a scrolling box): the scene, but nothing fixed to the screen
   const pre = await browser.newPage({ viewport: { width: 1280, height: 900 } });
@@ -275,31 +294,24 @@ try {
   await phone.waitForTimeout(300);
   check(Math.abs(await phone.evaluate(() => document.getElementById('solutions').getBoundingClientRect().top)) < 40, 'a #solutions link scrolls to the section once the content has loaded');
   check(!(await phone.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)), 'nothing scrolls sideways at 390 px');
-  check(await phone.locator('#brands [data-brand]').evaluateAll(els => els.length === 9 && els.every(e => e.scrollWidth <= e.clientWidth && e.lastElementChild.scrollWidth <= e.lastElementChild.clientWidth)), 'every brand name fits inside its card on a phone');
+  check(await phone.locator('#brands [data-brand]').evaluateAll(els => els.length === 3 && els.every(e => e.scrollWidth <= e.clientWidth && e.lastElementChild.scrollWidth <= e.lastElementChild.clientWidth)), 'every brand name fits inside its card on a phone');
   check(await phone.getByRole('button', { name: 'View Your Offer', exact: true }).last().isVisible(), 'a compact cart bar stays at the bottom on a phone');
-  const compact = await phone.evaluate(() => ({ add: document.querySelector('[aria-label="Add to Cart: WhatsApp Chatbot"]')?.innerText.trim(), cards: [...document.querySelectorAll('#research .pp-card .pp-card')].filter(e => getComputedStyle(e).borderTopWidth !== '0px').length,
-    tagline: !!document.querySelector('#amuwa p')?.offsetParent, name: parseFloat(getComputedStyle(document.querySelector('h1')).fontSize) }));
-  check(compact.add === 'Add' && compact.cards >= 2 && !compact.tagline && compact.name >= 22 && compact.name <= 26, 'on a phone: a short "+ Add", each research group in its own card, no tagline, a 22-26 px name', compact);
   await phone.route('**/api/v1/public/proposals/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: snapshot({ insights: {}, offers: [] }) }) }));
   await phone.goto(`${base}/?t=${'E'.repeat(40)}`);
   await phone.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();
-  check(await phone.getByText(/being prepared/).isVisible() && await phone.getByRole('button', { name: /^Add to Cart/ }).count() === 0, 'no research: a short message, nothing invented and nothing to add');
-  check(await phone.getByTestId('recommendations').count() === 0, 'without offers nothing is recommended, and the quotation\'s own services are never shown as recommendations');
-  // research the Business Associate approved no written insights for: the challenges the saved research found still show (never "being prepared")
-  await phone.route('**/api/v1/public/proposals/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: snapshot({ insights: {} }) }) }));
-  await phone.goto(`${base}/?t=${'R'.repeat(40)}`);
-  await phone.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();
-  check(await phone.getByText(/being prepared/).count() === 0 && await phone.locator('#research').getByText('Missed customer enquiries').first().isVisible(), 'saved research without written insights: its challenges appear in the business analysis');
-  await phone.route('**/api/v1/public/proposals/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: snapshot({ insights: { overview: 'A family jeweller in Pune.' }, offers: [] }) }) }));
+  check(await phone.getByTestId('hook').count() === 3 && (await phone.getByTestId('hook').allInnerTexts()).every(x => /[?!]/.test(x)), 'no research: the trade\'s common questions, nothing claimed about the business');
+  await tab(phone, 'Expert Recommended');
+  check(await phone.getByTestId('recommendations').count() === 0 && await phone.getByText(/is still reviewing your business/).isVisible(), 'without recommendations the expert tab says so');
+  await phone.route('**/api/v1/public/proposals/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: snapshot({ catalogue: undefined }) }) }));
   await phone.goto(`${base}/?t=${'O'.repeat(40)}`);
   await phone.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();
-  check(await phone.getByText(/being prepared/).count() === 0 && await phone.getByText(/A family jeweller in Pune/).first().isVisible(), 'a research overview alone is shown, not "being prepared"');
-  // 20270602000100: the four states, never "Your quotation already covers what we found"
-  check(await phone.getByText(/We found no additional services you need/).isVisible() && await phone.getByText(/already covers/).count() === 0, 'research with nothing new to add says so plainly');
-  await phone.route('**/api/v1/public/proposals/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: snapshot({ insights: {}, offers: [] }) }) }));
-  await phone.goto(`${base}/?t=${'N'.repeat(40)}`);
-  await phone.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();
-  check(await phone.getByText(/research is not completed yet/).isVisible(), 'no research: the recommendations say the research is not completed');
+  await tab(phone, 'Product');
+  await phone.getByRole('button', { name: /^WhatsApp API:/ }).click();
+  check(await phone.getByRole('button', { name: 'Add to Cart: WhatsApp Chatbot' }).isVisible() && await phone.getByText('In your quotation').isVisible(), 'before the database has the catalogue, the products are the recommended and the quoted ones');
+  await phone.route('**/api/v1/public/proposals/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: snapshot({ business: { name: 'Steel Works', contactName: null, category: 'Manufacturing', city: null }, theme: { ...snapshot().theme, preset: 'manufacturing' } }) }) }));
+  await phone.goto(`${base}/?t=${'B'.repeat(40)}`);
+  await phone.getByRole('heading', { name: 'Steel Works', level: 1 }).waitFor();
+  check(await phone.locator('#brands').count() === 0, 'an industry without approved brands has no brands section');
   const posted = [];
   const unpricedOffers = [
     { key: 1, challenge: 'Customers who search for you find no page of your own', benefit: 'A place to see services and send an inquiry', service: 'AI Website', included: false, plan: null, description: null, price: null, gstRate: 18, status: 'REQUEST_PRICE' },
@@ -312,11 +324,12 @@ try {
   });
   await phone.goto(`${base}/?t=${'U'.repeat(40)}`);
   await phone.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();
+  await tab(phone, 'Expert Recommended');
   const urecs = phone.getByTestId('recommendations');
   check(await urecs.locator('[title="Customers who search for you find no page of your own"]').isVisible() && await urecs.getByText('₹').count() === 0
     && await urecs.getByRole('button', { name: 'Request price for AI Website' }).isVisible() && await urecs.getByRole('button', { name: /^Add to Cart/ }).count() === 0,
     'a research problem whose service has no price is shown with Request Price, never hidden and never addable');
-  check(await urecs.getByText('A problem Amuwa has no product for').isVisible() && await urecs.getByText(/will advise you/).isVisible(), 'a problem with no Amuwa product is still shown');
+  check(await urecs.getByText('A problem Amuwa has no product for').first().isVisible() && await urecs.getByText(/will advise you/).isVisible(), 'a problem with no Amuwa product is still shown');
   await urecs.getByRole('button', { name: 'Request price for AI Website' }).click();
   check((await phone.locator('textarea').inputValue()).includes('Please share the price for AI Website.'), 'Request Price opens the message to the Business Associate with the service named');
   await phone.getByRole('button', { name: 'Submit negotiation request' }).click();
@@ -326,6 +339,7 @@ try {
   await phone.route('**/api/v1/public/proposals/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: snapshot({ offers: [{ ...unpricedOffers[0], price: 15000, status: 'PRICED' }] }) }) }));
   await phone.goto(`${base}/?t=${'P'.repeat(40)}`);
   await phone.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();
+  await tab(phone, 'Expert Recommended');
   await phone.getByRole('button', { name: 'Add to Cart: AI Website' }).click();
   await phone.waitForFunction(() => document.querySelector('[data-testid="quote-total"]')?.textContent?.includes('20,060'), null, { timeout: 4000 }).catch(() => {});
   check(await phone.getByTestId('quote-cart').getByText('AI Website').isVisible() && (await phone.getByTestId('quote-total').innerText()).includes('20,060'),
@@ -361,21 +375,21 @@ try {
         const range = document.createRange(); range.selectNodeContents(x); const a = range.getBoundingClientRect(), c = box(b);
         return a.width > 0 && a.left < c.right - 1 && c.left < a.right - 1 && a.top < c.bottom - 1 && c.top < a.bottom - 1; })).map(b => b.textContent);
       const small = [...document.querySelectorAll('main button, main a, [data-testid="cart-dock"] button')].filter(b => b.offsetParent && box(b).height < 43.5).map(b => b.textContent);
-      return { above: box(document.getElementById('pricing')).top + scrollY, words: [...document.querySelectorAll('header, #amuwa, #research')].map(e => e.innerText).join(' ').split(/\s+/).length,
-        h1: px(document.querySelector('h1')), h2: [...document.querySelectorAll('h2')].map(px), amuwa: px(document.querySelector('#amuwa h2 > :last-child')), hero: box(document.querySelector('header')).height,
+      return { above: box(document.getElementById('pricing')).top + scrollY, words: [...document.querySelectorAll('header, #problems, #solutions')].map(e => e.innerText).join(' ').split(/\s+/).length,
+        h1: px(document.querySelector('h1')), h2: [...document.querySelectorAll('h2')].map(px), hero: box(document.querySelector('header')).height,
         heroText: [...document.querySelectorAll('header p, header h1 .sr-only')].map(x => x.textContent).join('|'), heroLinks: document.querySelectorAll('header a, header button').length,
         valid: /valid until 3 January 2027/i.test(document.querySelector('#pricing').textContent),
         names: [...document.querySelectorAll('main h1, header h1, header p')].filter(x => x.textContent.includes('Diamond House')).length,
-        page: document.documentElement.scrollWidth > innerWidth + 1, side: [...document.querySelectorAll('#amuwa li, #solutions li, #pricing li:not(#brands *), #answer a, [data-testid="cart-dock"] *')].filter(x => box(x).right > innerWidth + 1).map(x => x.textContent.slice(0, 40)), over, small, last: box(document.querySelector('footer')).bottom <= box(document.querySelector('[data-testid="cart-dock"]')).top + 1 };
+        page: document.documentElement.scrollWidth > innerWidth + 1, side: [...document.querySelectorAll('#problems li, #solutions li, #faqs button, #pricing li:not(#brands *), #answer a, [data-testid="cart-dock"] *')].filter(x => box(x).right > innerWidth + 1).map(x => x.textContent.slice(0, 40)), over, small, last: box(document.querySelector('footer')).bottom <= box(document.querySelector('[data-testid="cart-dock"]')).top + 1 };
     });
-    check(m.h1 >= 22 && m.h1 <= (w < 640 ? 26 : 34) && m.h2.every(x => x <= (w < 640 ? 22 : 24)) && m.amuwa <= (w < 640 ? 26 : 36), `the headings keep the compact type scale at ${w} px`, m);
-    check(m.heroText === 'QT-2026-00099|Shree Laxmi Narayan Jewellers & Diamond House|Pune · Jewellery' && m.heroLinks === 0 && m.valid,
+    check(m.h1 >= 22 && m.h1 <= (w < 640 ? 26 : 34) && m.h2.every(x => x <= (w < 640 ? 22 : 24)), `the headings keep the compact type scale at ${w} px`, m);
+    check(m.heroText === 'QT-2026-00099|Shree Laxmi Narayan Jewellers & Diamond House|Jewellery, Pune' && m.heroLinks === 0 && m.valid,
       `the hero says only who the quotation is for; its validity is in the quotation, at ${w} px`, m.heroText);
     check(m.hero <= heroMax, `the hero stays compact at ${w} px`, m.hero);
     check(!m.page && m.side.length === 0 && m.over.length === 0, `nothing overlaps or scrolls sideways at ${w} px`, m);
     check(m.small.length === 0, `every button is tall enough to touch at ${w} px`, m.small);
     check(m.last, `the bar at the bottom covers nothing at the end of the page at ${w} px`);
-    if (w === 390) check(m.above <= 1300 && m.words <= 190, 'on a phone the parts above the quotation stay short', { above: m.above, words: m.words });
+    if (w === 390) check(m.above <= 1800 && m.words <= 190, 'on a phone everything above the quotation (problems, solutions, brands, questions) stays short', { above: m.above, words: m.words });
     await p.close();
   }));
 
@@ -434,7 +448,7 @@ try {
   {
     const { p, errs, posts } = await payRun(390, { ...READY, needs: ['address', 'state', 'email', 'gstin'] }, { accepted: false });
     check(await p.getByTestId('payment-card').count() === 0 && await p.getByTestId('payment-dock').count() === 0, 'pay: nothing to pay before accepting');
-    await p.locator('#answer').getByRole('button', { name: 'Accept & Proceed to Payment' }).click();
+    await p.locator('#answer').getByRole('button', { name: 'Accept Offer' }).click();
     await p.getByRole('button', { name: 'Confirm acceptance' }).click();
     await p.getByTestId('payment-card').waitFor();
     check((await p.getByTestId('pay-amount').innerText()).includes('2,124') && await p.getByTestId('cart-dock').count() === 0, 'pay: accepting shows Pay Now with the final amount');

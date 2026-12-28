@@ -566,3 +566,23 @@ taken from it for the rest of the page and the offer pop-up. Every other industr
 ## Paying online (December 2026)
 
 After accepting, the client pays on the same link. Where an earlier section says there is no online payment, `docs/QUOTATION_PAYMENTS.md` is right.
+
+## Interactive quotation (December 2026, migration 20270705000100)
+
+The client's page in this order: header (initials or logo place, name, industry and place, quotation number), "Sound familiar?" (problems), solutions
+in three tabs, the brands of the client's industry, questions, Your Quotation, Accept Offer / Negotiate Offer, Pay Now (`QUOTATION_PAYMENTS.md`).
+"Meet Amuwa" and "Your Business at a Glance" are gone; the full research stays in the CRM.
+
+* **Problems** (`proposalStory.ts` `problemsFor`): researched problems, the client's requirements and weaknesses first, at most four. The trade's common
+  questions only fill up to three and never claim anything about the business.
+* **Three tabs, one cart** (`ProposalSolutions.tsx`): *Industry* (what suits the trade, only products the catalogue sells), *Product* (the whole
+  catalogue in families; a tile turns over to its services), *Expert Recommended* (the Business Associate's reviewed list: Additional Recommended
+  Services in the proposal panel). One plan per service, at most 12 added services. A service nobody grouped appears under "More services".
+* **Catalogue on the page** (`private.proposal_catalogue`): active, purchasable packages (never recharges) and active services sold on their own. No
+  package ID, code, discount limit or sheet reference reaches the client. No price or zero is Request Price. The answer key is made from the package and
+  its price, so a price changed after the page was opened is refused, never accepted unseen. Published links show it without publishing again.
+* **Brands** (`ProposalProof.tsx`): each approved brand names its industries; an industry with none has no section.
+* **Questions** (`faqsFor`): what is in the cart first, then the industry; at most five.
+* **Before the migration is run:** the Product tab shows the recommended and quoted products only; everything else works.
+* **Known limits:** the CRM stores no client logo before onboarding, so the header shows initials. On the seeded catalogue only the WhatsApp API Panel
+  has a confirmed price, so most products read Request Price until prices are confirmed (Settings › Package catalogue).
