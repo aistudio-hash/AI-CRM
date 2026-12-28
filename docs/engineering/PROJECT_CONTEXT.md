@@ -18,7 +18,7 @@ that belong to a **division**: `SALES`, `SUPPORT` or `GENERAL`. Staff, clients (
 | Branches | `staging` deploys the testing site; `main` deploys the live CRM. Work happens on `claude/<name>` or `codex/<name>` branches cut from `staging` |
 | Release path | pull request into `staging` → test.amuwacorporation.com → the owner releases `staging` to `main` → crm.amuwacorporation.com (`docs/TESTING_ENVIRONMENT.md`) |
 | Migrations | 361 files in `supabase/migrations/`, run **by hand** in the SQL editor, never automatically. The latest definition of a function wins |
-| CI | `.github/workflows/ci.yml`: build, database suite, API + Worker suites. `npm run test:unit` is **not** in CI |
+| CI | `.github/workflows/ci.yml`: typecheck, build, unit and browser, database, API and Worker suites in parallel jobs; `nightly.yml`: all of them in one piece (`TESTING_GUIDE.md` §1.3) |
 
 ## 3. Stack (verified in `package.json` and the code)
 

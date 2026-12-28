@@ -478,3 +478,15 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
   demos; the policy let only the client's own Business Associate read them. With automatic allocation these are often two people, so the presenter's channel stayed silent.
 * **Rule:** when a function shows a table's rows to somebody new, check the table's policy for the same person if a screen listens to it. Prove it as that person:
   `set role authenticated` and `select count(*)` from the table, not from the function.
+
+### L-49 A test database that compiles its queries: a function took 18 s instead of 0.06 s (verified in the scratch database and in CI, 28 Dec 2026)
+* **Symptom:** the database suite took 17 to 23 minutes in CI. `telecaller_performance_test` alone took 225 s.
+* **Cause:** PostgreSQL's JIT (on by default). Our functions are built from many inlined scope checks, so the planner's cost estimate passes the
+  limit and PostgreSQL compiles the query, about 2 s for each use of `private.att_day_rows`, for a few milliseconds of work. The same call of
+  `tc_weekly_run` took 18 s with `jit = on` and 0.056 s with `jit = off`, with the same answer.
+* **Rule:** CI's throw-away server runs with `jit=off` (and without `fsync`, which only protects data we throw away). When a function is
+  slow for no visible reason, look for a `JIT:` block at the end of `explain analyze` first.
+* **Proposal, not done:** `jit = off` on the live and testing servers (`docs/architecture/SELF_HOSTED_SUPABASE_OPERATIONS.md` proposes it too). Whether it is on
+  there was not checked; it is the owner's decision.
+* **Trap: tests that passed by luck of the order.** Running in parallel showed a browser test that read a table before the row had left it, and API
+  blocks that used a login an earlier block had left on a pooled connection. Wait for the state itself; say what a block needs.

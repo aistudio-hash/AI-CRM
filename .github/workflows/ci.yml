@@ -134,8 +134,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # the slow files are shared between the three; everything else runs in each (supabase/tests/run-sql-file.sh)
-        part: [1/3, 2/3, 3/3]
+        # the slow files are shared between the four; everything else runs in each (supabase/tests/run-sql-file.sh)
+        part: [1/4, 2/4, 3/4, 4/4]
     services: &postgres
       postgres:
         image: postgres:16

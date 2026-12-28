@@ -4,8 +4,8 @@
 # TEST_JOBS=3 (CI; default 0 = one after the other, exactly as before) runs the files named in sql-leaf-files.txt beside the rest. Such a file is
 # "a leaf": it is slow, and no later file needs what it leaves behind. When its turn comes the database is copied as it is at that moment and the
 # file runs on the copy, so it starts from exactly the state it has in the one-by-one order. The main run goes on without waiting. A leaf's output
-# and its result are printed at the end, and a leaf that fails fails the run. DB_PART=1/3, 2/3, 3/3 (CI) share the leaves between
-# three jobs: lines 1, 4, 7 ... of the list in the first, 2, 5, 8 ... in the second, and so on. Every other file runs in each, because later files need it;
+# and its result are printed at the end, and a leaf that fails fails the run. DB_PART=1/4 ... 4/4 (CI) share the leaves between
+# four jobs: lines 1, 5, 9 ... of the list in the first, 2, 6, 10 ... in the second, and so on. Every other file runs in each, because later files need it;
 # the scripts under `once` run in the last. Whether a file may be a leaf is not an opinion: the suite must pass
 # both ways (the nightly run uses the one-by-one order).
 SQL_DIR="$(mktemp -d)"
@@ -45,6 +45,8 @@ run_leaf() {
   touch "$SQL_DIR/$name.running"
   (
     started="$(date +%s%N)"; code=0
+    # a leaf reads what hundreds of files wrote: with statistics its plans do not depend on when autovacuum last came by
+    psql -q -d "$copy" -c analyze > /dev/null 2>&1 || true
     psql -v ON_ERROR_STOP=1 -q -d "$copy" -o /dev/null -f "$file" > "$SQL_DIR/$name.log" 2>&1 || code=$?
     echo "$((($(date +%s%N) - started) / 1000000)) $name (beside)" >> "$SQL_DIR/times"
     psql -q -d postgres -c "drop database if exists $copy" > /dev/null 2>&1 || true

@@ -5,6 +5,10 @@ by the owner on 6 Dec 2026 ("can you do the CI for me"). The runner itself is no
 to 5, 7).* Nothing in GitHub's settings, in billing or on any server was changed. Until the variable `CI_RUNS_ON` is set, CI runs on
 GitHub's runners exactly as before, apart from the database suite being skipped on pull requests that do not reach it. How to install the runner: [`docs/engineering/SELF_HOSTED_RUNNER.md`](../engineering/SELF_HOSTED_RUNNER.md).
 
+> **Update, 28 December 2026.** CI was split into parallel jobs with new check names, and a nightly full run was added; `TESTING_GUIDE.md` §1.3
+> describes what runs now. On that day the repository was **public** (GitHub's API said so), although this document says it stays private.
+> The rest of this page is the audit as it was written at the start of December.
+
 The GitHub Actions allowance of this **private** repository is used up, and every CI job has been refused since 5 December 2026. The
 repository stays private. This document measures where the minutes went, what can be run elsewhere, and proposes a self-hosted runner
 that keeps every existing check.

@@ -98,15 +98,11 @@ Dashboard → Authentication → Rate Limits (tune "sign-ups / sign-ins per hour
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on every push and pull request:
+`.github/workflows/ci.yml` runs on every pull request and on every push to `staging` and `main`: typecheck, production build, secret scans
+(no JWT or service-role reference in the bundle, no committed `.env`, no hard-coded keys), and the unit, browser, database (RLS for every
+role), API and Worker suites in parallel. `docs/engineering/TESTING_GUIDE.md` §1.3 has the details.
 
-* **build** - `npm run typecheck`, `npm run build`, and secret scans (no JWT or
-  service-role reference in the bundle, no committed `.env`, no hard-coded keys).
-* **database** - Postgres 16 service + PostgREST: `npm run test:db`
-  (RLS for every role) and `npm run test:api` (HTTP → PostgREST → Postgres,
-  including rate limits).
-
-Protect `main` in GitHub (Settings → Branches) and require both jobs to pass.
+Protect `main` and `staging` in GitHub (Settings → Branches) and require the check **CI result**.
 
 ## Folder map
 

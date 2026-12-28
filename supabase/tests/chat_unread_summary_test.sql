@@ -103,6 +103,7 @@ select c.id, p.id, 'MEMBER', case when p.r = 2 and abs(hashtext(c.id::text)) % 2
  where c.last_message_preview = 'cus test' and c.channel = 'RM' and abs(hashtext(c.id::text || 'g')) % 4 = 0
 on conflict do nothing;
 set local session_replication_role = origin;
+analyze;   -- the rows above are new: without statistics the previous body takes minutes longer
 
 select test.check((select count(*) from public.chat_conversations where kind = 'CLIENT' and last_seq > 0) >= 60,
   'fixtures: client chats with messages');

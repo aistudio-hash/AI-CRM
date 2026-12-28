@@ -173,9 +173,10 @@ When to run which (`TESTING_GUIDE.md` §1.1):
 The suites drop and create databases and roles: run them only against a throw-away local PostgreSQL. `supabase/tests/test_db_guard.sh`
 refuses any other server; never work around it, and never point the suites at the testing or the production database.
 
-GitHub (`.github/workflows/ci.yml`) runs typecheck, build, `test:unit`, `test:db`, `test:api` and `test:worker` on every pull request; a
-pull request that changes nothing the database suite reads skips `test:db` (`scripts/ci/database-suite-needed.sh`), and every push to
-`staging` and `main` runs everything. CI may run on GitHub's runners or on the self-hosted CI machine (repository variable `CI_RUNS_ON`,
+GitHub (`.github/workflows/ci.yml`) runs typecheck, build, `test:unit`, `test:db`, `test:api` and `test:worker` in parallel jobs. A pull
+request into `staging` runs the suites its files reach (`scripts/ci/suites-needed.sh`); a pull request into `main`, every push to `staging`
+and `main`, and the nightly run (`nightly.yml`) run everything. The check "CI result" sums them up. A new API test block that uses what an
+earlier block made needs a `// needs:` line (`TESTING_GUIDE.md` §1.3). CI may run on GitHub's runners or on the self-hosted CI machine (repository variable `CI_RUNS_ON`,
 `docs/engineering/SELF_HOSTED_RUNNER.md`). `ci.yml` reads no secret: never add one, and never add a third-party action to it. Run the suites
 locally all the same: CI can be switched off (`TESTING_GUIDE.md` §1). **Do not push a branch that fails these checks because of your change**, and never
 skip, delete or weaken a test to make it pass, or to save time or CI minutes. If a check fails that your change did not touch, `TESTING_GUIDE.md` §6 shows how to tell
