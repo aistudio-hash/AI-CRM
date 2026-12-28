@@ -6533,8 +6533,7 @@ export const salesAutomationIntegrationUpdateSchema = z.object({
 export const salesAutomationAuditQuerySchema = z.object({ limit: z.coerce.number().int().min(1).max(200).default(50) }).strict();
 export const salesAutomationIntegrationIdSchema = z.object({ id: uuidSchema }).strict();
 
-// ---- Demo meeting notes: Google Meet's Gemini notes of a Business Associate demo (migration 20270608000100; docs/DEMO_MEETING_NOTES.md) ----
-export const googleConnectSchema = z.object({ notes: z.boolean().default(false) }).strict();
+// ---- Demo meeting notes and the demo reports (migrations 20270608000100, 20270701000100; docs/DEMO_MEETING_NOTES.md) ----
 export const DEMO_NOTES_STATUSES = ['SCHEDULED', 'IN_PROGRESS', 'AWAITING_NOTES', 'SYNCED', 'NOTES_UNAVAILABLE', 'PERMISSION_REQUIRED', 'SYNC_FAILED'] as const;
 export const demoNotesQuerySchema = z.object({
   status: z.enum(DEMO_NOTES_STATUSES).optional(), search: trimmed(100).optional(),

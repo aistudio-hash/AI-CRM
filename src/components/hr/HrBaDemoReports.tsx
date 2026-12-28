@@ -123,7 +123,7 @@ export const HrBaDemoReports: React.FC = () => {
               {ranked.length > PEOPLE ? <button type="button" className="w-full border-t border-slate-100 py-2 text-xs font-semibold text-blue-700 hover:bg-slate-50" aria-expanded={everyone} onClick={() => setEveryone(v => !v)}>{everyone ? 'Show fewer' : `Show all ${ranked.length}`}</button> : null}
             </div>
           ) : null}
-          {shownDemos.length ? <DemoDays items={shownDemos} showAssociate={!associate} compact />
+          {shownDemos.length ? <DemoDays items={shownDemos} showAssociate={!associate} />
             : <p className="rounded-xl border border-dashed border-slate-200 bg-white px-4 py-8 text-center text-sm text-slate-500" data-testid="hr-ba-empty">No conducted demos match these filters.</p>}
           {data.total > data.items.length ? <button type="button" className={`${ui.btn.secondary} w-full`} disabled={more} onClick={() => void next()}>{more ? 'Loading...' : `Show more (${data.total - data.items.length} left)`}</button> : null}
         </>

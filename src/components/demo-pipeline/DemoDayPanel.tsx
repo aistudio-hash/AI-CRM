@@ -5,6 +5,7 @@ import type { DemoDay, DemoDayItem } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
 import { demoPipelineApi } from '../../lib/api/endpoints';
 import { demoTime, heldOnOtherDay } from '../../lib/heldDay';
+import { useLiveReload } from '../../lib/useLiveReload';
 import { Card, CardHead } from '../tasks/head/headParts';
 import { Dialog, ErrorBanner, Field, Spinner } from '../team-member/pipeline/shared';
 import { tcBtn, tcInput } from '../telecaller/ui';
@@ -45,6 +46,8 @@ export const DemoDayPanel: React.FC<{ onChanged?: () => void }> = ({ onChanged }
   const joinAs = (link: string) => (google?.connected ? hostJoinLink(link, google.googleEmail) : link);
   const load = useCallback(() => { demoPipelineApi.day().then(setDay, err => setError(errorMessage(err))); }, []);
   useEffect(() => { load(); const t = setInterval(load, 60_000); return () => clearInterval(t); }, [load]);
+  // a demo the client moves from their own link stands at its new time at once (the presenter reads their demos' rows since 20270701000100)
+  useLiveReload(load, ['ba_demos', 'ba_contacts']);
   const act = async (fn: () => Promise<unknown>, said?: string | ((r: any) => string)): Promise<boolean> => {
     if (busy.current) return false; // one action at a time (a double tap must not start or end twice)
     busy.current = true;
@@ -154,7 +157,7 @@ export const EndDialog: React.FC<{ demo: { client?: { name?: string | null; comp
         </fieldset>
         {completed && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={authorised} onChange={e => setAuthorised(e.target.checked)} /> The client's authorised person attended (needed for the demo incentive)</label>}
         <Field label="Feedback" htmlFor="end-fb"><textarea id="end-fb" className={`${tcInput} min-h-[70px]`} maxLength={3000} value={feedback} onChange={e => setFeedback(e.target.value)} /></Field>
-        <p className="text-xs text-slate-500">Write what was discussed. It is shown in Meeting notes when Gemini writes none, for example after a very short meeting.</p>
+        <p className="text-xs text-slate-500">Write what was discussed. It is shown in your report when the meeting has no summary, for example after a very short meeting.</p>
         <div className="flex justify-end gap-2"><button type="button" className={tcBtn.secondary} onClick={onClose}>Cancel</button>
           <button type="button" className={tcBtn.primary} onClick={() => void onEnd({ completed, authorisedPersonAttended: completed && authorised, feedback: feedback.trim() || undefined })}>End demo</button></div>
       </div>

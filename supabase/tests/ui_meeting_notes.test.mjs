@@ -1,5 +1,4 @@
-// Browser test of the demo meeting notes (20270608000100): Appointo > Meeting notes (each status, allowing notes, view / edit / manual notes / sync
-// again), the daily report that fills itself in for a Business Associate and never replaces what they typed, the demos beside a submitted report,
+// Browser test of the demo meeting notes where they are used: the daily report that fills itself in for a Business Associate and never replaces what they typed, the demos beside a submitted report,
 // and the team PDF of HR's Employee Performance. (The demo reports themselves: ui_ba_demo_reports.test.mjs.) Desktop and phone width. The API is a fake.
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
@@ -30,7 +29,7 @@ const id = n => `00000000-0000-4000-8000-00000000000${n}`;
 const demo = (n, business, syncStatus, o = {}) => ({ demoId: id(n), contactId: `c${n}`, leadId: `l${n}`, clientName: `Client ${n}`, businessName: business, service: 'CRM', scheduledStart: iso(-3), scheduledEnd: iso(-2), mode: 'ONLINE', demoStatus: 'COMPLETED',
   actualStart: null, actualEnd: null, durationSeconds: null, businessAssociate: { id: 'b1', name: 'Bina Associate' }, summary: null, requirements: null, discussion: null, actionItems: null, followUp: null, nextFollowUp: null, quotation: null, source: null,
   edited: false, documentUrl: null, syncStatus, syncNote: null, lastSyncAt: null, nextCheckAt: null, autoNotes: null, ...o });
-const NOTES = { source: 'GEMINI', actualStart: iso(-3), actualEnd: iso(-2.5), durationSeconds: 1920, summary: 'They want an online menu for two outlets.', requirements: '• Online orders', discussion: '• Pricing', actionItems: '• Send the quotation', followUp: '• Call on Friday',
+const NOTES = { source: 'AMUWA', actualStart: iso(-3), actualEnd: iso(-2.5), durationSeconds: 1920, summary: 'They want an online menu for two outlets.', requirements: '• Online orders', discussion: '• Pricing', actionItems: '• Send the quotation', followUp: '• Call on Friday',
   documentUrl: 'https://docs.google.com/document/d/abc/edit' };
 const FIGURES = { demosScheduled: 3, demosConducted: 2, durationSeconds: 3240, demosMissed: 1, proposalsSent: 1, amountProposed: 25000, amountReceived: 5000, followUps: 2 };
 let state, calls;
@@ -54,10 +53,8 @@ const srv = createServer(async (req, res) => {
     if (p.startsWith('/demo-notes/submitted/')) return send(res, state.report ?? null);
     if (p.startsWith('/demo-notes/report/')) return send(res, [state.demos[0]]);
     const m = /^\/demo-notes\/([\w-]+)(\/sync)?$/.exec(p), d = m && state.demos.find(x => x.demoId === m[1]);
-    if (d && m[2]) { if (d.businessName === 'Broken Co') return send(res, 'A sync was just started.', 409); Object.assign(d, NOTES, { syncStatus: 'SYNCED' }); return send(res, detail(d)); }
     if (d && req.method === 'PATCH') { Object.assign(d, body.content ? { ...body.content, edited: true, source: d.source ?? 'MANUAL' } : { ...NOTES, edited: false }); return send(res, detail(d)); }
     if (d) return send(res, detail(d));
-    if (p === '/meetings/google/connect') return send(res, { url: `${base}/google-consent` });
     if (p === '/work-reports/mine') return send(res, state.draft ? [state.draft] : []);
     if (p === '/work-reports/my-tasks') return send(res, []);
     if (state.draft && p === `/work-reports/${state.draft.id}`) return send(res, state.draft);
@@ -83,56 +80,6 @@ try {
     const page = await (await browser.newContext({ viewport, timezoneId: 'Asia/Kolkata', acceptDownloads: true })).newPage();
     const errors = []; page.on('pageerror', e => errors.push(String(e)));
     const open = async what => { await page.goto(base); await page.evaluate(w => window[w](), what); };
-    const item = name => page.getByTestId('notes-item').filter({ hasText: name });
-
-    // ---- Appointo > Meeting notes
-    reset();
-    await open('mountNotes');
-    await item('DN Foods').waitFor();
-    const one = await item('DN Foods').innerText();
-    for (const w of ['Client 1', 'Synced', 'Meeting duration: 32 min', 'Business Associate: Bina Associate', 'Meeting summary: They want an online menu', 'Client requirements:', 'Discussion points:', 'Action items:', 'Follow-up:']) check(one.includes(w), `${label}: a synced demo shows "${w}"`, one);
-    check(await item('DN Foods').getByRole('link', { name: 'Original document' }).getAttribute('href') === NOTES.documentUrl, `${label}: and links the Google document`);
-    check((await item('Waiting Ltd').innerText()).includes('Awaiting notes') && (await item('Nobody Came').innerText()).includes('no meeting on this link') && (await item('Broken Co').innerText()).includes('enable the Google Meet API'), `${label}: the other statuses say why`);
-    check(await item('Next Week').getByRole('button', { name: 'Sync again' }).isDisabled() && await item('Next Week').getByRole('button', { name: 'Add notes' }).isDisabled() && await item('Waiting Ltd').getByRole('button', { name: 'View notes' }).isDisabled(), `${label}: a coming demo has nothing to sync or write; no notes, nothing to view`);
-    check(!(await page.getByTestId('notes-permission').count()), `${label}: Google allowed: no banner`);
-    if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/notes_${label}.png` });
-    check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${label}: no sideways scroll`);
-
-    await item('DN Foods').getByRole('button', { name: 'Edit' }).click();
-    let dlg = page.getByRole('dialog');
-    await dlg.getByLabel('Meeting summary').fill('My own summary');
-    await dlg.getByRole('button', { name: 'Save notes' }).click();
-    await dlg.getByRole('button', { name: 'Use the original' }).waitFor();
-    check((await dlg.innerText()).includes('My own summary'), `${label}: an edit is saved and shown`);
-    await dlg.getByText("Gemini's original notes").click();
-    check(await dlg.getByTestId('original-notes').innerText() === 'GEMINI ORIGINAL WORDS', `${label}: with the original beside it`);
-    if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/dialog_${label}.png` });
-    await page.keyboard.press('Escape');
-    check((await item('DN Foods').innerText()).includes('Edited by you'), `${label}: the list says it was edited`);
-
-    await item('Nobody Came').getByRole('button', { name: 'Add notes' }).click();
-    dlg = page.getByRole('dialog');
-    check(await dlg.getByRole('button', { name: 'Save notes' }).isDisabled(), `${label}: manual notes need a summary`);
-    await dlg.getByLabel('Meeting summary').fill('Spoke on the phone');
-    await dlg.getByRole('button', { name: 'Save notes' }).click();
-    await dlg.getByRole('button', { name: 'Edit' }).waitFor();
-    await page.keyboard.press('Escape');
-    check((await item('Nobody Came').innerText()).includes('Your own notes'), `${label}: manual notes are marked as the person's own`);
-
-    await item('Waiting Ltd').getByRole('button', { name: 'Sync again' }).click();
-    await item('Waiting Ltd').getByText('Synced', { exact: true }).waitFor();
-    check(calls.some(c => c.m === 'POST' && c.p === `/demo-notes/${id(2)}/sync`), `${label}: Sync again asks for that demo`);
-    await item('Broken Co').getByRole('button', { name: 'Sync again' }).click();
-    await page.getByText('A sync was just started.').first().waitFor();
-    check(true, `${label}: a refused sync shows the server's message`);
-    await item('DN Foods').getByRole('button', { name: 'Client and follow-up' }).click();
-    check(JSON.stringify(await page.evaluate(() => window.went.at(-1))) === '["assigned-leads",{"contactId":"c1"}]', `${label}: the client opens from the notes`);
-
-    reset(); state.google = 'NEEDS_PERMISSION';
-    await open('mountNotes');
-    await page.getByRole('button', { name: 'Allow meeting notes' }).click();
-    await page.waitForURL('**/google-consent');
-    check(calls.find(c => c.p === '/meetings/google/connect')?.body?.notes === true, `${label}: "Allow meeting notes" asks Google for the notes permissions`);
 
     // ---- the daily report
     reset();

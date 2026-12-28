@@ -123,10 +123,10 @@ function sectionBlock(w: Writer, r: PerfReport, s: PerfSection, withCharts: bool
   if (s.designation === 'SALES_EXECUTIVE') w.text(SE_NOTE, { size: 8, color: GREY, lead: 11 });
 }
 
-const NOTES_NOTE = 'Summaries, requirements and action items come from the Google Meet notes Gemini wrote, or from the Business Associate where they changed or added them. '
+const NOTES_NOTE = 'Summaries, requirements and action items come from the Amuwa meeting summary (older ones from Google Meet), or from the Business Associate where they changed or added them. '
   + 'They are not used for any figure: amounts come from Quotations and Accounts only.';
 const QUOTE_LABEL: Record<string, string> = { DRAFT: 'Draft', FINAL: 'Prepared, not sent', SENT: 'Sent', ACCEPTED: 'Accepted', REJECTED: 'Rejected', EXPIRED: 'Expired' };
-const minutes = (s: number | null) => (s == null ? 'not recorded by Google Meet' : `${Math.max(1, Math.round(s / 60))} min`);
+const minutes = (s: number | null) => (s == null ? 'not recorded' : `${Math.max(1, Math.round(s / 60))} min`);
 const cut = (t: string, n: number) => (t.length > n ? `${t.slice(0, n).trimEnd()}... (complete in the CRM)` : t);
 
 /** Demo Meeting Summary: every demo meeting of the report, client by client. The longest texts are cut; the CRM has them complete. */
@@ -148,7 +148,7 @@ function demoMeetings(w: Writer, r: PerfReport) {
     w.facts([
       ['Meeting', crocIstText(m.actualStart ?? m.scheduledStart)], ['Duration', minutes(m.durationSeconds)],
       ['Business Associate', m.businessAssociate?.name ?? '-'], ['Quotation', m.quotation ? `${m.quotation.quotationNo}: ${QUOTE_LABEL[m.quotation.status] ?? m.quotation.status}` : 'Not prepared'],
-      ['Next follow-up', m.nextFollowUp ? crocDayText(m.nextFollowUp) : 'Not set'], ['Notes', m.source === 'MANUAL' ? 'Written by the Business Associate' : m.source === 'GEMINI' ? (m.edited ? 'Gemini, edited' : 'Gemini') : 'Not available']
+      ['Next follow-up', m.nextFollowUp ? crocDayText(m.nextFollowUp) : 'Not set'], ['Notes', m.source === 'MANUAL' ? 'Written by the Business Associate' : m.source ? `${m.source === 'AMUWA' ? 'Amuwa meeting summary' : 'Google Meet'}${m.edited ? ', corrected' : ''}` : 'Not available']
     ]);
     block('Meeting summary', m.summary ?? 'No meeting notes are available for this demo.');
     block('Client requirements', m.requirements);

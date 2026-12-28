@@ -7,13 +7,9 @@ import { parse } from '../http/validate.js';
 import type { DemoPipelineRepository } from '../repositories/DemoPipelineRepository.js';
 import { freshCalendars } from '../meetings/calendarCheck.js';
 import { googleBusy, meetingsQuietly, runMeetingsDispatch } from '../meetings/worker.js';
-import { runDemoNotes } from '../meetings/smartNotes.js';
 
 /** Send the meeting e-mails and calendar changes a re-match or a late notice created, now (never fails the request). */
 type Deliver = () => Promise<unknown>;
-/** Switch Gemini's automatic notes on for this demo's Meet, if they are not on yet (20270622000100). */
-type NotesOn = (demoId: string) => Promise<unknown>;
-const NOTES_ON_MS = 4_000;
 type Busy = (ids: string[], from: Date, to: Date) => Promise<Record<string, { start: string; end: string }[]>>;
 const DAY = 86_400_000;
 const serviceCode = (v: unknown) => parse(demoSlotsQuerySchema.shape.serviceCode, v);
@@ -29,7 +25,6 @@ export class DemoPipelineService {
     // a connected calendar that cannot be read counts as busy: the demo is never booked on unverified time (Appointo V1)
     private readonly busy: Busy = (ids, from, to) => googleBusy(ids, from, to, undefined, { onError: 'busy' }),
     private readonly deliver: Deliver = () => runMeetingsDispatch({ budgetMs: 6_000 }),
-    private readonly notesOn: NotesOn = demoId => runDemoNotes({ demoId, limit: 1, budgetMs: NOTES_ON_MS }),
     // an event deleted in Google a moment ago frees its slot before the times are worked out (20270627000100)
     private readonly fresh: (ids: string[]) => Promise<unknown> = ids => freshCalendars(ids, meetingsQuietly)
   ) {}
@@ -55,20 +50,7 @@ export class DemoPipelineService {
 
   // ---- during the demo (the Business Associate)
   day(query: unknown) { return this.repo.day(parse(demoDayQuerySchema, query ?? {}).day ?? null); }
-  /**
-   * The demo is started first; then Gemini's notes are switched on before the answer opens the Meet, because Google takes the setting when a
-   * meeting begins. Never longer than a few seconds, and never a reason for the start to fail.
-   */
-  async start(id: unknown) {
-    const d = await this.repo.start(parse(uuidSchema, id));
-    if (d.mode !== 'IN_PERSON') {
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const late = new Promise<void>(done => { timer = setTimeout(done, NOTES_ON_MS); });
-      await Promise.race([this.notesOn(d.id).catch(() => undefined), late]);
-      clearTimeout(timer);
-    }
-    return d;
-  }
+  start(id: unknown) { return this.repo.start(parse(uuidSchema, id)); }
   end(id: unknown, body: unknown) {
     const b = parse(demoEndSchema, body);
     return this.repo.end(parse(uuidSchema, id), b.completed, b.authorisedPersonAttended ?? false, b.feedback ?? null);

@@ -41,8 +41,18 @@ const meeting = (o) => ({
   rescheduleReason: null, rescheduleCount: 0, attendees: [], ...o
 });
 const dayAfter = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() + 2 * 86_400_000));
+const later = n => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() + n * 86_400_000));
 const demo = { clientName: 'Asha', company: 'Asha Foods', service: 'WhatsApp API', baName: 'Ravi Colleague', startsAt: at(tomorrow, '15:00'), endsAt: at(tomorrow, '15:45'), timezone: 'Asia/Kolkata',
-  status: 'SCHEDULED', meetLink: 'https://meet.google.com/abc-defg-hij', blockedReason: null, lastDay: dayAfter };
+  status: 'SCHEDULED', meetLink: 'https://meet.google.com/abc-defg-hij', blockedReason: null, lastDay: later(14) };
+// the day as the database answers it (20270701000100): free, busy, closed for lunch, and the demo's own time; `old`: a database without that migration
+const demoTimes = asked => {
+  const day = asked ?? tomorrow, busy = day === tomorrow ? ['10:30', '11:00', '16:00'] : ['09:00', '12:00'];
+  const times = ['09:00', '09:30', '10:00', '10:30', '11:00', '11:30', '12:00', '12:30', '13:00', '13:30', '14:00', '14:30', '15:00', '15:30', '16:00', '16:30', '17:00', '17:30', '18:00', '18:30', '19:00']
+    .map(t => ({ at: at(day, t), state: at(day, t) === demo.startsAt ? 'CURRENT' : ['13:00', '13:30'].includes(t) ? 'UNAVAILABLE' : busy.includes(t) || state.taken === at(day, t) ? 'BUSY' : 'AVAILABLE' }));
+  const slots = times.filter(t => t.state === 'AVAILABLE').map(t => t.at);
+  if (state.oldServer) return { day, slots };
+  return { day, slots, times, ...(asked ? {} : { days: Array.from({ length: 15 }, (_, i) => ({ day: later(i), state: i === 0 ? 'FULL' : i === 5 ? 'CLOSED' : 'AVAILABLE' })) }) };
+};
 const state = {
   meetings: [meeting({ id: 'aaaaaaaa-0000-4000-8000-000000000001' })],
   approvals: [meeting({ id: 'bbbbbbbb-0000-4000-8000-000000000002', title: 'Budget for Pune', kind: 'CEO_MEETING', kindLabel: 'Meeting with the CEO', status: 'REQUESTED',
@@ -113,9 +123,9 @@ function api(req, res, body) {
   }
   // a client's own demo
   if (p === '/public/demos/dem.sig' && req.method === 'GET') return ok(res, demo);
-  if (p === '/public/demos/dem.sig/slots') return ok(res, { day: u.searchParams.get('day') ?? tomorrow, slots: u.searchParams.get('day') === dayAfter ? [at(dayAfter, '16:00')] : [at(tomorrow, '10:00'), at(tomorrow, '10:15')] });
+  if (p === '/public/demos/dem.sig/slots') return ok(res, demoTimes(u.searchParams.get('day')));
   if (p === '/public/demos/dem.sig/reschedule') {
-    if (body.startsAt === at(tomorrow, '10:00')) { res.writeHead(409, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ success: false, error: { message: 'That time was just taken. Choose another time.' } })); }
+    if (body.startsAt === at(tomorrow, '10:00')) { state.taken = body.startsAt; res.writeHead(409, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ success: false, error: { message: 'That time was just taken. Choose another time.' } })); }
     Object.assign(demo, { startsAt: body.startsAt, status: 'RESCHEDULED' });
     return ok(res, demo);
   }
@@ -374,28 +384,61 @@ try {
   await gp.getByText(/The new time is confirmed/).waitFor();
   check(lastCall('POST', '/public/booking/manage/tok.sig/proposal').body.accept === true, 'accepting the proposed time is sent');
 
-  // 10. the client's own demo, from the link in the WhatsApp confirmation
-  await gp.goto(`${base}/book/demo/dem.sig`);
-  await gp.evaluate(() => window.mountPublic());
-  await gp.getByRole('heading', { name: 'Your demo: WhatsApp API' }).waitFor();
-  check(await gp.getByText('Asha Foods with Ravi Colleague').isVisible() && await gp.getByText(/0?3:00 PM/i).first().isVisible(), 'the client sees their demo, its Business Associate and its time');
-  check(await gp.getByRole('button', { name: 'Move my demo' }).isDisabled(), 'nothing moves before a time is chosen');
-  await gp.getByRole('button', { name: /^10:00/ }).click();
-  await gp.getByRole('button', { name: 'Move my demo' }).click();
+  // 10. the client's own demo, from the link in the WhatsApp confirmation: date, free time, confirm, done
+  const shot = async name => { if (process.env.SHOTS) { await gp.waitForTimeout(900); await gp.screenshot({ path: path.join(process.env.SHOTS, `${name}.png`) }); } };
+  const wide = () => gp.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  const time = t => gp.getByRole('group', { name: /^Times on/ }).getByRole('button', { name: new RegExp(`^${t} ?[ap]m`) });
+  const confirm = gp.getByRole('button', { name: 'Confirm rescheduling' });
+  const openDemo = async () => { await gp.goto(`${base}/book/demo/dem.sig`); await gp.evaluate(() => window.mountPublic()); };
+  await openDemo();
+  await gp.getByRole('heading', { name: 'Reschedule your demo' }).waitFor();
+  const card = gp.getByTestId('appointment');
+  check(/3:00 pm/.test(await card.innerText()) && /WhatsApp API with\s+Ravi Colleague/.test(await card.innerText()), 'the client sees their appointment, its time and its Business Associate', await card.innerText());
+  await time('9:00').waitFor();
+  check(await confirm.isDisabled(), 'nothing moves before a time is chosen');
+  check(await time('10:30').isDisabled() && /Busy/.test(await time('10:30').innerText()) && /Available/.test(await time('9:30').innerText()), 'a busy time says so and cannot be chosen');
+  check(await gp.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight) && !(await wide()), 'the whole page fits a phone, without scrolling');
+  await shot('phone-1-open');
+  await gp.getByRole('button', { name: 'Afternoon' }).click();
+  check(/Unavailable/.test(await time('1:00').innerText()) && await time('1:00').isDisabled() && /Your time/.test(await time('3:00').innerText()) && await time('3:00').isDisabled(), 'the lunch break is unavailable, and the present time is said to be theirs');
+  await gp.getByRole('button', { name: 'Morning' }).click();
+  await time('10:00').click();
+  check(/3:00 pm/.test(await gp.getByTestId('old-time').innerText()) && /10:00 am/.test(await gp.getByTestId('new-time').innerText()), 'the chosen time takes the place of the old one, before anything is sent');
+  await shot('phone-2-chosen');
+  await confirm.click();
   await gp.getByText('That time was just taken. Choose another time.').waitFor();
-  check(await gp.getByRole('button', { name: 'Move my demo' }).isDisabled(), 'a time taken meanwhile is said, and the free times are loaded again');
-  await gp.getByLabel('Date').fill(dayAfter);
-  await gp.getByRole('button', { name: /^0?4:00/ }).click();
-  check(await gp.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'the demo page does not scroll sideways on a phone');
-  await gp.getByRole('button', { name: 'Move my demo' }).click();
-  await gp.getByText(/Your demo is moved/).waitFor();
+  await time('10:00').waitFor();
+  check(await confirm.isDisabled() && await time('10:00').isDisabled(), 'a time taken meanwhile is said, and stands as busy');
+  const label = d => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+  check(await gp.getByRole('button', { name: `${label(later(0))}, fully booked` }).isDisabled() && await gp.getByRole('button', { name: `${label(later(5))}, closed` }).isDisabled(), 'a full and a closed date cannot be chosen');
+  await gp.getByRole('button', { name: label(dayAfter), exact: true }).click();
+  await gp.getByRole('group', { name: `Times on ${label(dayAfter)}` }).waitFor();
+  await gp.getByRole('button', { name: 'Afternoon' }).click();
+  await time('4:00').click();
+  check(!(await wide()), 'the demo page does not scroll sideways on a phone');
+  await confirm.click();
+  await gp.getByRole('heading', { name: 'Your demo is rescheduled' }).waitFor();
   const mv = lastCall('POST', '/public/demos/dem.sig/reschedule');
   check(mv.body.startsAt === at(dayAfter, '16:00') && !mv.auth, 'the chosen time is sent, without any login', mv);
+  check(/4:00 pm/.test(await gp.getByTestId('new-time').innerText()) && /3:00 pm/.test(await gp.getByTestId('old-time').innerText()) && await gp.getByRole('link', { name: 'Join Google Meet' }).getAttribute('href') === demo.meetLink, 'the new time, the old one struck through, and the Meet link');
+  await shot('phone-3-done');
+  await gp.setViewportSize({ width: 1280, height: 800 });
+  await shot('desktop-3-done');
+  await gp.getByRole('button', { name: 'Choose another time' }).click();
+  await time('9:30').click();
+  check(await gp.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight) && !(await wide()), 'and fits a laptop');
+  await shot('desktop-1-open');
+  state.oldServer = true;
+  await gp.setViewportSize({ width: 390, height: 844 });
+  await openDemo();
+  await time('9:00').click();
+  check(await confirm.isEnabled() && await time('10:30').count() === 0, 'before the migration is run: the free times alone, and it still works');
+  state.oldServer = false;
   demo.blockedReason = 'This demo was cancelled. Please contact us to book another one.';
-  await gp.goto(`${base}/book/demo/dem.sig`);
-  await gp.evaluate(() => window.mountPublic());
+  await openDemo();
   await gp.getByText(demo.blockedReason).waitFor();
-  check(await gp.getByRole('button', { name: 'Move my demo' }).count() === 0, 'a cancelled demo offers no times');
+  check(await confirm.count() === 0, 'a cancelled demo offers no times');
+  await shot('phone-4-blocked');
   check(!errors.length, 'no script errors on the public pages', errors);
   await guest.close();
 } finally {

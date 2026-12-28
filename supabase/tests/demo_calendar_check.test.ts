@@ -176,7 +176,7 @@ console.log('--- free times');
   const repo = { candidates: async () => ['b1', 'b2'], logLanguageRequest: async () => undefined,
     slots: async (_l: string, i: any) => { order.push('slots'); asked.push(i); return { slots: i.to ? [] : [slot('2026-12-30T10:00:00Z')], durationMinutes: 45, clientTimezone: 'Asia/Kolkata', reason: i.to ? 'Nobody is free.' : null }; },
     book: async (_l: string, i: any) => { asked.push(i); return { id: 'd' }; } };
-  const svc = new DemoPipelineService(repo as never, async () => ({ b1: [] }), async () => undefined, async () => undefined, async ids => { await new Promise(r => setTimeout(r, 20)); order.push(`fresh:${ids.join(',')}`); });
+  const svc = new DemoPipelineService(repo as never, async () => ({ b1: [] }), async () => undefined, async ids => { await new Promise(r => setTimeout(r, 20)); order.push(`fresh:${ids.join(',')}`); });
   const lead = '11111111-1111-4111-8111-111111111111', q = { serviceCode: 'STARTER', clientTimezone: 'Asia/Kolkata' };
   const r = await svc.slots(lead, { ...q, from: '2026-12-28', to: '2026-12-28', baId: '22222222-2222-4222-8222-222222222222' });
   check(order[0] === 'fresh:b1,b2' && order[1] === 'slots', 'the calendars are compared before the free times are worked out', order);

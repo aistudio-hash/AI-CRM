@@ -20185,6 +20185,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   }
   d = await api(null, 'GET', `/public/demos/${token}/slots`);
   check(d.status === 200 && d.json.data.day && d.json.data.slots.length > 0, 'client reschedule: the free times of the demo\'s Business Associate', d);
+  check(d.json.data.times.some((t: any) => t.state === 'AVAILABLE' && d.json.data.slots.includes(t.at)) && d.json.data.times.every((t: any) => Object.keys(t).sort().join() === 'at,state') && d.json.data.days.some((x: any) => x.day === d.json.data.day && x.state === 'AVAILABLE'),
+    'client reschedule: the day and the dates with their state, and nothing about whose meetings they are', d);
   d = await api(null, 'GET', `/public/demos/${token}/slots?day=tomorrow`);
   check(d.status === 422, 'client reschedule: a date is checked', d);
   d = await api(null, 'GET', `/public/demos/${token}/slots`);
@@ -20210,7 +20212,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   for (const k of keys) { if (before[k] === undefined) delete process.env[k]; else process.env[k] = before[k]; }
 }
 
-// ---- Demo meeting notes (20270608000100): the 5-minute run asks (a fake) Google, the notes are stored once, the Business Associate edits them and
+// ---- Demo meeting notes (20270608000100): the 5-minute run asks (a fake) Google when it took place, the CRM's own summary is its notes, the Business Associate corrects them and
 // their daily report starts from them; HR sees the summary; the Telecaller who booked the demo and other people do not.
 {
   console.log('--- demo meeting notes');
@@ -20220,18 +20222,14 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   Object.assign(process.env, env);
   const realFetch = globalThis.fetch;
   const asked: string[] = [];
-  let notesReady = false;
-  const start = new Date(Date.now() - 40 * 60_000), end = new Date(Date.now() - 10 * 60_000);
+  const start = new Date(Date.now() - 60 * 60_000), end = new Date(Date.now() - 30 * 60_000);
   globalThis.fetch = (async (input: any, init?: any) => {
     const u = new URL(typeof input === 'string' || input instanceof URL ? String(input) : input.url);
     if (!u.hostname.endsWith('googleapis.com')) return realFetch(input, init);
     asked.push(`${init?.method ?? 'GET'} ${u.hostname}${u.pathname}`);
     const reply = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'content-type': 'application/json' } });
     if (u.pathname === '/token') return reply({ access_token: 'at' });
-    if (u.pathname === '/v2/conferenceRecords') return reply({ conferenceRecords: [{ name: 'conferenceRecords/r1', startTime: start.toISOString(), endTime: end.toISOString() }] });
-    if (u.pathname.endsWith('/smartNotes')) return reply({ smartNotes: notesReady ? [{ name: 'conferenceRecords/r1/smartNotes/n1', state: 'FILE_GENERATED', docsDestination: { document: 'documentAPITEST01' } }] : [] });
-    const para = (t: string, s = 'NORMAL_TEXT') => ({ paragraph: { elements: [{ textRun: { content: t } }], paragraphStyle: { namedStyleType: s } } });
-    return reply({ body: { content: [para('Summary', 'HEADING_3'), para('The client needs a booking page.'), para('Suggested next steps', 'HEADING_3'), para('Send the quotation.')] } });
+    return reply({ conferenceRecords: [{ name: 'conferenceRecords/r1', startTime: start.toISOString(), endTime: end.toISOString() }] });
   }) as typeof fetch;
   const mk = async (key: string, sub: string | null) => {
     const { rows: [u] } = await db.query(`insert into auth.users (email, raw_user_meta_data, raw_app_meta_data) values ($1, $2::jsonb, $3::jsonb) returning id`,
@@ -20240,7 +20238,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     tokens.set(key, tokenFor(u.id));
     return u.id as string;
   };
-  const cron = (secret = 'dispatch-secret-0123456789') => realFetch(`${base}/internal/demos/meeting-notes`, { method: 'POST', headers: { authorization: `Bearer ${secret}` } }).then(async x => ({ status: x.status, json: (await x.json()) as any }));
+  const cron = (secret = 'dispatch-secret-0123456789') => realFetch(`${base}/internal/demos/meeting-times`, { method: 'POST', headers: { authorization: `Bearer ${secret}` } }).then(async x => ({ status: x.status, json: (await x.json()) as any }));
   try {
     const ba = await mk('dnBa', 'BUSINESS_ASSOCIATE'), tc = await mk('dnTc', 'TELECALLER');
     await mk('dnBa2', 'BUSINESS_ASSOCIATE');
@@ -20256,23 +20254,28 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     check((await cron('wrong-secret-0123456789')).status === 401, 'meeting notes API: the run needs the server\'s secret');
     let q = await cron();
     let n = await api('dnBa', 'GET', `/demo-notes/${demo}`);
-    check(q.status === 200 && n.json.data.syncStatus === 'AWAITING_NOTES' && n.json.data.durationSeconds === 1800, 'meeting notes API: over at Google, notes not ready: Awaiting notes, with the real duration', { q, n });
-    notesReady = true;
-    n = await api('dnBa', 'POST', `/demo-notes/${demo}/sync`);
-    check(n.status === 200 && n.json.data.syncStatus === 'SYNCED' && n.json.data.summary === 'The client needs a booking page.' && n.json.data.documentId === undefined && n.json.data.documentUrl.endsWith('/documentAPITEST01/edit'), 'meeting notes API: Sync again fetches them', n);
-    check((await api('dnBa', 'POST', `/demo-notes/${demo}/sync`)).status === 409, 'meeting notes API: not twice within half a minute');
+    check(q.status === 200 && q.json.data.measured === 1 && n.json.data.durationSeconds === 1800 && n.json.data.syncStatus === 'NOTES_UNAVAILABLE' && n.json.data.syncNote === 'The meeting was not transcribed. Add the notes yourself.', 'meeting notes API: the real duration from Google Meet; no notes, and no word of a permission', { q, n });
     q = await cron();
-    check(q.json.data.synced === 0 && await count() === 1, 'meeting notes API: the next run finds nothing more to do; one row', q);
-    check(asked.every(a => !a.includes('generativelanguage') && !a.includes('aiplatform')) && asked.some(a => a === 'GET docs.googleapis.com/v1/documents/documentAPITEST01'), 'meeting notes API: only Meet and Docs are asked, no AI', asked);
+    check(q.json.data.measured === 0 && await count() === 1, 'meeting notes API: the next run finds nothing more to do; one row', q);
+    check(asked.every(a => ['POST oauth2.googleapis.com/token', 'GET meet.googleapis.com/v2/conferenceRecords'].includes(a)), 'meeting notes API: Google is asked for the times alone: no Gemini notes, no document, no setting changed', asked);
+    check((await api('dnBa', 'POST', `/demo-notes/${demo}/sync`)).status === 404, 'meeting notes API: there is nothing to sync any more');
+    n = await api('dnBa', 'POST', '/meeting-summaries', { requestId: '7d5b1f60-1111-4111-8111-00000000d001', demoId: demo, clientName: 'API DN', businessName: 'API DN Shop', meetingAt: start.toISOString(), language: 'ENGLISH',
+      transcript: 'API dnBa: Today I will explain our AI Calling Agent.\nAPI DN: I need appointment booking for my shop.\nAPI dnBa: The price is 30,000 rupees.\nAPI DN: Please send me the quotation.\nAPI dnBa: I will send the quotation tomorrow.' });
+    check(n.status === 201 || n.status === 200, 'meeting notes API: the CRM\'s own summary is saved with the demo', n);
+    const viaDemo = await api('dnBa', 'GET', `/demo-notes/${demo}`), hrDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(start);
+    const mine = await api('dnBa', 'GET', `/demo-notes/my-report?from=${hrDay}&to=${hrDay}`), theirs = await api('sa', 'GET', `/demo-notes/reports?from=${hrDay}&to=${hrDay}&associateId=${ba}`);
+    const inReport = [viaDemo.json.data, mine.json.data.demos.find((x: any) => x.demoId === demo), theirs.json.data.items.find((x: any) => x.demoId === demo)];
+    check(inReport.every((x: any) => x?.source === 'AMUWA' && x.summaryId === n.json.data.id && /AI Calling/.test(x.summary) && /appointment booking/.test(x.requirements) && /₹30,000/.test(x.discussion) && /quotation/.test(x.actionItems)),
+      'meeting notes API: and stands at once, part by part, in the Business Associate\'s and in HR\'s report', inReport);
 
     n = await api('dnBa', 'PATCH', `/demo-notes/${demo}`, { content: { summary: 'They need a booking page by May.' } });
-    check(n.status === 200 && n.json.data.edited && n.json.data.originalText.includes('The client needs a booking page.'), 'meeting notes API: an edit keeps the original', n);
+    check(n.status === 200 && n.json.data.edited && n.json.data.summary === 'They need a booking page by May.' && (await db.query(`select generated_summary g from public.transcript_summaries where demo_id = $1`, [demo])).rows[0].g.includes('AI Calling'), 'meeting notes API: an edit keeps the original', n);
     check((await api('dnBa', 'PATCH', `/demo-notes/${demo}`, { content: { original_text: 'x' } })).status === 422, 'meeting notes API: the original cannot be sent');
     const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(start);
     n = await api('dnBa', 'GET', `/demo-notes/daily-draft?date=${day}`);
     check(n.status === 200 && n.json.data.demos.length === 1 && n.json.data.demos[0].summary === 'They need a booking page by May.' && n.json.data.quotationsToPrepare.includes('API DN Shop'), 'meeting notes API: the daily report starts from it, once', n);
     for (const [who, why] of [['dnTc', 'the Telecaller who booked it'], ['dnBa2', 'another Business Associate']] as const) {
-      check((await api(who, 'GET', `/demo-notes/${demo}`)).status === 404 && (await api(who, 'PATCH', `/demo-notes/${demo}`, { content: { summary: 'x' } })).status === 404 && (await api(who, 'POST', `/demo-notes/${demo}/sync`)).status === 404, `meeting notes API: ${why} is refused`);
+      check((await api(who, 'GET', `/demo-notes/${demo}`)).status === 404 && (await api(who, 'PATCH', `/demo-notes/${demo}`, { content: { summary: 'x' } })).status === 404, `meeting notes API: ${why} is refused`);
     }
     check((await api(null, 'GET', `/demo-notes/${demo}`)).status === 401, 'meeting notes API: signed out is refused');
     n = await api('sa', 'GET', `/employee-performance/report?from=${day}&to=${day}&profileId=${ba}`);
@@ -20322,7 +20325,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     }
     check((await api('dnBa2', 'GET', `/demo-notes/submitted/${reportId}`)).status === 404 && (await api('dnBa2', 'GET', `/demo-notes/submitted/${reportId}/pdf`)).status === 404, 'daily demo report API: another Business Associate cannot open it');
     n = await api('dnBa', 'POST', '/meetings/google/connect', { notes: true });
-    check(n.status === 200 && n.json.data.url.includes('documents.readonly'), 'meeting notes API: allowing notes asks Google for them', n);
+    check(n.status === 200 && n.json.data.url.includes('calendar.events') && !/documents|meetings\.space/.test(n.json.data.url), 'meeting notes API: connecting Google asks for the calendar only', n);
     n = await api('dnBa', 'POST', '/meetings/google/connect');
     check(n.status === 200 && !n.json.data.url.includes('documents.readonly'), 'meeting notes API: connecting the calendar alone does not', n);
   } finally {

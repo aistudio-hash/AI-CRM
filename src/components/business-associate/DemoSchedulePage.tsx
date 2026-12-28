@@ -162,6 +162,12 @@ const DemoDetail: React.FC<{ demo: BaDemo; onClose: () => void; onEdit: () => vo
       ))}
       {d.meetingLink && <div className="sm:col-span-2"><dt className="text-xs font-medium text-slate-500">Meeting link</dt><dd><a href={d.meetingLink} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline break-all">{d.meetingLink}</a></dd></div>}
     </dl>
+    {!!d.moves?.length && (
+      <section className="rounded-xl border border-slate-200 bg-slate-50 p-3" aria-label="Earlier times" data-testid="demo-moves">
+        <h3 className="text-xs font-semibold text-slate-600">Earlier times</h3>
+        <ul className="mt-1 space-y-1 text-sm text-slate-800">{d.moves.map((m, i) => <li key={i}><s className="text-slate-500">{dateText(m.from)}, {timeText(m.from)}</s> <span className="text-xs text-slate-500">moved {m.byClient ? 'by the client' : 'by us'} on {dateText(m.at)}, {timeText(m.at)}</span></li>)}</ul>
+      </section>
+    )}
     {d.status === 'COMPLETED' && <AuthorisedTick demo={d} onChanged={onAuthorised} />}
     <div className="flex flex-wrap justify-end gap-2 pt-1">
       <button type="button" className={tcBtn.secondary} onClick={onClose}>Close</button>

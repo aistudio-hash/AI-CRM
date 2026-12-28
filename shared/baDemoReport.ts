@@ -19,13 +19,15 @@ const tookPlace = (d: ReportDemo): boolean => d.conducted ?? (d.demoStatus === '
 /** The reports list and count only these: never a missed, cancelled, upcoming or not yet held demo. (Appointo keeps them all.) */
 export const conductedOnly = (list: ReportDemo[]): ReportDemo[] => list.filter(tookPlace);
 
-export interface DemoState { label: 'Completed' | 'Awaiting notes'; /** what stands in place of the notes while there are none */ message: string | null }
-/** A demo that took place: with its notes, still waiting for them, or without any. `own`: the reader is its Business Associate, who can add notes. */
+export interface DemoState { label: 'Completed' | 'Summary processing'; /** what stands in place of the notes while there are none */ message: string | null }
+/** A demo that took place: with its notes, whose summary is still being written, or without any. `own`: the reader is its Business Associate, who can add notes. */
 export function demoState(demo: ReportDemo, own = false): DemoState {
   if (hasNotes(demo)) return { label: 'Completed', message: null };
-  const why = own ? demo.syncNote : demo.syncNote?.replace(/\s*(You can still a|A)dd (them|the notes|notes) yourself\.?/, '').trim() || null;
-  if (demo.syncStatus === 'NOTES_UNAVAILABLE') return { label: 'Completed', message: `No meeting notes. ${why ?? 'Google Meet has none for this demo.'}` };
-  return { label: 'Awaiting notes', message: (demo.syncStatus === 'PERMISSION_REQUIRED' || demo.syncStatus === 'SYNC_FAILED' ? why : null) ?? 'Meeting notes will appear automatically when available.' };
+  if (demo.syncStatus === 'AWAITING_NOTES' || demo.syncStatus === 'IN_PROGRESS') return { label: 'Summary processing', message: 'The meeting summary is being prepared. It appears here by itself.' };
+  // before migration 20270701000100 the other states speak of Google's notes, which are not used any more
+  const said = demo.syncStatus === 'NOTES_UNAVAILABLE' ? demo.syncNote : null;
+  const why = own ? said : said?.replace(/\s*(You can still a|A)dd (them|the notes|notes) yourself\.?/, '').trim() || null;
+  return { label: 'Completed', message: `No meeting notes. ${why ?? 'The meeting was not transcribed.'}` };
 }
 
 /** The two totals of every demo report. (Calls, leads, proposals and money are in Employee Performance.) */

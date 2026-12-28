@@ -22,16 +22,6 @@ export const GOOGLE_SCOPES = [
   'https://www.googleapis.com/auth/calendar.freebusy'
 ];
 
-/**
- * Asked for only when a Business Associate allows meeting notes (docs/DEMO_MEETING_NOTES.md), never of other employees: find the meeting and its
- * notes, read the notes document, and switch automatic notes on for a meeting Google Calendar made.
- */
-export const GOOGLE_NOTES_SCOPES = [
-  'https://www.googleapis.com/auth/meetings.space.readonly',
-  'https://www.googleapis.com/auth/meetings.space.settings',
-  'https://www.googleapis.com/auth/documents.readonly'
-];
-
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
@@ -131,12 +121,12 @@ export function verifyBoundState(state: string | null | undefined, key: string, 
   }
 }
 
-export function authorizeUrl(cfg: GoogleConfig, profileId: string, loginHint?: string | null, nonce?: string, notes = false): string {
+export function authorizeUrl(cfg: GoogleConfig, profileId: string, loginHint?: string | null, nonce?: string): string {
   const q = new URLSearchParams({
     client_id: cfg.clientId,
     redirect_uri: cfg.redirectUri,
     response_type: 'code',
-    scope: [...GOOGLE_SCOPES, ...(notes ? GOOGLE_NOTES_SCOPES : [])].join(' '),
+    scope: GOOGLE_SCOPES.join(' '),
     access_type: 'offline',
     prompt: 'consent', // always hands out a refresh token, also when the person connected before
     include_granted_scopes: 'true',

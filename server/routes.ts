@@ -1349,7 +1349,7 @@ export const routes: RouteDef[] = [
   { method: 'DELETE', path: '/demo-pipeline/availability/blocks/:id', handler: demoPipe.deleteBlock, options: S },
   { method: 'GET', path: '/demo-pipeline/board', handler: demoPipe.board },
   { method: 'GET', path: '/demo-pipeline/contacts/:id/crocodial', handler: demoPipe.contactCrocodial },
-  // Gemini's meeting notes of the demos (20270608000100); the fixed paths come before :id
+  // the meeting notes of the demos and the demo reports (20270608000100, 20270701000100); the fixed paths come before :id
   { method: 'GET', path: '/demo-notes', handler: demoNotes.list },
   { method: 'GET', path: '/demo-notes/daily-draft', handler: demoNotes.dailyDraft },
   { method: 'GET', path: '/demo-notes/report/:id', handler: demoNotes.forReport },
@@ -1363,7 +1363,6 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/demo-notes/submitted/:id/pdf', handler: demoNotes.reportPdf, options: S },
   { method: 'GET', path: '/demo-notes/:id', handler: demoNotes.get },
   { method: 'PATCH', path: '/demo-notes/:id', handler: demoNotes.save, options: S },
-  { method: 'POST', path: '/demo-notes/:id/sync', handler: demoNotes.sync, options: S },
   // AI Meeting Summary: the CRM's own engine (20270623000100); /generate stores nothing
   { method: 'POST', path: '/meeting-summaries/generate', handler: meetingSummaries.generate, options: S },
   // Amuwa Meeting Assistant (20270624000100): the Chrome extension's connection and Meeting activity; the extension's own calls are in app.ts

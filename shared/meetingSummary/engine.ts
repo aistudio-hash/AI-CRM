@@ -1,10 +1,10 @@
 import { type Fact, type FactKind, findFacts, type Found, languageOf, clean } from './facts.js';
 import { OF_ASSAMESE } from './languages/index.js';
 import { readTranscript } from './transcript.js';
-import type { DetectedLanguage, MeetingSummaryResult, SummaryEvidence, SummaryFlag, SummaryInput } from './types.js';
+import type { DetectedLanguage, MeetingSummaryResult, SummaryEvidence, SummaryFlag, SummaryInput, SummarySections } from './types.js';
 
 /** Changes whenever the same transcript may give another summary; stored with every summary. */
-export const ENGINE_VERSION = '1.4.1';
+export const ENGINE_VERSION = '1.5.0';
 
 const list = (items: string[]): string => (items.length <= 1 ? items[0] ?? '' : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
 const unique = (facts: Fact[]): Fact[] => facts.filter((f, i) => facts.findIndex(x => x.id === f.id && x.text === f.text) === i);
@@ -144,6 +144,19 @@ function write(p: Sentence[]): { text: string; statements: string[] } {
   return { text: statements.join(' '), statements };
 }
 
+const NEXT_STEP: FactKind[] = ['REQUEST', 'CLIENT_PROMISE', 'PROMISE', 'AGREE'], REQUIREMENT: FactKind[] = ['WANT', 'WANT_COUNT', 'NOT_WANTED', 'BUDGET', 'DEADLINE'];
+function sectionsOf(parts: Sentence[][]): SummarySections {
+  const out: SummarySections = { summary: [], requirements: [], discussion: [], actionItems: [] };
+  parts.forEach((p, i) => p.forEach(s => {
+    const kinds = s.from.map(f => f.kind), all = (of: FactKind[]) => kinds.length > 0 && kinds.every(k => of.includes(k));
+    const key = i === 0 ? 'summary' : all(NEXT_STEP) ? 'actionItems' : s.who === 'CLIENT' && all(REQUIREMENT) ? 'requirements' : 'discussion';
+    out[key].push(s.who === null ? s.says : `The ${s.who === 'CLIENT' ? 'client' : 'Business Associate'} ${s.says}`);
+  }));
+  // a short meeting whose first words were already what was wanted still opens with something
+  if (!out.summary.length) { const from = (['discussion', 'requirements', 'actionItems'] as const).find(k => out[k].length); if (from) out.summary.push(out[from].shift()!); }
+  return out;
+}
+
 function detect(found: Found, input: SummaryInput): DetectedLanguage {
   const tally = new Map<Exclude<DetectedLanguage, 'MIXED' | 'UNKNOWN'>, number>();
   const assamese = found.statements.some(st => OF_ASSAMESE.test(st.text));
@@ -161,7 +174,9 @@ function detect(found: Found, input: SummaryInput): DetectedLanguage {
 export function summariseMeeting(input: SummaryInput): MeetingSummaryResult {
   const read = readTranscript(input);
   const found = findFacts(read.utterances);
-  const paragraphs = arrange(build(found, input));
+  const parts = build(found, input);
+  const sections = sectionsOf(parts);
+  const paragraphs = arrange(parts);
   const { flags } = found;
   const evidence: SummaryEvidence[] = [];
   const text = paragraphs.map(p => {
@@ -179,7 +194,7 @@ export function summariseMeeting(input: SummaryInput): MeetingSummaryResult {
   if (!text) flag(flags, 'INCOMPLETE', 'There is not enough in this transcript to write a summary from.');
   const order: SummaryFlag['kind'][] = ['LANGUAGE', 'SPEAKERS', 'UNCLEAR', 'INCOMPLETE', 'NOT_SUMMARISED'];
   return {
-    engineVersion: ENGINE_VERSION, summary: text, language: detect(found, input), evidence, corrections: found.corrections,
+    engineVersion: ENGINE_VERSION, summary: text, sections, language: detect(found, input), evidence, corrections: found.corrections,
     flags: flags.sort((x, y) => order.indexOf(x.kind) - order.indexOf(y.kind)).slice(0, 40),
     stats: { captions: read.captions, statements: found.statements.length, duplicatesRemoved: read.duplicates, speakers: read.speakers }
   };

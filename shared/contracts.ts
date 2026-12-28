@@ -4203,6 +4203,8 @@ export interface BaDemo {
   internalNotes: string | null;
   status: DemoStatus;
   rescheduleCount: number;
+  /** (20270701000100) the earlier times of a moved demo, oldest first */
+  moves?: { from: string; to: string; at: string; byClient: boolean }[];
   feedback: string | null;
   followUpNotes: string | null;
   /** The authorised person of the client attended (20270119000100): a completed demo earns its incentive only with this tick. */
@@ -6506,8 +6508,16 @@ export interface PublicDemoView {
   /** The last date offered, in `timezone`. */
   lastDay: string;
 }
+/** One start time as the client sees it: never why it is taken. CURRENT is the time the demo has now. */
+export interface PublicDemoTime { at: string; state: 'AVAILABLE' | 'BUSY' | 'UNAVAILABLE' | 'CURRENT' }
 /** Free start times on `day` (without a day asked: the first day that has any; null when none has). */
-export interface PublicDemoSlots { day: string | null; slots: string[] }
+export interface PublicDemoSlots {
+  day: string | null; slots: string[];
+  /** (20270701000100; absent before it runs) the day's half hours from the first to the last working time */
+  times?: PublicDemoTime[];
+  /** only without a day asked: every date that can be booked */
+  days?: { day: string; state: 'AVAILABLE' | 'FULL' | 'CLOSED' }[];
+}
 
 export interface PublicBookingView {
   id: string;
@@ -11408,7 +11418,8 @@ export interface DemoMeeting {
   /** the Business Associate's version of each part when they changed it, else the original's */
   summary: string | null; requirements: string | null; discussion?: string | null; actionItems: string | null; followUp: string | null;
   nextFollowUp: string | null; quotation: { quotationNo: string; status: string; sentAt: string | null } | null;
-  source: 'GEMINI' | 'MANUAL' | null; edited: boolean; documentUrl?: string | null;
+  /** AMUWA: the CRM's own summary engine (20270701000100). GEMINI: notes of Google Meet from before it */
+  source: 'AMUWA' | 'GEMINI' | 'MANUAL' | null; edited: boolean; documentUrl?: string | null; summaryId?: string | null;
   syncStatus: DemoNotesStatus; syncNote: string | null; lastSyncAt: string | null; nextCheckAt: string | null; autoNotes: 'ON' | 'FAILED' | null;
 }
 export interface DemoMeetingList {
