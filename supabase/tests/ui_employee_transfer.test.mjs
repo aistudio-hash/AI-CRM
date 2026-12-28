@@ -168,6 +168,8 @@ try {
 
     // filters and search
     await page.getByLabel('Filter by role').selectOption('TEAM_HEAD');
+    // Bob is on the list before the answer too: the answer is there when Alice has left it
+    await page.getByTestId('et-row-emp.alice@example.test').waitFor({ state: 'detached' });
     await page.getByTestId('et-row-emp.bob@example.test').waitFor();
     check(state.calls.at(-1).query.role === 'TEAM_HEAD' && !(await page.getByTestId('et-row-emp.alice@example.test').count()), `${label}: the role filter is sent to the server and narrows the list`, state.calls.at(-1));
     await page.getByLabel('Filter by role').selectOption('');

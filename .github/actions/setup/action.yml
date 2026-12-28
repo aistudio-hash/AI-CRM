@@ -35,3 +35,7 @@ runs:
       with:
         name: dist
         path: dist
+    # `npm run prebuild` puts these beside the sources; two browser tests read a photo with them
+    - if: inputs.dist == 'true'
+      shell: bash
+      run: node scripts/copy-ocr-assets.mjs

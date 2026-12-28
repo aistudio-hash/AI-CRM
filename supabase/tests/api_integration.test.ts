@@ -11543,6 +11543,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 
 // Chat push notifications (20270111000100): a sent message is handed to the push right after the answer; push off never slows or breaks sending.
 {
+  // needs: chat mode: any employee can read
   const logged = async (id: string) => (await db.query(`select 1 from public.chat_push_log where message_id = $1`, [id])).rowCount === 1;
   const smId = (await db.query(`select id from public.profiles where email = 'sm@amuwa.com'`)).rows[0]?.id as string;
   let r = await api('tm2', 'POST', '/chat/direct', { profileId: smId });
@@ -11786,6 +11787,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 
 // --- Chat: @mentions in groups, reactions, Delete Inbox (migration 20270116000300) -------------------------------------------
 {
+  // needs: chat mode: any employee can read
   const idOf = async (email: string) => (await db.query(`select id from public.profiles where email = $1`, [email])).rows[0]?.id as string;
   const smId = await idOf('sm@amuwa.com');
   const outsiderId = await idOf('a@amuwa.com');

@@ -36,6 +36,6 @@ check(runs.every(t => t.slice(0, blocks[0].from).join('\n') === beginning), 'eve
 check(blocks.every((b: any) => runs.some(t => t[b.from] !== 'if (false) {')), 'every API block runs in some part');
 const needs = api.needsOf(lines, blocks);
 check(runs.every(t => blocks.every((b: any, i: number) => t[b.from] === 'if (false) {' || [...needs[i]].every((n: any) => t[blocks[n].from] !== 'if (false) {'))), 'a block never runs without the earlier blocks it needs');
-const small = api.blocksOf("start();\n{\n  // first\n  tokens.set('x', 1);\n}\n{\n  // second\n  api('x', 'GET', '/a');\n}\n{\n  // third\n  // needs: second\n}\nend();\n");
+const small = api.blocksOf("start();\n{\n  // first\n  tokens.set('x', 1);\n}\n{\n  api('x', 'GET', '/a');\n  check(1, 'second: works');\n}\n{\n  // third\n  // needs: second: w\n}\nend();\n");
 check(JSON.stringify(api.needsOf(small.lines, small.blocks).map((s: Set<number>) => [...s])) === '[[],[0],[1]]', 'people are followed to the block that made them, and "needs:" to the block it names');
 console.log(`=== ${passed} CI PART CHECKS PASSED ===`);

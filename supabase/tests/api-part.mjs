@@ -6,8 +6,8 @@
 // the file, which api-part.test.ts proves. 1/1 is the file unchanged.
 //
 // A block may use what an earlier block made. People are found by themselves: a block that calls the API as 'sh' runs with the earlier block that did
-// tokens.set('sh', ...). Anything else is said in the block, `// needs: <the first words of the other block's first line>`; that block then runs in
-// this part too (as well as in its own). A forgotten one fails loudly in CI, in the part where the block now runs alone; the one-by-one run is unchanged.
+// tokens.set('sh', ...). Anything else is said in the block, `// needs: <the first words of a check of the other block>`, words only that block has;
+// that block then runs in this part too (as well as in its own). A forgotten one fails loudly in CI, in the part where the block now runs alone; the one-by-one run is unchanged.
 import { readFileSync, writeFileSync } from 'node:fs';
 
 /** The top-level blocks: a line that is only `{` to the next line that starts with `}`. */
@@ -17,7 +17,7 @@ export function blocksOf(source) {
   lines.forEach((l, i) => {
     if (l === '{' && from < 0) from = i;
     else if (from >= 0 && l.startsWith('}')) {
-      const title = (lines.slice(from + 1, i).find(x => x.trim()) ?? '').trim().replace(/^\/\/\s*(-+\s*)?/, '').slice(0, 90);
+      const title = (lines.slice(from + 1, i).find(x => x.trim() && !x.includes('// needs: ')) ?? '').trim().replace(/^\/\/\s*(-+\s*)?/, '').slice(0, 90);
       const needs = lines.slice(from + 1, i).map(x => /^\s*\/\/ needs: (.+)$/.exec(x)?.[1].trim()).filter(Boolean);
       blocks.push({ from, to: i, title, needs }); from = -1;
     }
@@ -33,15 +33,24 @@ export function blocksOf(source) {
 const people = text => new Set([...text.matchAll(/tokens\.set\(\s*'([\w.-]+)'/g)].map(m => m[1]));
 const callers = text => new Set([...text.matchAll(/\w\(\s*'([\w.-]+)',\s*'(?:GET|POST|PATCH|PUT|DELETE)'/g), ...text.matchAll(/tokens\.get\(\s*'([\w.-]+)'/g)].map(m => m[1]));
 
+/** tokens.set(`rcx_${name}`, ...) makes everybody whose name starts with rcx_. */
+const families = text => [...text.matchAll(/tokens\.set\(\s*`([\w.-]+)\$\{/g)].map(m => m[1]);
+
 /** For each block, the earlier blocks it cannot run without. */
 export function needsOf(lines, blocks) {
-  const text = blocks.map(b => lines.slice(b.from, b.to + 1).join('\n')), made = text.map(people);
+  const text = blocks.map(b => lines.slice(b.from, b.to + 1).join('\n')), made = text.map(people), groups = text.map(families);
   const start = people(lines.slice(0, blocks[0]?.from ?? 0).join('\n'));
   return blocks.map((b, i) => {
     const out = new Set();
-    for (const who of callers(text[i])) if (!start.has(who) && !made[i].has(who)) { const j = made.findLastIndex((m, k) => k < i && m.has(who)); if (j >= 0) out.add(j); }
+    for (const who of callers(text[i])) {
+      if (start.has(who) || made[i].has(who) || groups[i].some(g => who.startsWith(g))) continue;
+      const j = made.findLastIndex((m, k) => k < i && (m.has(who) || groups[k].some(g => who.startsWith(g))));
+      // made by a helper of the block, tokens.set(key, ...): the first block that names them; not one that this block calls itself first
+      const k = j >= 0 ? j : text.findIndex((t, x) => x < i && t.includes(`'${who}'`));
+      if (k >= 0) out.add(k);
+    }
     for (const n of b.needs) {
-      const found = blocks.flatMap((x, k) => (k < i && x.title.startsWith(n) ? [k] : []));
+      const found = text.flatMap((t, k) => (k < i && t.includes(`'${n}`) ? [k] : []));
       if (found.length !== 1) throw new Error(`"needs: ${n}" (line ${b.from + 1}) names ${found.length} earlier blocks`);
       out.add(found[0]);
     }
