@@ -12,11 +12,10 @@ import type {
 import { errorMessage } from '../../lib/api/client';
 import { salesMotivationAdminApi } from '../../lib/api/endpoints';
 import { Empty, ErrorBanner, Loading, Pager } from '../support-member/SupportParts';
+import { ROLE_LABEL } from './salesRoles';
 
 export const BOARD_PAGE_SIZE = 10;
-export const ROLE_LABEL: Record<SalesMotivationRole, string> = {
-  TELECALLER: 'Telecaller', BUSINESS_ASSOCIATE: 'Business Associate', SALES_EXECUTIVE: 'Sales Executive', BUSINESS_PARTNER: 'Business Partner'
-};
+export { ROLE_LABEL };
 const PERIODS: { id: SalesMotivationPeriod; label: string }[] = [
   { id: 'TODAY', label: 'Today' }, { id: 'WEEK', label: 'This week' }, { id: 'MONTH', label: 'This month' }, { id: 'CUSTOM', label: 'Custom range' }
 ];

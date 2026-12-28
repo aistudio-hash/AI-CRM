@@ -606,3 +606,9 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
   25 runs failed, 0 of 25 after). Read every page, or filter to the test's own rows.
 * **Trap:** measuring a page before scrolling to its end: lazy parts change the height (`ui_proposal_site.test.mjs`). Scroll first, then measure in the same step.
 * **Trap in a hand-made chart:** a grid line that is positioned lies above the bars and takes their clicks. Give the lines `pointer-events-none` and the bars `relative`.
+
+### L-48 A new parameter on a function, and a CTE used by several others (verified, 27 Dec 2026)
+* **Trap:** adding a parameter with a default creates a second function; dropping the old one helps only until somebody runs the older migration again. PostgREST then answers "could not choose the best candidate
+  function". **Rule:** give the extended function a new name and drop the old one.
+* **Trap:** PostgreSQL inlines a CTE that is read once, also into a subquery that runs per row: `sales_performance_overview` took 6.9 s, and 2.1 s with `as materialized` on the two CTEs that group people.
+* **Trap in a browser test:** right after a click the page is not busy yet, so waiting for "not busy" returns at once and reads the old rows. Wait for the wanted request, then two frames, then "not busy".

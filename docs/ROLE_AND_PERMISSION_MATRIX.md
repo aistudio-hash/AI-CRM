@@ -242,9 +242,19 @@ Read only, through `sales_pipeline_report`; the lead reports use the same row so
 
 Routes: `GET /sales-performance/me`, `/sales-performance/me/history`. They accept no person's id (422); the database answers for who is signed in.
 
+### Sales performance of other people (migration 20270630000100, docs/SALES_PERFORMANCE.md stage 6)
+
+| Action | Managing Director | HR | Department HR | CEO, Department Head | Team Lead | Employees, Accounts, Support, clients |
+| --- | --- | --- | --- | --- | --- | --- |
+| Scores, comparison, one person's report and history | everybody | everybody | own department | own Sales departments | own team | nobody (empty list; `NOT_FOUND` for a person) |
+| Read the targets, points and rating limits in force | yes | yes | own department's | own departments' | own department's | no (`FORBIDDEN`) |
+| Correct a stored report (preview included) | yes, with a reason | no | no | no | no | no |
+
+Routes: `GET /sales-performance/overview`, `/targets`, `/people/:id`, `/people/:id/history`, `/reports/:id`; `POST /sales-performance/reports/:id/correct`.
+
 ### Sales performance settings (migration 20270618000100, docs/SALES_PERFORMANCE.md)
 
-Screen: Super Admin, Management, Automations, Sales performance. Routes: `/sales-performance/settings`, `/sales-performance/targets`.
+Screen: Super Admin, Management, Automations, Sales performance settings. Routes: `/sales-performance/settings`, `/sales-performance/targets`.
 
 | Action | Managing Director | Everybody else (CEO, Department Head, Team Lead, HR, Accounts, employees) |
 | --- | --- | --- |

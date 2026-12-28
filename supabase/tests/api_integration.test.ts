@@ -21379,6 +21379,121 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   }
 }
 
+// ---- Sales performance evaluation stage 6: the managers' screen (20270630000100). The filters only narrow what the database lets the caller see; only the Managing Director corrects.
+{
+  const mk = async (key: string, name: string, role: string, place: Record<string, unknown>, sub: string | null = null) => {
+    const { rows: [u] } = await db.query(`insert into auth.users (email, raw_user_meta_data, raw_app_meta_data) values ($1, $2::jsonb, $3::jsonb) returning id`,
+      [`api.spm.${key}@example.com`.toLowerCase(), JSON.stringify({ full_name: name }), JSON.stringify({ provider: 'email', providers: ['email'], provisioned_by: sa.id, provisioned_role: role, ...place })]);
+    await db.query(`update public.profiles set status = 'ACTIVE', approved_at = coalesce(approved_at, now()), sales_sub_role = $2 where id = $1`, [u.id, sub]);
+    tokens.set(key, tokenFor(u.id));
+    return u.id as string;
+  };
+  const dep = async (slug: string) => {
+    const id = (await db.query(`insert into public.departments (slug, name) values ($1, $2) returning id`, [slug, slug.toUpperCase()])).rows[0].id as string;
+    const team = async (n: string, division: string) => (await db.query(`insert into public.teams (department_id, name, division) values ($1, $2, $3) returning id`, [id, `${slug} ${n}`, division])).rows[0].id as string;
+    return { id, one: await team('One', 'SALES'), two: await team('Two', 'SALES'), support: await team('Support', 'SUPPORT') };
+  };
+  const A = await dep('spm-a'), B = await dep('spm-b');
+  const ids = {
+    head: await mk('spmHead', 'SPM Head', 'DEPARTMENT_HEAD', { provisioned_department_id: A.id, provisioned_head_division: 'SALES' }),
+    lead: await mk('spmLead', 'SPM Lead', 'TEAM_HEAD', { provisioned_team_id: A.one }),
+    tc: await mk('spmTc', 'SPM Tc', 'TEAM_MEMBER', { provisioned_team_id: A.one }, 'TELECALLER'),
+    ba: await mk('spmBa', 'SPM Ba', 'TEAM_MEMBER', { provisioned_team_id: A.one }, 'BUSINESS_ASSOCIATE'),
+    ba2: await mk('spmBa2', 'SPM Ba Two', 'TEAM_MEMBER', { provisioned_team_id: A.two }, 'BUSINESS_ASSOCIATE'),
+    sup: await mk('spmSup', 'SPM Support', 'TEAM_MEMBER', { provisioned_team_id: A.support }),
+    bab: await mk('spmBab', 'SPM Ba B', 'TEAM_MEMBER', { provisioned_team_id: B.one }, 'BUSINESS_ASSOCIATE')
+  };
+  const names = (x: any) => (x.json.data?.items ?? []).map((i: any) => i.employee.name.replace('SPM ', '')).sort().join(',');
+  const get = (who: string | null, q = '') => api(who, 'GET', `/sales-performance/overview${q}`);
+  let r: any;
+  for (const [method, path] of [['GET', '/overview'], ['GET', '/targets'], ['GET', `/people/${ids.ba}`], ['GET', `/people/${ids.ba}/history`], ['GET', `/reports/${ids.ba}`], ['POST', `/reports/${ids.ba}/correct`]]) {
+    r = await api(null, method, `/sales-performance${path}`, method === 'POST' ? { preview: true } : undefined);
+    check(r.status === 401, `sales performance: ${method} ${path.replace(ids.ba, ':id')} is refused signed out (401)`, r);
+  }
+  r = await get('spmHead');
+  check(r.status === 200 && names(r) === 'Ba,Ba Two,Tc' && r.json.data.scope === 'DEPARTMENT' && r.json.data.canCorrect === false && r.json.data.totals.people === 3 && r.json.data.teams.length === 2 && r.json.data.departments.length === 1
+    && r.json.data.roles.length === 2 && r.json.data.options.teams.length === 2 && Array.isArray(r.json.data.items[0].below), 'sales performance: a Department Head reads the department, its teams and roles', r);
+  r = await get('spmHead', `?teamId=${A.two}&sort=NAME&kind=WEEK`);
+  check(r.status === 200 && names(r) === 'Ba Two' && r.json.data.period.kind === 'WEEK', 'sales performance: one team, one week', r);
+  r = await get('spmHead', '?role=TELECALLER&show=NOT_ENOUGH_DATA&pageSize=1');
+  check(r.status === 200 && names(r) === 'Tc' && r.json.data.pageSize === 1, 'sales performance: one role and one rating', r);
+  r = await get('spmHead', `?departmentId=${B.id}`);
+  check(r.status === 200 && names(r) === '' && r.json.data.totals.people === 0 && r.json.data.departments.length === 0, 'sales performance: naming another department shows nothing of it', r);
+  r = await get('spmLead');
+  check(r.status === 200 && names(r) === 'Ba,Tc' && r.json.data.scope === 'TEAM', 'sales performance: a Team Lead reads the own team', r);
+  r = await get('spmLead', `?teamId=${A.two}`);
+  check(r.status === 200 && names(r) === '', 'sales performance: and not the team beside it', r);
+  r = await get('spmBa');
+  check(r.status === 200 && names(r) === 'Ba' && r.json.data.scope === 'SELF', 'sales performance: an employee only themselves', r);
+  r = await get('spmSup');
+  check(r.status === 200 && names(r) === '' && r.json.data.totals.people === 0, 'sales performance: Support nobody', r);
+  r = await get('sa', `?departmentId=${B.id}`);
+  check(r.status === 200 && names(r) === 'Ba B' && r.json.data.scope === 'COMPANY' && r.json.data.canCorrect === true, 'sales performance: the Managing Director any department', r);
+  for (const [q, why] of [['kind=YEAR', 'an unknown period'], ['kind=CUSTOM', 'chosen dates without dates'], ['kind=CUSTOM&from=2026-01-01&to=2026-06-30', 'more than 93 days'], ['departmentId=1', 'a department that is no id'], ['role=SUPER_ADMIN', 'an unknown role'],
+    ['show=EVERYTHING', 'an unknown choice'], ['sort=password', 'an unknown order'], ['pageSize=1000', 'a page that is too long'], ['scope=COMPANY', 'a scope sent by the browser']]) {
+    r = await get('spmHead', `?${q}`);
+    check(r.status === 422, `sales performance: ${why} is refused (422)`, r);
+  }
+
+  // one person
+  r = await api('spmLead', 'GET', `/sales-performance/people/${ids.ba}?kind=MONTH`);
+  check(r.status === 200 && r.json.data.evaluated === true && r.json.data.employee.id === ids.ba && r.json.data.categories.length === 6, 'sales performance: a Team Lead opens the report of their person', r);
+  for (const [who, id, why] of [['spmLead', ids.ba2, 'a person of another team'], ['spmHead', ids.bab, 'a person of another department'], ['spmBa', ids.tc, 'a colleague'], ['spmSup', ids.ba, 'a Sales person, for Support'], ['spmHead', crypto.randomUUID(), 'nobody']]) {
+    r = await api(who, 'GET', `/sales-performance/people/${id}`);
+    const h = await api(who, 'GET', `/sales-performance/people/${id}/history`);
+    check(r.status === 404 && h.status === 404, `sales performance: ${why}: not found, neither the report nor the history`, [r, h]);
+  }
+  check((await api('spmHead', 'GET', '/sales-performance/people/me2')).status === 422, 'sales performance: an id that is none is refused');
+
+  // the targets in force
+  r = await api('spmLead', 'GET', '/sales-performance/targets');
+  check(r.status === 200 && r.json.data.canEdit === false && r.json.data.departments.length === 1 && r.json.data.departments[0].id === A.id && 'weights' in r.json.data.policy && r.json.data.targets.every((t: any) => t.departmentId === null || t.departmentId === A.id),
+    'sales performance: a Team Lead reads the targets of their department', r);
+  for (const who of ['spmBa', 'spmSup']) check((await api(who, 'GET', '/sales-performance/targets')).status === 403, `sales performance: the targets are refused for ${who} (403)`);
+  check((await api('spmHead', 'POST', '/sales-performance/targets', { salesRole: 'BUSINESS_ASSOCIATE', metric: 'CONVERSIONS', departmentId: null, daily: null, weekly: null, monthly: 5 })).status === 403, 'sales performance: a Department Head cannot change a target (403)');
+
+  // a stored report, its versions and its correction
+  try {
+    const m = (await db.query(`select (date_trunc('month', now() at time zone 'Asia/Kolkata') - interval '1 month')::date::text as f, (date_trunc('month', now() at time zone 'Asia/Kolkata') - interval '1 day')::date::text as t`)).rows[0];
+    await db.query(`select private.sp_report_store($1::uuid[], 'MONTH', $2, $3)`, [[ids.ba, ids.bab], m.f, m.t]);
+    r = await api('spmHead', 'GET', `/sales-performance/people/${ids.ba}/history`);
+    check(r.status === 200 && r.json.data.total === 1 && r.json.data.items[0].from === m.f, 'sales performance: a Department Head reads the history of their person', r);
+    const report = r.json.data.items[0].id as string;
+    r = await api('spmLead', 'GET', `/sales-performance/reports/${report}`);
+    check(r.status === 200 && r.json.data.versions.length === 1 && r.json.data.versions[0].current === true && r.json.data.employee.id === ids.ba, 'sales performance: a stored report with its versions', r);
+    const other = (await db.query(`select id from public.sales_performance_reports where profile_id = $1`, [ids.bab])).rows[0].id as string;
+    check((await api('spmHead', 'GET', `/sales-performance/reports/${other}`)).status === 404, 'sales performance: a report of another department is not found');
+    check((await api('spmTc', 'GET', `/sales-performance/reports/${report}`)).status === 404, 'sales performance: nor that of a colleague');
+    for (const who of ['spmHead', 'spmLead', 'spmBa', 'hr']) {
+      r = await api(who, 'POST', `/sales-performance/reports/${report}/correct`, { preview: true });
+      const w = await api(who, 'POST', `/sales-performance/reports/${report}/correct`, { reason: 'I would like a better score' });
+      check(r.status === 403 && w.status === 403, `sales performance: ${who} cannot correct a report, nor try it out (403)`, [r, w]);
+    }
+    r = await api('sa', 'POST', `/sales-performance/reports/${report}/correct`, { preview: true });
+    check(r.status === 200 && r.json.data.changed === false && r.json.data.before.employee.id === ids.ba, 'sales performance: the Managing Director tries a correction: nothing would change', r);
+    check((await api('sa', 'POST', `/sales-performance/reports/${report}/correct`, { reason: 'Nothing has changed here' })).status === 409, 'sales performance: a correction that changes nothing is refused (409)');
+    for (const [body, why] of [[{}, 'no reason'], [{ reason: 'abc' }, 'a reason that is too short'], [{ reason: 'A better score please', score: 100 }, 'a score that was typed in'], [{ reason: 'A better score please', figures: { conversions: 9 } }, 'figures that were typed in']] as const) {
+      r = await api('sa', 'POST', `/sales-performance/reports/${report}/correct`, body);
+      check(r.status === 422, `sales performance: a correction with ${why} is refused (422)`, r);
+    }
+    // a stored report is never edited, so the fixture (a report whose facts have changed since) is written with the triggers of this one transaction off, as in
+    // sales_performance_reports_test.sql; calculating again then puts it right, as a new version with the reason
+    const edit = `update public.sales_performance_reports set figures = jsonb_set(figures, '{conversions}', '7') where id = '${report}'`;
+    const refused = await db.query(edit).then(() => '', (e: Error) => e.message);
+    check(/never edited/.test(refused), 'sales performance: a stored report cannot be edited in the database', refused);
+    await db.query(`begin; set local session_replication_role = replica; ${edit}; commit`);
+    r = await api('sa', 'POST', `/sales-performance/reports/${report}/correct`, { preview: true });
+    check(r.status === 200 && r.json.data.changed === true && r.json.data.before.figures.conversions === 7 && r.json.data.after.figures.conversions === 0, 'sales performance: the preview shows before and after', r);
+    r = await api('sa', 'POST', `/sales-performance/reports/${report}/correct`, { reason: '  A sale was counted by mistake  ' });
+    check(r.status === 200 && r.json.data.report.version === 2 && r.json.data.versions.length === 2 && r.json.data.versions[0].reason === 'A sale was counted by mistake' && r.json.data.figures.conversions === 0, 'sales performance: the correction is a new version with its reason', r);
+    check((await api('sa', 'POST', `/sales-performance/reports/${report}/correct`, { reason: 'And once more, please' })).status === 409, 'sales performance: an older version cannot be corrected (409)');
+    r = await api('spmBa', 'GET', `/sales-performance/me?day=${m.f}`);
+    check(r.status === 200 && r.json.data.report.version === 2 && r.json.data.report.correction.reason === 'A sale was counted by mistake', 'sales performance: the employee reads the corrected report and why', r);
+  } finally {
+    await db.query(`delete from public.sales_performance_reports where profile_id = any ($1::uuid[])`, [Object.values(ids)]);
+  }
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

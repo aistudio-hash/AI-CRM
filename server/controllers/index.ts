@@ -802,7 +802,14 @@ export const salesPerformanceController = {
   endTarget: (async ctx => ok(await svc(ctx).salesPerformance.endTarget(ctx.params.id))) as Handler,
   // stage 5: the report of the person who is signed in
   mine: (async ctx => ok(await svc(ctx).salesPerformance.mine(ctx.req.query))) as Handler,
-  myHistory: (async ctx => ok(await svc(ctx).salesPerformance.myHistory(ctx.req.query))) as Handler
+  myHistory: (async ctx => ok(await svc(ctx).salesPerformance.myHistory(ctx.req.query))) as Handler,
+  // stage 6: the managers' screen
+  overview: (async ctx => ok(await svc(ctx).salesPerformance.overview(ctx.req.query))) as Handler,
+  targets: (async ctx => ok(await svc(ctx).salesPerformance.targets())) as Handler,
+  person: (async ctx => ok(await svc(ctx).salesPerformance.person(ctx.params.id, ctx.req.query))) as Handler,
+  personHistory: (async ctx => ok(await svc(ctx).salesPerformance.personHistory(ctx.params.id, ctx.req.query))) as Handler,
+  report: (async ctx => ok(await svc(ctx).salesPerformance.report(ctx.params.id))) as Handler,
+  correct: (async ctx => ok(await svc(ctx).salesPerformance.correct(ctx.params.id, ctx.req.body))) as Handler
 };
 
 export const pipelineController = {

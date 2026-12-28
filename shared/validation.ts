@@ -6830,17 +6830,37 @@ export const salesPerformanceTargetSchema = z
 const spDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2027-06-12.')
   .refine(v => { const d = new Date(`${v}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v; }, 'That date does not exist.');
 export const SALES_PERFORMANCE_MAX_DAYS = 93;
-export const salesPerformanceMineQuerySchema = z
-  .object({ kind: z.enum(['DAY', 'WEEK', 'MONTH', 'CUSTOM']).default('MONTH'), day: spDay.optional(), from: spDay.optional(), to: spDay.optional() })
-  .strict()
-  .superRefine((v, ctx) => {
-    const say = (message: string) => ctx.addIssue({ code: z.ZodIssueCode.custom, message });
-    if (v.kind !== 'CUSTOM') { if (v.from || v.to) say('Dates from and to are for a custom period only.'); return; }
-    if (v.day) say('A custom period has a first and a last day.');
-    if (!v.from || !v.to) { say('Choose both dates.'); return; }
-    if (v.to < v.from) say('The last day is before the first day.');
-    else if ((Date.parse(v.to) - Date.parse(v.from)) / 86_400_000 + 1 > SALES_PERFORMANCE_MAX_DAYS) say(`At most ${SALES_PERFORMANCE_MAX_DAYS} days.`);
-  });
+const spPeriod = z.object({ kind: z.enum(['DAY', 'WEEK', 'MONTH', 'CUSTOM']).default('MONTH'), day: spDay.optional(), from: spDay.optional(), to: spDay.optional() });
+const spPeriodRule = (v: z.infer<typeof spPeriod>, ctx: z.RefinementCtx) => {
+  const say = (message: string) => ctx.addIssue({ code: z.ZodIssueCode.custom, message });
+  if (v.kind !== 'CUSTOM') { if (v.from || v.to) say('Dates from and to are for a custom period only.'); return; }
+  if (v.day) say('A custom period has a first and a last day.');
+  if (!v.from || !v.to) { say('Choose both dates.'); return; }
+  if (v.to < v.from) say('The last day is before the first day.');
+  else if ((Date.parse(v.to) - Date.parse(v.from)) / 86_400_000 + 1 > SALES_PERFORMANCE_MAX_DAYS) say(`At most ${SALES_PERFORMANCE_MAX_DAYS} days.`);
+};
+export const salesPerformanceMineQuerySchema = spPeriod.strict().superRefine(spPeriodRule);
 export const salesPerformanceHistoryQuerySchema = z
   .object({ kind: z.enum(['DAY', 'WEEK', 'MONTH']).default('MONTH'), page: z.coerce.number().int().min(1).max(10000).default(1), pageSize: z.coerce.number().int().min(1).max(60).default(12) })
   .strict();
+
+// ---------------------------------------------------------------------------
+// Sales performance evaluation stage 6: the managers' screen. The filters only narrow what the database lets the caller see.
+// ---------------------------------------------------------------------------
+export const salesPerformanceOverviewQuerySchema = spPeriod
+  .extend({
+    departmentId: z.string().uuid('Choose a department from the list.').optional(),
+    teamId: z.string().uuid('Choose a team from the list.').optional(),
+    role: z.enum(SALES_MOTIVATION_ROLES, { errorMap: () => ({ message: 'Choose a Sales role from the list.' }) }).optional(),
+    show: z.enum(['ALL', 'BELOW_TARGET', 'OUTSTANDING', 'EXCELLENT', 'GOOD', 'NEEDS_IMPROVEMENT', 'REQUIRES_ATTENTION', 'NOT_ENOUGH_DATA']).default('ALL'),
+    sort: z.enum(['SCORE', 'LOWEST', 'NAME', 'CONVERSIONS', 'REVENUE']).default('SCORE'),
+    page: z.coerce.number().int().min(1).max(10000).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(25)
+  })
+  .strict()
+  .superRefine(spPeriodRule);
+/** A report is calculated again; nobody can send a figure or a score. */
+export const salesPerformanceCorrectionSchema = z
+  .object({ preview: z.boolean().default(false), reason: z.string().trim().max(500, 'At most 500 characters.').optional() })
+  .strict()
+  .refine(v => v.preview || (v.reason ?? '').length >= 5, { message: 'Say why the report is corrected (at least 5 characters).', path: ['reason'] });

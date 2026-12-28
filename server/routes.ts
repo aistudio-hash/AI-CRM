@@ -365,6 +365,13 @@ export const routes: RouteDef[] = [
   // Sales performance evaluation stage 5: one's own score and its history (no person is named in the request)
   { method: 'GET', path: '/sales-performance/me', handler: salesPerformance.mine },
   { method: 'GET', path: '/sales-performance/me/history', handler: salesPerformance.myHistory },
+  // Sales performance evaluation stage 6: the managers' screen. The database decides whom the caller sees; a correction is the Managing Director's
+  { method: 'GET', path: '/sales-performance/overview', handler: salesPerformance.overview },
+  { method: 'GET', path: '/sales-performance/targets', handler: salesPerformance.targets },
+  { method: 'GET', path: '/sales-performance/people/:id', handler: salesPerformance.person },
+  { method: 'GET', path: '/sales-performance/people/:id/history', handler: salesPerformance.personHistory },
+  { method: 'GET', path: '/sales-performance/reports/:id', handler: salesPerformance.report },
+  { method: 'POST', path: '/sales-performance/reports/:id/correct', handler: salesPerformance.correct },
   // (20270606000100) the reports of the pipeline: conversion, services, packages, follow-ups, lost reasons, sources, Sheets imports
   { method: 'GET', path: '/pipeline/reports/:report', handler: pipeline.salesReport },
   { method: 'POST', path: '/pipeline/customers/:id/pitches', handler: pipeline.addLeadPitch },
