@@ -11,6 +11,7 @@ const RESTORABLE: Partial<Record<ActiveTab, true>> = {
   accounts: true,
   confirmations: true,
   part_payments: true,
+  online_payments: true,
   income: true,
   expense: true,
   invoice: true,

@@ -99,6 +99,8 @@ const apiScript = (role) => {
     if (p === '/accounts/invoices') return json({ items: [], total: 7, page: 1, pageSize: 1, sum: 0, paid: 0 });
     if (p === '/departments') return json(depts.concat([{ id: ACC, name: 'Accounts', slug: 'accounts' }]));
     if (p === '/accounts/finance/expenses') return json({ items: window.__db.expenses.map((e, i) => ({ id: 'e' + i, date: e.date, description: 'Recorded expense ' + (i + 1), departmentId: e.deptId, department: null, allocations: [], category: 'Rent', amount: e.amount, status: 'PAID', notes: null, source: 'MANUAL', createdBy: 'Accounts', canChange: true })), total: window.__db.expenses.length, page: 1, pageSize: 15, sum: sum(window.__db.expenses), pending: 0, categories: ['Rent'] });
+    if (p === '/accounts/online-payments/settings') return json({ enabled: true, actorId: null, ready: false, canEdit: true, people: [{ id: 'p1', name: 'Neha Accounts' }], server: { ready: true, mode: 'TEST', problem: null } });
+    if (p === '/accounts/online-payments') return json({ total: 0, items: [] });
     return json({ code: 'NOT_FOUND', message: 'no' }, 404);
   };
 };
@@ -197,6 +199,14 @@ const SAMPLE_FIGURES = ['91,25,000', '28,37,000', '62,88,000', 'Quarter 3 Real-t
   check(!(await page.evaluate(() => window.__calls)).includes('/dashboard/company-overview'), 'the Super Admin-only company overview is not requested for anyone else');
   check(!(await page.isVisible(`#view-b ${strip}`)), 'the Super Admin\'s "this month" strip is not shown to anyone else');
   check(!(await page.isVisible('#view-b [role="alert"]')), 'and no error is shown for it');
+  await page.close();
+}
+
+// ---- 4. Departments -> Accounts -> Online Payments: the Super Admin reaches the list and its set-up -------------------------------------
+{
+  const page = await open('superadmin', 'mountOnlinePayments');
+  await page.waitForSelector('#view-b [data-testid="online-payment-status"]', { timeout: 8000 });
+  check(await page.getByLabel('Automatic payments are booked under').isEnabled() && await page.getByRole('button', { name: 'Save' }).isVisible(), 'the Super Admin can set up online payments from the Accounts department');
   await page.close();
 }
 
