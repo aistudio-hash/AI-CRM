@@ -7,7 +7,7 @@
 # and its result are printed at the end, and a leaf that fails fails the run. DB_PART=1/3, 2/3, 3/3 (CI) share the leaves between
 # three jobs: lines 1, 4, 7 ... of the list in the first, 2, 5, 8 ... in the second, and so on. Every other file runs in each, because later files need it;
 # the scripts under `once` run in the last. Whether a file may be a leaf is not an opinion: the suite must pass
-# both ways (the nightly run and every push to staging and main use the one-by-one order).
+# both ways (the nightly run uses the one-by-one order).
 SQL_DIR="$(mktemp -d)"
 SQL_JOBS="${TEST_JOBS:-0}"
 SQL_PART="${DB_PART:-1/1}"
