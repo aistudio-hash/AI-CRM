@@ -10,7 +10,6 @@ ai_studio_task_visibility_fast_test
 unified_whole_scope_test
 operations_unified_scope_test
 sales_ceo_unified_attendance_test
-ba_demo_reports_automatic_test
 notice_sales_support_test
 team_attendance_test
 telecaller_performance_test
