@@ -23,3 +23,4 @@ export const Faqs: React.FC<{ theme: Dress; items: Faq[]; card: React.CSSPropert
     </div>
   );
 };
+// measuring CI: a screen-only change (throw-away)
