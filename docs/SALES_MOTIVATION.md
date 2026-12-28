@@ -306,3 +306,8 @@ browser tests `ui_telecaller_performance.test.mjs` and `ui_sales_motivation_admi
 * A target removed sends no message: the next morning message (or the progress) shows the number that applies then.
 * A demo entered today for an earlier day keeps the text of stage 2; it is not counted against today's target.
 * If the 5-minute run is down for the 2 hours after the morning time, that day's morning message is skipped.
+
+## Notices about the performance score (migration `20270701000100_sales_performance_notices.sql`)
+
+80% and 100% of a monthly target, the personal best and a better week than the one before: described in [SALES_PERFORMANCE.md](SALES_PERFORMANCE.md), stage 7. Kinds `MONTH_TARGET_80`, `MONTH_TARGET_DONE`,
+`PERSONAL_BEST`, `SCORE_UP`; no points. The best score and the better week belong to the `summariesEnabled` switch, the monthly targets to the main switch.

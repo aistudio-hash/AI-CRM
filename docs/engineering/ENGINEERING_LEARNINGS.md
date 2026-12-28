@@ -612,3 +612,7 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
   function". **Rule:** give the extended function a new name and drop the old one.
 * **Trap:** PostgreSQL inlines a CTE that is read once, also into a subquery that runs per row: `sales_performance_overview` took 6.9 s, and 2.1 s with `as materialized` on the two CTEs that group people.
 * **Trap in a browser test:** right after a click the page is not busy yet, so waiting for "not busy" returns at once and reads the old rows. Wait for the wanted request, then two frames, then "not busy".
+
+### L-49 A motivation notice held back by the daily limit is used up (verified, 28 Dec 2026)
+* **Trap:** `private.sm_emit` stores a notice that the daily limit (or, except for an achievement, the quiet hours or the cooldown) holds back under its dedupe key, so the same key never sends again. Right for "today's calls",
+  wrong for something that happens once a month. **Rule:** for a rare notice, check the limit first (`private.sp_notices_full`) and come back the next day.

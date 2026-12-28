@@ -20840,7 +20840,16 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     check(r.status === 200 && r.json.data.salesPerformance?.failed === 0 && n.n === n.d && (who.hour < 6 ? r.json.data.salesPerformance.skipped === 'TOO_EARLY' || n.n >= 1 : n.n >= 1 && r.json.data.salesPerformance.stored === 0),
       'sales performance run: the days that are over are stored, each once, and the next run finds nothing to do', { run: r.json.data.salesPerformance, n, hour: who.hour });
     check(typeof r.json.data.due === 'number' && 'salesMotivation' in r.json.data, 'sales performance run: the other steps of the same call still ran', r.json.data);
+    // stage 7 (20270701000100): the notices about the score, in the same call; the motivation switch is off, so nothing is written
+    const quiet = (await db.query(`select private.sm_is_quiet(now()) as q`)).rows[0].q as boolean;
+    check(r.json.data.salesPerformanceNotices?.skipped === 'DISABLED' && r.json.data.salesPerformanceNotices.targets === 0, 'sales performance notices: nothing while Sales Motivation is off', r.json.data.salesPerformanceNotices);
+    await db.query(`update public.sales_motivation_settings set enabled = true`);
+    r = await spRun();
+    check(r.status === 200 && r.json.data.salesPerformanceNotices?.failed === 0 && (quiet ? r.json.data.salesPerformanceNotices.skipped === 'QUIET_HOURS' : !r.json.data.salesPerformanceNotices.skipped),
+      'sales performance notices: switched on, the 5-minute run looks (outside the quiet hours)', r.json.data.salesPerformanceNotices);
   } finally {
+    await db.query(`update public.sales_motivation_settings set enabled = false`);
+    await db.query(`delete from public.sales_performance_notice_checks`);
     await db.query(`delete from public.sales_performance_reports`);
     await db.query(`delete from public.sales_performance_runs where kind <> 'START'`);
     if (start) await db.query(`update public.sales_performance_runs set from_day = $1 where kind = 'START'`, [start]);

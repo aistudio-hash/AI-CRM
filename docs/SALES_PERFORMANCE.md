@@ -281,3 +281,41 @@ Employees keep *My performance* (stage 5). Accounts, Support and clients have no
 
 * A running month of the whole company is calculated anew for every filter, order or page.
 * Not run: the live or the testing database.
+
+## Stage 7: motivation notices about the score (migration `20270701000100_sales_performance_notices.sql`, the 5-minute run)
+
+The notices the owner's list asked for and the motivation system did not have. They go to the person themselves, in the Notification Center and as a push, through `private.sm_emit` like every other
+motivation notice, so the rules of [SALES_MOTIVATION.md](SALES_MOTIVATION.md) apply: the main switch, the quiet hours, the push switch, only Sales people. **No points, and nothing touches salary, wallet or incentives.**
+
+| Notice | When | Says |
+| --- | --- | --- |
+| **Close to your monthly target** | 80% of a monthly target | "4 customers won this month, 80% of your target of 5. Almost there!" |
+| **Monthly target reached** | 100% | "Congratulations! 5 customers won this month: you reached your target of 5." |
+| **Your best week so far** / **Your best month so far** | The score of the week or month that ended is higher than every earlier one | the score, and of how many weeks or months it is the best |
+| **Better than the week before** | At least 1 point more than the week before, and not already the best | both scores |
+
+* **Monthly targets** (decision): leads contacted, follow-ups, demos, leads pitched, quotations and customers won, for whoever has a monthly number (department before role). The number is the one that was set,
+  also when it began in the middle of the month: the score asks for less then, but nobody is congratulated early. Each person is looked at at most once an hour and gets one notice each time, 100% before 80%.
+  Each notice comes once per person, target and month.
+* **Left out on purpose:** revenue (it has its own 50%, 80% and 100% notices since stage 2 of the motivation system), and the monthly demo number of a Business Associate who has a demo target of their own (daily).
+* **The score** (decision) is read from the stored report, never calculated again. It is compared with reports in force, with a rating, made in the same Sales role. A best needs 3 earlier weeks or 2 earlier
+  months, and must be higher, not equal. **A lower score is never mentioned**, and no colleague's number is ever shown.
+* The score notices come from 11:00, after the weekly summary and the morning message, until 3 days after the period ended, with the switch "Morning message, daily reminder, weekly and monthly summaries, best
+  score and better week". A report corrected afterwards sends nothing new.
+* **The daily limit:** somebody who already had as many notices as allowed that day is looked at again the next day; the notice is not lost.
+* `public.sales_performance_notices_run(p_now, p_limit)`, `service_role` only, at most 100 people a run; the next run goes on. `sales_performance_notice_checks` keeps what was looked at (no user can read it). One
+  person's failure goes to the audit log (`SP_ERROR`) and stops nobody else; the target check tries that person again the next day.
+* **Before the migration is run** the 5-minute run answers `MIGRATION_NOT_RUN` for this step and does everything else. The migration needs `20270617000100` and `20270629000100` first, and stops with a message without them.
+* **Verified**: `sales_performance_notices_test.sql` (157, 44 checks) and a block in `api_integration.test.ts`.
+
+### Performance (measured on a scratch database, not the live one)
+
+100 people: 1.5 to 1.9 s once an hour (one calculation for all of them); 6 ms for the runs in between.
+
+### Known limits
+
+* Daily and weekly numbers of these six parts have no 80% notice of their own (calls and daily demos have theirs since the motivation stages). The evening reminder tells what is open today.
+* The monthly revenue notices use the deal amount when a customer is won; the score uses the payments that Accounts verified. The two can differ.
+* Follow-ups that stayed open from earlier days have no notice of their own: the evening reminder counts those of today, My performance shows all overdue ones.
+* The first "better" notice needs two stored weeks, the first "best" four weeks or three months after the reports of stage 4 begin.
+* Not run: the live or the testing database.
