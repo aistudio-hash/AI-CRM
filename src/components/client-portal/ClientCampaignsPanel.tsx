@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pencil, Plus, Trash2, X } from 'lucide-react';
+import { Megaphone, Pencil, Plus, Trash2, X } from 'lucide-react';
 import type { ClientCampaign, ClientCampaignInput, ClientCampaignList } from '../../../shared/contracts';
-import { errorMessage } from '../../lib/api/client';
+import { ApiError, errorMessage } from '../../lib/api/client';
 import { pipelineApi } from '../../lib/api/endpoints';
 import { Empty, ErrorBanner, FormField, Loading, inputClass } from '../support-member/SupportParts';
 import { btn } from '../team-member/pipeline/shared';
@@ -14,13 +14,16 @@ const COUNTS = [['sent', 'Sent'], ['delivered', 'Delivered'], ['read', 'Read'], 
 const STATUSES = ['Completed', 'Running', 'Stopped', 'Failed'];
 
 /** Support: the campaigns run for a client and their results. The client sees them on their Campaigns page. */
-export const ClientCampaignsPanel: React.FC<{ customerId: string }> = ({ customerId }) => {
+export const ClientCampaignsPanel: React.FC<{ customerId: string; /** Shown as a card of the customer's page, for those who may edit. */ card?: boolean }> = ({ customerId, card }) => {
   const [data, setData] = useState<ClientCampaignList | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<ClientCampaign | 'new' | null>(null);
+  const [hidden, setHidden] = useState(false);
   const load = useCallback(() => {
-    pipelineApi.clientCampaigns(customerId).then(r => { setData(r); setError(null); }, e => setError(errorMessage(e)));
-  }, [customerId]);
+    pipelineApi.clientCampaigns(customerId).then(r => { setData(r); setError(null); }, e => {
+      if (card && e instanceof ApiError && (e.status === 404 || e.status === 403)) setHidden(true); else setError(errorMessage(e));
+    });
+  }, [customerId, card]);
   useEffect(load, [load]);
 
   const remove = async (c: ClientCampaign) => {
@@ -32,8 +35,10 @@ export const ClientCampaignsPanel: React.FC<{ customerId: string }> = ({ custome
     try { await pipelineApi.deleteClientCampaign(c.id); load(); } catch (err) { setError(errorMessage(err)); }
   };
 
+  if (hidden) return null; // not this person's customer to manage
   return (
-    <div className="space-y-4">
+    <div className={card ? 'bg-white rounded-2xl border border-slate-200/80 p-5 space-y-4 md:col-span-2' : 'space-y-4'}>
+      {card && <h2 className="text-sm font-bold text-slate-900 flex items-center gap-1.5"><Megaphone className="w-4 h-4 text-slate-500" aria-hidden="true" /> Campaigns</h2>}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-xs text-slate-500">
           {data && !data.hasClientLogin ? 'This client has no dashboard login yet. Campaigns are saved and show once they sign in.' : 'What you save here shows on the client\'s Campaigns page.'}
