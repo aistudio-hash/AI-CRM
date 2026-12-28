@@ -4,13 +4,14 @@
 # TEST_JOBS=3 (CI; default 0 = one after the other, exactly as before) runs the files named in sql-leaf-files.txt beside the rest. Such a file is
 # "a leaf": it is slow, and no later file needs what it leaves behind. When its turn comes the database is copied as it is at that moment and the
 # file runs on the copy, so it starts from exactly the state it has in the one-by-one order. The main run goes on without waiting. A leaf's output
-# and its result are printed at the end, and a leaf that fails fails the run. DB_PART=1/2 and 2/2 (CI) share the leaves between two jobs: line 1, 3, 5 ...
-# of the list in the first, 2, 4, 6 ... in the second. Every other file runs in both, because later files need it; the scripts under `once` run in the last. Whether a file may be a leaf is not an opinion: the suite must pass
+# and its result are printed at the end, and a leaf that fails fails the run. DB_PART=1/3, 2/3, 3/3 (CI) share the leaves between
+# three jobs: lines 1, 4, 7 ... of the list in the first, 2, 5, 8 ... in the second, and so on. Every other file runs in each, because later files need it;
+# the scripts under `once` run in the last. Whether a file may be a leaf is not an opinion: the suite must pass
 # both ways (the nightly run and every push to staging and main use the one-by-one order).
 SQL_DIR="$(mktemp -d)"
 SQL_JOBS="${TEST_JOBS:-0}"
 SQL_PART="${DB_PART:-1/1}"
-case "$SQL_PART" in 1/1 | [1-9]/[1-9]) ;; *) echo "DB_PART must look like 1/2, not $SQL_PART" >&2; exit 2 ;; esac
+case "$SQL_PART" in 1/1 | [1-9]/[1-9]) ;; *) echo "DB_PART must look like 1/3, not $SQL_PART" >&2; exit 2 ;; esac
 [ "$SQL_PART" = 1/1 ] || [ "$SQL_JOBS" -gt 0 ] || { echo "DB_PART needs TEST_JOBS: only the files that run beside the others are shared out" >&2; exit 2; }
 
 # a check that needs nothing from the main database: in the last part only

@@ -16195,6 +16195,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 // HR / the Superadmin, the recipients' review; nobody else ---
 {
   // needs: access: Amuwa Design Studio cannot be given Sales
+  // needs: design studio roles: a Team Member of the General team is created
   const one = async (sql: string, args: unknown[] = []) => (await db.query(sql, args)).rows[0];
   const dsDept = (await one(`select id from public.departments where slug = 'designstudio'`)).id as string;
   const head = await one(`select id from public.profiles where role = 'DEPARTMENT_HEAD' and status = 'ACTIVE' and not coalesce(is_operations_head, false)
