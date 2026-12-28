@@ -54,7 +54,7 @@ Facts that trip people up:
   stored keys (`SUPER_ADMIN`, `is_operations_head`) never change. Meetings documents that say "CEO approval" mean the Managing Director.
 - A Technical Consultant and a Meta Verifier are mutually exclusive (a trigger enforces it).
 - **A Sales Team Lead or Department Head can have a job role too** (`profiles.job_role`: Business Associate, Telecaller, Sales Executive). It only decides what
-  HR's reports list them as: no permission, dashboard or hand-over follows from it (`docs/SALES_TEAM_JOB_ROLES.md`). A Team Member's is their `sales_sub_role`.
+  HR's reports list them as and, for a Team Lead of a Sales team, the role they are scored in (Sales performance, since `20270706000100`): no permission, dashboard or hand-over follows from it (`docs/SALES_TEAM_JOB_ROLES.md`). A Team Member's is their `sales_sub_role`.
   The heads of International and Reseller can have one, nobody in the Design Studios can (`private.department_has_sales`).
 - There is no `designation` or `function` column on `profiles`; the designation is in `employee_personal_details`.
 - The dashboard a person lands on is computed in the database (`profiles.default_dashboard`, set by a trigger) and mapped in

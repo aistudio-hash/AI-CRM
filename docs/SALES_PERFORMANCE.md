@@ -102,6 +102,7 @@ Calls are `null`, not 0, for somebody whose Crocodial data cannot be read.
 
 The rule of the Employee Performance report (`private.perf_visible`): an employee themselves, a Team Lead their people, a Department Head the department, a CEO the departments they manage,
 HR and the Managing Director everybody. Anybody else gets "not found", also for a person who does not exist. Support, Influencer and Visit Sales are not evaluated.
+A Team Lead is evaluated only with a job role (since `20270706000100`, last section).
 
 ### Performance (measured on a scratch database, not the live one)
 
@@ -338,3 +339,20 @@ The owner asked (28 Dec 2026) that the report goes to HR by itself. Until then H
 * The totals of customers won and revenue are not in the notice: a sale that two people share would count twice there. The screen counts it once.
 * **Verified:** `sales_performance_hr_report_test.sql` (158, 24 checks), `api_integration.test.ts`, `notification_open.test.ts`, `sales_motivation_push_open.test.ts` (the service worker) and `ui_team_sales_performance.test.mjs`.
 * **Not run:** the live or the testing database; a real push on a device.
+
+## Team Leads with a job role (migration `20270706000100_sales_performance_team_leads.sql`)
+
+Only Team Members were scored. A Team Lead who sells as well was missing from the page, also after they were given the job role Sales Executive (reported on 28 Dec 2026).
+
+* **Who (decision, to be confirmed by the owner with the release):** a Team Lead of a Sales team whose job role (`profiles.job_role`: *Team Members*, *Change role / team*) is Sales Executive, Business Associate or
+  Telecaller is scored in that role, with that role's targets. Without a job role: no score, as before. Never a Department Head, a CEO or a Support Team Lead.
+* **On what:** their own work only, never their team's. A follow-up they plan on a member's lead stays the member's.
+* **Nothing changes for the others.** Every figure of the Team Members is the same, and so are the sales of a department and of the company: a Team Lead's sale was in them already. The averages and the number of
+  people do include the Team Lead now, also for the team they lead.
+* **Who sees it:** as in "Who sees what": the Team Lead themselves (in Team, Sales performance, with their team), the Department Head, CEO, HR and the Managing Director. Not their team members and not another Team Lead.
+* **A Team Member who is made Team Lead** keeps their job role (`20270615000100`), and so their score. Choose *Not assigned* for a Team Lead who should not be scored.
+* **Stored reports:** a period that is already stored stays as it is, without the Team Lead. Every period stored after the migration has them, and so has the report for HR.
+* **Not changed:** the role, permissions and dashboard of a Team Lead; motivation points and notices, which stay for Team Members (`private.sm_role_of`). The score reads `private.sp_role_of`.
+* **Known limits:** without targets for the role the rating is "Not enough data"; a Team Lead has no *My performance* page of their own.
+* **Before the migration is run** everything works as before.
+* **Verified:** `sales_performance_team_leads_test.sql` (159, 31 checks; the Team Members' figures are compared with the functions as they were). **Not run:** the live or the testing database.

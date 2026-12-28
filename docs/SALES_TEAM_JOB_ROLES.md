@@ -37,7 +37,8 @@ Team Members → a person → **Change role / team** has a **Job role** box next
 | Everyone else (Support Team Leads and heads, CEOs, HR, Accounts, General teams, whoever leads in Amuwa Design Studio or AI Design Studio) | no box | |
 
 * **Who:** the Managing Director, and a CEO for people in the departments they oversee; the database decides (`staff_set_job_role`). Nobody changes their own.
-* **For a Team Lead or Department Head it decides only what HR's reports list them as.** No permission, team, dashboard or hand-over changes. The change is in the
+* **For a Team Lead or Department Head it decides only what HR's reports list them as**, and since `20270706000100` a Sales Team Lead who has one also gets a
+  Sales performance score in that role ([SALES_PERFORMANCE.md](SALES_PERFORMANCE.md), "Team Leads with a job role"). No permission, team, dashboard or hand-over changes. The change is in the
   audit log (`SALES_SUB_ROLE_SET`: before, after and the note) and the person is told (`USER_JOB_ROLE_CHANGED`, which does not reload their open dashboard).
 * **A promotion keeps it.** A Team Member made Team Lead or Department Head, with this dialog or with the *Make Team Lead* / *Make Department Head* buttons,
   keeps the job role they worked as. Influencer, Visit Sales and Business Partner have no equivalent there: "Not assigned". The database does this, so the dialog
