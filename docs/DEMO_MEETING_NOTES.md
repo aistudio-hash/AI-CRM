@@ -49,7 +49,7 @@ Associate's corrections are in them at once. They list and count **only demos th
 
 Rules:
 
-- **Conducted** = recorded as Completed, or Google's own record shows that the meeting took place. The second part matters because Appointo marks "Business Associate did not
+- **Conducted** = recorded as Completed, or Google's own record shows that the meeting took place, or the CRM has a summary of it (`20270704000100`: HR gets it also when End Demo was not pressed). The second part matters because Appointo marks "Business Associate did not
   start" by itself when Start is not tapped. Employee Performance's "Demos given" still counts recorded outcomes only, so it can be lower. **The demo's status is never changed.**
 - **Duration** = what the Meeting Assistant measured, else Google's record, else Start to End as tapped in Appointo. **Day** = the day in India it took place.
 - **Once**: one row per demo; the same client booked twice for the same moment counts once.
