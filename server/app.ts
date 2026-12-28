@@ -407,7 +407,7 @@ app.post('/internal/attendance/reminders', async c => {
     log('error', 'sales performance notices failed', c, { message: e instanceof Error ? e.message : 'error' });
     return { targets: 0, scores: 0, failed: 0, skipped: 'FAILED' };
   });
-  // the weekly and monthly report to HR (20270702000100); a failure never stops the reminders
+  // the weekly and monthly report to HR (20270704000100); a failure never stops the reminders
   const salesPerformanceHr = await runSalesPerformanceHrReport().catch(e => {
     log('error', 'sales performance report to HR failed', c, { message: e instanceof Error ? e.message : 'error' });
     return { sent: 0, failed: 0, skipped: 'FAILED' };

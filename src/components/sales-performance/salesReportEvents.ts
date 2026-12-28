@@ -1,7 +1,7 @@
 import { openHrTab } from '../hr/hrTabEvents';
 
 /**
- * The Sales performance report that HR is sent (20270702000100): its notice in the bell, or a tapped push (public/sw.js opens /?open=sales-report&kind=WEEK&from=2026-12-21,
+ * The Sales performance report that HR is sent (20270704000100): its notice in the bell, or a tapped push (public/sw.js opens /?open=sales-report&kind=WEEK&from=2026-12-21,
  * or posts "open-sales-report" to a CRM window that is open), shows HR's Sales performance page on that week or month.
  */
 export interface SalesReportPeriod { kind: 'WEEK' | 'MONTH'; from: string }

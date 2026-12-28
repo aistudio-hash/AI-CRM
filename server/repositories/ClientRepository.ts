@@ -6,6 +6,8 @@ import type {
   ClientAnnouncement,
   ClientCalendarEvent,
   ClientCampaign,
+  ClientCampaignInput,
+  ClientCampaignList,
   ClientCatalogService,
   ClientDocumentQueueItem,
   ClientDocuments,
@@ -110,6 +112,11 @@ export class ClientRepository {
     return this.rpc<ClientCalendarEvent>('update_client_activity', { p_id: id, p_service: i.serviceCode, p_date: i.date, p_kind: i.kind, p_title: i.title, p_summary: i.summary, p_metrics: i.metrics });
   }
   async deleteActivity(id: string): Promise<void> { await this.rpc('delete_client_activity', { p_id: id }); }
+  campaignList(customerId: string) { return this.rpc<ClientCampaignList>('client_campaign_list', { p_customer: customerId }); }
+  saveCampaign(id: string | null, customerId: string | null, i: ClientCampaignInput) {
+    return this.rpc<ClientCampaign>('save_client_campaign', { p_id: id, p_customer: customerId, p_campaign: i });
+  }
+  async deleteCampaign(id: string): Promise<void> { await this.rpc('delete_client_campaign', { p_id: id }); }
   documentQueue(status: 'PENDING' | 'REVIEWED') { return this.rpc<ClientDocumentQueueItem[]>('client_document_queue', { p_status: status }); }
   async reviewDocument(customerId: string, item: string, decision: string, note: string | null): Promise<void> {
     await this.rpc('review_client_document', { p_customer: customerId, p_item: item, p_decision: decision, p_note: note });

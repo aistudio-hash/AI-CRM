@@ -31,7 +31,7 @@ check(open({ type: 'CHAT_MENTION', entityType: 'chat_mention', entityId: id, mes
   'a mention opens the group on the message', events);
 check(open({ type: 'MEETING_APPROVED', entityType: 'meeting', entityId: id }) && events.length >= 1, 'a meeting notification opens Meetings', events);
 check(open({ type: 'TASK_PRIORITY_CHANGED', entityType: 'work_task', entityId: id }) && events.length >= 1, 'a task notification opens the task', events);
-// the Sales performance report sent to HR (20270702000100): HR's page, on that week or month; without a usable period the page opens as usual
+// the Sales performance report sent to HR (20270704000100): HR's page, on that week or month; without a usable period the page opens as usual
 const sales = await import('../../src/components/sales-performance/salesReportEvents.js');
 const { OPEN_HR_TAB_EVENT } = await import('../../src/components/hr/hrTabEvents.js');
 record(OPEN_HR_TAB_EVENT); record(sales.OPEN_SALES_REPORT_EVENT);

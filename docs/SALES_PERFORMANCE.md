@@ -320,7 +320,7 @@ motivation notice, so the rules of [SALES_MOTIVATION.md](SALES_MOTIVATION.md) ap
 * The first "better" notice needs two stored weeks, the first "best" four weeks or three months after the reports of stage 4 begin.
 * Not run: the live or the testing database.
 
-## The report for HR (migration `20270702000100_sales_performance_hr_report.sql`, the 5-minute run)
+## The report for HR (migration `20270704000100_sales_performance_hr_report.sql`, the 5-minute run)
 
 The owner asked (28 Dec 2026) that the report goes to HR by itself. Until then HR had to open the Sales performance screen.
 

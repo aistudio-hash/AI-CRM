@@ -28,7 +28,7 @@ export function supportMemberMenu(o: { chatUnread?: number; reportsBadge?: numbe
       { workspaces: [
         one<P>('home', 'customers'),
         { id: 'customers', tabs: [tab<P>('my-clients', 'My clients'), tab<P>('add-customer', 'Add customer', 'add'), tab<P>('import', 'Import', 'import'),
-          tab<P>('client-documents', 'Documents', 'documents'), tab<P>('client-calendar', 'Calendar', 'calendar')] },
+          tab<P>('client-documents', 'Documents', 'documents'), tab<P>('client-calendar', 'Calendar & campaigns', 'calendar')] },
         { id: 'support-desk', tabs: [tab<P>('tickets', 'Tickets'), tab<P>('delivery', 'Service delivery', 'service-delivery')] },
         { id: 'billing', tabs: [tab<P>('invoices', 'Invoices'), tab<P>('recharges', 'Recharges', 'recharges')] },
         { id: 'pipeline', label: 'Sales leads', tabs: [tab<P>('leads', 'My leads'), tab<P>('potential', 'Potential customers', 'potential-customers'),
@@ -53,7 +53,7 @@ export function supportLeadMenu(o: { chatUnread?: number; reportsBadge?: number;
       { workspaces: [
         one<P>('home', 'dashboard'),
         { id: 'customers', badge: o.handoversWaiting || undefined, tabs: [tab<P>('customers', 'Customers'), tab<P>('handovers', 'Client handover', 'handover'),
-          tab<P>('import', 'Import', 'import'), tab<P>('client-documents', 'Documents', 'documents'), tab<P>('client-calendar', 'Calendar', 'calendar'),
+          tab<P>('import', 'Import', 'import'), tab<P>('client-documents', 'Documents', 'documents'), tab<P>('client-calendar', 'Calendar & campaigns', 'calendar'),
           tab<P>('leads', 'Team\'s sales leads', 'sales-leads')] },
         { id: 'support-desk', tabs: [tab<P>('tickets', 'Tickets'), tab<P>('delivery', 'Service delivery', 'service-delivery')] },
         { id: 'billing', tabs: [tab<P>('invoices', 'Invoices'), tab<P>('recharges', 'Recharges', 'recharges')] },

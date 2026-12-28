@@ -1,5 +1,5 @@
 -- =============================================================================
--- Sales performance evaluation (migration 20270702000100): the weekly and monthly report is sent to HR by itself.
+-- Sales performance evaluation (migration 20270704000100): the weekly and monthly report is sent to HR by itself.
 -- Everything happens in one transaction that is rolled back; the run is called with times of March and April 2026.
 --   hrp-a: "HRP One" (Team Lead zh_tl; zh_a, zh_b, zh_c, zh_d), its own HR zh_dhr; hrp-b: "HRP Two" (zh_e); hrp-c: its own HR zh_dhrc, nobody in Sales; HR: zh_hr, the Recruiter zh_rec, zh_left (suspended)
 -- =============================================================================
@@ -8,8 +8,8 @@
 \echo '--- 158. Sales performance: the weekly and monthly report for HR'
 reset role;
 select set_config('request.jwt.claims', '', false);
-\i supabase/migrations/20270702000100_sales_performance_hr_report.sql
-\i supabase/migrations/20270702000100_sales_performance_hr_report.sql
+\i supabase/migrations/20270704000100_sales_performance_hr_report.sql
+\i supabase/migrations/20270704000100_sales_performance_hr_report.sql
 begin;
 create or replace function test.check(p_ok boolean, p_name text, p_seen anyelement) returns void language plpgsql as $$
 begin

@@ -49,7 +49,7 @@ export async function runSalesPerformanceNotices(now?: Date): Promise<SalesPerfo
 }
 
 /**
- * The weekly and the monthly report, sent to HR (migration 20270702000100): on the first working day after the period, from 10:00, once for each person in HR. The database
+ * The weekly and the monthly report, sent to HR (migration 20270704000100): on the first working day after the period, from 10:00, once for each person in HR. The database
  * decides who gets it and about whom. It does not depend on the Sales Motivation switch. Before the migration is run this does nothing.
  */
 export interface SalesPerformanceHrReport { sent: number; failed: number; skipped?: string }

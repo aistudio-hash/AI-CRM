@@ -3697,6 +3697,40 @@ provider.close();
   r = await api('cl1', 'GET', `/client/calendar?from=${today}&to=${today}`);
   check(!r.json.data.some((e: any) => e.id === actId), 'client API: and it is gone from the calendar', r);
 
+  // --- client campaigns: added, corrected and removed by the support team --------------------
+  {
+    const camp = { serviceCode: 'AI_CALLING', name: 'Gold rate calls', template: null, sentOn: today, audienceType: 'Old customers', audienceSize: 400,
+      sent: 320, delivered: 210, read: null, replied: 12, failed: 5, status: 'Completed' };
+    const url = `/pipeline/customers/${leadA}/client-campaigns`;
+    r = await api('b', 'POST', url, camp);
+    check(r.status === 404, 'others cannot add a campaign for this client', r);
+    r = await api('b', 'GET', url);
+    check(r.status === 404, 'nor read them', r);
+    r = await api('cl1', 'POST', url, camp);
+    check(r.status === 401 || r.status === 403, 'a client cannot add a campaign', r);
+    r = await api('tc', 'POST', url, { ...camp, delivered: 321 });
+    check(r.status === 422, 'delivered cannot be more than sent', r);
+    r = await api('tc', 'POST', url, camp);
+    check(r.status === 201 && r.json.data.serviceName === 'AI Calling', 'the support team adds a campaign', r);
+    const campId = r.json.data.id;
+    r = await api('tc', 'POST', url, camp);
+    check(r.status === 409, 'a double click does not add it twice', r);
+    r = await api('b', 'PATCH', `/pipeline/client-campaigns/${campId}`, camp);
+    check(r.status === 404, 'others cannot change it', r);
+    r = await api('tc', 'PATCH', `/pipeline/client-campaigns/${campId}`, { ...camp, replied: 20 });
+    check(r.status === 200 && r.json.data.replied === 20, 'the support team corrects it', r);
+    r = await api('tc', 'GET', url);
+    check(r.status === 200 && r.json.data.campaigns.some((c: any) => c.id === campId), 'and sees it in the list', r);
+    r = await api('cl1', 'GET', '/client/campaigns');
+    check(r.status === 200 && r.json.data.some((c: any) => c.id === campId && c.replied === 20), 'client API: the client sees the corrected campaign', r);
+    r = await api('b', 'DELETE', `/pipeline/client-campaigns/${campId}`);
+    check(r.status === 404, 'others cannot remove it', r);
+    r = await api('tc', 'DELETE', `/pipeline/client-campaigns/${campId}`);
+    check(r.status === 200, 'the support team removes it', r);
+    r = await api('cl1', 'GET', '/client/campaigns');
+    check(r.status === 200 && !r.json.data.some((c: any) => c.id === campId), "client API: and it is gone from the client's page", r);
+  }
+
   // notices from the Department Head: an office-closed day, and a new service
   await db.query(`insert into public.client_announcements (kind, title, body, event_date) values ('OFFICE_CLOSED', 'Office closed - review meeting', 'Back on the next working day.', ((now() at time zone 'Asia/Kolkata')::date + 2))`);
   r = await api('cl1', 'GET', '/client/announcements');
@@ -20847,7 +20881,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     r = await spRun();
     check(r.status === 200 && r.json.data.salesPerformanceNotices?.failed === 0 && (quiet ? r.json.data.salesPerformanceNotices.skipped === 'QUIET_HOURS' : !r.json.data.salesPerformanceNotices.skipped),
       'sales performance notices: switched on, the 5-minute run looks (outside the quiet hours)', r.json.data.salesPerformanceNotices);
-    // the weekly and monthly report to HR (20270702000100), in the same call
+    // the weekly and monthly report to HR (20270704000100), in the same call
     check(r.json.data.salesPerformanceHr?.failed === 0 && typeof r.json.data.salesPerformanceHr.sent === 'number' && !['MIGRATION_NOT_RUN', 'FAILED', 'NO_DATABASE'].includes(r.json.data.salesPerformanceHr.skipped),
       'sales performance report to HR: the 5-minute run asks for it', r.json.data.salesPerformanceHr);
   } finally {

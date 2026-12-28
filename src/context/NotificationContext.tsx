@@ -47,7 +47,7 @@ export interface AppNotification {
   entityId: string | null;
   /** The message an @mention points at (chat_mention notifications). */
   messageId?: string;
-  /** The week or month of a Sales performance report sent to HR (20270702000100). */
+  /** The week or month of a Sales performance report sent to HR (20270704000100). */
   salesReport?: SalesReportPeriod | null;
 }
 

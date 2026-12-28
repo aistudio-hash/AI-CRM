@@ -46,7 +46,7 @@ self.addEventListener('notificationclick', event => {
         // a Sales Motivation notice opens the Notification Center (stage 6)
         open.postMessage({ type: 'open-notification-center' });
       } else if (q.get('open') === 'sales-report') {
-        // the Sales performance report sent to HR (20270702000100) opens that week or month
+        // the Sales performance report sent to HR (20270704000100) opens that week or month
         open.postMessage({ type: 'open-sales-report', kind: q.get('kind'), from: q.get('from') });
       } else if (q.get('open') === 'meeting-report') {
         // a meeting awareness notice for the Managing Director (20270208000200) opens that meeting's read-only report view

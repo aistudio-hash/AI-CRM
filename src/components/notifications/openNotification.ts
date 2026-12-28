@@ -18,7 +18,7 @@ export function openNotificationTarget(n: OpenableNotification): boolean {
     openChat({ clientConversationId: n.entityId });
     return true;
   }
-  // (20270702000100) the weekly or monthly Sales performance report sent to HR: that week or month on HR's Sales performance page
+  // (20270704000100) the weekly or monthly Sales performance report sent to HR: that week or month on HR's Sales performance page
   if (n.entityType === 'sales_performance_report') {
     openSalesReport(n.salesReport ?? null);
     return true;
