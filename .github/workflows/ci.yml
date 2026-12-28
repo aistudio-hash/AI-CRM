@@ -168,7 +168,7 @@ jobs:
       fail-fast: false
       matrix:
         # every block of the API test is in exactly one part (supabase/tests/api-part.mjs, checked by ci_parts.test.ts)
-        part: [1/4, 2/4, 3/4, 4/4]
+        part: [1/2, 2/2]
     services: *postgres
     env: *pg
     steps:

@@ -18,7 +18,7 @@ export function blocksOf(source) {
     if (l === '{' && from < 0) from = i;
     else if (from >= 0 && l.startsWith('}')) {
       const title = (lines.slice(from + 1, i).find(x => x.trim() && !x.includes('// needs: ')) ?? '').trim().replace(/^\/\/\s*(-+\s*)?/, '').slice(0, 90);
-      const needs = lines.slice(from + 1, i).map(x => /^\s*\/\/ needs: (.+)$/.exec(x)?.[1].trim()).filter(Boolean);
+      const needs = lines.slice(from + 1, i).map(x => /^\s*\/\/ needs: (.+?)(?: \(.*\))?$/.exec(x)?.[1].trim()).filter(Boolean);
       blocks.push({ from, to: i, title, needs }); from = -1;
     }
   });
@@ -42,7 +42,9 @@ export function needsOf(lines, blocks) {
   const start = people(lines.slice(0, blocks[0]?.from ?? 0).join('\n'));
   return blocks.map((b, i) => {
     const out = new Set();
-    for (const who of callers(text[i])) {
+    const known = new Set(made.slice(0, i).flatMap(m => [...m]));
+    const named = [...text[i].matchAll(/'([\w.-]+)'/g)].map(m => m[1]).filter(n => known.has(n));   // also: for (const who of ['sh', 'dh']) api(who, ...)
+    for (const who of new Set([...callers(text[i]), ...named])) {
       if (start.has(who) || made[i].has(who) || groups[i].some(g => who.startsWith(g))) continue;
       const j = made.findLastIndex((m, k) => k < i && (m.has(who) || groups[k].some(g => who.startsWith(g))));
       // made by a helper of the block, tokens.set(key, ...): the first block that names them; not one that this block calls itself first
@@ -73,7 +75,7 @@ export function partOf(source, index, count, seconds) {
   for (const i of mine) for (const n of needs[i]) mine.add(n);   // a Set visited while it grows: what the needed block needs is added too
   blocks.forEach((b, i) => {
     // same line numbers as the file, so an error points at the right line
-    lines[b.from] = mine.has(i) ? `{ (globalThis as any).__block?.(${JSON.stringify(b.title)});` : 'if (false) {';
+    lines[b.from] = mine.has(i) ? `{ await __block(${JSON.stringify(b.title)});` : 'if (false) {';
   });
   return { text: lines.join('\n'), blocks: blocks.length, mine: mine.size, own: part.filter(p => p === index).length };
 }
@@ -85,7 +87,11 @@ if (process.argv[1]?.endsWith('api-part.mjs')) {
   const source = readFileSync(input, 'utf8');
   const seconds = JSON.parse(readFileSync(new URL('./api-durations.json', import.meta.url), 'utf8'));
   const r = partOf(source, +m[1], +m[2], seconds);
-  const timer = `const __times: [string, number][] = []; (globalThis as any).__block = (t: string) => { __times.push([t, Date.now()]); }; process.on('exit', () => { __times.push(['', Date.now()]);
+  // At the start of each block: note the time, and take the login off the connections an earlier block left it on (set_config on a pooled connection stays
+  // there; which connection the next query gets depends on what ran before, so with other neighbours a block could act as somebody else).
+  const timer = `const __times: [string, number][] = []; async function __block(t: string) { __times.push([t, Date.now()]);
+ const idle = await Promise.all(Array.from({ length: db.idleCount }, () => db.connect())); for (const c of idle) { await c.query("select set_config('request.jwt.claims', '', false)"); c.release(); } }
+ process.on('exit', () => { __times.push(['', Date.now()]);
  console.log('BLOCK SECONDS ' + JSON.stringify(Object.fromEntries(__times.slice(0, -1).map(([t, at], i) => [t, Math.round((__times[i + 1][1] - at) / 100) / 10])))); });`.replace(/\n/g, ' ');
   // after the imports of the file (they are hoisted anyway): the first line stays the first line
   writeFileSync(output, `${r.text}\n${''}`.replace('\nlet passed = 0;', `\n${timer} let passed = 0;`));
