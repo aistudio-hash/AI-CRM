@@ -20284,7 +20284,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     check(n.status === 200 && Buffer.from(n.json.data.contentBase64, 'base64').subarray(0, 4).toString() === '%PDF', 'meeting notes API: the team-wise PDF', n.json?.error);
     // ---- the demo reports (20270612000100): live, nothing to send; HR reads them without a submitted daily report
     n = await api('dnBa', 'GET', `/demo-notes/my-report?from=${day}&to=${day}`);
-    check(n.status === 200 && !n.json.data.canSend && n.json.data.summary.demosConducted === 1 && !('connectedCalls' in n.json.data.summary) && n.json.data.demos[0].summary === 'They need a booking page by May.' && n.json.data.demos[0].documentUrl.endsWith('/documentAPITEST01/edit'), 'daily demo report API: the day with its notes', n);
+    check(n.status === 200 && !n.json.data.canSend && n.json.data.summary.demosConducted === 1 && !('connectedCalls' in n.json.data.summary) && n.json.data.demos[0].summary === 'They need a booking page by May.' && n.json.data.demos[0].source === 'AMUWA' && n.json.data.demos[0].documentUrl === null, 'daily demo report API: the day with its notes', n);
     check((await api('dnBa', 'GET', `/demo-notes/my-report?from=${day}&to=2020-01-01`)).status === 422 && (await api('dnTc', 'GET', `/demo-notes/my-report?from=${day}&to=${day}`)).status === 403 && (await api(null, 'GET', `/demo-notes/my-report?from=${day}&to=${day}`)).status === 401, 'daily demo report API: a wrong period, a Telecaller and nobody signed in are refused');
     const reportsUrl = `/demo-notes/reports?from=${day}&to=${day}`;
     n = await api('sa', 'GET', `${reportsUrl}&associateId=${ba}`);
