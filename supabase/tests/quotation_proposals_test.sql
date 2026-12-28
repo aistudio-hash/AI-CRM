@@ -547,4 +547,40 @@ select test.check((select contact_id = (select c.id from ba_contacts c where c.l
 select test.check(exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'customers' and column_name = 'pincode'), 'customers have a pincode');
 select test.must_fail($$update customers set pincode = '012345' where id = (select id from customers limit 1)$$, 'a pincode starting with 0 is refused', 'customers_pincode_format');
 select test.check((select private.ba_lead_row(c) ? 'pincode' from ba_contacts c limit 1) is not false, 'the Business Associate sees the pincode');
+\echo '   20270705000100: the whole catalogue on the client''s page'
+\i supabase/migrations/20270607000200_quotation_negotiations.sql
+\i supabase/migrations/20270628000300_quotation_online_payments.sql
+\i supabase/migrations/20270705000100_quotation_product_catalogue.sql
+\i supabase/migrations/20270705000100_quotation_product_catalogue.sql
+create or replace function test.qcat(p_service text, p_plan text default null) returns jsonb language sql security definer as $$
+  select i from jsonb_array_elements(public.proposal_public_view(test.qptok(), false) -> 'catalogue') i
+   where i ->> 'service' = p_service and (p_plan is null or i ->> 'plan' = p_plan) limit 1 $$;
+insert into catalog_packages (package_id, category, service_name, plan, plan_label, price, max_discount_pct, sort_order) values
+  ('QC-ONE', 'ADDON', 'Catalogue Test Service', 'MONTHLY', 'Monthly', 700, 20, 9001), ('QC-TWO', 'ADDON', 'Catalogue Test Service', 'ANNUAL', 'Annual', 7000, null, 9002),
+  ('QC-ASK', 'ADDON', 'Catalogue Unpriced Service', 'MONTHLY', 'Monthly', null, null, 9003) on conflict (package_id) do nothing;
+create or replace view test.qpv as select p.version, coalesce((v.snapshot -> 'investment' ->> 'gstApplicable')::boolean, false) as gst from public.quotation_proposals p join public.quotation_proposal_versions v on v.proposal_id = p.id and v.version = p.version where p.id = test.qp('p1');
+grant select on test.qpv to service_role;
+set role service_role;
+select test.check((test.qcat('Catalogue Test Service', 'Monthly') ->> 'price')::numeric = 700 and test.qcat('Catalogue Unpriced Service') ->> 'status' = 'REQUEST_PRICE',
+  'the client sees every product with its catalogue price; one without a price is Request Price');
+select test.check((select count(*) = 0 from jsonb_array_elements(proposal_public_view(test.qptok(), false) -> 'catalogue') i
+                    where i ? 'packageId' or i ? 'serviceCode' or i ? 'maxPct' or i ? 'description' or i ->> 'category' = 'RECHARGE'), 'no package ID, code, discount limit, sheet note or recharge reaches the client');
+select test.check((select count(*) > 0 from jsonb_array_elements(proposal_public_view(test.qptok(), false) -> 'catalogue') i where (i ->> 'included')::boolean), 'the services already quoted are marked');
+select test.must_fail($q$select proposal_public_answer(test.qptok(), (select version from test.qpv), 'ACCEPTED', null, null, array[(test.qcat('Catalogue Unpriced Service') ->> 'key')::int])$q$, 'an unpriced product cannot be added', 'no longer available');
+select test.must_fail($q$select proposal_public_answer(test.qptok(), (select version from test.qpv), 'ACCEPTED', null, null, array[(test.qcat('Catalogue Test Service', 'Monthly') ->> 'key')::int, (test.qcat('Catalogue Test Service', 'Annual') ->> 'key')::int])$q$, 'one plan of a service only', 'one plan');
+select test.must_fail(format($q$select proposal_public_answer(test.qptok(), (select version from test.qpv), 'ACCEPTED', null, null, array[%s])$q$,
+  (select i ->> 'key' from jsonb_array_elements(proposal_public_view(test.qptok(), false) -> 'catalogue') i where (i ->> 'included')::boolean limit 1)), 'a service already quoted cannot be added again', 'no longer available');
+create temp table qcat_key as select (test.qcat('Catalogue Test Service', 'Monthly') ->> 'key')::int as k;
+reset role;
+update catalog_packages set price = 900 where package_id = 'QC-ONE';
+set role service_role;
+select test.must_fail(format($q$select proposal_public_answer(test.qptok(), (select version from test.qpv), 'ACCEPTED', null, null, array[%s])$q$, (select k from qcat_key)), 'a price changed after the page was opened is never accepted unseen', 'no longer available');
+select test.check((proposal_public_answer(test.qptok(), (select version from test.qpv), 'ACCEPTED', 'Ravi', null, array[(test.qcat('Catalogue Test Service', 'Monthly') ->> 'key')::int]) ->> 'addonsTotal')::numeric
+  = case when (select gst from test.qpv) then 1062 else 900 end, 'a product from the catalogue is added at the database''s price with its GST');
+reset role;
+select test.check((select addons -> 0 ->> 'packageId' = 'QC-ONE' from quotation_proposal_responses where proposal_id = test.qp('p1') order by created_at desc limit 1), 'and Accounts gets its package');
+select test.login('sq_ba');
+select test.check((select jsonb_array_length(proposal_get(test.qp('p1')) -> 'preview' -> 'catalogue') > 0), 'the Business Associate''s preview has it too');
+reset role;
+delete from catalog_packages where package_id like 'QC-%';
 \echo '=== QUOTATION CART AND PROPOSAL TESTS PASSED ==='

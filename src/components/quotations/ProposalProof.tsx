@@ -7,16 +7,16 @@ import { Tilt, reduced } from './ProposalMotion';
  * The logos are the brands' own artwork as supplied by the owner (public/logos/clients/<file>.png). Never put the Amuwa group's logos here.
  * The width of each logo is set from its shape, so that wide wordmarks and tall emblems look the same size without being stretched.
  */
-const CLIENT_BRANDS: { file: string; name: string; width: number }[] = [
-  { file: 'tanishq', name: 'Tanishq', width: 88 },
-  { file: 'reliance-trends', name: 'Reliance Trends', width: 112 },
-  { file: 'malabar-gold', name: 'Malabar Gold & Diamonds', width: 66 },
-  { file: 'png-jewellers', name: 'PNG Jewellers', width: 124 },
-  { file: 'bharati-vidyapeeth', name: 'Bharati Vidyapeeth', width: 136 },
-  { file: 'lodha', name: 'Lodha', width: 124 },
-  { file: 'jk-shah-classes', name: 'J.K. Shah Classes', width: 124 },
-  { file: 'kolte-patil', name: 'Kolte-Patil Developers', width: 62 },
-  { file: 'raymond', name: 'Raymond', width: 116 }
+const CLIENT_BRANDS: { file: string; name: string; width: number; trades: string[] }[] = [
+  { file: 'tanishq', name: 'Tanishq', width: 88, trades: ['jewellery'] },
+  { file: 'reliance-trends', name: 'Reliance Trends', width: 112, trades: ['fashion', 'retail'] },
+  { file: 'malabar-gold', name: 'Malabar Gold & Diamonds', width: 66, trades: ['jewellery'] },
+  { file: 'png-jewellers', name: 'PNG Jewellers', width: 124, trades: ['jewellery'] },
+  { file: 'bharati-vidyapeeth', name: 'Bharati Vidyapeeth', width: 136, trades: ['education'] },
+  { file: 'lodha', name: 'Lodha', width: 124, trades: ['realestate'] },
+  { file: 'jk-shah-classes', name: 'J.K. Shah Classes', width: 124, trades: ['education'] },
+  { file: 'kolte-patil', name: 'Kolte-Patil Developers', width: 62, trades: ['realestate'] },
+  { file: 'raymond', name: 'Raymond', width: 116, trades: ['fashion', 'retail'] }
 ];
 
 export interface Testimonial { quote: string; name: string; business: string; photo?: string }
@@ -54,23 +54,28 @@ function useCarousel(ref: React.RefObject<HTMLUListElement>): void {
   }, [ref]);
 }
 
-/** One continuously moving row of the brands (resting on hover; wrapped and still with reduced motion). The second copy makes the loop seamless. */
-export const TrustedBrands: React.FC<{ theme: ProposalTheme; heading: React.CSSProperties }> = ({ theme: t, heading }) => {
+/** The approved brands of the client's own industry; an industry with none has no section (never another industry's brands). */
+export const brandsOf = (trade: string) => CLIENT_BRANDS.filter(b => b.trades.includes(trade));
+
+/** One continuously moving row of the brands (resting on hover; wrapped and still with reduced motion). The copies fill the width and make the loop seamless. */
+export const TrustedBrands: React.FC<{ theme: ProposalTheme; heading: React.CSSProperties; trade: string; industry: string }> = ({ theme: t, heading, trade, industry }) => {
   const rowRef = useRef<HTMLUListElement>(null);
   useCarousel(rowRef);
-  const row = (dupe: boolean) => CLIENT_BRANDS.map(b => (
-    <li key={`${dupe ? 'd-' : ''}${b.file}`} aria-hidden={dupe || undefined} data-brand={dupe ? undefined : b.file}
+  const brands = brandsOf(trade);
+  if (!brands.length) return null;
+  const half = Array.from({ length: Math.ceil(8 / brands.length) }).flatMap((_, n) => brands.map(b => ({ b, n })));
+  const row = (second: boolean) => half.map(({ b, n }) => { const dupe = second || n > 0; return (
+    <li key={`${second ? 'd' : 'o'}${n}-${b.file}`} aria-hidden={dupe || undefined} data-brand={dupe ? undefined : b.file}
       className={`pp-logo mr-2.5 sm:mr-3 min-w-[8.5rem] sm:min-w-[10rem] shrink-0 rounded-xl border bg-white px-3 pt-2.5 pb-2 text-center${dupe ? ' pp-dupe' : ''}`} style={{ borderColor: `${t.accent}33` }}>
       <span className="flex h-10 items-center justify-center sm:h-12">
         <img src={`/logos/clients/${b.file}.png`} alt="" width={Math.round(b.width * 0.75)} style={{ width: Math.round(b.width * 0.75) }} className="h-auto max-h-10 object-contain sm:max-h-12" />
       </span>
       <span className="mt-1.5 block whitespace-nowrap text-xs font-medium" style={{ color: t.text }}>{b.name}</span>
-    </li>
-  ));
+    </li>); });
   return (
-    <section id="brands" aria-labelledby="brands-title" className="pp-reveal mt-5">
-      <h3 id="brands-title" className="text-center text-[18px] sm:text-[20px]" style={{ ...heading, color: t.primary }}>Trusted by Leading Brands</h3>
-      <div className="pp-brandrow mt-2 overflow-hidden" style={edgeFade}>
+    <section id="brands" aria-labelledby="brands-title" className="pp-reveal py-4 sm:py-6">
+      <h2 id="brands-title" className="px-4 text-center text-[19px] leading-snug sm:text-[22px]" style={{ ...heading, color: t.primary }}>Trusted by brands in {industry}</h2>
+      <div className="pp-brandrow mx-auto mt-2 max-w-[70rem] overflow-hidden" style={edgeFade}>
         <ul ref={rowRef} className="pp-marquee flex w-max py-2">{row(false)}{row(true)}</ul>
       </div>
     </section>
