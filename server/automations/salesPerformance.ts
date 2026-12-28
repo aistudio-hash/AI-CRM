@@ -5,7 +5,7 @@ import { isMissingFunction } from './attendanceReminders.js';
  * Sales performance evaluation, stage 4 (migration 20270629000100). On the same 5-minute scheduled run as the attendance reminders, the database stores the report of
  * every scored person for each day, week and month that is over (public.sales_performance_reports_run): from 6:00 in the morning, a limited number of people in one call,
  * and what an earlier run did not get to. Almost always there is nothing to do and this is one small database call. Before the migration is run this does nothing.
- * It does not depend on the Sales Motivation switch, and it sends no message to anybody.
+ * It does not depend on the Sales Motivation switch, and it sends no message to anybody: that is runSalesPerformanceNotices below.
  */
 export interface SalesPerformanceRun { stored: number; periods: number; failed: number; skipped?: string }
 
@@ -29,4 +29,21 @@ export async function runSalesPerformanceReports(now?: Date): Promise<SalesPerfo
     if (!r.more) break;
   }
   return out;
+}
+
+/**
+ * Stage 7 (migration 20270701000100): the motivation notices about the score, on the same run and after the reports are stored: 80% and 100% of a monthly target (each
+ * person at most once an hour), a personal best and a better week (once, the day after the period ended). The database decides who is told what, once, and holds back
+ * what the motivation settings do not allow (switch, quiet hours, daily limit). Before the migration is run this does nothing.
+ */
+export interface SalesPerformanceNotices { targets: number; scores: number; failed: number; skipped?: string }
+
+export async function runSalesPerformanceNotices(now?: Date): Promise<SalesPerformanceNotices> {
+  const none: SalesPerformanceNotices = { targets: 0, scores: 0, failed: 0 };
+  if (!hasServiceClient()) return { ...none, skipped: 'NO_DATABASE' };
+  const { data, error } = await getServiceClient().rpc('sales_performance_notices_run', now ? { p_now: now.toISOString() } : {});
+  if (isMissingFunction(error)) return { ...none, skipped: 'MIGRATION_NOT_RUN' };
+  if (error) throw new Error(`Sales performance notices could not be written: ${error.message}`);
+  const r = (data ?? {}) as { targets?: number; scores?: number; failed?: number; skipped?: string };
+  return { targets: Number(r.targets) || 0, scores: Number(r.scores) || 0, failed: Number(r.failed) || 0, ...(r.skipped ? { skipped: r.skipped } : {}) };
 }

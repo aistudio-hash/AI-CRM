@@ -191,7 +191,7 @@ export const SalesMotivationSettings: React.FC = () => {
             )}
             <div className="text-xs text-slate-600 space-y-2">
               {settings.summariesEnabled !== undefined && (
-                <div className="flex items-center justify-between gap-2"><span>{settings.morningTime !== undefined ? 'Morning message, daily reminder' : 'Daily reminder'}, weekly and monthly summaries</span><Switch label="Reminder and summaries" checked={form.summariesEnabled} onChange={v => setForm({ ...form, summariesEnabled: v })} testId="motivation-summaries" /></div>
+                <div className="flex items-center justify-between gap-2"><span>{settings.morningTime !== undefined ? 'Morning message, daily reminder' : 'Daily reminder'}, weekly and monthly summaries, best score and better week</span><Switch label="Reminder and summaries" checked={form.summariesEnabled} onChange={v => setForm({ ...form, summariesEnabled: v })} testId="motivation-summaries" /></div>
               )}
               <div className="flex items-center justify-between gap-2"><span>Push notifications</span><Switch label="Push notifications" checked={form.pushEnabled} onChange={v => setForm({ ...form, pushEnabled: v })} /></div>
               <div className="flex items-center justify-between gap-2 text-slate-400"><span>E-mail notifications</span><span>Not available yet</span></div>
