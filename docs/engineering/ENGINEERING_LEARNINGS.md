@@ -616,3 +616,7 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
 ### L-49 A motivation notice held back by the daily limit is used up (verified, 28 Dec 2026)
 * **Trap:** `private.sm_emit` stores a notice that the daily limit (or, except for an achievement, the quiet hours or the cooldown) holds back under its dedupe key, so the same key never sends again. Right for "today's calls",
   wrong for something that happens once a month. **Rule:** for a rare notice, check the limit first (`private.sp_notices_full`) and come back the next day.
+
+### L-50 A browser test that reads the screen right after a success message (verified, 28 Dec 2026)
+* **Trap:** the message ("saved", "removed") shows before the list is read again, and one of the save before can still be on the screen. Reading the list or the last request at that moment fails now and then on a busy machine.
+  **Rule:** wait for the thing itself (the changed line, the request), then check it. To prove such a fix, delay every answer of the fake API by 150 ms: the old test then fails each time.

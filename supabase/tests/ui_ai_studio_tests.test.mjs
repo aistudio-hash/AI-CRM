@@ -304,6 +304,8 @@ try {
     await page.getByTestId('test-template-form').getByLabel('In use', { exact: false }).uncheck();
     await page.getByTestId('test-template-form').getByRole('button', { name: 'Save the template' }).click();
     await page.getByText('The template is saved.').first().waitFor();
+    // the same message can still be there from the save before: wait for this save's request
+    for (let i = 0; i < 200 && !calls.some(c => c.method === 'PATCH' && c.body?.active === false); i++) await page.waitForTimeout(20);
     const eb = calls.filter(c => c.method === 'PATCH').at(-1)?.body;
     check(eb && eb.active === false && eb.expectedVersion === 3, `${label}: switched off, with the version the card loaded`, eb);
     tmode = 'member';
