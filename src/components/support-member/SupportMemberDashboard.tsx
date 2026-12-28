@@ -152,7 +152,7 @@ export const SupportMemberDashboard: React.FC = () => {
       ) : page === 'client-calendar' ? (
         <ClientActivityManager />
       ) : page === 'my-clients' ? (
-        <HandoverBoard role="TEAM_MEMBER" />
+        <HandoverBoard role="TEAM_MEMBER" onHome={() => go('customers')} />
       ) : page === 'tasks' ? (
         <TasksPage tasks={tasks} onOpenCustomer={openCustomer} />
       ) : page === 'import' ? (

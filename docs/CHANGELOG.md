@@ -17,6 +17,9 @@ Management, attendance, notifications and mobile-first UI upgrade (Tasks 01-08).
 changed, and nothing existing was removed. It is therefore a **minor** release.
 
 ### Added
+* **Campaigns on the customer's page** (docs/CLIENT_DASHBOARD.md). Support opens a customer and adds, edits or removes their campaigns right there, and edits the WhatsApp API totals with one button. Fixes a Support
+  Team Member being refused for customers they added or imported themselves. Migration `20270703000100_client_campaigns_own_customers.sql` (after `20270702000100`).
+  The Support Team Member's *My clients* tab is now called *Clients in onboarding*, which is what it lists; when it is empty it points to Home, where their existing customers are.
 * **Support adds a client's campaigns by hand** (docs/CLIENT_DASHBOARD.md). Customers, *Calendar & campaigns*, choose the client, *Campaigns*: add a campaign after it was run, with its results, correct it or
   remove it. The client sees it on their Campaigns page. Until now campaigns could only come from the Excel import. Migration `20270702000100_support_client_campaigns.sql`.
 * **Sales performance evaluation, stage 7: motivation notices about the score** (docs/SALES_PERFORMANCE.md). Sales people are told when they reach 80% and 100% of a monthly target, when a week or month was their

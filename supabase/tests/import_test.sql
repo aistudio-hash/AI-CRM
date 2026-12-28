@@ -179,3 +179,29 @@ select test.login('ravi_client');
 select test.check((select client_create_ticket('Campaign report', 'Please send the October report.') ->> 'ticketNo' is not null), 'the imported client raises a ticket');
 reset role;
 select test.check((select assignee_id = test.id('sup_plain') from support_tickets where subject = 'Campaign report'), 'it goes to their Team Member');
+
+-- ---------------------------------------------------------------- the member adds campaigns by hand for a customer they imported (20270703000100)
+\i supabase/migrations/20270703000100_client_campaigns_own_customers.sql
+create function test.ravi() returns uuid language sql stable security definer as $$ select id from public.customers where phone = '9000000101' $$;
+create function test.ravi_camp() returns jsonb language sql stable as $$
+  select jsonb_build_object('serviceCode', 'WHATSAPP_API_BLUE_TICK', 'name', 'Wedding Collection', 'sentOn', current_date, 'sent', 1543, 'status', 'Completed') $$;
+create temp table own_camp (id uuid);
+grant all on own_camp to authenticated;
+set role authenticated;
+select test.login('sup_plain');
+insert into own_camp select (save_client_campaign(null, test.ravi(), test.ravi_camp()) ->> 'id')::uuid;
+select test.check((select client_campaign_list(test.ravi()) -> 'campaigns' @> '[{"name":"Wedding Collection","sent":1543}]'::jsonb), 'the Team Member adds a campaign for their own customer');
+select save_client_campaign((select id from own_camp), null, test.ravi_camp() || '{"sent":1600}');
+select test.login('ravi_client');
+select test.check((select client_campaigns() @> '[{"name":"Wedding Collection","sent":1600}]'::jsonb), 'and the client sees it');
+select test.login('sup_b');
+select test.must_fail($$select client_campaign_list(test.ravi())$$, 'another member of the Support team cannot read a colleague''s customer', 'not found');
+select test.must_fail($$select save_client_campaign(null, test.ravi(), test.ravi_camp())$$, 'nor add a campaign', 'not found');
+select test.must_fail($$select save_client_campaign((select id from own_camp), test.ravi(), test.ravi_camp())$$, 'nor change one', 'not found');
+select test.must_fail($$select delete_client_campaign((select id from own_camp))$$, 'nor remove one', 'not found');
+select test.login('ravi_client');
+select test.must_fail($$select save_client_campaign((select id from own_camp), null, test.ravi_camp())$$, 'nor can the client', 'not found');
+select test.login('sup_plain');
+select delete_client_campaign((select id from own_camp));
+reset role;
+select test.check((select count(*) = 0 from service_campaigns where name = 'Wedding Collection'), 'the member removes it');
