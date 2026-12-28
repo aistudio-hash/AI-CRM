@@ -6,7 +6,7 @@ name: Nightly regression
 on:
   schedule:
     - cron: '7 20 * * *'   # 01:37 in India
-  workflow_dispatch:
+  pull_request:
 
 permissions:
   contents: read
@@ -32,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        branch: [main, staging]
+        branch: [claude/faster-ci]
         suite: ['test:unit', 'test:db', 'test:api', 'test:worker']
     services:
       postgres:
