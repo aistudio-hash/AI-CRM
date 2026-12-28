@@ -7,6 +7,8 @@
 reset role;
 \i supabase/migrations/20270627000100_appointo_slots.sql
 \i supabase/migrations/20270627000100_appointo_slots.sql
+\i supabase/migrations/20270628000100_demo_held_length.sql
+\i supabase/migrations/20270628000100_demo_held_length.sql
 grant execute on all functions in schema test to anon, authenticated, service_role;
 
 insert into departments (slug, name) values ('slt', 'SLT Demos') on conflict (slug) do nothing;
@@ -174,6 +176,18 @@ select test.check((private.perf_employee(test.id('slt_ba1'), 'BUSINESS_ASSOCIATE
 update ba_capacity set max_demos_per_day = 1 where ba_id = test.id('slt_ba1');
 select test.check(test.slt_free('slt_ba1', test.slt_at(test.slt_day(false, 2), '10:00')), 'a demo held early does not use up the booked day''s limit');
 update ba_capacity set max_demos_per_day = 6 where ba_id = test.id('slt_ba1');
+
+\echo '   how long it really took'
+select test.check((test.slt_demo(8)).held_seconds = 420 and (test.slt_demo(8)).held_until = (select ended_at from meet_sessions where id = (select id from ses)), 'the measured seven minutes');
+-- like a demo whose End Demo was pressed hours after the meeting
+update ba_demos set started_at = held_at - interval '1 minute', ended_at = held_at + interval '148 minutes' where id = (test.slt_demo(8)).id;
+select test.check((select held_seconds from private.ba_demo_live(array[test.id('slt_ba1')], pg_temp.d(), pg_temp.d()) where demo_id = (test.slt_demo(8)).id) = 420 and (private.demo_notes_row(test.slt_demo(8)) ->> 'durationSeconds')::int = 420
+  and (private.ba_demo_summary(test.id('slt_ba1'), pg_temp.d(), pg_temp.d()) ->> 'durationSeconds')::int = 420, 'End Demo pressed hours later: the daily report, the notes and the summary still count seven minutes');
+select test.check((test.slt_meeting(8)).ends_at < (test.slt_meeting(8)).starts_at + interval '20 minutes' and (test.slt_demo(8)).ended_at > (test.slt_demo(8)).held_until + interval '2 hours', 'and the calendar entry is not hours long; the tapped time is kept');
+select test.check((test.slt_demo(5)).held_seconds is null and (test.slt_demo(5)).held_at is not null, 'nobody measured it: no length is made up');
+insert into demo_meeting_notes (demo_id) values ((test.slt_demo(5)).id) on conflict do nothing;
+update demo_meeting_notes set actual_start = now() - interval '30 minutes', actual_end = now() - interval '10 minutes', duration_seconds = 1200 where demo_id = (test.slt_demo(5)).id;
+select test.check((test.slt_demo(5)).held_seconds = 1200, 'Google''s record, when it comes later, is used');
 
 \echo '   deleted in Google Calendar'
 create temp table due as select demo_calendar_due(10) as v;
