@@ -131,7 +131,7 @@ select test.check(r ->> 'source' = 'AMUWA' and r ->> 'syncStatus' = 'SYNCED' and
 -- a missed and a cancelled one, the same day
 insert into a values ('missed', test.ars_book('ARS Secret', 'slt_ba1', date_trunc('hour', now()) - interval '1 hour')), ('cancelled', test.ars_book('ARS Secret', 'slt_ba1', date_trunc('hour', now()) + interval '1 hour'));
 update ba_demos set no_show = 'CLIENT', status = 'CANCELLED' where id = test.ars('missed'); update ba_demos set status = 'CANCELLED' where id = test.ars('cancelled');
-create or replace function test.ars_today() returns date language sql stable as $$ select ((test.ars_row() ->> 'actualStart')::timestamptz at time zone 'Asia/Kolkata')::date $$;
+create or replace function test.ars_today() returns date language sql stable as $$ select (coalesce((test.ars_row() ->> 'actualStart')::timestamptz, (test.ars_row() ->> 'scheduledStart')::timestamptz) at time zone 'Asia/Kolkata')::date $$;
 grant execute on all functions in schema test to anon, authenticated, service_role;
 select test.login('slt_ba1');
 select test.check((select count(*) filter (where x ->> 'demoId' = test.ars('d')::text and x ->> 'source' = 'AMUWA' and x ->> 'summary' like '%AI Calling%') = 1 and count(*) filter (where x ->> 'demoId' in (test.ars('missed')::text, test.ars('cancelled')::text)) = 0
