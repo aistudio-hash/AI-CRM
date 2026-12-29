@@ -423,6 +423,7 @@ $PSQL -d "$DB" -o /dev/null -f supabase/tests/sales_leads_bulk_upload_test.sql 2
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/personal_lead_sheet_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/sales_service_interest_pitch_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/sales_stage_history_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
+$PSQL -d "$DB" -o /dev/null -f supabase/tests/older_stage_trigger_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/lead_interactions_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/sales_pipeline_board_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/sales_pipeline_reports_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"

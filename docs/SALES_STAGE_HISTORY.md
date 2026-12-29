@@ -52,3 +52,8 @@ that count Potential are unchanged. Lost is new: nothing in the app set `LOST` b
 * Leads created before the migration have no history until their stage changes (the first history row is the change itself).
 * The history is capped at the newest 200 rows in the response.
 * Not run: a real database or the live app; `test:worker`.
+
+## A database that also ran the older version
+
+`20270617000100_lead_sales_stage.sql` was an earlier version of this feature, on `staging` only. Where both were run, its trigger refuses every change of a lead's status or stage
+(*column "reason" of relation "lead_stage_history" does not exist*). `20270709000300_remove_older_stage_trigger.sql` removes that trigger and allows both lists of stage values; it changes no lead.

@@ -187,7 +187,7 @@ person who changed team stays on the tasks they already had. The task was visibl
 | Upload leads from a Google Sheet (`POST /leads/bulk`, docs/SALES_LEADS_SHEETS_UPLOAD.md) | no (uses Upload Leads) | no | no | no | only a key that has lead upload ON, only into its ticked departments; the lead goes to an active Sales employee of that department, else the Sales Department Head |
 | Read the import history and the failed rows of an upload | — | — | — | — | only the key that made the upload |
 
-### Upload Leads from an employee's own Google Sheet (migration 20270709000100, docs/PERSONAL_LEAD_SHEET.md)
+### Upload Leads from an employee's own Google Sheet (migration 20270709000200, docs/PERSONAL_LEAD_SHEET.md)
 
 | Capability | Sales Team Member | Sales Team Lead | Sales Department Head | Support, Accounts, HR, others |
 | --- | --- | --- | --- | --- |

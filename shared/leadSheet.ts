@@ -4,7 +4,7 @@ import { cleanIndianMobile } from './contactValidation.js';
 import { prepareLeadUploadRow, type LeadUploadPreparedRow } from './leadUpload.js';
 
 /**
- * Upload Leads from Google Sheets with a personal connection (docs/PERSONAL_LEAD_SHEET.md, migration 20270709000100): the columns of the official
+ * Upload Leads from Google Sheets with a personal connection (docs/PERSONAL_LEAD_SHEET.md, migration 20270709000200): the columns of the official
  * sheet, what the Apps Script sends, and how a sheet row becomes an Upload Leads row, so the one existing rule set decides. Used by the browser
  * (template, script), the API (validation) and the tests.
  */

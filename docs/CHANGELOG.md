@@ -19,7 +19,7 @@ changed, and nothing existing was removed. It is therefore a **minor** release.
 ### Added
 * **Upload Leads from Google Sheets, for each employee** (docs/PERSONAL_LEAD_SHEET.md). Upload Leads now opens *Upload Leads from Google Sheets*: each Sales employee connects their own sheet with a personal key
   and uploads from the sheet's *Amuwa CRM* menu (validate, preview, upload, history, failed rows). Leads are saved with that person's permissions, and a repeated upload adds nothing twice. The Excel / CSV upload stays
-  behind *Upload a file instead*; the department keys keep working. Migration `20270709000100_personal_lead_sheet.sql` (after `20270527000100`).
+  behind *Upload a file instead*; the department keys keep working. Migration `20270709000200_personal_sheet_own_names.sql` (after `20270527000100`; it replaces `20270709000100`, which does not need to be run).
 * **Campaigns on the customer's page** (docs/CLIENT_DASHBOARD.md). Support opens a customer and adds, edits or removes their campaigns right there, and edits the WhatsApp API totals with one button. Fixes a Support
   Team Member being refused for customers they added or imported themselves. Migration `20270703000100_client_campaigns_own_customers.sql` (after `20270702000100`).
   The Support Team Member's *My clients* tab is now called *Clients in onboarding*, which is what it lists; when it is empty it points to Home, where their existing customers are.
@@ -173,6 +173,8 @@ changed, and nothing existing was removed. It is therefore a **minor** release.
 - **The Managing Director's dashboard** shows the "Turn on notifications" banner, worded for meeting updates (#292).
 
 ### Fixed
+* **A lead's status or stage could not be saved on a database that ran both versions of the sales stages** (*column "reason" ... does not exist*): the trigger of the older version (`20270617000100`, on `staging` only)
+  is removed. No lead is changed. Migration `20270709000300_remove_older_stage_trigger.sql` (after `20270529000100`).
 * **A campaign with more failed than sent messages could not be saved** ("cannot be more than sent"). On the WhatsApp panel failed is not part of sent (sent + failed = everyone). The client's Campaigns page now
   shows failed as a share of everyone too, not of sent. Migration `20270705000100_client_campaign_failed_count.sql` (after `20270703000100`).
 * **Add a lead failed for everyone with "You do not have permission to perform this action."** The live database had lost USAGE on schema `private` for the signed-in role, so `create_lead` (a SECURITY INVOKER function that names `private.set_customer_services`) was refused with 42501 "permission denied for schema private". Migration `20270519000100_grant_usage_private_schema.sql` restores the grant that `20261006000200` makes (one statement, safe to run twice, nothing else exposed); test `supabase/tests/grant_usage_private_test.sql`. Nothing in the code changes.

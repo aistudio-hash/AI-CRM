@@ -21574,7 +21574,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(q.status === 422 || q.status === 400, 'contact history: a bad id is refused', q);
 }
 
-// --- Upload Leads from Google Sheets with a personal connection (docs/PERSONAL_LEAD_SHEET.md, migration 20270709000100) ---
+// --- Upload Leads from Google Sheets with a personal connection (docs/PERSONAL_LEAD_SHEET.md, migration 20270709000200) ---
 {
   const svc = (await db.query(`select name from crm_services where is_active order by sort_order limit 1`)).rows[0].name as string;
   let q: any = await api('accm', 'GET', '/lead-sheet');
@@ -21590,7 +21590,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(q.status === 201 && /^crmls_[A-Za-z0-9_-]{43}$/.test(key1) && q.json.data.status.connection.keyHint === key1.slice(-4), 'personal lead sheet: the key is returned once', q);
   q = await api('a', 'GET', '/lead-sheet');
   check(q.status === 200 && q.json.data.connection.keyHint === key1.slice(-4) && !JSON.stringify(q.json.data).includes(key1), 'personal lead sheet: and never again', q);
-  check((await db.query(`select count(*)::int n from public.lead_sheet_connections where key_hash = $1 or key_hint = $1`, [key1])).rows[0].n === 0, 'personal lead sheet: the database holds only the hash of the key');
+  check((await db.query(`select count(*)::int n from public.personal_sheet_connections where key_hash = $1 or key_hint = $1`, [key1])).rows[0].n === 0, 'personal lead sheet: the database holds only the hash of the key');
 
   const sheetRow = (row: number, o: Record<string, unknown> = {}) => ({
     row, importKey: `apipersonal${String(row).padStart(6, '0')}`, businessName: `Sheet Shop ${row}`, contactPerson: `Sheet Person ${row}`, phone: `97772${String(row).padStart(5, '0')}`, altPhone: '9000000009', email: '',
