@@ -1717,3 +1717,10 @@ export const leadInteractionController = {
   get: (async ctx => ok(await svc(ctx).leadInteractions.get(ctx.params.id))) as Handler,
   add: (async ctx => ok(await svc(ctx).leadInteractions.add(ctx.params.id, ctx.req.body), 201)) as Handler
 };
+
+// Price versions of a lead (20270708000100)
+export const leadPricingController = {
+  prices: (async ctx => ok(await svc(ctx).leadPricing.prices(ctx.params.id))) as Handler,
+  preview: (async ctx => ok(await svc(ctx).leadPricing.preview(ctx.params.id, ctx.req.body))) as Handler,
+  savePrice: (async ctx => ok(await svc(ctx).leadPricing.savePrice(ctx.params.id, ctx.req.body), 201)) as Handler
+};
