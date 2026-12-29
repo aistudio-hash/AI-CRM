@@ -73,6 +73,14 @@ Each entry: **Problem** / **Where** / **Cause** / **What did not work** (if anyt
 - **Cause:** 361 migrations redefine functions repeatedly; later files write `CREATE OR REPLACE FUNCTION` in upper case, so a lower-case `grep` stops at an old one. Also, 36 timestamp prefixes are shared by two or more files; order between them is by the full file name.
 - **Prevention:** `grep -in`, read the last match; or ask a scratch database (`pg_get_functiondef`). Give a new migration a timestamp later than everything on `staging` and `main`.
 
+### L-52 "create table if not exists" hides a table of the same name with other columns
+
+- **Problem:** `20270709000100` stopped in the SQL editor with *column c.last_used_at does not exist*. That database had run `20270616000100` (staging only), an older version of the same feature with the same table names.
+- **Cause:** `if not exists` compares the name, not the columns. All suites passed, because they start from `main`'s migrations only.
+- **Fix:** names of its own (`personal_sheet_*`); the SQL test now starts from a database that holds the older tables.
+- **Prevention:** before naming a table or a function, look for the name on **every** remote branch, not only `main` (`git log --remotes --oneline -S'<name>' -- supabase/migrations`), and treat a check constraint
+  that two branches rewrite (`drop constraint` + `add constraint`) as shared: allow what both of them write.
+
 ## API and frontend
 
 ### L-09 Work after a write was holding the answer
@@ -109,7 +117,7 @@ Each entry: **Problem** / **Where** / **Cause** / **What did not work** (if anyt
 ### L-51 A hidden id in a spreadsheet row is copied with the row
 
 - **Problem:** with an import key alone, a copied row in a Google Sheet looks "already uploaded" and its lead is lost without a word (reproduced in `personal_lead_sheet.test.ts`, with a simulated sheet).
-- **Fix:** the phone number the key was used for is stored beside it; the script and `lead_sheet_apply` both treat a known key with another phone number as a new lead.
+- **Fix:** the phone number the key was used for is stored beside it; the script and `personal_sheet_apply` both treat a known key with another phone number as a new lead.
 - **Prevention:** when results come back, find rows by key, not by row number (people sort sheets). Put `'` in front of outside text written with `setValues`: text that starts with `=`, `+`, `-` or `@` becomes a formula.
 
 ## Security

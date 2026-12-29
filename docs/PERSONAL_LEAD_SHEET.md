@@ -40,7 +40,7 @@ Business Name and Phone Number are required. Columns may be in any order; missin
 | --- | --- |
 | Business Name, Phone Number, Email, Address, City, Industry, Lead Source, Remarks | the lead's own fields (Industry = business type) |
 | Contact Person | the lead's name; empty: the Business Name |
-| Alternate Phone Number, Website, State, Country | lines in the lead's notes, and `lead_sheet_rows.details` (a lead has no columns for them yet) |
+| Alternate Phone Number, Website, State, Country | lines in the lead's notes, and `personal_sheet_rows.details` (a lead has no columns for them yet) |
 | Interested Service | optional; a service name or code; several with `;` |
 | Assigned Employee Email | empty: the lead is the uploader's. Otherwise the existing owner rule decides (`private.can_assign_customer_owner`): a member keeps their own leads, a Team Lead gives to their team, a Department Head to their Sales teams |
 | Department, Assigned Team Lead Email | never used to decide anything. If filled, they must be the ones the lead really gets, else the row fails and says which one is right |
@@ -53,16 +53,16 @@ Business Name and Phone Number are required. Columns may be in any order; missin
   person; a new one replaces the old one at once; *Disconnect* cancels it.
 * **The key is not in the script or the sheet.** It is typed into a prompt and kept in the person's own Google *user properties*, so a copied or shared sheet does
   not carry it. Known limit: whoever can edit the sheet can also edit its script. Give edit access to people you trust.
-* **The upload acts as the owner of the key**, for one transaction (`private.lead_sheet_act_as`): the same row-level rules, owner rule, triggers and audit as if they
+* **The upload acts as the owner of the key**, for one transaction (`private.personal_sheet_act_as`): the same row-level rules, owner rule, triggers and audit as if they
   had uploaded a file. The key can only add leads and read that person's own upload totals.
 * It is checked on **every** request: an unknown, replaced or cancelled key, a suspended employee, or one who no longer works in Sales is refused.
-* `lead_sheet_apply` and `lead_sheet_check` can be called by the server only (service role). Both tables have row-level security and no grants.
+* `personal_sheet_apply` and `personal_sheet_check` can be called by the server only (service role). Both tables have row-level security and no grants.
 * An owner id is not part of the request (the schema is strict). An e-mail in the sheet is a request, not a permission.
 * 60 requests a minute per key; one upload per key at a time (a second one gets `CONFLICT`); at most 5,000 leads per upload.
 
 ## 5. No lead twice
 
-* Before anything is sent, the script writes a random key into each row's hidden column. `lead_sheet_rows` remembers by (person, key) what became of it: a row
+* Before anything is sent, the script writes a random key into each row's hidden column. `personal_sheet_rows` remembers by (person, key) what became of it: a row
   that made a lead returns that lead again, also with a new key, a new sheet, or after the lead was deleted in the CRM.
 * A request sent again because its answer was lost gets its first answer.
 * A **copied** row brings the hidden key along. The script gives the copy a new key; the database, too, treats a known key with another phone number as a new lead.
@@ -88,6 +88,9 @@ and the audit entry `LEAD_UPLOAD_COMPLETED`. An upload that was cut short is clo
 ## 8. Before the migration has run
 
 The window says that a database update is needed and still offers the file upload. Nothing else changes.
+
+A database may have run the older version of this feature (`20270616000100_lead_sheet_upload.sql`, on `staging` only, never on `main`). This migration runs there too: its tables and functions have names of
+their own (`personal_sheet_*`), so `lead_sheet_connections`, `lead_sheet_rows` and `lead_sheet_runs` stay as they are. A key made with that version does not work here: the person clicks *Get my key* once.
 
 ## 9. Tests
 

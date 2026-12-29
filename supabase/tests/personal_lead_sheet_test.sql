@@ -8,8 +8,30 @@
 \set QUIET 1
 \echo '--- 160. Personal Google Sheet lead upload: who connects, acts as the owner of the key, owner rule, duplicates, retries, preview, history'
 reset role;
+-- a database that ran the older version (20270616000100_lead_sheet_upload.sql, staging only): the same table names with other columns, a row in
+-- them, a history line of the type 'SHEET', and 'GOOGLE_SHEET' no longer allowed. The migration must run there and leave all of it alone.
+create table if not exists public.lead_sheet_connections (id uuid primary key default gen_random_uuid(), owner_id uuid not null, key_hash text not null unique, key_hint text not null,
+  status text not null default 'ACTIVE', created_at timestamptz not null default now(), last_upload_at timestamptz, upload_count integer not null default 0);
+create table if not exists public.lead_sheet_rows (connection_id uuid not null references public.lead_sheet_connections (id) on delete cascade, import_key text not null, outcome text not null,
+  customer_id uuid, batch_id uuid, updated_at timestamptz not null default now(), primary key (connection_id, import_key));
+truncate public.lead_sheet_connections cascade;
+with c as (insert into public.lead_sheet_connections (owner_id, key_hash, key_hint) values (test.id('sa'), repeat('a', 64), 'olde') returning id)
+insert into public.lead_sheet_rows (connection_id, import_key, outcome) select id, 'old-row-0001', 'CREATED' from c;
+delete from lead_upload_batches where file_name = 'Google Sheet: PLS old version' or department_id in (select id from departments where slug like 'pls-%');
+alter table lead_upload_batches drop constraint if exists lead_upload_batches_file_type_check;
+alter table lead_upload_batches add constraint lead_upload_batches_file_type_check check (file_type in ('XLSX', 'CSV', 'SHEET')) not valid;
+insert into lead_upload_batches (uploaded_by, client_request_id, file_name, file_type, content_hash, total_rows)
+  values (test.id('sa'), gen_random_uuid(), 'Google Sheet: PLS old version', 'SHEET', repeat('b', 64), 1);
 \i supabase/migrations/20270709000100_personal_lead_sheet.sql
 \i supabase/migrations/20270709000100_personal_lead_sheet.sql
+select test.check((select count(*) from public.lead_sheet_connections c join public.lead_sheet_rows r on r.connection_id = c.id where c.key_hint = 'olde' and r.import_key = 'old-row-0001') = 1
+  and (select count(*) from information_schema.columns where table_schema = 'public' and table_name in ('lead_sheet_connections', 'lead_sheet_rows') and column_name in ('last_used_at', 'details')) = 0,
+  'a database with the older sheet upload: the migration runs, and the older tables and their rows are untouched');
+select test.check((select file_type = 'SHEET' from lead_upload_batches where file_name = 'Google Sheet: PLS old version')
+  and (select pg_get_constraintdef(oid) like '%GOOGLE_SHEET%' and convalidated from pg_constraint where conname = 'lead_upload_batches_file_type_check'),
+  'and Google Sheet uploads are allowed in the import history again, beside the older kind');
+delete from lead_upload_batches where file_name = 'Google Sheet: PLS old version';
+drop table public.lead_sheet_rows, public.lead_sheet_connections;
 
 delete from lead_upload_batches where department_id in (select id from departments where slug like 'pls-%');
 delete from customers where department_id in (select id from departments where slug like 'pls-%');
@@ -35,7 +57,7 @@ create or replace function test.plsrow(p_row int, p_key text, p_phone text, p_mo
     'leadSource', 'Referral', 'notes', null, 'services', '[]'::jsonb, 'assignee', '', 'department', '', 'teamLead', '', 'details', '{}'::jsonb, 'problem', null,
     'raw', jsonb_build_object('phone', p_phone)) || p_more $$;
 create or replace function test.plsup(p_who text, p_upload text, p_rows jsonb, p_last boolean default true, p_dry boolean default false) returns jsonb language sql as $$
-  select public.lead_sheet_apply(test.plskey(p_who), md5('pls' || p_upload)::uuid, 'Leads', p_rows, p_last, p_dry) $$;
+  select public.personal_sheet_apply(test.plskey(p_who), md5('pls' || p_upload)::uuid, 'Leads', p_rows, p_last, p_dry) $$;
 create or replace function test.plsr(p_res jsonb, p_row int, p_field text) returns text language sql immutable as $$
   select x ->> p_field from jsonb_array_elements(p_res -> 'results') x where (x ->> 'row')::int = p_row $$;
 grant usage on schema test to anon, authenticated, service_role;
@@ -56,26 +78,26 @@ grant all on px to authenticated, service_role;
 -- ---------------------------------------------------------------- connecting
 set role authenticated;
 select test.login('pls_sup');
-select test.must_fail($$select lead_sheet_connection_create(test.plskey('sup'), 'ssss')$$, 'a Support employee cannot connect a lead sheet', 'FORBIDDEN');
-select test.must_fail($$select lead_sheet_status()$$, 'nor see the page', 'FORBIDDEN');
+select test.must_fail($$select personal_sheet_connection_create(test.plskey('sup'), 'ssss')$$, 'a Support employee cannot connect a lead sheet', 'FORBIDDEN');
+select test.must_fail($$select personal_sheet_status()$$, 'nor see the page', 'FORBIDDEN');
 select test.login('pls_m1');
-select test.check(lead_sheet_status() -> 'connection' = 'null'::jsonb and lead_sheet_status() -> 'history' = '[]'::jsonb, 'a Sales member starts with no connection and no history');
-select test.must_fail($$select lead_sheet_connection_create('not a hash', 'abcd')$$, 'only a hash is accepted, never a key', 'VALIDATION_ERROR');
-select test.check(lead_sheet_connection_create(test.plskey('m1'), 'aaaa') -> 'connection' ->> 'keyHint' = 'aaaa', 'a Sales member connects a sheet');
-select test.must_fail($$select * from lead_sheet_connections$$, 'the connections table cannot be read', 'permission denied');
-select test.must_fail($$select * from lead_sheet_rows$$, 'nor the rows table', 'permission denied');
+select test.check(personal_sheet_status() -> 'connection' = 'null'::jsonb and personal_sheet_status() -> 'history' = '[]'::jsonb, 'a Sales member starts with no connection and no history');
+select test.must_fail($$select personal_sheet_connection_create('not a hash', 'abcd')$$, 'only a hash is accepted, never a key', 'VALIDATION_ERROR');
+select test.check(personal_sheet_connection_create(test.plskey('m1'), 'aaaa') -> 'connection' ->> 'keyHint' = 'aaaa', 'a Sales member connects a sheet');
+select test.must_fail($$select * from personal_sheet_connections$$, 'the connections table cannot be read', 'permission denied');
+select test.must_fail($$select * from personal_sheet_rows$$, 'nor the rows table', 'permission denied');
 select test.must_fail($$select test.plsup('m1', 'x', jsonb_build_array(test.plsrow(2, 'keym1000002', '7331000002')))$$, 'a signed-in person cannot call the upload function: only the server can', 'permission denied');
-select test.must_fail($$select lead_sheet_check(test.plskey('m1'))$$, 'nor the key check', 'permission denied');
-select test.login('pls_tl'); select lead_sheet_connection_create(test.plskey('tl'), 'tttt');
-select test.login('pls_dh'); select lead_sheet_connection_create(test.plskey('dh'), 'hhhh');
+select test.must_fail($$select personal_sheet_check(test.plskey('m1'))$$, 'nor the key check', 'permission denied');
+select test.login('pls_tl'); select personal_sheet_connection_create(test.plskey('tl'), 'tttt');
+select test.login('pls_dh'); select personal_sheet_connection_create(test.plskey('dh'), 'hhhh');
 reset role;
 select test.check((select count(*) from audit_logs where action = 'LEAD_SHEET_CONNECTED' and actor_id = test.id('pls_m1')) = 1, 'connecting is audited');
 
 -- ---------------------------------------------------------------- the key
 set role service_role; select test.service();
-select test.check(lead_sheet_check(test.plskey('m1')) ->> 'connectedAs' = 'PLS m1', 'the key check says whose key it is');
+select test.check(personal_sheet_check(test.plskey('m1')) ->> 'connectedAs' = 'PLS m1', 'the key check says whose key it is');
 select test.service();
-select test.must_fail($$select lead_sheet_check(test.plskey('nobody'))$$, 'an unknown key is refused', 'not valid any more');
+select test.must_fail($$select personal_sheet_check(test.plskey('nobody'))$$, 'an unknown key is refused', 'not valid any more');
 select test.must_fail($$select test.plsup('nobody', 'x', jsonb_build_array(test.plsrow(2, 'keyxx000002', '7331000002')))$$, 'and cannot upload', 'not valid any more');
 select test.must_fail($$select test.plsup('m1', 'x', '[]'::jsonb)$$, 'no rows is refused', 'Send 1 to 200');
 select test.must_fail($$select test.plsup('m1', 'x', (select jsonb_agg(test.plsrow(g, 'keybulk' || lpad(g::text, 5, '0'), '73310' || lpad(g::text, 5, '0'))) from generate_series(2, 202) g))$$, '201 rows are refused', 'Send 1 to 200');
@@ -88,7 +110,7 @@ insert into px select 'dry', test.plsup('m1', 'dry', jsonb_build_array(test.plsr
 reset role;
 select test.check(test.plsr(j, 2, 'outcome') = 'READY' and test.plsr(j, 2, 'ownerName') = 'PLS m1' and test.plsr(j, 3, 'outcome') = 'DUPLICATE' and test.plsr(j, 4, 'outcome') = 'INVALID',
   'the preview says ready (and for whom), duplicate or invalid for each row') from px where k = 'dry';
-select test.check((select count(*) from customers where department_id = test.dept('pls-a')) = 0 and (select count(*) from lead_sheet_rows where owner_id = test.id('pls_m1')) = 0
+select test.check((select count(*) from customers where department_id = test.dept('pls-a')) = 0 and (select count(*) from personal_sheet_rows where owner_id = test.id('pls_m1')) = 0
   and (select count(*) from lead_upload_batches where uploaded_by = test.id('pls_m1')) = 0, 'and saves nothing: no lead, no row, no import');
 
 -- ---------------------------------------------------------------- one click in the sheet = two requests here
@@ -110,7 +132,7 @@ select test.check(test.plsr(j, 2, 'outcome') = 'CREATED' and test.plsr(j, 2, 'le
 select test.check((select count(*) from customers c where c.phone like '%7331000002' and c.owner_id = test.id('pls_m1') and c.created_by = test.id('pls_m1') and c.department_id = test.dept('pls-a')
     and c.team_id = test.team('pls-a', 'Sales One') and c.lifecycle_stage = 'LEAD' and c.lead_status = 'NEW' and c.address = '1 Main Road' and c.lead_upload_batch_id is not null) = 1,
   'the lead is the uploader''s: owner, creator, department, team, address and Upload Batch ID');
-select test.check((select details ->> 'state' from lead_sheet_rows where owner_id = test.id('pls_m1') and import_key = 'keym1000002') = 'Gujarat', 'the values without a lead column are kept in their own fields too');
+select test.check((select details ->> 'state' from personal_sheet_rows where owner_id = test.id('pls_m1') and import_key = 'keym1000002') = 'Gujarat', 'the values without a lead column are kept in their own fields too');
 select test.check(not exists (select 1 from customer_services s join customers c on c.id = s.customer_id where c.phone like '%7331000002'), 'a row without a service is allowed and invents none');
 select test.check(test.plsr(j, 3, 'outcome') = 'DUPLICATE' and test.plsr(j, 3, 'message') like '%earlier in this file%', 'the same phone twice: the second is a duplicate') from px where k = 'a1';
 select test.check(test.plsr(j, 4, 'outcome') = 'INVALID' and test.plsr(j, 4, 'message') like 'Phone Number%', 'a wrong row says what to fix') from px where k = 'a1';
@@ -152,7 +174,7 @@ reset role;
 select test.check((select status from lead_upload_batches where uploaded_by = test.id('pls_m1') order by created_at desc, id limit 1) in ('PROCESSING', 'COMPLETED')
   and (select count(*) from lead_upload_batches where uploaded_by = test.id('pls_m1') and status = 'PROCESSING') = 1, 'an upload that never sent its last request stays open');
 set role authenticated; select test.login('pls_m1');
-select test.check((select count(*) from jsonb_array_elements(lead_sheet_status() -> 'history') h where h ->> 'status' = 'RUNNING') = 1, 'the page shows it as running');
+select test.check((select count(*) from jsonb_array_elements(personal_sheet_status() -> 'history') h where h ->> 'status' = 'RUNNING') = 1, 'the page shows it as running');
 reset role; set role service_role; select test.service();
 select test.plsup('m1', 'next', jsonb_build_array(test.plsrow(21, 'keym1000021', '7331000021')));
 reset role;
@@ -183,14 +205,14 @@ select test.check((select detail -> 'assignment' ->> 'team_lead_id' from lead_up
 -- ---------------------------------------------------------------- the page
 set role authenticated;
 select test.login('pls_m1');
-select test.check(lead_sheet_status() -> 'totals' @> '{"rows":15,"created":7,"duplicates":2,"failed":6}', 'the totals add up over the uploads');
-select test.check(lead_sheet_status() ->> 'lastSuccessAt' is not null and lead_sheet_status() -> 'connection' ->> 'lastUsedAt' is not null and jsonb_array_length(lead_sheet_status() -> 'history') = 4, 'with the last successful upload and one line per upload');
+select test.check(personal_sheet_status() -> 'totals' @> '{"rows":15,"created":7,"duplicates":2,"failed":6}', 'the totals add up over the uploads');
+select test.check(personal_sheet_status() ->> 'lastSuccessAt' is not null and personal_sheet_status() -> 'connection' ->> 'lastUsedAt' is not null and jsonb_array_length(personal_sheet_status() -> 'history') = 4, 'with the last successful upload and one line per upload');
 select test.login('pls_m2');
-select test.check(lead_sheet_status() -> 'totals' ->> 'rows' = '0', 'a colleague sees only their own uploads');
+select test.check(personal_sheet_status() -> 'totals' ->> 'rows' = '0', 'a colleague sees only their own uploads');
 
 -- ---------------------------------------------------------------- replaced, revoked, suspended, moved out of Sales
 select test.login('pls_m1');
-select test.check(lead_sheet_connection_create(test.plskey('m1b'), 'bbbb') -> 'totals' ->> 'created' = '7', 'a new key keeps the history');
+select test.check(personal_sheet_connection_create(test.plskey('m1b'), 'bbbb') -> 'totals' ->> 'created' = '7', 'a new key keeps the history');
 reset role; set role service_role; select test.service();
 select test.must_fail($$select test.plsup('m1', 'old', jsonb_build_array(test.plsrow(30, 'keym1000030', '7331000030')))$$, 'the replaced key stops working at once', 'not valid any more');
 insert into px select 'newkey', test.plsup('m1b', 'nk', jsonb_build_array(test.plsrow(2, 'keym1000002', '7331000002')));
@@ -202,7 +224,7 @@ select test.must_fail($$select test.plsup('m1b', 'sus', jsonb_build_array(test.p
 reset role;
 update profiles set status = 'ACTIVE' where id = test.id('pls_m1');
 set role authenticated; select test.login('pls_m1');
-select test.check((lead_sheet_connection_revoke() ->> 'revoked')::boolean and not (lead_sheet_connection_revoke() ->> 'revoked')::boolean, 'disconnecting works once');
+select test.check((personal_sheet_connection_revoke() ->> 'revoked')::boolean and not (personal_sheet_connection_revoke() ->> 'revoked')::boolean, 'disconnecting works once');
 reset role; set role service_role; select test.service();
 select test.must_fail($$select test.plsup('m1b', 'rev', jsonb_build_array(test.plsrow(32, 'keym1000032', '7331000032')))$$, 'a disconnected key is refused', 'not valid any more');
 reset role;
