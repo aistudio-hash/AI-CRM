@@ -1,5 +1,5 @@
 -- =============================================================================
--- Upload Leads from Google Sheets with a personal connection (migration 20270709000100, docs/PERSONAL_LEAD_SHEET.md).
+-- Upload Leads from Google Sheets with a personal connection (migration 20270709000200, docs/PERSONAL_LEAD_SHEET.md).
 -- Synthetic departments only:
 --   pls-a: Sales team (tl Team Lead; m1, m2 members), a second Sales team (tl2, m3), a Support team (sup); Sales Department Head dh
 --   pls-b: Sales team (mb), a department nobody of pls-a may give leads to
@@ -10,28 +10,34 @@
 reset role;
 -- a database that ran the older version (20270616000100_lead_sheet_upload.sql, staging only): the same table names with other columns, a row in
 -- them, a history line of the type 'SHEET', and 'GOOGLE_SHEET' no longer allowed. The migration must run there and leave all of it alone.
-create table if not exists public.lead_sheet_connections (id uuid primary key default gen_random_uuid(), owner_id uuid not null, key_hash text not null unique, key_hint text not null,
+begin;
+do $$ declare f text; begin   -- what 20270709000100 left (back again after the rollback)
+  for f in select p.oid::regprocedure::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('public', 'private') and p.proname like 'lead\_sheet\_%' loop
+    execute 'drop function ' || f;
+  end loop;
+end $$;
+drop table if exists public.lead_sheet_rows, public.lead_sheet_connections;
+create table public.lead_sheet_connections (id uuid primary key default gen_random_uuid(), owner_id uuid not null, key_hash text not null unique, key_hint text not null,
   status text not null default 'ACTIVE', created_at timestamptz not null default now(), last_upload_at timestamptz, upload_count integer not null default 0);
-create table if not exists public.lead_sheet_rows (connection_id uuid not null references public.lead_sheet_connections (id) on delete cascade, import_key text not null, outcome text not null,
+create table public.lead_sheet_rows (connection_id uuid not null references public.lead_sheet_connections (id) on delete cascade, import_key text not null, outcome text not null,
   customer_id uuid, batch_id uuid, updated_at timestamptz not null default now(), primary key (connection_id, import_key));
-truncate public.lead_sheet_connections cascade;
 with c as (insert into public.lead_sheet_connections (owner_id, key_hash, key_hint) values (test.id('sa'), repeat('a', 64), 'olde') returning id)
 insert into public.lead_sheet_rows (connection_id, import_key, outcome) select id, 'old-row-0001', 'CREATED' from c;
-delete from lead_upload_batches where file_name = 'Google Sheet: PLS old version' or department_id in (select id from departments where slug like 'pls-%');
 alter table lead_upload_batches drop constraint if exists lead_upload_batches_file_type_check;
 alter table lead_upload_batches add constraint lead_upload_batches_file_type_check check (file_type in ('XLSX', 'CSV', 'SHEET')) not valid;
 insert into lead_upload_batches (uploaded_by, client_request_id, file_name, file_type, content_hash, total_rows)
   values (test.id('sa'), gen_random_uuid(), 'Google Sheet: PLS old version', 'SHEET', repeat('b', 64), 1);
-\i supabase/migrations/20270709000100_personal_lead_sheet.sql
-\i supabase/migrations/20270709000100_personal_lead_sheet.sql
+\i supabase/migrations/20270709000200_personal_sheet_own_names.sql
+\i supabase/migrations/20270709000200_personal_sheet_own_names.sql
 select test.check((select count(*) from public.lead_sheet_connections c join public.lead_sheet_rows r on r.connection_id = c.id where c.key_hint = 'olde' and r.import_key = 'old-row-0001') = 1
   and (select count(*) from information_schema.columns where table_schema = 'public' and table_name in ('lead_sheet_connections', 'lead_sheet_rows') and column_name in ('last_used_at', 'details')) = 0,
   'a database with the older sheet upload: the migration runs, and the older tables and their rows are untouched');
 select test.check((select file_type = 'SHEET' from lead_upload_batches where file_name = 'Google Sheet: PLS old version')
   and (select pg_get_constraintdef(oid) like '%GOOGLE_SHEET%' and convalidated from pg_constraint where conname = 'lead_upload_batches_file_type_check'),
   'and Google Sheet uploads are allowed in the import history again, beside the older kind');
-delete from lead_upload_batches where file_name = 'Google Sheet: PLS old version';
-drop table public.lead_sheet_rows, public.lead_sheet_connections;
+rollback;
+\i supabase/migrations/20270709000200_personal_sheet_own_names.sql
+\i supabase/migrations/20270709000200_personal_sheet_own_names.sql
 
 delete from lead_upload_batches where department_id in (select id from departments where slug like 'pls-%');
 delete from customers where department_id in (select id from departments where slug like 'pls-%');

@@ -1,5 +1,5 @@
 -- =============================================================================
--- A database that ran both versions of the sales stages (migration 20270709000200): the older version's trigger refuses every change of a lead's
+-- A database that ran both versions of the sales stages (migration 20270709000300): the older version's trigger refuses every change of a lead's
 -- status; after the migration they are saved and recorded again. Everything happens in one transaction that is rolled back.
 -- =============================================================================
 \set ON_ERROR_STOP 1
@@ -32,8 +32,8 @@ insert into public.customers (owner_id, lifecycle_stage, lead_status, name, comp
    where p.role = 'TEAM_MEMBER' and p.status = 'ACTIVE' order by p.created_at, p.id limit 1;
 select test.must_fail($$update public.customers set lead_status = 'CONTACTED' where name = 'OST Lead'$$, 'with both versions, a lead''s status cannot be saved (the problem)', 'reason');
 
-\i supabase/migrations/20270709000200_remove_older_stage_trigger.sql
-\i supabase/migrations/20270709000200_remove_older_stage_trigger.sql
+\i supabase/migrations/20270709000300_remove_older_stage_trigger.sql
+\i supabase/migrations/20270709000300_remove_older_stage_trigger.sql
 
 select test.check((select sales_stage = 'NEW' from public.customers where name = 'OST Lead'), 'the lead added meanwhile is not changed');
 select test.check((select private.sales_stage_of(lifecycle_stage, lead_status, sales_stage, 'TEAM_MEMBER') = 'ASSIGNED' from public.customers where name = 'OST Lead'),

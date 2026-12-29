@@ -1,6 +1,7 @@
 # Upload Leads from Google Sheets (each employee's own sheet)
 
-Migration: `supabase/migrations/20270709000100_personal_lead_sheet.sql` (safe to run twice; run it **after** `20270527000100_sales_leads_bulk_upload.sql`).
+Migration: `supabase/migrations/20270709000200_personal_sheet_own_names.sql` (safe to run twice; run it **after** `20270527000100_sales_leads_bulk_upload.sql`).
+**Do not run `20270709000100_personal_lead_sheet.sql`**: it is the first form of the same migration, replaced by this one, and it stops on a database that has the older version (§8).
 Screen: **Upload Leads** in the Lead section of every Sales dashboard. The file upload ([LEAD_UPLOAD.md](LEAD_UPLOAD.md)) stays, behind *Upload a file instead*.
 
 ## 1. What it is

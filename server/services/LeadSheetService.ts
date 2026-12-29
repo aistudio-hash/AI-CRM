@@ -7,7 +7,7 @@ import { parse } from '../http/validate.js';
 import { unwrap } from '../repositories/base.js';
 
 /**
- * Upload Leads from Google Sheets with a personal connection (docs/PERSONAL_LEAD_SHEET.md, migration 20270709000100).
+ * Upload Leads from Google Sheets with a personal connection (docs/PERSONAL_LEAD_SHEET.md, migration 20270709000200).
  *
  * A Sales employee gets a secret key from the CRM (shown once; only its SHA-256 hash is kept) and types it into their sheet's "Connect to Amuwa CRM".
  * The sheet sends its rows with that key; each row is checked with the Upload Leads rules and saved by the database AS that employee

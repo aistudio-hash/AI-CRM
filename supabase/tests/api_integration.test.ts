@@ -21574,7 +21574,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(q.status === 422 || q.status === 400, 'contact history: a bad id is refused', q);
 }
 
-// --- Upload Leads from Google Sheets with a personal connection (docs/PERSONAL_LEAD_SHEET.md, migration 20270709000100) ---
+// --- Upload Leads from Google Sheets with a personal connection (docs/PERSONAL_LEAD_SHEET.md, migration 20270709000200) ---
 {
   const svc = (await db.query(`select name from crm_services where is_active order by sort_order limit 1`)).rows[0].name as string;
   let q: any = await api('accm', 'GET', '/lead-sheet');

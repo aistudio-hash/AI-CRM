@@ -77,7 +77,7 @@ Each entry: **Problem** / **Where** / **Cause** / **What did not work** (if anyt
 
 - **Problem:** `20270709000100` stopped in the SQL editor with *column c.last_used_at does not exist*. That database had run `20270616000100` (staging only), an older version of the same feature with the same table names.
 - **Cause:** `if not exists` compares the name, not the columns. All suites passed, because they start from `main`'s migrations only.
-- **Fix:** names of its own (`personal_sheet_*`); the SQL test now starts from a database that holds the older tables.
+- **Fix:** `20270709000200` with names of its own (`personal_sheet_*`), run instead of `20270709000100`; the SQL test now starts from a database that holds the older tables.
 - **Prevention:** before naming a table or a function, look for the name on **every** remote branch, not only `main` (`git log --remotes --oneline -S'<name>' -- supabase/migrations`), and treat a check constraint
   that two branches rewrite (`drop constraint` + `add constraint`) as shared: allow what both of them write.
 

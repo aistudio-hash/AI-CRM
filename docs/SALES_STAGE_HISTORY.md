@@ -56,4 +56,4 @@ that count Potential are unchanged. Lost is new: nothing in the app set `LOST` b
 ## A database that also ran the older version
 
 `20270617000100_lead_sales_stage.sql` was an earlier version of this feature, on `staging` only. Where both were run, its trigger refuses every change of a lead's status or stage
-(*column "reason" of relation "lead_stage_history" does not exist*). `20270709000200_remove_older_stage_trigger.sql` removes that trigger and allows both lists of stage values; it changes no lead.
+(*column "reason" of relation "lead_stage_history" does not exist*). `20270709000300_remove_older_stage_trigger.sql` removes that trigger and allows both lists of stage values; it changes no lead.
