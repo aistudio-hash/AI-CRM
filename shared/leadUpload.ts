@@ -99,8 +99,11 @@ export interface LeadUploadPreparedRow {
   assignee: string;
 }
 
-/** One file row -> the Add Lead values (same rules as the form). The database checks the services, the owner and duplicates. */
-export function prepareLeadUploadRow(raw: LeadUploadRawRow): LeadUploadPreparedRow {
+/** One file row -> the Add Lead values (same rules as the form). The database checks the services, the owner and duplicates.
+ *  opts: the Google Sheet (shared/leadSheet.ts) has its own column names and no required service. */
+export function prepareLeadUploadRow(
+  raw: LeadUploadRawRow, opts: { servicesOptional?: boolean; labels?: Partial<Record<LeadUploadField, string>> } = {}
+): LeadUploadPreparedRow {
   const problems: string[] = [];
   const text = (k: LeadUploadField) => (raw[k] ?? '').trim();
   let nextFollowUpAt: string | null = null;
@@ -125,13 +128,14 @@ export function prepareLeadUploadRow(raw: LeadUploadRawRow): LeadUploadPreparedR
   });
   if (!parsed.success) {
     for (const issue of parsed.error.issues) {
-      const column = LABEL[FIELD_COLUMN[issue.path[0] as keyof LeadUploadLeadInput]] ?? 'Row';
+      const field = FIELD_COLUMN[issue.path[0] as keyof LeadUploadLeadInput];
+      const column = opts.labels?.[field] ?? LABEL[field] ?? 'Row';
       const message = /^String must contain at most/.test(issue.message) ? 'is too long.' : issue.message;
       problems.push(`${column}: ${message}`);
     }
   }
   const services = Array.from(new Set(text('services').split(/[;,|\n]+/).map(s => s.trim()).filter(Boolean)));
-  if (services.length === 0) problems.push('Interested Service: enter at least one service.');
+  if (services.length === 0 && !opts.servicesOptional) problems.push('Interested Service: enter at least one service.');
   if (services.length > 40) problems.push('Interested Service: at most 40 services.');
   return {
     row: raw.row,

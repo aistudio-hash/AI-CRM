@@ -4,6 +4,8 @@ The Lead section of every Sales dashboard has two buttons side by side: **+ Add 
 Upload Leads adds many leads at once from an Excel (`.xlsx`) or CSV (`.csv`) file. It is not a second lead system: every lead is made by the
 same database function as Add Lead (`public.create_lead`), so it lands in the same `customers` table (stage LEAD), with the same rules.
 
+> The button now opens **Upload Leads from Google Sheets** first ([PERSONAL_LEAD_SHEET.md](PERSONAL_LEAD_SHEET.md)); the file upload described here is behind *Upload a file instead*.
+>
 > Leads can also come from a Google Sheet through the Sales Automation API with the same checks and the same history: [SALES_LEADS_SHEETS_UPLOAD.md](SALES_LEADS_SHEETS_UPLOAD.md).
 
 ## Who has it

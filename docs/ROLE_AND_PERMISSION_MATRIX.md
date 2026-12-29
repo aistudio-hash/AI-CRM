@@ -187,6 +187,17 @@ person who changed team stays on the tasks they already had. The task was visibl
 | Upload leads from a Google Sheet (`POST /leads/bulk`, docs/SALES_LEADS_SHEETS_UPLOAD.md) | no (uses Upload Leads) | no | no | no | only a key that has lead upload ON, only into its ticked departments; the lead goes to an active Sales employee of that department, else the Sales Department Head |
 | Read the import history and the failed rows of an upload | — | — | — | — | only the key that made the upload |
 
+### Upload Leads from an employee's own Google Sheet (migration 20270709000100, docs/PERSONAL_LEAD_SHEET.md)
+
+| Capability | Sales Team Member | Sales Team Lead | Sales Department Head | Support, Accounts, HR, others |
+| --- | --- | --- | --- | --- |
+| Get, replace or cancel their own key; see their own totals and history | yes | yes | yes | no |
+| Upload leads from the sheet (saved as that person) | their own leads | theirs and their team's | their Sales teams' | no |
+| Preview: check rows without saving | yes | yes | yes | no |
+| See or cancel somebody else's key | no | no | no | no |
+
+The key follows its owner: it stops working when the person is suspended or may no longer upload leads.
+
 ### Customer interest and sales pitch on a lead (migration 20270528000100, docs/SALES_SERVICE_INTEREST_PITCH.md)
 
 All of it is read and written through database functions that check the lead with the same rule as the lead itself (`can_access_customer`): the

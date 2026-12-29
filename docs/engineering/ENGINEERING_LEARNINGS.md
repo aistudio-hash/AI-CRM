@@ -106,6 +106,12 @@ Each entry: **Problem** / **Where** / **Cause** / **What did not work** (if anyt
 - **Fix:** `forgetCachedLeads()` on sign-out.
 - **Prevention:** business data is not stored in the browser; anything kept in memory is dropped on sign-out. [CODE_PATTERNS.md](CODE_PATTERNS.md) §1.8.
 
+### L-51 A hidden id in a spreadsheet row is copied with the row
+
+- **Problem:** with an import key alone, a copied row in a Google Sheet looks "already uploaded" and its lead is lost without a word (reproduced in `personal_lead_sheet.test.ts`, with a simulated sheet).
+- **Fix:** the phone number the key was used for is stored beside it; the script and `lead_sheet_apply` both treat a known key with another phone number as a new lead.
+- **Prevention:** when results come back, find rows by key, not by row number (people sort sheets). Put `'` in front of outside text written with `setValues`: text that starts with `=`, `+`, `-` or `@` becomes a formula.
+
 ## Security
 
 ### L-14 "Optional until configured" is "open"

@@ -21574,6 +21574,69 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(q.status === 422 || q.status === 400, 'contact history: a bad id is refused', q);
 }
 
+// --- Upload Leads from Google Sheets with a personal connection (docs/PERSONAL_LEAD_SHEET.md, migration 20270709000100) ---
+{
+  const svc = (await db.query(`select name from crm_services where is_active order by sort_order limit 1`)).rows[0].name as string;
+  let q: any = await api('accm', 'GET', '/lead-sheet');
+  check(q.status === 403, 'personal lead sheet: an Accounts member has no lead sheet', q);
+  q = await api('accm', 'POST', '/lead-sheet', {});
+  check(q.status === 403, 'personal lead sheet: and cannot get a key', q);
+  q = await api(null, 'GET', '/lead-sheet');
+  check(q.status === 401, 'personal lead sheet: the page needs a login', q);
+  q = await api('a', 'GET', '/lead-sheet');
+  check(q.status === 200 && q.json.data.connection === null && q.json.data.totals.rows === 0 && q.json.data.history.length === 0, 'personal lead sheet: not connected yet', q);
+  q = await api('a', 'POST', '/lead-sheet', {});
+  const key1 = q.json.data?.key as string;
+  check(q.status === 201 && /^crmls_[A-Za-z0-9_-]{43}$/.test(key1) && q.json.data.status.connection.keyHint === key1.slice(-4), 'personal lead sheet: the key is returned once', q);
+  q = await api('a', 'GET', '/lead-sheet');
+  check(q.status === 200 && q.json.data.connection.keyHint === key1.slice(-4) && !JSON.stringify(q.json.data).includes(key1), 'personal lead sheet: and never again', q);
+  check((await db.query(`select count(*)::int n from public.lead_sheet_connections where key_hash = $1 or key_hint = $1`, [key1])).rows[0].n === 0, 'personal lead sheet: the database holds only the hash of the key');
+
+  const sheetRow = (row: number, o: Record<string, unknown> = {}) => ({
+    row, importKey: `apipersonal${String(row).padStart(6, '0')}`, businessName: `Sheet Shop ${row}`, contactPerson: `Sheet Person ${row}`, phone: `97772${String(row).padStart(5, '0')}`, altPhone: '9000000009', email: '',
+    website: 'shop.example.com', address: '1 Main Road', city: 'Surat', state: 'Gujarat', country: 'India', industry: 'Retail', service: svc, leadSource: 'Referral', remarks: 'From the sheet',
+    department: '', assigneeEmail: '', teamLeadEmail: '', ...o
+  });
+  const up = (key: string | null, body: unknown) => api(null, 'POST', '/integrations/lead-sheet/upload', body, undefined, key ? { authorization: `Bearer ${key}` } : {});
+  const body = (rows: unknown[], n = 1, o: Record<string, unknown> = {}) => ({ uploadId: `2222222${n}-2222-4222-8222-222222222222`, sheetName: 'Leads', last: true, rows, ...o });
+  const leads = async (...phones: string[]) => (await db.query(`select * from public.customers where phone = any($1) order by phone`, [phones])).rows;
+  for (const [what, key, status] of [['no key', null, 401], ['a key of the wrong shape', 'crmls_short', 401], ['a customer sheet key', `crmss_${'x'.repeat(43)}`, 401], ['an unknown key', `crmls_${'x'.repeat(43)}`, 403]] as const) {
+    q = await up(key, body([sheetRow(2)]));
+    check(q.status === status, `personal lead sheet: ${what} is refused (${status})`, q);
+  }
+  q = await up(key1, { ...body([sheetRow(2)]), ownerId: memberA });
+  check(q.status === 422, 'personal lead sheet: an owner id in the request is refused, not trusted', q);
+  q = await up(key1, body(Array.from({ length: 101 }, (_, i) => sheetRow(i + 2))));
+  check(q.status === 422, 'personal lead sheet: more than 100 rows in one request are refused', q);
+
+  q = await up(key1, body([sheetRow(2), sheetRow(3, { phone: '12345' })], 1, { preview: true, last: false }));
+  const res = (row: number, from: any = q) => from.json.data?.results?.find((x: any) => x.row === row);
+  check(q.status === 200 && res(2)?.outcome === 'READY' && res(2)?.ownerName && res(3)?.outcome === 'INVALID' && (await leads('9777200002')).length === 0, 'personal lead sheet: Preview Leads checks the rows and saves nothing', q);
+  q = await up(key1, body([sheetRow(2), sheetRow(3, { phone: '12345' }), sheetRow(4, { service: 'Nonexistent thing' }), sheetRow(5, { assigneeEmail: 'nobody@example.com' }), sheetRow(6, { service: '', contactPerson: '', department: 'Sales' }), sheetRow(7, { department: 'Some other department' })]));
+  check(q.status === 200 && res(2)?.outcome === 'CREATED' && /^CUS-\d+$/.test(res(2)?.leadCode) && /^Phone Number: /.test(res(3)?.message) && /Unknown service/.test(res(4)?.message) && res(5)?.outcome === 'INVALID'
+    && res(6)?.outcome === 'CREATED' && /^Department: this lead goes to /.test(res(7)?.message) && q.json.data.summary.created === 2 && q.json.data.summary.failed === 4, 'personal lead sheet: each row gets its own answer: a CRM Lead ID or what to correct', q);
+  const made = await leads('9777200002', '9777200003', '9777200004', '9777200005', '9777200006', '9777200007');
+  check(made.length === 2 && made.every(m => m.owner_id === memberA && m.created_by === memberA) && made[0].address === '1 Main Road' && /Website: shop\.example\.com/.test(made[0].notes) && made[0].customer_code === res(2).leadCode && made[1].name === 'Sheet Shop 6',
+    'personal lead sheet: the leads belong to the person who connected the sheet; no wrong row became a lead', made);
+  const again = await up(key1, body([sheetRow(2), sheetRow(3)], 2));
+  check(again.status === 200 && res(2, again)?.outcome === 'ALREADY' && res(2, again)?.leadCode === res(2).leadCode && res(3, again)?.outcome === 'CREATED' && (await leads('9777200002')).length === 1, 'personal lead sheet: an uploaded row again gives the same lead; a corrected row is created', again);
+  q = await up(key1, body([sheetRow(9, { phone: '9777200002' })], 3));
+  check(q.status === 200 && res(9)?.outcome === 'DUPLICATE' && (await leads('9777200002')).length === 1, 'personal lead sheet: the same phone in a new row is a duplicate', q);
+
+  q = await api(null, 'GET', '/integrations/lead-sheet/status', undefined, undefined, { authorization: `Bearer ${key1}` });
+  check(q.status === 200 && q.json.data.connectedAs && q.json.data.totals.created === 3 && q.json.data.totals.duplicates === 1 && q.json.data.totals.failed === 4 && q.json.data.history.length === 3, 'personal lead sheet: the sheet can check whose key it is, the totals and the history', q);
+  q = await api(null, 'GET', '/integrations/lead-sheet/status');
+  check(q.status === 401, 'personal lead sheet: only with the key', q);
+  q = await api('a', 'GET', '/lead-sheet');
+  check(q.status === 200 && q.json.data.totals.created === 3 && q.json.data.lastSuccessAt && q.json.data.history[0].status === 'NONE', 'personal lead sheet: the Upload Leads window shows the same', q);
+
+  q = await api('a', 'POST', '/lead-sheet', {});
+  const key2 = q.json.data?.key as string;
+  check(q.status === 201 && key2 !== key1 && (await up(key1, body([sheetRow(10)], 4))).status === 403, 'personal lead sheet: a new key replaces the old one at once', q);
+  q = await api('a', 'DELETE', '/lead-sheet');
+  check(q.status === 200 && q.json.data.revoked === true && (await up(key2, body([sheetRow(10)], 5))).status === 403 && (await leads('9777200010')).length === 0, 'personal lead sheet: after Disconnect the sheet cannot send anything', q);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

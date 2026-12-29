@@ -43,9 +43,62 @@ const work = mkdtempSync(path.join(tmpdir(), 'lu-ui-'));
 const csvFile = path.join(work, 'leads.csv');
 writeFileSync(csvFile, 'Customer Name,Mobile Number,Company Name,Interested Service\nRavi,9829012345,Ravi Co,WhatsApp API\nBad,12345,Bad Co,WhatsApp API\nTwice,9829012345,Twice Co,WhatsApp API\n');
 
+/** Upload Leads from Google Sheets (docs/PERSONAL_LEAD_SHEET.md): the steps, the script without a key, the key shown once, replaced and cancelled. */
+async function sheetChecks(page, width) {
+  const box = page.getByRole('dialog', { name: 'Upload Leads from Google Sheets' });
+  await box.getByTestId('lead-sheet').waitFor();
+  const text = id => box.getByTestId(id).innerText();
+  check(await box.getByText('Connect your Google Spreadsheet and upload leads directly into Amuwa CRM.').isVisible() && /Not connected/.test(await text('lead-sheet-state'))
+    && await text('lead-sheet-last') === 'None yet' && await box.getByText('No uploads yet.').isVisible(), `${width}px: the Google Sheets window opens first: not connected, nothing uploaded yet`);
+  const dl = page.waitForEvent('download');
+  await box.getByTestId('lead-sheet-template').click();
+  check((await dl).suggestedFilename() === 'Amuwa CRM leads template.xlsx', `${width}px: the sheet template downloads`);
+  await box.getByTestId('lead-sheet-copy-script').click();
+  await box.getByTestId('lead-sheet-copy-script').getByText('Copied').waitFor();
+  const script = await page.evaluate(() => navigator.clipboard.readText());
+  check(script.includes("createMenu('Amuwa CRM')") && script.includes(`${origin}/api/v1`) && !/crmls_[A-Za-z0-9]{10}/.test(script), `${width}px: the script is copied, for this CRM's address and with no key in it`);
+  if (shots) await page.screenshot({ path: path.join(shots, `lead-sheet-start-${width}.png`) });
+  await box.getByTestId('lead-sheet-connect').click();
+  await box.getByTestId('lead-sheet-key').waitFor();
+  check(await box.getByTestId('lead-sheet-key').inputValue() === 'crmls_' + 'K'.repeat(43) && /Connected/.test(await text('lead-sheet-state')), `${width}px: Get my key shows the key and the sheet is connected`);
+  await box.getByTestId('lead-sheet-copy-key').click();
+  check(await page.waitForFunction(() => navigator.clipboard.readText().then(t => t.startsWith('crmls_KKKK'))), `${width}px: the key can be copied`);
+  if (shots) await page.screenshot({ path: path.join(shots, `lead-sheet-key-${width}.png`) });
+  check(await page.evaluate(() => [...document.querySelectorAll('[role=dialog]')].every(d => d.scrollWidth <= d.clientWidth + 1) && document.documentElement.scrollWidth <= window.innerWidth), `${width}px: the window does not scroll sideways`);
+
+  // the sheet has uploaded meanwhile; the key is gone when the window is opened again
+  await page.evaluate(() => { window.__sheetUsed = true; });
+  await box.getByRole('button', { name: 'Close' }).last().click();
+  await page.getByRole('button', { name: 'Upload Leads' }).click();
+  await box.getByTestId('lead-sheet-history').waitFor();
+  check(await box.getByTestId('lead-sheet-key').count() === 0 && await box.getByText('Key ending KKKK').isVisible(), `${width}px: opened again: the key is not shown any more, only its last characters`);
+  check(await text('lead-sheet-total') === '1,250' && await text('lead-sheet-created') === '1,200' && await text('lead-sheet-failed') === '30' && await text('lead-sheet-duplicates') === '20'
+    && /22 Dec 2026/.test(await text('lead-sheet-last')) && await text('lead-sheet-sync') === 'Some rows not uploaded', `${width}px: totals, last successful upload and the status of the last upload`);
+  check(await box.getByTestId('lead-sheet-history').locator('li').count() === 2 && await box.getByText('45 of 50 uploaded, 3 failed, 2 duplicates').isVisible(), `${width}px: one history line per upload`);
+  if (shots) await page.screenshot({ path: path.join(shots, `lead-sheet-used-${width}.png`) });
+  await box.getByTestId('lead-sheet-replace').click();
+  await page.getByRole('button', { name: 'Keep the present key' }).click();
+  check(await box.getByText('Key ending KKKK').isVisible(), `${width}px: a new key is asked about first`);
+  await box.getByTestId('lead-sheet-replace').click();
+  await page.getByRole('button', { name: 'Get a new key' }).last().click();
+  await box.getByText('Key ending NNNN').waitFor();
+  await box.getByTestId('lead-sheet-disconnect').click();
+  if (shots) await page.screenshot({ path: path.join(shots, `lead-sheet-disconnect-${width}.png`) });
+  await page.getByRole('button', { name: 'Disconnect', exact: true }).last().click();
+  await box.getByTestId('lead-sheet-connect').waitFor();
+  check(/Not connected/.test(await text('lead-sheet-state')) && await box.getByTestId('lead-sheet-key').count() === 0 && await text('lead-sheet-created') === '1,200', `${width}px: Disconnect cancels the key; the history stays`);
+
+  // before the database update has been run: said plainly, and the file upload still works
+  await page.evaluate(() => { window.__sheetDown = true; });
+  await box.getByRole('button', { name: 'Close' }).last().click();
+  await page.getByRole('button', { name: 'Upload Leads' }).click();
+  await box.getByText(/database update/).waitFor();
+  check(await box.getByRole('button', { name: 'Upload a file instead' }).isVisible(), `${width}px: without the database update the window says so and still offers the file upload`);
+}
+
 try {
   for (const width of [1280, 390]) {
-    const ctx = await browser.newContext({ viewport: { width, height: 900 } });
+    const ctx = await browser.newContext({ viewport: { width, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] });
     const page = await ctx.newPage();
     page.on('pageerror', e => console.error('page error:', e.message));
     await page.goto(origin);
@@ -58,7 +111,10 @@ try {
     check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${width}px: no sideways scrolling`);
     if (shots) await page.screenshot({ path: path.join(shots, `lead-section-${width}.png`) });
     await up.click();
-    await page.getByRole('dialog', { name: 'Upload Leads' }).waitFor();
+    await page.getByRole('dialog', { name: 'Upload Leads from Google Sheets' }).waitFor();
+    await sheetChecks(page, width);
+    await page.getByRole('button', { name: 'Upload a file instead' }).click();
+    await page.getByRole('dialog', { name: 'Upload Leads from a file' }).waitFor();
     check(await page.getByRole('button', { name: /Sample Excel Template/ }).isVisible() && await page.getByRole('button', { name: /Sample CSV Template/ }).isVisible()
       && await page.getByRole('button', { name: 'Browse Files' }).isVisible(), `${width}px: templates and Browse Files`);
     const dl = page.waitForEvent('download');

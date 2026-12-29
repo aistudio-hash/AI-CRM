@@ -64,6 +64,7 @@ website column, a priority column, lead reports by service / package / lost reas
 | 3. Stage history and the 11 stages | built (see `SALES_STAGE_HISTORY.md`): computed stage, append-only history, lost reasons, a Sales stage card on the lead page. Tests: SQL `sales_stage_history_test.sql` (139), API block in `api_integration.test.ts`, browser `ui_lead_stage.test.mjs`. Deviates from decision 1: a stage change never moves a lead to Potential. |
 | 4a. Overview and stage board | built (see `SALES_PIPELINE_BOARD.md`): summary cards, filters, Kanban / table / employee-wise / department-wise on the Sales Team Member and Managing Director (Wabastore Sales) lead pages. Tests: SQL `sales_pipeline_board_test.sql` (140), API block, browser `ui_stage_board.test.mjs`. Not on the Team Lead / Department Head dashboards yet. |
 | 4b. Reports | built (see `SALES_PIPELINE_REPORTS.md`): nine reports (conversion per employee / department / CEO, service and package interest, follow-up completion, lost reasons, lead sources, Sheets imports) in a Reports tab beside the board. Tests: SQL `sales_pipeline_reports_test.sql` (141), API block in `api_integration.test.ts`, browser `ui_sales_reports.test.mjs`. Not on the Team Lead / Department Head dashboards yet; no export. |
+| 1b. Google Sheet per employee | built (see `PERSONAL_LEAD_SHEET.md`): a personal key, the *Amuwa CRM* menu, the Upload Leads from Google Sheets window. Tests: SQL `personal_lead_sheet_test.sql`, unit `personal_lead_sheet.test.ts`, API block, browser `ui_lead_upload.test.mjs`. Not run: Google's own Apps Script runtime. |
 | 4c. Notifications | not started |
 | 5. WON conversion | not started |
 
@@ -73,3 +74,4 @@ website column, a priority column, lead reports by service / package / lost reas
 2. Is decision 2 (WON goes through the existing move to onboarding and Accounts) what is wanted?
 3. Should the Google Sheet upload be per **key** (now) or also per employee (each employee uploads their own leads with their own login)? Per key is
    built because a sheet cannot hold a login safely.
+   **Answered (December 2026): also per employee.** The key is kept in the person's own Google user properties, not in the sheet (`PERSONAL_LEAD_SHEET.md`).

@@ -247,6 +247,10 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/pipeline/leads/:id/interactions', handler: leadInteractions.add },
   { method: 'POST', path: '/pipeline/customers/:id/ai-website-onboarding', handler: pipeline.saveAiWebsiteOnboarding },
   // Upload Leads: preview, then start / send the rows in chunks / finish; history and the rows that were not created
+  // Upload Leads from Google Sheets (docs/PERSONAL_LEAD_SHEET.md): the person's own connection. The sheet itself calls /integrations/lead-sheet/*.
+  { method: 'GET', path: '/lead-sheet', handler: leadUploads.sheetStatus },
+  { method: 'POST', path: '/lead-sheet', handler: leadUploads.sheetConnect, options: S },
+  { method: 'DELETE', path: '/lead-sheet', handler: leadUploads.sheetDisconnect, options: S },
   { method: 'POST', path: '/lead-uploads/check', handler: leadUploads.check },
   { method: 'GET', path: '/lead-uploads', handler: leadUploads.history },
   { method: 'POST', path: '/lead-uploads', handler: leadUploads.start, options: S },
