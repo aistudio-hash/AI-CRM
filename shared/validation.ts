@@ -1617,8 +1617,9 @@ export const clientCampaignSchema = z
     status: trimmed(40).nullable()
   })
   .strict()
-  .refine(v => v.sent === null || [v.delivered, v.read, v.replied, v.failed].every(n => n === null || n <= v.sent!), {
-    message: 'Delivered, read, replied and failed cannot be more than sent.', path: ['sent']
+  .refine(v => v.sent === null || [v.delivered, v.read, v.replied].every(n => n === null || n <= v.sent!), {
+    // failed is not part of sent: the panel counts sent + failed = everyone
+    message: 'Delivered, read and replied cannot be more than sent.', path: ['sent']
   });
 
 export const clientDocumentReviewSchema = z

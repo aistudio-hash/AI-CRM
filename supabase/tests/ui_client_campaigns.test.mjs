@@ -172,5 +172,20 @@ for (const [who, id, viewport] of [['their Team Member', 'me', { width: 1280, he
   check(errors.length === 0, `${who}: no script errors`, errors);
   await page.close();
 }
+// ---- the client's page, with a real panel report: sent + failed = everyone
+{
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  await page.setContent('<!doctype html><div id="root"></div>');
+  await page.evaluate(() => {
+    const c = { serviceCode: 'WHATSAPP_API_BLUE_TICK', serviceName: 'WhatsApp API', template: null, sentOn: '2026-11-16', audienceType: null, sent: 856, delivered: 802, read: 546, replied: 4, failed: 1143, status: 'Completed' };
+    window.fetch = async () => new Response(JSON.stringify({ success: true, data: [{ ...c, id: '1', name: '16 Nov', audienceSize: 1999 }, { ...c, id: '2', name: 'No audience size', audienceSize: null }] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  });
+  await page.addScriptTag({ content: pageBundle });
+  await page.evaluate(() => window.mountClient());
+  await page.getByText('No audience size').waitFor();
+  const failed = await page.locator('dt', { hasText: 'Failed' }).locator('xpath=following-sibling::dd').allInnerTexts();
+  check(failed.length === 2 && failed.every(t => /1,143 · 57%/.test(t)), "the client sees failed as a share of everyone (57%, as on the panel), not of sent (134%)", failed);
+  await page.close();
+}
 await browser.close();
 console.log(`=== ${passed} CLIENT CAMPAIGNS BROWSER CHECKS PASSED ===`);

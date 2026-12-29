@@ -564,6 +564,8 @@ select test.check((select count(*) = 0 from client_notifications where type = 'A
 reset role;
 -- safe to run twice
 \i supabase/migrations/20270702000100_support_client_campaigns.sql
+\i supabase/migrations/20270703000100_client_campaigns_own_customers.sql
+\i supabase/migrations/20270705000100_client_campaign_failed_count.sql
 create temp table camp (name text primary key, id uuid);
 grant all on camp to authenticated;
 create function test.camp(p jsonb default '{}') returns jsonb language sql as $$
@@ -600,12 +602,14 @@ select test.must_fail($$select save_client_campaign(null, (select id from cl whe
 select test.must_fail($$select save_client_campaign((select id from camp where name = 'd'), (select id from cl where name = 'A'), test.camp())$$, 'nor change one', 'not found');
 select test.must_fail($$select delete_client_campaign((select id from camp where name = 'd'))$$, 'nor remove one', 'not found');
 select test.login('sup_th');
+select test.check((select save_client_campaign((select id from camp where name = 'd'), null, test.camp('{"audienceSize":1999,"sent":856,"delivered":802,"read":546,"replied":4,"failed":1143}'))
+                     @> '{"sent":856,"failed":1143}'::jsonb), 'more can fail than were sent: the panel counts them apart');
 select delete_client_campaign((select id from camp where name = 'd'));
 select test.must_fail($$select delete_client_campaign((select id from camp where name = 'd'))$$, 'a removed campaign is gone', 'not found');
 select test.login('cdash_a');
 select test.check((select jsonb_array_length(client_campaigns()) = 0), 'and gone from the client''s page');
 reset role;
-select test.check((select count(*) = 3 and bool_or(action = 'CLIENT_CAMPAIGN_UPDATED' and metadata -> 'before' ->> 'read' = '600' and metadata -> 'after' ->> 'read' = '700')
+select test.check((select count(*) = 4 and bool_or(action = 'CLIENT_CAMPAIGN_UPDATED' and metadata -> 'before' ->> 'read' = '600' and metadata -> 'after' ->> 'read' = '700')
                      from audit_logs where action like 'CLIENT_CAMPAIGN_%'), 'every change is in the audit log, with before and after');
 select test.check((select bool_and(not has_function_privilege('anon', f, 'execute') and has_function_privilege('authenticated', f, 'execute'))
                      from unnest(array['public.client_campaign_list(uuid)', 'public.save_client_campaign(uuid, uuid, jsonb)', 'public.delete_client_campaign(uuid)']) f), 'signed-in people only');
