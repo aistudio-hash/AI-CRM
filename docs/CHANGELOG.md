@@ -17,6 +17,9 @@ Management, attendance, notifications and mobile-first UI upgrade (Tasks 01-08).
 changed, and nothing existing was removed. It is therefore a **minor** release.
 
 ### Added
+* **Upload Leads from Google Sheets, for each employee** (docs/PERSONAL_LEAD_SHEET.md). Upload Leads now opens *Upload Leads from Google Sheets*: each Sales employee connects their own sheet with a personal key
+  and uploads from the sheet's *Amuwa CRM* menu (validate, preview, upload, history, failed rows). Leads are saved with that person's permissions, and a repeated upload adds nothing twice. The Excel / CSV upload stays
+  behind *Upload a file instead*; the department keys keep working. Migration `20270709000100_personal_lead_sheet.sql` (after `20270527000100`).
 * **Campaigns on the customer's page** (docs/CLIENT_DASHBOARD.md). Support opens a customer and adds, edits or removes their campaigns right there, and edits the WhatsApp API totals with one button. Fixes a Support
   Team Member being refused for customers they added or imported themselves. Migration `20270703000100_client_campaigns_own_customers.sql` (after `20270702000100`).
   The Support Team Member's *My clients* tab is now called *Clients in onboarding*, which is what it lists; when it is empty it points to Home, where their existing customers are.

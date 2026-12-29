@@ -22,6 +22,18 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   calls.push({ method, path: url.pathname, body });
   const p = url.pathname.replace('/api/v1', '');
   if (p === '/pipeline/services') return json([{ code: 'WHATSAPP_API', name: 'WhatsApp API', category: 'Messaging & AI', requirements: [] }]);
+  // Upload Leads from Google Sheets (docs/PERSONAL_LEAD_SHEET.md)
+  const none = { rows: 0, created: 0, duplicates: 0, failed: 0 };
+  const sheet = (hint: string | null) => ({
+    connection: hint ? { keyHint: hint, createdAt: '2026-12-20T05:00:00Z', lastUsedAt: null, departmentName: 'Wabastore' } : null, lastSuccessAt: w.__sheetUsed ? '2026-12-22T09:30:00Z' : null,
+    totals: w.__sheetUsed ? { rows: 1250, created: 1200, duplicates: 20, failed: 30 } : none,
+    history: w.__sheetUsed ? [{ id: 'u2', at: '2026-12-22T09:30:00Z', sheet: 'Leads', rows: 50, created: 45, duplicates: 2, failed: 3, status: 'PARTIAL' },
+      { id: 'u1', at: '2026-12-21T09:30:00Z', sheet: 'Leads', rows: 1200, created: 1155, duplicates: 18, failed: 27, status: 'STOPPED' }] : []
+  });
+  if (p === '/lead-sheet' && w.__sheetDown) return json({ code: 'SERVICE_UNAVAILABLE', message: 'This feature needs a database update that has not been applied yet.' }, 503);
+  if (p === '/lead-sheet' && method === 'GET') return json(sheet(w.__sheetHint ?? null));
+  if (p === '/lead-sheet' && method === 'POST') { w.__sheetHint = w.__sheetHint ? 'NNNN' : 'KKKK'; return json({ status: sheet(w.__sheetHint), key: 'crmls_' + w.__sheetHint[0].repeat(43) }, 201); }
+  if (p === '/lead-sheet' && method === 'DELETE') { w.__sheetHint = null; return json({ revoked: true }); }
   if (p === '/lead-uploads' && method === 'GET') return json([]);
   if (p === '/lead-uploads/check') {
     return json({ rows: body.rows.map((r: any) => (r.phone === '12345' ? { row: r.row, outcome: 'INVALID', message: 'Mobile Number: Enter a 10-digit mobile number.' }

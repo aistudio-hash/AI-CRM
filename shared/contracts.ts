@@ -6583,7 +6583,7 @@ export type LeadUploadStatus = 'PROCESSING' | 'COMPLETED' | 'INTERRUPTED';
 export interface LeadUploadBatch {
   id: string;
   fileName: string;
-  fileType: 'XLSX' | 'CSV';
+  fileType: 'XLSX' | 'CSV' | 'GOOGLE_SHEET';
   status: LeadUploadStatus;
   totalRows: number;
   processedRows: number;

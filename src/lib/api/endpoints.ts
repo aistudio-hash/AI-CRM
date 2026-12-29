@@ -1,3 +1,4 @@
+import type { LeadSheetConnectResult, LeadSheetStatus } from '../../../shared/leadSheet';
 /**
  * Typed API endpoints, grouped by resource. Components and hooks call these;
  * they never call fetch() or Supabase tables directly.
@@ -1385,6 +1386,12 @@ export const leadUploadApi = {
   finish: (batchId: string) => api.post<LeadUploadBatch>(`/lead-uploads/${batchId}/finish`, {}),
   history: () => api.get<LeadUploadBatch[]>('/lead-uploads'),
   issues: (batchId: string) => api.get<LeadUploadIssues>(`/lead-uploads/${batchId}/issues`)
+};
+/** Upload Leads from Google Sheets: the person's own connection (docs/PERSONAL_LEAD_SHEET.md). */
+export const leadSheetApi = {
+  status: () => api.get<LeadSheetStatus>('/lead-sheet'),
+  connect: () => api.post<LeadSheetConnectResult>('/lead-sheet', {}),
+  disconnect: () => api.delete<{ revoked: boolean }>('/lead-sheet')
 };
 
 /** The lead welcome WhatsApp ("our services", once when a lead first reaches a sales person). */

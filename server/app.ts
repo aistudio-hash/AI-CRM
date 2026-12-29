@@ -64,6 +64,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { getServiceClient, hasServiceClient } from './db/supabase.js';
 import { clientForgotPassword } from './services/CustomerImportService.js';
 import { runSheetSync, sheetSyncKeyFrom, sheetSyncKeyHash } from './services/SheetSyncService.js';
+import { checkLeadSheet, leadSheetKeyFrom, leadSheetKeyHash, runLeadSheetUpload } from './services/LeadSheetService.js';
 import { staffForgotPassword } from './services/StaffPasswordService.js';
 import { registerCandidate } from './services/CandidateRegistrationService.js';
 import { partnerRequestMailQuietly, submitPartnerRequest } from './careers/partnerRequests.js';
@@ -131,7 +132,7 @@ const defaultBodyLimit = bodyLimit({ maxSize: MAX_BODY_BYTES, onError: tooLarge 
 // The Excel import of existing customers sends the whole workbook as JSON (up to 5000 rows); so does the Upload Leads preview.
 const importBodyLimit = bodyLimit({ maxSize: IMPORT_BODY_BYTES, onError: tooLarge });
 // a template sample / letterhead (up to 2.5 MB, sent as base64) uses the larger limit too
-app.use('*', (c, next) => (relativePath(c) === '/customers/import-existing' || relativePath(c) === '/integrations/customer-sheet/sync' || relativePath(c) === '/lead-uploads/check' || relativePath(c) === '/hr/offer-templates/files' ? importBodyLimit(c, next) : defaultBodyLimit(c, next)));
+app.use('*', (c, next) => (relativePath(c) === '/customers/import-existing' || relativePath(c) === '/integrations/customer-sheet/sync' || relativePath(c) === '/lead-uploads/check' || relativePath(c) === '/integrations/lead-sheet/upload' || relativePath(c) === '/hr/offer-templates/files' ? importBodyLimit(c, next) : defaultBodyLimit(c, next)));
 // Layer 1: coarse per-IP flood protection before any auth work. On the Worker: Cloudflare's rate limiter (counts across the edge location,
 // not per isolate); elsewhere, or if it fails: the in-memory limiter.
 app.use('*', async (c, next) => {
@@ -588,6 +589,20 @@ app.post('/integrations/customer-sheet/sync', async c => {
   ], 'memory');
   return c.json(ok(await runSheetSync(c.req.header('authorization'), await readJson(c))));
 });
+
+// Upload Leads from an employee's own Google Sheet (docs/PERSONAL_LEAD_SHEET.md): the sheet's "Amuwa CRM" menu. No CRM login: authenticated with
+// "Authorization: Bearer <personal key>"; the database finds the person by the key's hash and saves AS them. 100 rows a request; one key at a time
+// (the database refuses a second upload while one is running). A 1,000-lead upload is 10 requests, so 60 a minute leaves room for retries.
+const leadSheetKey = async (c: Context<Env>) => {
+  const key = leadSheetKeyFrom(c.req.header('authorization'));
+  await enforce([
+    { key: `lead-sheet:key:${leadSheetKeyHash(key).slice(0, 24)}`, limit: 60, window: 60 },
+    { key: `lead-sheet:ip:${clientIp(c)}`, limit: 300, window: 60 } // Google's servers call for every employee: many keys share an address
+  ], 'memory');
+  return key;
+};
+app.post('/integrations/lead-sheet/upload', async c => c.json(ok(await runLeadSheetUpload(await leadSheetKey(c), await readJson(c)))));
+app.get('/integrations/lead-sheet/status', async c => c.json(ok(await checkLeadSheet(await leadSheetKey(c)))));
 
 // Meetings: Google's return from an employee's "Connect Google Calendar" (no CRM login: the signed state names the employee, and the cookie
 // set when the link was made proves it is the same browser). Redirects back.
@@ -1070,7 +1085,7 @@ const ROUTE_LABELS: { rx: RegExp; method: string; label: string }[] = [
   ...routes.map(r => ({ rx: new RegExp(`^${r.path.replace(/:[^/]+/g, '[^/]+')}$`), method: r.method, label: r.path })),
   ...clientRoutes.map(r => ({ rx: new RegExp(`^/client${r.path.replace(/:[^/]+/g, '[^/]+')}$`), method: r.method, label: `/client${r.path}` }))
 ];
-const STATIC_LABELS = new Set(['/health', '/health/database', '/internal/automations/dispatch', '/internal/attendance/reminders', '/internal/crocodial/sync', '/internal/crocodial/lead-events', '/internal/demos/meeting-notes', '/integrations/crocodial/lead-events', '/attendance/push-resubscribe', '/internal/bolify/call-status', '/internal/razorpay/payouts', '/internal/email/resend-webhook', '/internal/auth/email-hook', '/integrations/biometric/punch', '/integrations/n8n/research', '/integrations/customer-sheet/sync', '/client-auth/forgot-password', '/auth/forgot-password', '/candidate-auth/register', '/auth/login-failed', '/integrations/google/callback']);
+const STATIC_LABELS = new Set(['/health', '/health/database', '/internal/automations/dispatch', '/internal/attendance/reminders', '/internal/crocodial/sync', '/internal/crocodial/lead-events', '/internal/demos/meeting-notes', '/integrations/crocodial/lead-events', '/attendance/push-resubscribe', '/internal/bolify/call-status', '/internal/razorpay/payouts', '/internal/email/resend-webhook', '/internal/auth/email-hook', '/integrations/biometric/punch', '/integrations/n8n/research', '/integrations/customer-sheet/sync', '/integrations/lead-sheet/upload', '/integrations/lead-sheet/status', '/client-auth/forgot-password', '/auth/forgot-password', '/candidate-auth/register', '/auth/login-failed', '/integrations/google/callback']);
 
 /** The route PATTERN (never the raw path: no ids, no query string), or 'unmatched'. */
 function routeLabel(method: string, path: string): string {

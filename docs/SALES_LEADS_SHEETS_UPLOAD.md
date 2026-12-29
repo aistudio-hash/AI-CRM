@@ -4,6 +4,8 @@ Migration: `supabase/migrations/20270527000100_sales_leads_bulk_upload.sql` (saf
 Script: `docs/sales-sheets/AmuwaCrmLeadUpload.gs`. Template headings: `docs/sales-sheets/lead-upload-template.csv`.
 This is phase 1 of the plan in [SALES_PIPELINE_PLAN.md](SALES_PIPELINE_PLAN.md). The read endpoints are in [SALES_AUTOMATION_API.md](SALES_AUTOMATION_API.md).
 
+> This is the upload with one key per **department**. Each employee's own Google Sheet is described in [PERSONAL_LEAD_SHEET.md](PERSONAL_LEAD_SHEET.md).
+
 ## 1. What it is (and is not)
 
 A person fills a Google Sheet; a menu **Amuwa CRM > Upload leads** checks the rows with the CRM, shows what would happen, and after a confirmation

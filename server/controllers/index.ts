@@ -1145,7 +1145,11 @@ export const leadUploadsController = {
   start: (async ctx => ok(await svc(ctx).leadUploads.start(ctx.req.body), 201)) as Handler,
   rows: (async ctx => ok(await svc(ctx).leadUploads.rows(ctx.params.id, ctx.req.body))) as Handler,
   finish: (async ctx => ok(await svc(ctx).leadUploads.finish(ctx.params.id))) as Handler,
-  issues: (async ctx => ok(await svc(ctx).leadUploads.issues(ctx.params.id))) as Handler
+  issues: (async ctx => ok(await svc(ctx).leadUploads.issues(ctx.params.id))) as Handler,
+  /** Upload Leads from Google Sheets: the person's own connection (docs/PERSONAL_LEAD_SHEET.md). The key is in the answer of sheetConnect only. */
+  sheetStatus: (async ctx => ok(await svc(ctx).leadSheet.status())) as Handler,
+  sheetConnect: (async ctx => ok(await svc(ctx).leadSheet.connect(), 201)) as Handler,
+  sheetDisconnect: (async ctx => ok(await svc(ctx).leadSheet.disconnect())) as Handler
 };
 
 export const fieldVisitController = {
