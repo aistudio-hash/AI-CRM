@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CatalogPackage } from '../../../shared/contracts';
 import type { LeadPricePreview, LeadPriceVersions, PriceLine } from '../../../shared/leadPricing';
 import { leadPricingApi } from '../../lib/api/leadPricing';
@@ -52,7 +52,7 @@ const Totals: React.FC<{ t: { subtotal: number; discountTotal: number; taxTotal:
  * Price versions of a lead (docs/LEAD_PRICE_VERSIONS.md). The browser sends only package, quantity, discount % and GST yes/no: the database works every number
  * out from the catalogue, so what is shown here is the database's answer. A version is an internal working price: the customer only ever sees a quotation.
  */
-export const PricingTab: React.FC<{ leadId: string }> = ({ leadId }) => {
+export const PricingTab: React.FC<{ leadId: string; /** Raised by "Add package & price": puts the cursor in the form. */ start?: number }> = ({ leadId, start = 0 }) => {
   const [prices, setPrices] = useState<LeadPriceVersions | null>(null);
   const [packages, setPackages] = useState<CatalogPackage[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -72,6 +72,9 @@ export const PricingTab: React.FC<{ leadId: string }> = ({ leadId }) => {
     }, e => setError(userMessage(e)));
   }, [leadId]);
   useEffect(load, [load]);
+  const first = useRef<HTMLSelectElement>(null);
+  const ready = !!prices?.canEdit;
+  useEffect(() => { if (start && ready) first.current?.focus(); }, [start, ready]);
 
   const sellable = useMemo(() => packages.filter(p => p.isActive && p.purchasable && p.price !== null), [packages]);
   const current = prices?.items.find(v => v.status === 'CURRENT') ?? null;
@@ -116,7 +119,7 @@ export const PricingTab: React.FC<{ leadId: string }> = ({ leadId }) => {
                   <div key={i} className="grid grid-cols-[1fr_5rem_5rem_auto] gap-2 items-end">
                     <label className="text-[11px] font-semibold text-slate-600 space-y-1 block">
                       <span>Package {i + 1}</span>
-                      <select className={inputCls} value={r.packageId} onChange={e => setRow(i, { packageId: e.target.value })} disabled={priceBusy} data-testid={`price-package-${i}`}>
+                      <select ref={i === 0 ? first : undefined} className={inputCls} value={r.packageId} onChange={e => setRow(i, { packageId: e.target.value })} disabled={priceBusy} data-testid={`price-package-${i}`}>
                         <option value="">Choose</option>
                         {sellable.map(p => <option key={p.packageId} value={p.packageId}>{p.serviceName}{p.planLabel ? ` · ${p.planLabel}` : ''} ({inr(p.price ?? 0)})</option>)}
                       </select>

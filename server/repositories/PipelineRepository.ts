@@ -479,8 +479,10 @@ export class PipelineRepository {
     return unwrap(await this.db.rpc('ai_website_onboarding_save', { p_customer: customerId, p: input })) as AiWebsiteOnboarding;
   }
 
+  /** One customer, with the name of its department (the lists do not need the name, so only this read asks for it). */
   async get(id: string): Promise<PipelineCustomer> {
-    return mapPipelineCustomer(unwrapOne(await this.db.from('customers').select(BASE_COLUMNS).eq('id', id).maybeSingle(), 'Customer'));
+    const row = unwrapOne(await this.db.from('customers').select(`${BASE_COLUMNS}, department:departments!customers_department_id_fkey(name)`).eq('id', id).maybeSingle(), 'Customer') as any;
+    return { ...mapPipelineCustomer(row), departmentName: row.department?.name ?? null };
   }
 
   async documents(customerId: string): Promise<CustomerDocument[]> {
@@ -504,12 +506,12 @@ export class PipelineRepository {
     const rows = unwrap(
       await this.db
         .from('customer_activities')
-        .select('id, customer_id, actor_id, type, note, occurred_at')
+        .select('id, customer_id, actor_id, type, note, occurred_at, actor:profiles!customer_activities_actor_id_fkey(full_name)')
         .eq('customer_id', customerId)
         .order('occurred_at', { ascending: false })
         .limit(50)
     );
-    return rows.map((r: any) => ({ id: r.id, customerId: r.customer_id, actorId: r.actor_id, type: r.type, note: r.note, occurredAt: r.occurred_at }));
+    return rows.map((r: any) => ({ id: r.id, customerId: r.customer_id, actorId: r.actor_id, actorName: r.actor?.full_name ?? null, type: r.type, note: r.note, occurredAt: r.occurred_at }));
   }
 
   async createLead(input: LeadCreateInput): Promise<string> {

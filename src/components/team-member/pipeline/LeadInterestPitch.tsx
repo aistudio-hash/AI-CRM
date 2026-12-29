@@ -249,7 +249,14 @@ const PitchForm: React.FC<{
  * "Customer interest" (the services of the lead with the package, price, billing and remarks Sales noted) and "Sales pitch" (the history of
  * pitches). Both load on their own, so an older database (migration 20270528000100 not run yet) shows a note and the rest of the lead works.
  */
-export const LeadInterestPitchSection: React.FC<{ customerId: string; onSaved?: () => void }> = ({ customerId, onSaved }) => {
+export const LeadInterestPitchSection: React.FC<{
+  customerId: string;
+  onSaved?: () => void;
+  /** Raised by "Pitch product": opens the pitch form. */
+  start?: number;
+  /** Shown to a role that does not work the lead (without it the section is simply not there). */
+  hiddenNote?: string;
+}> = ({ customerId, onSaved, start = 0, hiddenNote }) => {
   const [interests, setInterests] = useState<LeadServiceInterest[] | null>(null);
   const [pitches, setPitches] = useState<LeadPitch[]>([]);
   const [packages, setPackages] = useState<ServicePackage[]>([]);
@@ -278,8 +285,11 @@ export const LeadInterestPitchSection: React.FC<{ customerId: string; onSaved?: 
   useEffect(() => {
     void load();
   }, [load]);
+  useEffect(() => {
+    if (start) setAdding(true);
+  }, [start]);
 
-  if (hidden) return null;
+  if (hidden) return hiddenNote ? <p className="text-xs text-slate-500" data-testid="pitch-hidden">{hiddenNote}</p> : null;
   if (needsUpdate) {
     return (
       <Card className="p-5">

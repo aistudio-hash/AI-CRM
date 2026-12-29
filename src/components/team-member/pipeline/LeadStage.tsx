@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { type LeadStage, type LeadStageInfo } from '../../../../shared/contracts';
 import { leadStageSetSchema } from '../../../../shared/validation';
 import { ApiError, errorMessage } from '../../../lib/api/client';
@@ -37,7 +37,14 @@ export const STAGE_TONE: Record<LeadStage, Tone> = {
  * "Sales stage": where the lead is in the sales pipeline, the stages it may move to now, and the history of every change.
  * It loads on its own, so an older database (migration 20270529000100 not run yet) shows a note and the rest of the lead works.
  */
-export const LeadStageSection: React.FC<{ customerId: string; onSaved?: () => void }> = ({ customerId, onSaved }) => {
+export const LeadStageSection: React.FC<{
+  customerId: string;
+  onSaved?: () => void;
+  /** Told the stage each time it is read or changed (the lead's header shows it). */
+  onInfo?: (info: LeadStageInfo) => void;
+  /** Raised by "Update stage": puts the cursor in the stage box. */
+  start?: number;
+}> = ({ customerId, onSaved, onInfo, start = 0 }) => {
   const [info, setInfo] = useState<LeadStageInfo | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [needsUpdate, setNeedsUpdate] = useState(false);
@@ -62,6 +69,16 @@ export const LeadStageSection: React.FC<{ customerId: string; onSaved?: () => vo
   useEffect(() => {
     void load();
   }, [load]);
+  const tell = useRef(onInfo);
+  tell.current = onInfo;
+  useEffect(() => {
+    if (info) tell.current?.(info);
+  }, [info]);
+  const box = useRef<HTMLSelectElement>(null);
+  const ready = !!info;
+  useEffect(() => {
+    if (start && ready) box.current?.focus();
+  }, [start, ready]);
 
   if (hidden) return null;
   if (needsUpdate) {
@@ -115,7 +132,7 @@ export const LeadStageSection: React.FC<{ customerId: string; onSaved?: () => vo
         {info.canChange && info.next.length > 0 ? (
           <form onSubmit={e => void submit(e)} className="mt-3 grid gap-3 sm:grid-cols-2" noValidate aria-label="Change the sales stage">
             <Field label="Move to" htmlFor="stage-next">
-              <select id="stage-next" className={`${selectCls} w-full`} value={stage} onChange={e => { setStage(e.target.value); setError(null); setNotice(null); }}>
+              <select ref={box} id="stage-next" className={`${selectCls} w-full`} value={stage} onChange={e => { setStage(e.target.value); setError(null); setNotice(null); }}>
                 <option value="">Choose a stage</option>
                 {info.next.map(s => (
                   <option key={s} value={s}>{STAGE_LABEL[s]}</option>

@@ -73,6 +73,12 @@ Each entry: **Problem** / **Where** / **Cause** / **What did not work** (if anyt
 - **Cause:** 361 migrations redefine functions repeatedly; later files write `CREATE OR REPLACE FUNCTION` in upper case, so a lower-case `grep` stops at an old one. Also, 36 timestamp prefixes are shared by two or more files; order between them is by the full file name.
 - **Prevention:** `grep -in`, read the last match; or ask a scratch database (`pg_get_functiondef`). Give a new migration a timestamp later than everything on `staging` and `main`.
 
+### L-53 One Escape key press can close two windows (verified, 29 Dec 2026)
+
+`Dialog` listens for Escape on `document`, the older `Modal` on `window`. A key press reaches both, and React applies the first one's state change **between** the two listeners, so "is a window open on top?" is
+already "no" when the pop-up underneath asks. A flag that is lowered as the top window closes therefore protects nothing: lower it in a timeout, after the key press has passed (`CustomerQuickView.tsx`, `overlay`).
+`ui_lead_workspace.test.mjs` presses Escape in the booking window and checks that the lead stays open.
+
 ### L-52 "create table if not exists" hides a table of the same name with other columns
 
 - **Problem:** `20270709000100` stopped in the SQL editor with *column c.last_used_at does not exist*. That database had run `20270616000100` (staging only), an older version of the same feature with the same table names.

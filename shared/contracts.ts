@@ -274,6 +274,8 @@ export interface CustomerActivity {
   id: string;
   customerId: string;
   actorId: string | null;
+  /** Who did it, when the caller may see that person (absent from older servers). */
+  actorName?: string | null;
   type: string;
   note: string | null;
   occurredAt: string;
@@ -668,6 +670,8 @@ export interface PipelineCustomer {
   ownerId: string;
   teamId: string;
   departmentId: string;
+  /** The department's name; only on one customer's details, not in the lists. */
+  departmentName?: string | null;
   stageChangedAt: string;
   createdAt: string;
   updatedAt: string;

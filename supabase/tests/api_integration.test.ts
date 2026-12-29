@@ -21562,6 +21562,11 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   const row = (await db.query(`select lead_status, next_follow_up_at from public.customers where id = $1`, [leadId])).rows[0];
   check(row.lead_status === 'CONTACTED' && !!row.next_follow_up_at, 'contact history: a connected contact moves a NEW lead to CONTACTED and sets the follow-up', row);
   check((await db.query(`select count(*)::int n from public.customer_activities where customer_id = $1 and type = 'CONTACT_LOGGED'`, [leadId])).rows[0].n === 1, 'contact history: the timeline has the contact');
+  // the lead page (docs/LEAD_WORKSPACE.md): the header names the department, the timeline names who did it
+  q = await api('a', 'GET', `/pipeline/customers/${leadId}`);
+  const named = (await db.query(`select d.name, (select full_name from public.profiles where id = $2) as me from public.customers c join public.departments d on d.id = c.department_id where c.id = $1`, [leadId, memberA])).rows[0];
+  check(q.status === 200 && q.json.data.departmentName === named.name, 'lead page: the lead comes with the name of its department', q.json.data?.departmentName);
+  check(q.json.data.activities.some((x: any) => x.type === 'CONTACT_LOGGED' && x.actorName === named.me), 'lead page: the timeline says who logged the contact', q.json.data?.activities);
   for (const who of ['sm', 'accm']) {
     q = await api(who, 'GET', `/pipeline/leads/${leadId}/interactions`);
     check(q.status === 404, `contact history: ${who} (not in the lead's scope) cannot read it (404)`, q);
