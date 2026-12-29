@@ -59,7 +59,7 @@ const CampaignList: React.FC<{ list: ClientCampaign[]; service: string; setServi
                 <p className="cd-small cd-muted">{fmtDate(c.sentOn)}{c.audienceSize !== null ? ` · ${num(c.audienceSize)} people` : ''}{c.audienceType ? ` (${c.audienceType})` : ''}{c.template ? ` · ${c.template}` : ''}</p>
               </div>
               <dl className="cd-row cd-small" style={{ gap: 16, flexWrap: 'wrap' }}>
-                {([['Sent', c.sent, null], ['Delivered', c.delivered, c.sent], ['Read', c.read, c.sent], ['Replied', c.replied, c.sent], ['Failed', c.failed, c.sent]] as const).map(([k, v, of]) => (
+                {([['Sent', c.sent, null], ['Delivered', c.delivered, c.sent], ['Read', c.read, c.sent], ['Replied', c.replied, c.sent], ['Failed', c.failed, c.failed === null ? null : c.audienceSize ?? (c.sent === null ? null : c.sent + c.failed)]] as const).map(([k, v, of]) => (
                   <div key={k} style={{ textAlign: 'right' }}>
                     <dt className="cd-muted">{k}</dt>
                     <dd style={{ fontWeight: 700 }}>{num(v)}{of !== null ? <span className="cd-muted" style={{ fontWeight: 400 }}> · {pct(v, of)}</span> : null}</dd>

@@ -65,6 +65,7 @@ and DM Sans body, pill status badges), adapted to a desktop dashboard with a sli
   imported themselves; those are not in the calendar screen's list, which keeps its rule. Who may edit campaigns: `private.can_edit_client_campaigns`
   (`20270703000100_client_campaigns_own_customers.sql`), wider than the calendar's `private.can_serve_client`. The WhatsApp API card's totals
   (campaigns sent, package) are typed separately, with **Edit** on that card.
+  As on the WhatsApp panel, failed is not part of sent (sent + failed = everyone): `20270705000100_client_campaign_failed_count.sql`.
 * **Client documents**: what clients uploaded or typed lands in a queue (**To verify** / **Reviewed**). The reviewer opens the
   file, **Verify**s it or **Sends it back** with a note; the client gets a notification either way and can upload again.
   Verification is available **after the hand-over too** (the normal onboarding review closes then), to the same people who

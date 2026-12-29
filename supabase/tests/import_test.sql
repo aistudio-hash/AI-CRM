@@ -182,6 +182,7 @@ select test.check((select assignee_id = test.id('sup_plain') from support_ticket
 
 -- ---------------------------------------------------------------- the member adds campaigns by hand for a customer they imported (20270703000100)
 \i supabase/migrations/20270703000100_client_campaigns_own_customers.sql
+\i supabase/migrations/20270705000100_client_campaign_failed_count.sql
 create function test.ravi() returns uuid language sql stable security definer as $$ select id from public.customers where phone = '9000000101' $$;
 create function test.ravi_camp() returns jsonb language sql stable as $$
   select jsonb_build_object('serviceCode', 'WHATSAPP_API_BLUE_TICK', 'name', 'Wedding Collection', 'sentOn', current_date, 'sent', 1543, 'status', 'Completed') $$;
