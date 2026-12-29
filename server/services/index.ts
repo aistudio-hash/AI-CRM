@@ -154,6 +154,8 @@ import { TaskReportRepository } from '../repositories/TaskReportRepository.js';
 import { TaskReportService } from './TaskReportService.js';
 import { WorkTaskRepository } from '../repositories/WorkTaskRepository.js';
 import { WorkTaskService } from './WorkTaskService.js';
+import { LeadInteractionService } from './LeadInteractionService.js';
+import { LeadInteractionRepository } from '../repositories/LeadInteractionRepository.js';
 
 /** Request-scoped service container (repositories share the caller's RLS client). */
 export function createServices(db: SupabaseClient) {
@@ -246,7 +248,8 @@ export function createServices(db: SupabaseClient) {
     supportRecharges: new SupportRechargeService(new SupportRechargeRepository(db), new StorageRepository()),
     rechargeInvoices: new RechargeInvoiceService(new SupportRechargeRepository(db), new StorageRepository()),
     hrEmployeeFiles: new HrEmployeeFileService(new HrEmployeeFileRepository(db), new StorageRepository()),
-    client: new ClientService(new ClientRepository(db), new StorageRepository())
+    client: new ClientService(new ClientRepository(db), new StorageRepository()),
+    leadInteractions: new LeadInteractionService(new LeadInteractionRepository(db))
   };
 }
 export type Services = ReturnType<typeof createServices>;
