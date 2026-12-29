@@ -20881,9 +20881,13 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     r = await spRun();
     check(r.status === 200 && r.json.data.salesPerformanceNotices?.failed === 0 && (quiet ? r.json.data.salesPerformanceNotices.skipped === 'QUIET_HOURS' : !r.json.data.salesPerformanceNotices.skipped),
       'sales performance notices: switched on, the 5-minute run looks (outside the quiet hours)', r.json.data.salesPerformanceNotices);
+    // the weekly and monthly report to HR (20270704000100), in the same call
+    check(r.json.data.salesPerformanceHr?.failed === 0 && typeof r.json.data.salesPerformanceHr.sent === 'number' && !['MIGRATION_NOT_RUN', 'FAILED', 'NO_DATABASE'].includes(r.json.data.salesPerformanceHr.skipped),
+      'sales performance report to HR: the 5-minute run asks for it', r.json.data.salesPerformanceHr);
   } finally {
     await db.query(`update public.sales_motivation_settings set enabled = false`);
     await db.query(`delete from public.sales_performance_notice_checks`);
+    await db.query(`delete from public.sales_performance_hr_sends`);
     await db.query(`delete from public.sales_performance_reports`);
     await db.query(`delete from public.sales_performance_runs where kind <> 'START'`);
     if (start) await db.query(`update public.sales_performance_runs set from_day = $1 where kind = 'START'`, [start]);

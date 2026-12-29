@@ -83,7 +83,10 @@ try {
     // a tag removed from the text is not sent
     await box.type('@Rah');
     await page.keyboard.press('Enter');
+    // picking a name puts the cursor behind it in the next frame; a fill in that same moment would write next to the name instead of over it
+    await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
     await box.fill('never mind');
+    check(await box.inputValue() === 'never mind', 'the text with the tag is replaced', await box.inputValue());
     await page.keyboard.press('Enter');
     await page.waitForSelector('text=never mind');
     const last = (await posts(page, /\/messages$/)).pop();

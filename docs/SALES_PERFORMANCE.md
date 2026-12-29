@@ -102,6 +102,7 @@ Calls are `null`, not 0, for somebody whose Crocodial data cannot be read.
 
 The rule of the Employee Performance report (`private.perf_visible`): an employee themselves, a Team Lead their people, a Department Head the department, a CEO the departments they manage,
 HR and the Managing Director everybody. Anybody else gets "not found", also for a person who does not exist. Support, Influencer and Visit Sales are not evaluated.
+A Team Lead is evaluated only with a job role (since `20270706000100`, last section).
 
 ### Performance (measured on a scratch database, not the live one)
 
@@ -319,3 +320,39 @@ motivation notice, so the rules of [SALES_MOTIVATION.md](SALES_MOTIVATION.md) ap
 * Follow-ups that stayed open from earlier days have no notice of their own: the evening reminder counts those of today, My performance shows all overdue ones.
 * The first "better" notice needs two stored weeks, the first "best" four weeks or three months after the reports of stage 4 begin.
 * Not run: the live or the testing database.
+
+## The report for HR (migration `20270704000100_sales_performance_hr_report.sql`, the 5-minute run)
+
+The owner asked (28 Dec 2026) that the report goes to HR by itself. Until then HR had to open the Sales performance screen.
+
+* **What:** a notice with the report in short: how many people, the average score, how many have each rating, the three highest (rated Good or better), who needs attention (Needs improvement or Requires
+  attention, at most 10 names), how many have not enough data. Opening it shows HR's Sales performance page on that week or month, with every person and every figure.
+* **When (decision):** the **weekly** report (Monday to Sunday) and the **monthly** report, on the first working day after the period, from 10:00 to 20:00 India time, after all its reports are stored. No daily one.
+  A report is sent up to 7 days after its period ended (somebody who joins HR in those days gets it too); older ones are not sent afterwards.
+* **To whom:** everybody in the HR department except a Recruiter and the Operations Head, about all Sales people; a department's own HR (Department HR) about their department only. The same people and the same scope as on the
+  screen (**verified** against `private.perf_visible`). A department without Sales people gets nothing.
+* **Push:** also on the devices where the person turned notifications on (kind `HR_REPORT`). It has the numbers only, **no employee's name**, because it shows on a locked phone. Tapping it opens the same page.
+* **Once:** `sales_performance_hr_sends` holds one row per person and report (no user can read it). A failure goes to the audit log (`SP_ERROR`, job `HR_REPORT`) and is tried again the next day. A report the Managing Director corrects
+  later is not sent again; the screen shows the corrected one.
+* It does not depend on the Sales Motivation switch, its quiet hours or its daily limit. No e-mail or WhatsApp is sent: the scores stay inside the CRM.
+* `public.sales_performance_hr_report_run(p_now)`, `service_role` only. **Before the migration is run** this step answers `MIGRATION_NOT_RUN` and everything else works as before.
+* The totals of customers won and revenue are not in the notice: a sale that two people share would count twice there. The screen counts it once.
+* **Verified:** `sales_performance_hr_report_test.sql` (158, 24 checks), `api_integration.test.ts`, `notification_open.test.ts`, `sales_motivation_push_open.test.ts` (the service worker) and `ui_team_sales_performance.test.mjs`.
+* **Not run:** the live or the testing database; a real push on a device.
+
+## Team Leads with a job role (migration `20270706000100_sales_performance_team_leads.sql`)
+
+Only Team Members were scored. A Team Lead who sells as well was missing from the page, also after they were given the job role Sales Executive (reported on 28 Dec 2026).
+
+* **Who (decision, to be confirmed by the owner with the release):** a Team Lead of a Sales team whose job role (`profiles.job_role`: *Team Members*, *Change role / team*) is Sales Executive, Business Associate or
+  Telecaller is scored in that role, with that role's targets. Without a job role: no score, as before. Never a Department Head, a CEO or a Support Team Lead.
+* **On what:** their own work only, never their team's. A follow-up they plan on a member's lead stays the member's.
+* **Nothing changes for the others.** Every figure of the Team Members is the same, and so are the sales of a department and of the company: a Team Lead's sale was in them already. The averages and the number of
+  people do include the Team Lead now, also for the team they lead.
+* **Who sees it:** as in "Who sees what": the Team Lead themselves (in Team, Sales performance, with their team), the Department Head, CEO, HR and the Managing Director. Not their team members and not another Team Lead.
+* **A Team Member who is made Team Lead** keeps their job role (`20270615000100`), and so their score. Choose *Not assigned* for a Team Lead who should not be scored.
+* **Stored reports:** a period that is already stored stays as it is, without the Team Lead. Every period stored after the migration has them, and so has the report for HR.
+* **Not changed:** the role, permissions and dashboard of a Team Lead; motivation points and notices, which stay for Team Members (`private.sm_role_of`). The score reads `private.sp_role_of`.
+* **Known limits:** without targets for the role the rating is "Not enough data"; a Team Lead has no *My performance* page of their own.
+* **Before the migration is run** everything works as before.
+* **Verified:** `sales_performance_team_leads_test.sql` (159, 31 checks; the Team Members' figures are compared with the functions as they were). **Not run:** the live or the testing database.

@@ -14,6 +14,7 @@ import { Card, ErrorBanner, inputCls, Pill, Spinner } from '../team-member/pipel
 import { HrPageHeader } from './hrUi';
 import { EmployeeReviews } from './reviews/EmployeeReviews';
 import { useOpenHrTabRequest } from './hrTabEvents';
+import { SalesReportLinks } from '../sales-performance/SalesReportLinks';
 // (20270502000100) the Crocodial activity reports sent to HR: a Department HR reads only their own department's, decided by the database
 const HrCrocodialActivity = React.lazy(() => import('../crocodial/reports/HrCrocodialActivity'));
 const HrEmployeePerformance = React.lazy(() => import('../crocodial/reports/HrEmployeePerformance'));
@@ -54,8 +55,8 @@ export const DepartmentHrDashboard: React.FC = () => {
   const departmentName = profile?.department?.name || 'Department';
   const crocAccess = useCrocReportAccess(userId, !!userId).read;
   const perfAccess = usePerformanceAccess(userId, !!userId);
-  // a notification about a Crocodial activity report opens its page here
-  useOpenHrTabRequest(useCallback(tab => { if (tab === 'hr_crocodial_activity') go('crocodial'); }, [go]));
+  // a notification about a Crocodial activity report or a Sales performance report opens its page here
+  useOpenHrTabRequest(useCallback(tab => { if (tab === 'hr_crocodial_activity') go('crocodial'); if (tab === 'hr_sales_performance') go('sales-performance'); }, [go]));
   const groups = groupNavItems(PAGES.filter(p => (p.id !== 'crocodial' || crocAccess) && ((p.id !== 'performance' && p.id !== 'sales-performance') || perfAccess)).map(p => ({ id: p.id, label: p.label, icon: p.icon })), [
     { label: `${departmentName} HR`, ids: ['employees', 'probation', 'crocodial', 'performance', 'sales-performance'] },
     { label: 'Communication', ids: ['notifications'] }
@@ -75,6 +76,7 @@ export const DepartmentHrDashboard: React.FC = () => {
       topActions={<><LeaveCenter /><NotificationBell /></>}
       wide
     >
+      <SalesReportLinks />
       <div className="mx-auto w-full max-w-[1400px]">
         {page === 'employees' && <DepartmentEmployees departmentName={departmentName} />}
         {page === 'probation' && <EmployeeReviews type="PROBATION" />}

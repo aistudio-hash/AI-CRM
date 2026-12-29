@@ -139,6 +139,8 @@ try {
     await page.getByTestId('toast-success').getByText(/2 leads of expo.xlsx forwarded successfully to Chetan Lead/).waitFor();
     const fw = calls.find(c => c.path === '/sales-head/received-sheets/r1/forward');
     check(fw && fw.body.assigneeId === 't1' && fw.body.count === 2, `${label}: forwarding sends the member and the number`, fw?.body);
+    // the message shows before the list has been read again
+    await page.waitForFunction(() => /1 open with you · 2 forwarded/.test(document.querySelector('[data-testid="received-sheets"]')?.innerText ?? ''), null, { timeout: 10000 }).catch(() => undefined);
     check(/1 open with you · 2 forwarded/.test(await page.getByTestId('received-sheets').innerText()), `${label}: the list is refreshed`);
 
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

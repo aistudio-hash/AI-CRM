@@ -49,9 +49,14 @@ import { CustomerForm, customerToInput } from './CustomerForm';
 import { DueLabel, PriorityPill, ProgressBar, StatusPill } from '../tasks/TaskParts';
 import { getSupabase } from '../../services/supabaseClient';
 import { ClientLoginCard } from './ClientLoginCard';
+import { ClientCampaignsPanel } from '../client-portal/ClientCampaignsPanel';
 import { Paged } from '../common/Paged';
 
 const PAGE_SIZE = 10;
+
+/** Who gets the Edit button (the database decides again on save: update_support_customer). */
+const canEditCustomer = (c: SupportCustomer, me: ReturnType<typeof useAuth>['profile']) =>
+  c.ownerId === me?.id || me?.role === 'SUPER_ADMIN' || me?.role === 'DEPARTMENT_HEAD' || (me?.role === 'TEAM_HEAD' && c.teamId === me?.teamId);
 
 interface CustomersPageProps {
   /** member: "assigned to me" cards; supervisor: the whole team / department. */
@@ -75,11 +80,6 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({ mode, tickets, tas
   const list = useSupportCustomers({ search, status, scope, page, pageSize: PAGE_SIZE }, profile?.id, teamIds);
   const { stats } = useCustomerStats(profile?.id, teamIds);
   const [editing, setEditing] = useState<SupportCustomer | null>(null);
-  const canEdit = (c: SupportCustomer) =>
-    c.ownerId === profile?.id ||
-    profile?.role === 'SUPER_ADMIN' ||
-    profile?.role === 'DEPARTMENT_HEAD' ||
-    (profile?.role === 'TEAM_HEAD' && c.teamId === profile?.teamId);
 
   const myOpenTickets = tickets.tickets.filter(t => (mode === 'member' ? t.assigneeId === profile?.id : true) && isTicketOpen(t.status)).length;
   const myPendingTasks = tasks.tasks.filter(t => t.assigneeId === profile?.id && t.status !== 'COMPLETED' && t.status !== 'NOT_COMPLETED').length;
@@ -218,7 +218,7 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({ mode, tickets, tas
                       <td className="py-3 px-3 text-xs text-slate-600">{c.ownerId === profile?.id ? 'You' : c.ownerName || 'Team member'}</td>
                       <td className="py-3 px-3 text-xs text-slate-500 whitespace-nowrap">{fmtWhen(c.lastInteractionAt || c.updatedAt)}</td>
                       <td className="py-3 px-4 text-right" onClick={e => e.stopPropagation()}>
-                        {canEdit(c) ? (
+                        {canEditCustomer(c, profile) ? (
                           <button
                             type="button"
                             onClick={() => setEditing(c)}
@@ -325,6 +325,8 @@ export const CustomerProfile: React.FC<{
   const [state, setState] = useState<'loading' | 'ready' | 'missing' | 'error'>('loading');
   const [activities, setActivities] = useState<CustomerActivityRow[]>([]);
   const [newTicket, setNewTicket] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [version, setVersion] = useState(0);
 
   useEffect(() => {
     let live = true;
@@ -356,7 +358,7 @@ export const CustomerProfile: React.FC<{
     return () => {
       live = false;
     };
-  }, [customerId, tickets.tickets.length]);
+  }, [customerId, tickets.tickets.length, version]);
 
   const serviceList = useServices();
   const serviceNames = new Map(serviceList.map(x => [x.code, x.name] as const));
@@ -440,9 +442,16 @@ export const CustomerProfile: React.FC<{
               <div className="md:col-span-2"><SubscriptionPanel customerId={customerId} /></div>
               {customer.services.filter(x => isWhatsAppService(x.serviceCode)).map(x => (
                 <div key={x.serviceCode} className="bg-white rounded-2xl border border-emerald-200 p-5 md:col-span-2">
-                  <h2 className="text-sm font-bold text-slate-900 mb-3 flex items-center gap-1.5">
-                    <MessageCircle className="w-4 h-4 text-emerald-600" aria-hidden="true" /> {serviceNames.get(x.serviceCode) || 'WhatsApp API'}
-                  </h2>
+                  <div className="flex items-center justify-between gap-3 mb-3">
+                    <h2 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                      <MessageCircle className="w-4 h-4 text-emerald-600" aria-hidden="true" /> {serviceNames.get(x.serviceCode) || 'WhatsApp API'}
+                    </h2>
+                    {canEditCustomer(customer, profile) && (
+                      <button type="button" onClick={() => setEditing(true)} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                        <Pencil className="w-3.5 h-3.5" aria-hidden="true" /> Edit
+                      </button>
+                    )}
+                  </div>
                   <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                     {[
                       ['Campaigns sent', (x.serviceDetails.campaignsSent ?? 0).toLocaleString('en-IN')],
@@ -459,6 +468,7 @@ export const CustomerProfile: React.FC<{
                   {x.serviceDetails.campaignNotes && <p className="text-xs text-slate-600 mt-3">Campaigns: {x.serviceDetails.campaignNotes}</p>}
                 </div>
               ))}
+              <ClientCampaignsPanel key={customerId} customerId={customerId} card />
               <div className="bg-white rounded-2xl border border-slate-200/80 p-5 space-y-3">
                 <div>
                   <h2 className="text-sm font-bold text-slate-900 mb-1">Query / requirement</h2>
@@ -566,6 +576,17 @@ export const CustomerProfile: React.FC<{
               </div>
             ))}
 
+          {editing && (
+            <EditCustomerModal
+              customer={customer}
+              people={people}
+              onClose={() => setEditing(false)}
+              onSaved={() => {
+                setEditing(false);
+                setVersion(v => v + 1);
+              }}
+            />
+          )}
           {newTicket && (
             <NewTicketModal
               people={people}

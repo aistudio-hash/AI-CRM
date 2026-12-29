@@ -130,6 +130,8 @@ try {
     await page.getByLabel('Search the documents').fill('');
     await page.getByRole('button', { name: 'Search' }).click();
     await page.getByLabel('Category').selectOption('RUNBOOKS');
+    // "1 document" can still be there from the search before: wait for the request with the category
+    for (let i = 0; i < 200 && !calls.some(c => c.query.category === 'RUNBOOKS'); i++) await page.waitForTimeout(20);
     await page.getByText('1 document', { exact: true }).waitFor();
     check(calls.some(c => c.query.category === 'RUNBOOKS'), `${label}: filtered by category on the server`);
     await page.getByLabel('Category').selectOption('');
@@ -165,6 +167,8 @@ try {
     await page.getByRole('button', { name: 'Change Staging login' }).click();
     await page.getByTestId('kb-link-form').getByLabel(/Description/).fill('Where the testers log in');
     await page.getByTestId('kb-link-form').getByRole('button', { name: 'Save' }).click();
+    // the text also stands in the form that is being saved: wait for the list
+    await page.getByTestId('kb-link-form').waitFor({ state: 'detached' });
     await page.getByText('Where the testers log in').waitFor();
     check(calls.some(c => c.method === 'PATCH' && c.path.endsWith(links.find(l => l.title === 'Staging login').id)), `${label}: a link is changed`);
     await page.getByRole('button', { name: 'Remove Staging login' }).click();
@@ -173,6 +177,8 @@ try {
     check(posts('/archive').length === 0 && await page.getByTestId('confirm-dialog').getByText(/kept, but no longer listed/).count() === 1, `${label}: Remove asks first, in the CRM's own dialog`);
     await page.getByTestId('confirm-dialog-confirm').click();
     await page.getByText('Link removed').waitFor();
+    // the message shows before the list has been read again
+    await page.getByRole('link', { name: /Staging login/ }).waitFor({ state: 'detached', timeout: 10000 }).catch(() => undefined);
     check(posts('/archive').length === 1 && await page.getByRole('link', { name: /Staging login/ }).count() === 0, `${label}: removed (archived) after a confirmation`);
 
     // learnings
