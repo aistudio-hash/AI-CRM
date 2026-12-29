@@ -173,6 +173,8 @@ changed, and nothing existing was removed. It is therefore a **minor** release.
 - **The Managing Director's dashboard** shows the "Turn on notifications" banner, worded for meeting updates (#292).
 
 ### Fixed
+* **A lead's status or stage could not be saved on a database that ran both versions of the sales stages** (*column "reason" ... does not exist*): the trigger of the older version (`20270617000100`, on `staging` only)
+  is removed. No lead is changed. Migration `20270709000200_remove_older_stage_trigger.sql` (after `20270529000100`).
 * **A campaign with more failed than sent messages could not be saved** ("cannot be more than sent"). On the WhatsApp panel failed is not part of sent (sent + failed = everyone). The client's Campaigns page now
   shows failed as a share of everyone too, not of sent. Migration `20270705000100_client_campaign_failed_count.sql` (after `20270703000100`).
 * **Add a lead failed for everyone with "You do not have permission to perform this action."** The live database had lost USAGE on schema `private` for the signed-in role, so `create_lead` (a SECURITY INVOKER function that names `private.set_customer_services`) was refused with 42501 "permission denied for schema private". Migration `20270519000100_grant_usage_private_schema.sql` restores the grant that `20261006000200` makes (one statement, safe to run twice, nothing else exposed); test `supabase/tests/grant_usage_private_test.sql`. Nothing in the code changes.
