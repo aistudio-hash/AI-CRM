@@ -1712,7 +1712,7 @@ export const employeeTransferController = {
   reassignWork: (async ctx => ok(await svc(ctx).employeeTransfer.reassignWork(ctx.actor, ctx.params.id, ctx.req.body))) as Handler
 };
 
-// Contact history of a lead (20270704000100)
+// Contact history of a lead (20270707000100)
 export const leadInteractionController = {
   get: (async ctx => ok(await svc(ctx).leadInteractions.get(ctx.params.id))) as Handler,
   add: (async ctx => ok(await svc(ctx).leadInteractions.add(ctx.params.id, ctx.req.body), 201)) as Handler
