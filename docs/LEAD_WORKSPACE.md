@@ -12,10 +12,11 @@ Opening a lead (the customer pop-up of every Sales list) now shows tabs, for eve
 | Overview | the Sales stage section (`20270529000100_sales_stage_history.sql`), the key facts, services and the last conversation |
 | Customer | all the details, AI Website onboarding, payments and the delete button |
 | Contact History | times contacted, last contacted, the form to log a contact, the list; WhatsApp status and Crocodial calls |
+| Demo | the lead's current or latest demo (status, time, Business Associate, service, language, why that Business Associate), read only, from `GET /demo-pipeline/leads/:id/demo` (`lead_demo_status`) |
+| Quotations | the lead's quotations (number, revision, status, approval, total, who and when), read only, from `GET /quotations?customerId=` (`quotation_list`) |
 | Timeline | every activity of the lead (`customer_activities`) |
 
-A customer (lifecycle CUSTOMER) keeps the single page it had. **Decision:** the tabs for product pitch, packages and pricing (PR 4) and demos, follow-ups and quotations (PR 5) are
-added when those parts exist; an empty tab that promises a feature that is not there would mislead. The tab strip is keyboard usable (arrow keys, Home, End), scrolls sideways on a phone,
+A customer (lifecycle CUSTOMER) keeps the single page it had. **Decision:** a tab is added only when its data exists. Demo and Quotations read what the demo pipeline and the quotation screens already hold; they add no table or function, so nothing needs to be run, and booking, rescheduling, making, approving and sending stay in those screens (a discount cannot skip its approval from here). There is no Follow-ups tab: the next follow-up shows in Overview and is set by the contact history, and `main`'s follow-up tables belong to their owner. The tab strip is keyboard usable (arrow keys, Home, End), scrolls sideways on a phone,
 and each panel is labelled by its tab.
 
 ## Contact history
@@ -51,4 +52,4 @@ the "Contact history of a lead" block of `api_integration.test.ts`, `lead_intera
 
 ## Not here
 
-Pitch, pricing and price revisions (PR 4); demo, follow-up and quotation tabs (PR 5); reports (PR 6). Existing call and WhatsApp logs (Crocodial, lead WhatsApp) are shown in the tab but are not copied into the new table.
+Product pitches already exist on `main`; price versions are a separate change (docs/LEAD_PRICE_VERSIONS.md); a Follow-ups tab; reports (the existing pipeline and Sales performance reports are enough unless a missing number is named). Existing call and WhatsApp logs (Crocodial, lead WhatsApp) are shown in the tab but are not copied into the new table.

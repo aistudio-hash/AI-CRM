@@ -28,6 +28,14 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   if (p === '/pipeline/customers/L1') return json(lead(w.__customer ? { lifecycleStage: 'CUSTOMER' } : {}));
   if (p.endsWith('/payment-overview')) return json({ dealAmount: null, agreedAmount: null, taxBasis: null, verified: 0, pending: 0, balance: 0, payments: [] });
   if (p.endsWith('/stage') && method === 'GET') return json({ stage: 'ASSIGNED', lifecycleStage: 'LEAD', canChange: true, next: ['CONTACTED', 'LOST'], lostReasons: [{ code: 'NOT_NOW', label: 'Not now' }], history: [] });
+  if (p.endsWith('/demo') && method === 'GET') return json((window as any).__noDemo
+    ? { leadId: 'lead-1', temperature: null, demoStatus: null, businessAssociate: null, demo: null }
+    : { leadId: 'lead-1', temperature: 'HOT', demoStatus: 'SCHEDULED', stage: 'DEMO', businessAssociate: { id: 'ba1', name: 'Meera Rao' },
+        demo: { id: 'd1', contactId: 'c1', title: 'AI Calling demo', startsAt: '2026-12-30T10:00:00Z', endsAt: '2026-12-30T10:45:00Z', status: 'SCHEDULED', serviceCode: 'AI_CALLING', service: 'AI Calling',
+          language: 'English', noShow: null, lifecycle: 'SCHEDULED', allocationReason: 'Least busy this week', createdAt: '2026-12-24T05:00:00Z' } });
+  if (p.endsWith('/quotations') && method === 'GET') return json({ total: 2, items: [
+    { id: 'q1', number: 'Q-1001', revision: 1, status: 'SENT', total: 12980, needsApproval: false, approvalStatus: 'NONE', owner: { id: 'u1', name: 'Asha Sales' }, createdAt: '2026-12-20T05:00:00Z', sentAt: '2026-12-21T05:00:00Z' },
+    { id: 'q2', number: 'Q-1002', revision: 2, status: 'DRAFT', total: 11000, needsApproval: true, approvalStatus: 'PENDING', owner: { id: 'u1', name: 'Asha Sales' }, createdAt: '2026-12-22T05:00:00Z', sentAt: null }] });
   if (p.endsWith('/interactions') && method === 'GET') return json(interactions);
   if (p.endsWith('/interactions') && method === 'POST') {
     if (w.__fail) return json({ code: 'VALIDATION_ERROR', message: 'The next action must be in the future.' }, 422);

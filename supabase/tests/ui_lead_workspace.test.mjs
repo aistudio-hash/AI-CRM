@@ -46,7 +46,7 @@ try {
     await page.evaluate(() => window.mountWorkspace());
     await page.getByTestId('workspace-tabs').waitFor();
     const names = await page.getByRole('tab').allTextContents();
-    check(names.join('|') === 'Overview|Customer|Contact History|Timeline', `${width}px: a lead opens as four tabs`, names);
+    check(names.join('|') === 'Overview|Customer|Contact History|Demo|Quotations|Timeline', `${width}px: a lead opens as six tabs`, names);
     check(await page.getByTestId('stage-current').count() === 1, `${width}px: Overview shows the sales stage`);
     check((await page.getByText('First call went well').count()) === 1, `${width}px: Overview shows the last conversation`);
     check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${width}px: no sideways scrolling`);
@@ -77,6 +77,19 @@ try {
     await page.getByText('The next action must be in the future.').first().waitFor();
     check(true, `${width}px: the server's refusal is shown and the typed note is kept`);
     check((await page.getByTestId('contact-summary').inputValue()) === 'Asked to call back', `${width}px: the note is still there to correct`);
+    // --- the Demo and Quotations tabs only show what the demo pipeline and the quotation list already hold
+    await page.getByRole('tab', { name: 'Demo' }).click();
+    await page.getByTestId('demo-section').waitFor();
+    check((await page.getByTestId('demo-lifecycle').textContent()).trim() === 'scheduled' && (await page.getByText('Meera Rao').count()) === 1, `${width}px: the Demo tab shows the demo and its Business Associate`);
+    await page.getByRole('tab', { name: 'Quotations' }).click();
+    await page.getByTestId('quotes-section').waitFor();
+    check((await page.getByTestId('quote-row').count()) === 2 && (await page.getByText('Waiting for approval').count()) === 1, `${width}px: the Quotations tab lists the lead's quotations and the one waiting for approval`);
+    const reads = await page.evaluate(() => window.__calls.filter(c => c.method !== 'GET' && (c.path.includes('/quotations') || c.path.includes('/demo-pipeline'))));
+    check(reads.length === 0, `${width}px: the two tabs only read`, reads);
+    await page.evaluate(() => { window.__noDemo = true; });
+    await page.getByRole('tab', { name: 'Demo' }).click();
+    await page.getByTestId('demo-empty').waitFor();
+    check(true, `${width}px: a lead with no demo says so`);
     await page.getByRole('tab', { name: 'Timeline' }).click();
     check((await page.getByText('Lead created').count()) >= 1, `${width}px: Timeline lists the activity`);
     await page.getByRole('tab', { name: 'Customer' }).click();

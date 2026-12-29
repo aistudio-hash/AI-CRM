@@ -11,6 +11,8 @@ import { ActivityCard } from './LeadForms';
 import { LeadWhatsAppStatus } from '../../leads/LeadWhatsApp';
 import { LeadStageSection } from './LeadStage';
 import { ContactHistoryTab } from '../../leads/ContactHistoryTab';
+import { LeadDemoTab } from '../../leads/LeadDemoTab';
+import { LeadQuotationsTab } from '../../leads/LeadQuotationsTab';
 import { WorkspaceTabs, workspacePanelProps } from '../../leads/WorkspaceTabs';
 import { CrocodialLeadActivityCard } from '../../crocodial/CrocodialLeadActivityCard';
 import { ServiceChips, useServiceCatalog } from './shared';
@@ -44,7 +46,7 @@ type Detail = PipelineCustomerDetail;
 
 /**
  * A customer past the lead stage keeps the single page. A lead (or a potential / onboarding / lost one) opens as a small workspace of tabs: Overview,
- * Customer, Contact History and Timeline. Pitch, pricing, demos, follow-ups and quotations are added as their own tabs when those parts are built.
+ * Customer, Contact History, Demo, Quotations and Timeline. Demo and Quotations only show what the demo pipeline and the quotation screens already hold.
  */
 const CustomerBody: React.FC<{ id: string; c: Detail; pay: PaymentOverview | null; byCode: ReturnType<typeof useServiceCatalog>['byCode']; onClose: () => void }> = ({ id, c, pay, byCode, onClose }) => {
   const isLead = c.lifecycleStage !== 'CUSTOMER';
@@ -126,7 +128,7 @@ const CustomerBody: React.FC<{ id: string; c: Detail; pay: PaymentOverview | nul
         label="Lead workspace"
         active={tab}
         onChange={setTab}
-        tabs={[{ id: 'overview', label: 'Overview' }, { id: 'customer', label: 'Customer' }, { id: 'contact', label: 'Contact History' }, { id: 'timeline', label: 'Timeline' }]}
+        tabs={[{ id: 'overview', label: 'Overview' }, { id: 'customer', label: 'Customer' }, { id: 'contact', label: 'Contact History' }, { id: 'demo', label: 'Demo' }, { id: 'quotations', label: 'Quotations' }, { id: 'timeline', label: 'Timeline' }]}
       />
       {tab === 'overview' && (
         <div {...workspacePanelProps('overview')} className="space-y-5">
@@ -150,6 +152,16 @@ const CustomerBody: React.FC<{ id: string; c: Detail; pay: PaymentOverview | nul
           <ContactHistoryTab leadId={id} />
           <LeadWhatsAppStatus customerId={id} />
           <CrocodialLeadActivityCard customerId={id} />
+        </div>
+      )}
+      {tab === 'demo' && (
+        <div {...workspacePanelProps('demo')}>
+          <LeadDemoTab leadId={id} />
+        </div>
+      )}
+      {tab === 'quotations' && (
+        <div {...workspacePanelProps('quotations')}>
+          <LeadQuotationsTab leadId={id} />
         </div>
       )}
       {tab === 'timeline' && (
