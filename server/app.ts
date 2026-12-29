@@ -65,7 +65,6 @@ import { getServiceClient, hasServiceClient } from './db/supabase.js';
 import { clientForgotPassword } from './services/CustomerImportService.js';
 import { runSheetSync, sheetSyncKeyFrom, sheetSyncKeyHash } from './services/SheetSyncService.js';
 import { meetExtension, meetKeyFrom, meetKeyHash, runMeetSessions } from './services/MeetAssistantService.js';
-import { checkLeadSheet, leadSheetKeyFrom, leadSheetKeyHash, runLeadSheetUpload } from './services/LeadSheetService.js';
 import { staffForgotPassword } from './services/StaffPasswordService.js';
 import { registerCandidate } from './services/CandidateRegistrationService.js';
 import { partnerRequestMailQuietly, submitPartnerRequest } from './careers/partnerRequests.js';
@@ -597,27 +596,6 @@ app.post('/integrations/customer-sheet/sync', async c => {
     { key: `sheet-sync:ip:${clientIp(c)}`, limit: 120, window: 60 }
   ], 'memory');
   return c.json(ok(await runSheetSync(c.req.header('authorization'), await readJson(c))));
-});
-
-// Upload Leads from Google Sheets (docs/LEAD_SHEET_UPLOAD.md): "Amuwa CRM > Upload All New Leads" in the employee's sheet. No CRM login: authenticated with
-// "Authorization: Bearer <key>"; the database finds the connection by the key's hash and saves AS the person who connected the sheet. At most 100 rows a
-// request, a few requests a minute per sheet, and one at a time (the database refuses a second).
-app.post('/integrations/lead-sheet/upload', async c => {
-  const key = leadSheetKeyFrom(c.req.header('authorization'));
-  await enforce([
-    { key: `lead-sheet:key:${leadSheetKeyHash(key).slice(0, 24)}`, limit: 30, window: 60 },
-    { key: `lead-sheet:ip:${clientIp(c)}`, limit: 120, window: 60 }
-  ], 'memory');
-  return c.json(ok(await runLeadSheetUpload(c.req.header('authorization'), await readJson(c))));
-});
-
-app.get('/integrations/lead-sheet/status', async c => {
-  const key = leadSheetKeyFrom(c.req.header('authorization'));
-  await enforce([
-    { key: `lead-sheet:key:${leadSheetKeyHash(key).slice(0, 24)}`, limit: 30, window: 60 },
-    { key: `lead-sheet:ip:${clientIp(c)}`, limit: 120, window: 60 }
-  ], 'memory');
-  return c.json(ok(await checkLeadSheet(c.req.header('authorization'))));
 });
 
 // Amuwa Meeting Assistant (docs/MEETING_ASSISTANT.md): the Chrome extension of a Business Associate. No CRM login: "Authorization: Bearer <key>"; the
@@ -1163,7 +1141,7 @@ const ROUTE_LABELS: { rx: RegExp; method: string; label: string }[] = [
   ...routes.map(r => ({ rx: new RegExp(`^${r.path.replace(/:[^/]+/g, '[^/]+')}$`), method: r.method, label: r.path })),
   ...clientRoutes.map(r => ({ rx: new RegExp(`^/client${r.path.replace(/:[^/]+/g, '[^/]+')}$`), method: r.method, label: `/client${r.path}` }))
 ];
-const STATIC_LABELS = new Set(['/health', '/health/database', '/internal/automations/dispatch', '/internal/attendance/reminders', '/internal/crocodial/sync', '/internal/crocodial/lead-events', '/internal/demos/meeting-times', '/integrations/crocodial/lead-events', '/attendance/push-resubscribe', '/internal/bolify/call-status', '/internal/razorpay/payouts', '/internal/razorpay/payments', '/internal/email/resend-webhook', '/internal/auth/email-hook', '/integrations/biometric/punch', '/integrations/n8n/research', '/integrations/customer-sheet/sync', '/integrations/lead-sheet/upload', '/integrations/lead-sheet/status', '/integrations/meet-assistant/appointments', '/integrations/meet-assistant/sessions', '/client-auth/forgot-password', '/auth/forgot-password', '/candidate-auth/register', '/auth/login-failed', '/integrations/google/callback']);
+const STATIC_LABELS = new Set(['/health', '/health/database', '/internal/automations/dispatch', '/internal/attendance/reminders', '/internal/crocodial/sync', '/internal/crocodial/lead-events', '/internal/demos/meeting-times', '/integrations/crocodial/lead-events', '/attendance/push-resubscribe', '/internal/bolify/call-status', '/internal/razorpay/payouts', '/internal/razorpay/payments', '/internal/email/resend-webhook', '/internal/auth/email-hook', '/integrations/biometric/punch', '/integrations/n8n/research', '/integrations/customer-sheet/sync', '/integrations/meet-assistant/appointments', '/integrations/meet-assistant/sessions', '/client-auth/forgot-password', '/auth/forgot-password', '/candidate-auth/register', '/auth/login-failed', '/integrations/google/callback']);
 
 /** The route PATTERN (never the raw path: no ids, no query string), or 'unmatched'. */
 function routeLabel(method: string, path: string): string {

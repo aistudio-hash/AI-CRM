@@ -62,7 +62,6 @@ import { EmployeeApprovalService } from './EmployeeApprovalService.js';
 import { EmployeeApprovalRepository } from '../repositories/EmployeeApprovalRepository.js';
 import { CustomerImportService } from './CustomerImportService.js';
 import { SheetSyncService } from './SheetSyncService.js';
-import { LeadSheetService } from './LeadSheetService.js';
 import { ChatService } from './ChatService.js';
 import { TicketAttachmentService } from './TicketAttachmentService.js';
 import { SupportRechargeService } from './SupportRechargeService.js';
@@ -201,7 +200,6 @@ export function createServices(db: SupabaseClient) {
     onlinePayments: new OnlinePaymentService(db, new GeneratedInvoiceService(new GeneratedInvoiceRepository(db), new StorageRepository())),
     customerImport: new CustomerImportService(db),
     sheetSync: new SheetSyncService(db),
-    leadSheet: new LeadSheetService(db),
     chat: new ChatService(new ChatRepository(db), new StorageRepository()),
     employeeCases: new EmployeeCaseService(new EmployeeCaseRepository(db), new StorageRepository()),
     meetings: new MeetingService(new MeetingRepository(db)),
