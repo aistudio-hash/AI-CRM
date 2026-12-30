@@ -54,7 +54,7 @@ export const SOLUTION_STYLE = `
 @media (max-width:639px) and (prefers-reduced-motion:no-preference){.ppx-turn>*{animation-duration:.32s;animation-delay:calc(var(--i,0)*26ms)}}
 `;
 
-const ICON: Record<FamilyId, typeof Zap> = { whatsapp: MessageCircle, calling: PhoneCall, crm: Users, aiqr: QrCode, appointo: CalendarCheck, website: Globe, automation: Zap, messaging: Instagram, integrations: Plug, google: MapPin, creative: Clapperboard, more: Boxes };
+export const ICON: Record<FamilyId, typeof Zap> = { whatsapp: MessageCircle, calling: PhoneCall, crm: Users, aiqr: QrCode, appointo: CalendarCheck, website: Globe, automation: Zap, messaging: Instagram, integrations: Plug, google: MapPin, creative: Clapperboard, more: Boxes };
 const TABS = [['industry', 'Industry'], ['product', 'Product'], ['expert', 'Expert Recommended']] as const;
 type Tab = (typeof TABS)[number][0];
 

@@ -1,55 +1,86 @@
 import React, { useState } from 'react';
+import { Check, MessageCircle } from 'lucide-react';
+import { ICON } from './ProposalSolutions';
 import type { Dress } from './proposalPalette';
-import { Reveal, deepWash } from './ProposalMotion';
+import { Reveal } from './ProposalMotion';
 import { punch } from './proposalHooks';
 import { fixFor } from './proposalStory';
 import type { Problem } from './proposalStory';
 
 const FLIP_STYLE = `
-.ppq{display:grid;width:100%;height:100%;perspective:900px;text-align:left}
+.ppq{display:grid;width:100%;height:100%;perspective:1000px;text-align:left;-webkit-tap-highlight-color:transparent}
 .ppq>span{display:grid;transform-style:preserve-3d}
-.ppq>span>span{grid-area:1/1;display:flex;flex-direction:column;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.ppq>span>span{grid-area:1/1;position:relative;overflow:hidden;display:flex;flex-direction:column;border-radius:18px;backface-visibility:hidden;-webkit-backface-visibility:hidden;box-shadow:0 14px 28px -18px rgba(0,0,0,.55)}
 .ppq .ppq-back{transform:rotateY(180deg);visibility:hidden}
 .ppq .ppq-front{visibility:visible}
 .ppq[aria-pressed=true]>span{transform:rotateY(180deg)}
 .ppq[aria-pressed=true] .ppq-back{visibility:visible}
 .ppq[aria-pressed=true] .ppq-front{visibility:hidden}
+.ppq-glow{position:absolute;width:9rem;height:9rem;right:-3rem;top:-3.5rem;border-radius:999px;filter:blur(26px);opacity:.45;pointer-events:none}
+.ppq-spark{position:absolute;right:1.9rem;top:1.2rem;font-size:14px;opacity:0;pointer-events:none}
 @media (prefers-reduced-motion:no-preference){
-.ppq>span{transition:transform .55s cubic-bezier(.2,.8,.2,1)}
-.ppq>span>span{transition:visibility 0s .2s}
+.ppq>span{transition:transform .7s cubic-bezier(.34,1.45,.5,1)}
+.ppq>span>span{transition:visibility 0s .22s}
+.ppq:active{transform:scale(.97)}.ppq{transition:transform .18s ease}
+@media (hover:hover){.ppq:hover>span>span{box-shadow:0 22px 36px -18px rgba(0,0,0,.6)}}
+/* the first card half-turns once, to show that the cards turn */
+.ppq-peek[aria-pressed=false]>span{animation:ppq-peek 1.5s 1.6s cubic-bezier(.4,0,.2,1) 2}
+@keyframes ppq-peek{0%,100%{transform:none}35%{transform:rotateY(22deg)}60%{transform:rotateY(-7deg)}80%{transform:rotateY(3deg)}}
+.ppq-front::after{content:'';position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.2) 50%,transparent 65%);transform:translateX(-120%);animation:ppq-shine 4.5s ease-in-out infinite;animation-delay:var(--d,0s);pointer-events:none}
+@keyframes ppq-shine{0%{transform:translateX(-120%)}30%,100%{transform:translateX(120%)}}
+.ppq-pill{animation:ppq-ring 1.8s ease-out infinite;animation-delay:var(--d,0s)}
+@keyframes ppq-ring{0%{box-shadow:0 0 0 0 rgba(255,255,255,.55)}70%,100%{box-shadow:0 0 0 9px rgba(255,255,255,0)}}
 .ppq-poke{display:inline-block;animation:ppq-poke 1.4s ease-in-out infinite}
-@keyframes ppq-poke{0%,60%,100%{transform:none}70%{transform:translateY(-5px) rotate(-12deg)}80%{transform:translateY(0) scale(.85)}90%{transform:translateY(-2px)}}
+@keyframes ppq-poke{0%,60%,100%{transform:none}70%{transform:translateY(-3px) rotate(-14deg)}80%{transform:translateY(0) scale(.82)}90%{transform:translateY(-1px)}}
+/* the answer arrives piece by piece once the card has turned */
+.ppq[aria-pressed=true] .ppq-in{animation:ppq-rise .45s calc(.22s + var(--i)*.09s) cubic-bezier(.2,.8,.2,1) both}
+@keyframes ppq-rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.ppq[aria-pressed=true] .ppq-pop{animation:ppq-pop .6s .3s cubic-bezier(.34,1.7,.5,1) both}
+@keyframes ppq-pop{from{transform:scale(0) rotate(-50deg)}to{transform:none}}
+.ppq[aria-pressed=true] .ppq-spark{animation:ppq-burst .9s calc(.35s + var(--i)*.06s) ease-out both}
+@keyframes ppq-burst{0%{opacity:0;transform:none}30%{opacity:1}100%{opacity:0;transform:translate(var(--x),var(--y)) scale(1.4) rotate(90deg)}}
 }
 `;
 
+/** Where the sparks of a turned card fly. */
+const SPARKS = [['-70px', '-18px'], ['-46px', '30px'], ['14px', '-26px'], ['18px', '28px'], ['-10px', '46px']];
+
 /** The nudge to tap, a different one on each card. */
-const NUDGES = ['Psst… tap for the fix', 'Tap me, I have a cure', 'Flip me before a rival does', 'Tap and watch it vanish'];
+const NUDGES = ['Psst… tap for the fix', 'Tap me, I have a cure', 'Tap before a rival does', 'Tap and watch it vanish'];
 
 /** The business's problems: a card each, which turns over to the Amuwa service that solves it. */
 export const ProblemCards: React.FC<{ problems: Problem[]; theme: Dress; services: string[]; trade: string; ba: string; display: React.CSSProperties; face: React.CSSProperties; highlight: string }> = ({ problems, theme: t, services, trade, ba, display, face, highlight }) => {
   const [turned, setTurned] = useState<string[]>([]);
   const used = new Set<string>();
-  const back = { backgroundColor: t.surface, borderColor: t.primary, color: t.text };
+  const back = { backgroundColor: t.surface, color: t.text, border: `2px solid ${t.accent}` };
   return (
     <>
       <style>{FLIP_STYLE}</style>
       <ul className={`grid gap-2 sm:grid-cols-2 sm:gap-3 ${problems.length === 3 ? 'lg:grid-cols-3' : problems.length > 3 ? 'lg:grid-cols-4' : ''}`} data-testid="problems">
         {problems.map((p, i) => {
           const [setup, joke] = punch(p.line); const fix = fixFor(p, services, trade, used); const on = turned.includes(p.line);
+          const I = fix ? ICON[fix.family] : MessageCircle;
           return (
             <Reveal tag="li" fx="flip" delay={i * 90} key={p.line} className="flex">
-              <button type="button" className="ppq" aria-pressed={on} onClick={() => setTurned(x => (on ? x.filter(y => y !== p.line) : [...x, p.line]))}>
+              <button type="button" className={`ppq${i === 0 ? ' ppq-peek' : ''}`} aria-pressed={on} onClick={() => setTurned(x => (on ? x.filter(y => y !== p.line) : [...x, p.line]))} style={{ ['--d' as string]: `${i * 0.5}s` }}>
                 <span>
-                  <span className="ppq-front pp-card rounded-[14px] px-3.5 py-2 text-white sm:p-4" style={face}>
+                  <span className="ppq-front px-3.5 py-2 text-white sm:p-4" style={face}>
+                    <i aria-hidden="true" className="ppq-glow" style={{ background: t.accent }} />
                     <span className="pp-display text-[17px] leading-[1.25] sm:text-[20px]" style={display} title={p.detail} data-testid="hook">{setup}{joke && <> <span className="pp-pt inline-block" style={{ ...display, color: highlight, transitionDelay: `${i * 90 + 500}ms` }}>{joke}</span></>}</span>
-                    {p.found && <span className="mt-0.5 text-[13px] leading-snug opacity-85">{p.found}</span>}
-                    <span className="mt-auto flex items-center justify-between gap-2 pt-1 text-[13px] font-semibold">{NUDGES[i % NUDGES.length]}<span className="ppq-poke text-[15px] leading-none" aria-hidden="true">👆</span></span>
+                    {p.found && <span className="mt-1 text-[13px] leading-snug opacity-85">{p.found}</span>}
+                    <span className="mt-auto pt-1">
+                      <span className="ppq-pill inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-0.5 text-[12.5px] font-bold" style={{ color: t.deep[0] }}>{NUDGES[i % NUDGES.length]}<span className="ppq-poke text-[14px] leading-none" aria-hidden="true">👆</span></span>
+                    </span>
                   </span>
-                  <span className="ppq-back pp-card rounded-[14px] border-2 px-3.5 py-2 sm:p-4" style={back}>
-                    <span className="text-[13px] font-semibold" style={{ color: t.muted }}>{fix ? 'Problem, meet your fix ✨' : 'We are on it 🤝'}</span>
-                    <span className="pp-display mt-1 text-[18px] leading-snug sm:text-[20px]" style={{ ...display, color: t.primary }}>{fix ? fix.service : `${ba} will suggest the right fix`}</span>
-                    {fix?.gain && <span className="mt-1 text-[13px] leading-snug" style={{ color: t.text }}>{fix.gain}</span>}
-                    <span className="mt-auto pt-1 text-xs" style={{ color: t.muted }}>Tap to flip back</span>
+                  <span className="ppq-back px-3.5 py-1.5 sm:p-4" style={back}>
+                    {SPARKS.map(([x, y], k) => <i key={k} aria-hidden="true" className="ppq-spark not-italic" style={{ color: t.accent, ['--x' as string]: x, ['--y' as string]: y, ['--i' as string]: k }}>✦</i>)}
+                    <span className="flex items-start justify-between gap-3">
+                      <span className="ppq-in text-[13px] font-semibold" style={{ color: t.muted, ['--i' as string]: 0 }}>{fix ? 'Problem, meet your fix' : 'We are on it'}</span>
+                      <span className="ppq-pop inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white" style={{ background: t.primary }} aria-hidden="true"><I className="h-4 w-4" /></span>
+                    </span>
+                    <span className="ppq-in pp-display -mt-2.5 pr-10 text-[19px] leading-snug sm:text-[21px]" style={{ ...display, color: t.primary, ['--i' as string]: 1 }}>{fix ? fix.service : `${ba} will suggest the right fix`}</span>
+                    {fix?.gain && <span className="ppq-in mt-0.5 inline-flex items-center gap-1.5 text-[13px] font-medium leading-snug" style={{ ['--i' as string]: 2 }}><Check className="h-4 w-4 shrink-0" style={{ color: t.primary }} aria-hidden="true" />{fix.gain}</span>}
+                    <span className="ppq-in mt-auto pt-0.5 text-xs" style={{ color: t.muted, ['--i' as string]: 3 }}>↺ Tap to flip back</span>
                   </span>
                 </span>
               </button>

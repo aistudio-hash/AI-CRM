@@ -132,7 +132,7 @@ const ANSWERS: [RegExp, RegExp][] = [
  * The service a problem's card turns over to: the offer's own; else the product its words point to; else the industry's next one. Only a
  * product Amuwa sells to this client, none twice where another will do. None for a problem with no Amuwa product.
  */
-export function fixFor(p: Problem, services: string[], trade: string, used: Set<string>): { service: string; gain: string } | null {
+export function fixFor(p: Problem, services: string[], trade: string, used: Set<string>): { service: string; gain: string; family: FamilyId } | null {
   if (p.noProduct) return null;
   const free = (re: RegExp) => services.find(s => re.test(s) && !used.has(s));
   const text = `${p.detail ?? ''} ${p.line} ${p.found}`;
@@ -141,5 +141,5 @@ export function fixFor(p: Problem, services: string[], trade: string, used: Set<
   if (!hit) return null;
   used.add(hit);
   const gain = outcomeOf(trade, hit);
-  return { service: shortName(hit), gain: gain === shortName(hit) ? '' : gain };
+  return { service: shortName(hit), gain: gain === shortName(hit) ? '' : gain, family: familyOf(hit) };
 }
