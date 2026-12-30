@@ -20,12 +20,12 @@ There is no linter and no separate frontend test runner. These are all of them (
 | `scripts/perf/bench-*.sh`, `scripts/load/local-load.sh` | benchmarks and the load test | a scratch database with scale data | on demand |
 | `scripts/ops/restore-drill.sh <dump>` | restores a backup into a new scratch database and checks it | a scratch server | on demand |
 
-CI (`.github/workflows/ci.yml`) runs typecheck, build, `test:unit` (job "Unit and browser tests", added in batch 6; it fails if any
-browser test reports `SKIPPED`), `test:db`, `test:api` and `test:worker`. On a pull request that changes nothing the database suite reads,
-the job "RLS + API integration tests" is skipped (§1.1); every push to `staging` and `main` runs everything. Where CI runs is chosen by
-the repository variable `CI_RUNS_ON` (GitHub's runners when it is not set; the self-hosted CI machine,
-`docs/engineering/SELF_HOSTED_RUNNER.md`, when it is). Run the suites locally too: if CI shows failures with no log, read the check run's
-annotations: in December 2026 every job was refused for an account billing reason, so nothing ran.
+CI (`.github/workflows/ci.yml`) runs typecheck, build, `test:unit` (it fails if any browser test reports `SKIPPED`), `test:db`, `test:api` and
+`test:worker`, in parallel jobs (§1.3). A pull request into `staging` runs the suites its changed files reach (§1.1); a pull request into
+`main`, every push to `staging` and `main`, and the nightly run (`nightly.yml`) run everything. Where CI runs is chosen by the repository
+variable `CI_RUNS_ON` (GitHub's runners when it is not set; the self-hosted CI machine, `docs/engineering/SELF_HOSTED_RUNNER.md`, when it
+is). Run the suites locally too: if CI shows failures with no log, read the check run's annotations: in December 2026 every job was once
+refused for an account billing reason, so nothing ran.
 
 ### 1.1 When to run what
 
@@ -48,9 +48,10 @@ Which suites a changed path reaches:
 | `package.json`, `package-lock.json`, `.github/workflows/**`, `wrangler.jsonc`, `tsconfig*` | everything |
 | `docs/**`, `*.md` only | `npm run build` (it renders the documentation sites) |
 
-CI applies the first row only, to the database suite only: `scripts/ci/database-suite-needed.sh` decides from the pull request's changed
-files (anything under `supabase/` counts except TypeScript / JavaScript tests and Markdown; tests: `supabase/tests/ci_selection_test.sh`).
-The other jobs run on every pull request. Never skip, delete or weaken a test to save time or CI minutes.
+CI applies this table to pull requests into `staging`: `scripts/ci/suites-needed.sh` (and `database-suite-needed.sh` for the database suite)
+decide from the changed files. A path they do not know reaches everything. Tests: `supabase/tests/ci_selection_test.sh`. Typecheck, build
+and the secret scan always run. A suite that is left out is reported as "not run: this change does not reach it", never as passed. Never
+skip, delete or weaken a test to save time or CI minutes.
 
 ### 1.2 The test-database guard
 
@@ -74,6 +75,35 @@ node supabase/tests/ui_crocodial.test.mjs
 # one SQL test, on a database a full run left behind (tests are written to run in the suite's order)
 PGTZ=Asia/Kolkata psql -q -v ON_ERROR_STOP=1 -d crm_rls_test -o /dev/null -f supabase/tests/<name>_test.sql
 ```
+
+### 1.3 How CI runs the suites in parallel
+
+Locally every suite still runs in one piece, in its written order. CI shares the work out with these settings; each also works locally.
+
+| Suite | Jobs | Setting | How it is shared |
+| --- | --- | --- | --- |
+| `test:unit` | 5 | `UNIT_SHARD=2/5`, `UNIT_JOBS=2` | whole test files, balanced by `supabase/tests/unit-durations.json` |
+| `test:db` | 4 | `DB_PART=2/4`, `TEST_JOBS=3` | the slow files in `supabase/tests/sql-leaf-files.txt` run beside the rest, each on a copy of the database taken at its turn, and are shared between the jobs; every other file runs in each job, because later files need it |
+| `test:api` | 2 | `API_PART=2/2` | the top-level `{ ... }` blocks of `api_integration.test.ts`, balanced by `api-durations.json`; every part runs the shared beginning |
+| `test:worker` | 1 | `SKIP_BUILD=1` | uses the `dist` of the build job |
+
+Measured on GitHub's runners on 28 Dec 2026 (whole run, first job to last): before, 27 to 31 min for every pull request. After: 5 min 0 s for
+a screen-only change (6 min 26 s when other runs were using the machines),
+6 min 20 s and 6 min 42 s when everything runs (one
+earlier run took 7 min 47 s). What limits it now: the
+database suite, whose files build on each other (each of its four jobs repeats about 4 to 6 min of them, depending on the machine
+GitHub gives), and GitHub's limit on jobs at the same time: a full run uses up to 15, so runs of two pull requests wait for each other.
+
+* **A new unit or browser test** needs nothing: a file without a known duration counts as average.
+* **A new API block** that uses something an earlier block made: people (`tokens.set('sh', ...)`) are found by themselves. For anything else write
+  `// needs: <the first words of a check in the other block>` at its top. A forgotten one fails in CI in the part where the block runs alone.
+* **A new SQL test** needs nothing. Add it to `sql-leaf-files.txt` only when it is slow **and** no later file uses what it leaves behind;
+  the suite must pass both with `TEST_JOBS=3` and without.
+* `supabase/tests/ci_parts.test.ts` proves that every unit file and every API block is in exactly one part, so nothing can be lost.
+* **"CI result"** is the one check to require before a merge. It fails when a suite the change needs failed, was cancelled or did not run.
+* **`nightly.yml`** runs every suite on `main` and `staging` in one piece and in the written order, so an order the parallel jobs hide is
+  found within a day. GitHub starts schedules only from `main`: it begins once this file is released there. Start it by hand with
+  "Run workflow" when a release should be checked in full.
 
 ## 2. A local database and stack
 

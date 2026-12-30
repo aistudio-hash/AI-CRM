@@ -11543,6 +11543,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 
 // Chat push notifications (20270111000100): a sent message is handed to the push right after the answer; push off never slows or breaks sending.
 {
+  // needs: chat mode: any employee can read
   const logged = async (id: string) => (await db.query(`select 1 from public.chat_push_log where message_id = $1`, [id])).rowCount === 1;
   const smId = (await db.query(`select id from public.profiles where email = 'sm@amuwa.com'`)).rows[0]?.id as string;
   let r = await api('tm2', 'POST', '/chat/direct', { profileId: smId });
@@ -11786,6 +11787,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 
 // --- Chat: @mentions in groups, reactions, Delete Inbox (migration 20270116000300) -------------------------------------------
 {
+  // needs: chat mode: any employee can read
   const idOf = async (email: string) => (await db.query(`select id from public.profiles where email = $1`, [email])).rows[0]?.id as string;
   const smId = await idOf('sm@amuwa.com');
   const outsiderId = await idOf('a@amuwa.com');
@@ -13832,6 +13834,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 // --- Support Recharges (migrations 20270228000200, 20270310000100): a recharge for a customer is credited to the customer's own Relationship Manager,
 // Accounts verify that the payment really arrived, and the private screenshot is only proof ---
 {
+  // needs: support desk: the Super Admin keeps it department-wide
   const mkUser = async (tag: string, role: string, teamId: string) => {
     const u = await api('sa', 'POST', '/users', { email: `${tag}@amuwa.com`, fullName: `Recharge ${tag}`, password: 'Sup3rSecret!', role, teamId });
     check(u.status === 201, `recharges API: ${tag} is created`, u);
@@ -16191,6 +16194,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 // --- Amuwa Design Studio weekly reports (20270328000100): the Department Head's weekly view built from the daily reports, PDFs, forwarding to
 // HR / the Superadmin, the recipients' review; nobody else ---
 {
+  // needs: access: Amuwa Design Studio cannot be given Sales
+  // needs: design studio roles: a Team Member of the General team is created
   const one = async (sql: string, args: unknown[] = []) => (await db.query(sql, args)).rows[0];
   const dsDept = (await one(`select id from public.departments where slug = 'designstudio'`)).id as string;
   const head = await one(`select id from public.profiles where role = 'DEPARTMENT_HEAD' and status = 'ACTIVE' and not coalesce(is_operations_head, false)
@@ -19142,6 +19147,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 // --- Crocodial activity reports (20270502000100): an Operations / Department Head exports and sends the Crocodial activity of their people to HR (a real PDF,
 // stored privately, one report per department and side); HR reads it in its own dashboard; nobody else ---
 {
+  // needs: sheet upload API: the Sales head can give a sheet (it leaves the file store the way later blocks expect it)
   const one = async (sql: string, args: unknown[] = []) => (await db.query(sql, args)).rows[0];
   const dept = async (slug: string) => (await one(`select id from public.departments where slug = $1`, [slug])).id as string;
   const mp = await dept('mpillar'), dg = await dept('digitree'), hrD = await dept('hr');
@@ -20578,6 +20584,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 // --- Online payment of an accepted quotation (20270628000300): a local stand-in for Razorpay (no real call, no real keys). Pay Now makes one order for the
 // database's amount; the browser's word, a forged webhook or a wrong amount marks nothing paid; the captured payment is booked once with its invoice ---
 {
+  // needs: sheet upload API: the Sales head can give a sheet (it leaves the file store the way later blocks expect it)
   const { createHmac } = await import('node:crypto');
   const one = async (sql: string, args: unknown[] = []) => (await db.query(sql, args)).rows[0];
   const ENV = ['RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET', 'RAZORPAY_WEBHOOK_SECRET', 'RAZORPAY_BASE_URL', 'RAZORPAY_LIVE_PAYMENTS', 'AUTOMATION_MODE', 'EMAIL_PROVIDER', 'EMAIL_API_KEY', 'EMAIL_API_BASE_URL', 'EMAIL_FROM',

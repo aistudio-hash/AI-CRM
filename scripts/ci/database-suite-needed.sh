@@ -14,7 +14,7 @@ while IFS= read -r f; do
   n=$((n + 1))
   case "$f" in
     supabase/tests/*.ts | supabase/tests/*.mjs | supabase/*.md) ;;
-    supabase/* | scripts/staging/* | scripts/ci/* | .github/workflows/* | package.json | package-lock.json) printf '%s\n' "$f"; exit 0 ;;
+    supabase/* | scripts/staging/* | scripts/ci/* | .github/workflows/* | .github/actions/* | package.json | package-lock.json) printf '%s\n' "$f"; exit 0 ;;
   esac
 done
 if [ "$n" = 0 ]; then echo '(no changed file was listed)'; exit 0; fi

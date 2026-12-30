@@ -10,7 +10,8 @@ cd "$(dirname "$0")/../.."
 # behind from 18:30 to 24:00 UTC, so tests that build a date with current_date failed in that window. Tests now see the same "today" as the code.
 export PGTZ="${TEST_TZ:-Asia/Kolkata}"
 DB="${TEST_DB:-crm_rls_test}"
-PSQL="psql -v ON_ERROR_STOP=1 -q"
+. supabase/tests/run-sql-file.sh   # run_sql: psql, or a SQL test file timed and (with TEST_JOBS) run beside the others on a copy of the database
+PSQL="run_sql"
 $PSQL -d postgres -c "drop database if exists $DB" -c "create database $DB"
 $PSQL -d "$DB" -f supabase/tests/supabase_shim.sql 2>/dev/null
 for f in supabase/migrations/*.sql; do
@@ -426,9 +427,11 @@ $PSQL -d "$DB" -o /dev/null -f supabase/tests/hr_sync_daily_reports_test.sql 2>&
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/sales_automation_api_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/appointo_slots_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/appointo_reschedule_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
-bash supabase/tests/staging_migrations.sh
+once bash supabase/tests/staging_migrations.sh
 # the guard that keeps every runner off any server but a throw-away local one (supabase/tests/test_db_guard.sh)
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/grant_usage_private_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
-bash supabase/tests/test_db_guard_test.sh
+once bash supabase/tests/test_db_guard_test.sh
 # which pull requests may skip this suite in CI (scripts/ci/database-suite-needed.sh)
-bash supabase/tests/ci_selection_test.sh
+once bash supabase/tests/ci_selection_test.sh
+
+sql_files_done   # waits for the files that ran beside the others; fails when one of them failed

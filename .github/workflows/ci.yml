@@ -1,40 +1,83 @@
 name: CI
 
-# A pull request is tested once (pull_request), and main after each merge (push). Branch pushes are not tested twice: running on both a
-# branch push and its pull request used the Actions minutes twice for the same commit.
+# A pull request is tested once (pull_request), and staging and main after each merge (push). Branch pushes are not tested twice.
+# How the time is kept down (docs/engineering/TESTING_GUIDE.md §1.3): the suites run beside each other, the long ones in parts; the app is built once
+# and handed to the jobs that need it; a pull request into staging skips the suites its files cannot reach. A pull request into main (a release),
+# every push to staging and main, and the nightly run (nightly.yml) run every suite.
 on:
   push:
     branches: [main, staging]
   pull_request:
 
 concurrency:
-  # one run per pull request (or per branch for a push to main): a newer push cancels the older run
+  # one run per pull request (or per branch for a push): a newer push cancels the older run
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 # This workflow reads no secret and must never read one: it runs the code of any pushed branch, and may run on a self-hosted machine
-# (docs/architecture/CI_AND_TESTING_ARCHITECTURE.md §8). Only actions made by GitHub are used.
+# (docs/architecture/CI_AND_TESTING_ARCHITECTURE.md §8). Only actions made by GitHub, and this repository's own (.github/actions), are used.
 permissions:
   contents: read
 
+env:
+  PLAYWRIGHT_VERSION: 1.63.0
+  POSTGREST_VERSION: v12.2.3
+  # npm ci otherwise downloads GPU libraries for onnxruntime from Microsoft's server in every job: unused here, and a job fails when it is slow
+  ONNXRUNTIME_NODE_INSTALL: skip
+  # a download of the code that stalls (it once took 6 minutes instead of 4 seconds) is given up after 20 s, and actions/checkout tries again
+  GIT_HTTP_LOW_SPEED_LIMIT: '1000'
+  GIT_HTTP_LOW_SPEED_TIME: '20'
+
+# runs-on: GitHub's runners unless the repository variable CI_RUNS_ON names others: ["self-hosted","linux","x64","ai-crm-ci"] sends the jobs to
+# the CI machine (docs/engineering/SELF_HOSTED_RUNNER.md). Deleting the variable sends them back, without a commit.
 jobs:
-  build:
-    name: Typecheck, build & secret scan
-    # GitHub's runners unless the repository variable CI_RUNS_ON names others: ["self-hosted","linux","x64","ai-crm-ci"] sends this job to
-    # the CI machine (docs/engineering/SELF_HOSTED_RUNNER.md). Deleting the variable sends it back, without a commit.
+  changes:
+    name: Choose the suites
     runs-on: ${{ vars.CI_RUNS_ON && fromJSON(vars.CI_RUNS_ON) || 'ubuntu-latest' }}
-    timeout-minutes: 15
+    timeout-minutes: 5
+    outputs:
+      database: ${{ steps.pick.outputs.database }}
+      api: ${{ steps.pick.outputs.api }}
+      worker: ${{ steps.pick.outputs.worker }}
+      unit: ${{ steps.pick.outputs.unit }}
+    steps:
+      # a pull request is checked out as its merge commit: its first parent is the base branch, so the diff is what the merge would change
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: pick
+        name: Which suites does this change reach?
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.base_ref }}
+        run: |
+          everything() { printf 'database=true\napi=true\nworker=true\nunit=true\n' >> "$GITHUB_OUTPUT"; echo "$1: every suite runs."; exit 0; }
+          [ "$EVENT" = pull_request ] || everything "Not a pull request"
+          [ "$BASE" != main ] || everything "A pull request into main is a release"
+          git diff --no-renames --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed.txt" || everything "The changed files could not be listed"
+          echo "Files changed by this pull request: $(wc -l < "$RUNNER_TEMP/changed.txt")"
+          bash scripts/ci/suites-needed.sh < "$RUNNER_TEMP/changed.txt" | tee -a "$GITHUB_OUTPUT"
+
+  types:
+    name: Typecheck
+    runs-on: ${{ vars.CI_RUNS_ON && fromJSON(vars.CI_RUNS_ON) || 'ubuntu-latest' }}
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - name: Typecheck (frontend + server)
+      - uses: ./.github/actions/setup
+      - name: Typecheck (frontend + server + Worker + extension)
         run: npm run typecheck
+
+  build:
+    name: Build & secret scan
+    runs-on: ${{ vars.CI_RUNS_ON && fromJSON(vars.CI_RUNS_ON) || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      # `npm run build` without its type check, which the job above does at the same time
       - name: Production build
-        run: npm run build
+        run: npm run prebuild && npm run build:app
       - name: No secrets in the browser bundle
         run: |
           if grep -lE 'eyJhbGciOi[A-Za-z0-9_-]{20,}|service_role|SUPABASE_SERVICE_ROLE_KEY' dist/assets/*.js; then
@@ -48,159 +91,35 @@ jobs:
           if git grep -nE 'eyJhbGciOi[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}' -- ':!supabase/tests/**' ':!package-lock.json'; then
             echo "::error::A hard-coded JWT/API key was found"; exit 1
           fi
-
-  changes:
-    name: Choose the suites
-    runs-on: ${{ vars.CI_RUNS_ON && fromJSON(vars.CI_RUNS_ON) || 'ubuntu-latest' }}   # see the build job
-    timeout-minutes: 5
-    outputs:
-      database: ${{ steps.pick.outputs.database }}
-    steps:
-      # a pull request is checked out as its merge commit: its first parent is the base branch, so the diff is what the merge would change
-      - uses: actions/checkout@v4
-        if: github.event_name == 'pull_request'
+      # the browser tests and the Worker suite of this run test exactly these files
+      - uses: actions/upload-artifact@v4
         with:
-          fetch-depth: 2
-      - id: pick
-        name: Does this change reach the database suite?
-        env:
-          EVENT: ${{ github.event_name }}
-        run: |
-          if [ "$EVENT" != pull_request ]; then
-            echo "database=true" >> "$GITHUB_OUTPUT"; echo "Not a pull request: every suite runs."; exit 0
-          fi
-          if ! git diff --no-renames --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed.txt"; then
-            echo "::warning::The changed files could not be listed, so the database suite runs."; echo "database=true" >> "$GITHUB_OUTPUT"; exit 0
-          fi
-          echo "Files changed by this pull request: $(wc -l < "$RUNNER_TEMP/changed.txt")"
-          if why="$(bash scripts/ci/database-suite-needed.sh < "$RUNNER_TEMP/changed.txt")"; then
-            echo "database=true" >> "$GITHUB_OUTPUT"; echo "The database suite runs. First file that reaches it: $why"
-          else
-            echo "database=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::No file the database suite reads is changed, so it is skipped on this pull request. It still runs on every push to staging and main."
-          fi
-
-  database:
-    name: RLS + API integration tests
-    runs-on: ${{ vars.CI_RUNS_ON && fromJSON(vars.CI_RUNS_ON) || 'ubuntu-latest' }}   # see the build job
-    # Pull requests that change nothing the suite reads skip it (the `changes` job, scripts/ci/database-suite-needed.sh). A job skipped by
-    # `if` counts as passed for a required check; a workflow skipped by `paths` would never report, so selection is done here and only here.
-    needs: changes
-    if: needs.changes.outputs.database == 'true'
-    # The database suite alone takes about 16 to 25 minutes: at 20 the job was cancelled mid-run on main (#349, #351) and on pull requests.
-    # The API and Worker suites used to run after it in this same job; they now run beside it in the `api` job below (each job has its own
-    # PostgreSQL), so a run takes as long as the longer of the two instead of their sum. This job keeps its name: it may be a required check.
-    timeout-minutes: 35
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_PASSWORD: postgres
-        # a free port of the machine, not 5432: two jobs on one self-hosted machine each get their own database (PGPORT is set below)
-        ports: ['5432']
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s --health-timeout 5s --health-retries 10
-    env:
-      PGHOST: localhost
-      PGUSER: postgres
-      PGPASSWORD: postgres
-      POSTGREST_VERSION: v12.2.3
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      # the `job` context cannot be used in the job's `env`: the database container's port is passed on from here
-      - name: Database port
-        run: echo "PGPORT=${{ job.services.postgres.ports[5432] }}" >> "$GITHUB_ENV"
-      - run: npm ci
-      # GitHub's runners and the CI machine have it already; installed only where it is missing (the CI machine's runner has no sudo)
-      - name: Install PostgreSQL client
-        run: command -v psql || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; }
-      # into this job's own temporary folder (emptied after every job): a shared /tmp on a self-hosted machine would let two jobs at once
-      # overwrite each other's copy, and a copy kept between jobs could be replaced by a branch's code
-      - name: Download PostgREST
-        run: |
-          curl -fsSL -o "$RUNNER_TEMP/postgrest.tar.xz" \
-            "https://github.com/PostgREST/postgrest/releases/download/${POSTGREST_VERSION}/postgrest-${POSTGREST_VERSION}-linux-static-x64.tar.xz"
-          tar -xf "$RUNNER_TEMP/postgrest.tar.xz" -C "$RUNNER_TEMP"
-          echo "POSTGREST_BIN=$RUNNER_TEMP/postgrest" >> "$GITHUB_ENV"
-      - name: Authorization test-suite (every role × every table)
-        run: npm run test:db
-
-  api:
-    name: API + Worker end-to-end tests
-    runs-on: ${{ vars.CI_RUNS_ON && fromJSON(vars.CI_RUNS_ON) || 'ubuntu-latest' }}   # see the build job
-    timeout-minutes: 25
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_PASSWORD: postgres
-        # a free port of the machine, not 5432: two jobs on one self-hosted machine each get their own database (PGPORT is set below)
-        ports: ['5432']
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s --health-timeout 5s --health-retries 10
-    env:
-      PGHOST: localhost
-      PGUSER: postgres
-      PGPASSWORD: postgres
-      POSTGREST_VERSION: v12.2.3
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      # the `job` context cannot be used in the job's `env`: the database container's port is passed on from here
-      - name: Database port
-        run: echo "PGPORT=${{ job.services.postgres.ports[5432] }}" >> "$GITHUB_ENV"
-      - run: npm ci
-      # GitHub's runners and the CI machine have it already; installed only where it is missing (the CI machine's runner has no sudo)
-      - name: Install PostgreSQL client
-        run: command -v psql || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; }
-      # into this job's own temporary folder (emptied after every job): a shared /tmp on a self-hosted machine would let two jobs at once
-      # overwrite each other's copy, and a copy kept between jobs could be replaced by a branch's code
-      - name: Download PostgREST
-        run: |
-          curl -fsSL -o "$RUNNER_TEMP/postgrest.tar.xz" \
-            "https://github.com/PostgREST/postgrest/releases/download/${POSTGREST_VERSION}/postgrest-${POSTGREST_VERSION}-linux-static-x64.tar.xz"
-          tar -xf "$RUNNER_TEMP/postgrest.tar.xz" -C "$RUNNER_TEMP"
-          echo "POSTGREST_BIN=$RUNNER_TEMP/postgrest" >> "$GITHUB_ENV"
-      - name: End-to-end API tests (HTTP → PostgREST → Postgres)
-        run: npm run test:api
-      - name: Cloudflare Worker end-to-end (Workers runtime → PostgREST → Postgres)
-        run: npm run test:worker
+          name: dist
+          path: dist
+          retention-days: 1
+          compression-level: 1
 
   unit:
-    name: Unit and browser tests
-    runs-on: ${{ vars.CI_RUNS_ON && fromJSON(vars.CI_RUNS_ON) || 'ubuntu-latest' }}   # see the build job
-    # About 20 minutes on a developer machine: the logic tests (supabase/tests/*.test.ts, with fakes) and the browser tests
-    # (supabase/tests/ui_*.test.mjs, real components in Chromium against a mocked API). Until December 2026 this suite was not run by CI,
-    # which is how twelve failing tests sat on staging unnoticed (docs/architecture/ARCHITECTURE_AUDIT.md, TEST-01 and TEST-03).
-    timeout-minutes: 40
-    env:
-      PLAYWRIGHT_VERSION: 1.63.0
+    name: Unit and browser tests (${{ matrix.part }})
+    needs: [changes, build]
+    if: needs.changes.outputs.unit == 'true'
+    runs-on: ${{ vars.CI_RUNS_ON && fromJSON(vars.CI_RUNS_ON) || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # every test file is in exactly one part (supabase/tests/run-unit-tests.mjs, checked by ci_parts.test.ts)
+        part: [1/5, 2/5, 3/5, 4/5, 5/5]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/setup
         with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      # Playwright is not a dependency of the app: installed for the run only (the tests look for it, and skip loudly without it)
-      # Chromium's system libraries need sudo: installed here where the runner has it (GitHub's runners), once by the administrator on the
-      # CI machine, whose runner has none (docs/engineering/SELF_HOSTED_RUNNER.md §3). There the browser is kept between jobs.
-      - name: Install Playwright and Chromium
-        run: |
-          npm install --no-save --no-audit --no-fund "playwright@${PLAYWRIGHT_VERSION}"
-          if sudo -n true 2>/dev/null; then npx playwright install --with-deps chromium; else npx playwright install chromium; fi
-      # the browser tests read the built files (dist/assets)
-      - run: npm run build
+          browser: 'true'
+          dist: 'true'
       - name: Unit and browser tests
+        env:
+          UNIT_SHARD: ${{ matrix.part }}
+          UNIT_JOBS: '2'
         run: |
           set -o pipefail
           npm run test:unit 2>&1 | tee unit.log
@@ -208,3 +127,117 @@ jobs:
       - name: No test was skipped
         run: |
           if grep -n '^SKIPPED' unit.log; then echo "::error::Some browser tests were skipped (Playwright or Chromium missing)"; exit 1; fi
+
+  database:
+    name: RLS and database tests (${{ matrix.part }})
+    needs: changes
+    if: needs.changes.outputs.database == 'true'
+    runs-on: ${{ vars.CI_RUNS_ON && fromJSON(vars.CI_RUNS_ON) || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # the slow files are shared between the four; everything else runs in each (supabase/tests/run-sql-file.sh)
+        part: [1/4, 2/4, 3/4, 4/4]
+    services: &postgres
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          # the database lives for this job only: nothing is lost when it does not wait for the disk. jit=off: compiling a query of ours costs up to
+          # 2 s and never pays off (the telecaller week: 18 s with it, 0.06 s without, the same answer; docs/engineering/PERFORMANCE_GUIDE.md)
+          POSTGRES_INITDB_ARGS: -c jit=off -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c shared_buffers=512MB -c max_wal_size=4GB
+        # a free port of the machine, not 5432: two jobs on one self-hosted machine each get their own database
+        ports: ['5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s --health-timeout 5s --health-retries 30
+    env: &pg
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/database
+        with:
+          port: ${{ job.services.postgres.ports[5432] }}
+      # the slow files that no later file needs run beside the rest, each on a copy of the database at its turn (supabase/tests/run-sql-file.sh)
+      - name: Authorization test-suite (every role × every table)
+        env:
+          TEST_JOBS: '3'
+          DB_PART: ${{ matrix.part }}
+        run: npm run test:db
+
+  api:
+    name: API end-to-end tests (${{ matrix.part }})
+    needs: changes
+    if: needs.changes.outputs.api == 'true'
+    runs-on: ${{ vars.CI_RUNS_ON && fromJSON(vars.CI_RUNS_ON) || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # every block of the API test is in exactly one part (supabase/tests/api-part.mjs, checked by ci_parts.test.ts)
+        part: [1/2, 2/2]
+    services: *postgres
+    env: *pg
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/database
+        with:
+          port: ${{ job.services.postgres.ports[5432] }}
+      - name: End-to-end API tests (HTTP → PostgREST → Postgres)
+        env:
+          API_PART: ${{ matrix.part }}
+        run: npm run test:api
+
+  worker:
+    name: Worker end-to-end tests
+    needs: [changes, build]
+    if: needs.changes.outputs.worker == 'true'
+    runs-on: ${{ vars.CI_RUNS_ON && fromJSON(vars.CI_RUNS_ON) || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    services: *postgres
+    env: *pg
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          dist: 'true'
+      - uses: ./.github/actions/database
+        with:
+          port: ${{ job.services.postgres.ports[5432] }}
+      - name: Cloudflare Worker end-to-end (Workers runtime → PostgREST → Postgres)
+        env:
+          SKIP_BUILD: '1'
+        run: npm run test:worker
+
+  result:
+    name: CI result
+    # The one check to require before merging: green only when every suite this change needs passed. It names what was left out, and why.
+    needs: [changes, types, build, unit, database, api, worker]
+    if: always()
+    runs-on: ${{ vars.CI_RUNS_ON && fromJSON(vars.CI_RUNS_ON) || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      - env:
+          CHANGES: ${{ needs.changes.result }}
+          TYPES: ${{ needs.types.result }}
+          BUILD: ${{ needs.build.result }}
+          UNIT: ${{ needs.unit.result }} ${{ needs.changes.outputs.unit }}
+          DATABASE: ${{ needs.database.result }} ${{ needs.changes.outputs.database }}
+          API: ${{ needs.api.result }} ${{ needs.changes.outputs.api }}
+          WORKER: ${{ needs.worker.result }} ${{ needs.changes.outputs.worker }}
+        run: |
+          bad=0
+          { echo '| Suite | Result |'; echo '| --- | --- |'; } >> "$GITHUB_STEP_SUMMARY"
+          line() { echo "$1: $2"; echo "| $1 | $2 |" >> "$GITHUB_STEP_SUMMARY"; }
+          must() { if [ "$2" = success ]; then line "$1" passed; else line "$1" "**$2**"; bad=1; fi; }
+          suite() {   # result, needed
+            if [ "$2" = skipped ] && [ "$3" = false ]; then line "$1" 'not run: this change does not reach it'; else must "$1" "$2"; fi; }
+          must 'Choose the suites' "$CHANGES"; must 'Typecheck' "$TYPES"; must 'Build and secret scan' "$BUILD"
+          # shellcheck disable=SC2086
+          { suite 'Unit and browser tests' $UNIT; suite 'RLS and database tests' $DATABASE; suite 'API end-to-end tests' $API; suite 'Worker end-to-end tests' $WORKER; }
+          exit $bad

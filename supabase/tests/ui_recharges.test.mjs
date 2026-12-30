@@ -307,6 +307,7 @@ try {
     check(/Choose the customer/.test(await text(page, '[role="dialog"]')) && /Upload the screenshot/.test(await text(page, '[role="dialog"]')), `${label}: an empty form shows what is missing`);
     check(!S.calls.some(c => c.method === 'POST' && c.route === '/support/recharges'), `${label}: nothing is sent while the form is invalid`);
     await page.locator('#rc-cust').fill('beta'); await settle(page);
+    await page.getByTestId('recharge-customer-list').getByText(/Beta Stores/).first().waitFor();   // the search waits for a pause in the typing, then asks
     check((await page.getByTestId('recharge-customer-list').innerText()).includes('Beta Stores'), `${label}: the customer search lists matches with their RM`);
     await page.getByRole('button', { name: /Gamma Foods/ }).waitFor({ state: 'detached' }).catch(() => undefined);
     await page.locator('#rc-cust').fill('gamma'); await settle(page);
