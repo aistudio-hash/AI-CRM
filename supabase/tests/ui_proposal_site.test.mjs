@@ -356,7 +356,7 @@ try {
   await phone.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();
   await tab(phone, 'Expert Recommended');
   const urecs = phone.getByTestId('recommendations');
-  const boxes = await urecs.locator('button').evaluateAll(els => els.map(e => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width)]; }));
+  const boxes = await urecs.locator('button').evaluateAll(els => els.map(e => [e.parentElement.offsetLeft, e.parentElement.offsetTop, e.offsetWidth])); // layout sizes: the boxes turn in as they arrive
   check(boxes.length === 2 && boxes[0][1] === boxes[1][1] && boxes[1][0] > boxes[0][0] && boxes[0][2] === boxes[1][2], 'on a phone the solutions are boxes of one size, two in a line', boxes);
   check(await urecs.locator('[title="Customers who search for you find no page of your own"]').isVisible() && await urecs.getByText('₹').count() === 0
     && (await urecs.getByRole('button', { name: /: AI Website$/ }).click(), await urecs.getByRole('button', { name: 'Request price for AI Website' }).isVisible()) && await urecs.getByRole('button', { name: /^Add to Cart/ }).count() === 0,
