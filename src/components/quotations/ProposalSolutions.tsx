@@ -116,6 +116,14 @@ const Card: React.FC<{ shop: Shop; i: number; title: string; why?: string; full?
 
 type Solution = { id: React.Key; title: string; why?: string; full?: string; name: string; plans: Row[]; included: boolean; family?: FamilyId };
 
+/** The sign at the foot of a phone's box that it opens: a few words and a plus. */
+const Tap: React.FC<{ t: Dress; text: string; className?: string }> = ({ t, text, className = '' }) => (
+  <span className={`flex w-full items-center justify-between gap-2 border-t pt-2 ${className}`} style={{ borderColor: `${t.muted}26` }}>
+    <span className="text-[12px] font-semibold leading-tight" style={{ color: t.primary }}>{text}</span>
+    <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-white" style={{ background: t.primary }}><Plus className="h-4 w-4" aria-hidden="true" /></span>
+  </span>
+);
+
 /** A phone's view of a list of solutions: a box each, two in a line, like the products. A tap opens the one box with its plans and button. */
 const Boxed: React.FC<{ shop: Shop; items: Solution[]; testid?: string }> = ({ shop: s, items, testid }) => {
   const t = s.theme;
@@ -147,7 +155,8 @@ const Boxed: React.FC<{ shop: Shop; items: Solution[]; testid?: string }> = ({ s
                 {(inCart || x.included) && <span className="inline-flex items-center gap-0.5 text-xs font-semibold" style={{ color: t.primary }}><Check className="h-3.5 w-3.5" aria-hidden="true" />{inCart ? 'Added' : ''}</span>}</span>
               <span className="pp-display mt-2 text-[16px] leading-tight" style={{ ...s.display, color: t.primary }}>{x.title}</span>
               {x.title !== x.name && <span className="mt-1 text-[13px] leading-snug" style={{ color: t.muted }}>{x.name}</span>}
-              <span className="mt-auto pt-2 text-[14px] font-semibold tabular-nums" style={{ color: t.text }}>{price}</span>
+              <span className="mt-auto py-2 text-[14px] font-semibold tabular-nums" style={{ color: t.text }}>{price}</span>
+              <Tap t={t} text={x.included || inCart ? 'Tap to view' : now.price !== null ? 'Tap to add' : 'Tap to explore'} />
             </button>
           </li>);
       })}
@@ -212,6 +221,7 @@ export const Solutions: React.FC<{ shop: Shop }> = ({ shop: s }) => {
                   {n > 0 && <span className="inline-flex items-center gap-0.5 text-xs font-semibold" style={{ color: t.primary }}><Check className="h-3.5 w-3.5" aria-hidden="true" />{n}</span>}</span>
                 <span className="mt-2 text-[15px] font-semibold leading-tight" style={{ color: t.primary }}>{f.name}</span>
                 <span className="mt-0.5 text-[13px] leading-snug" style={{ color: t.muted }}>{f.line}</span>
+                <span className="mt-auto block w-full pt-2.5 sm:hidden"><Tap t={t} text="Tap to explore" /></span>
               </button>
             </li>); })}
         </ul>}
