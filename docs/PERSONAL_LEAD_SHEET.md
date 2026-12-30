@@ -101,5 +101,5 @@ their own (`personal_sheet_*`), so `lead_sheet_connections`, `lead_sheet_rows` a
 
 ## 10. Known limits
 
-* The *Sheets imports* report counts department-key uploads only.
+* The *Sheets imports* report counted department-key uploads only until migration `20270713000100`; it now lists these uploads too, with the employee's name.
 * The script is a copy in each sheet: a later version must be pasted again.

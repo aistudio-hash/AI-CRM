@@ -162,6 +162,29 @@ try {
     await page.waitForFunction(n => window.__calls.filter(x => x.path === '/pipeline/follow-ups').length === n + 1, read);
     check((await page.getByRole('dialog').count()) === 0 && (await page.getByTestId('fuv-closed').getAttribute('aria-pressed')) === 'true' && await fits(), `${at}: the lead opens over the list; closing it reads the list again and keeps the filter`);
 
+    await page.getByRole('tab', { name: 'Reports' }).click();
+    await page.getByTestId('report-tab-activity').waitFor();
+    await page.getByTestId('report-table').getByText('Asha Sales').waitFor();
+    check(await fits(), `${at}: a Team Lead and a Department Head have the Sales reports next to their leads`);
+
+    // ---- the reminder of a follow-up opens the lead, on whatever screen the person is
+    const due = { type: 'LEAD_FOLLOW_UP_DUE', entityType: 'customer', entityId: 'L1' };
+    await page.evaluate(() => window.mountHost(true));
+    await page.getByText('Another screen').waitFor();
+    await page.waitForTimeout(50);
+    check((await page.getByRole('dialog').count()) === 0 && await page.evaluate(n => window.openNotification(n), due), `${at}: a reminder is about a lead that can be opened`);
+    await page.getByRole('dialog').getByTestId('workspace-tabs').waitFor();
+    await shot('reminder');
+    check(await page.getByRole('dialog').getByText('Ravi Traders').first().isVisible() && await fits(), `${at}: the lead opens over the screen`);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('[role="dialog"]'));
+    check(await page.getByText('Another screen').isVisible(), `${at}: closing it goes back to the screen`);
+    await page.evaluate(() => window.mountHost(false));
+    await page.waitForTimeout(50);
+    await page.evaluate(n => window.openNotification(n), due);
+    await page.waitForTimeout(150);
+    check((await page.getByRole('dialog').count()) === 0, `${at}: nothing opens for somebody who is signed out`);
+
     // ---- Add Lead
     await page.evaluate(() => window.mountAdd());
     await page.locator('#lead-name').waitFor();

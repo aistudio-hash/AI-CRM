@@ -44,18 +44,30 @@ cancelling are in the timeline. The result goes into the contact history through
 * A date must carry its time zone. A second click on the same time is refused (unique index).
 * `shared/leadFollowUps.ts`, `LeadFollowUpService`, `LeadFollowUpRepository`, `src/components/leads/FollowUpPlanner.tsx`, `FollowUpForms.tsx`, `src/components/team-member/pipeline/FollowUpsView.tsx`, `LeadsWithFollowUps.tsx`.
 
+## Reminders (20270713000100)
+
+`public.lead_follow_ups_remind` (service role only) runs on the 5-minute scheduled run (`server/automations/followUpReminders.ts`; the result is `followUps`), before the step that sends the pushes.
+
+| Notification | When | To | Opens |
+| --- | --- | --- | --- |
+| `LEAD_FOLLOW_UP_DUE` | at its time, once; again if it is moved to another time. Several due at once are one notice | the owner of the lead: bell, and a push for who turned notifications on | the lead (one), nothing for several |
+| `LEAD_FOLLOW_UPS_OVERDUE` | once a day, 10:00 to 12:00 on a working day, when follow-ups of earlier days are open | the owner of the leads: bell | nothing (it names Leads › Follow-ups) |
+
+Only 8:00 to 21:00 India time: one due in the night is told at 8. Nothing for one more than 12 hours late, so the first run does not send the old ones. Not for a lead that is won or lost, or an owner who is not active.
+The push has the business and the time, not the notes; tapping it opens the CRM, where the bell opens the lead. `lead_follow_ups.reminded_for` keeps the time that was told.
+
 ## Rollout
 
 The code works before the migration: the tab keeps the one date it had, the list says that a database update is needed. The older code works after it.
 
 ## Not changed (known limits)
 
-* Sales performance and Sales motivation keep counting follow-ups from Crocodial and the pitch history. A follow-up closed on the lead counts there only as the contact it logs. Changing that is a scoring
-  decision, not a technical one.
-* The "Follow-up completion" report still reads the pitch history.
+* Sales performance and Sales motivation keep counting follow-ups from Crocodial and the pitch history, and contacts from Crocodial, pitches, conversations and visits. **What is written only in the contact history of
+  a lead, or closed as a follow-up there, gives no points today.** The report *Work done* does count it. Changing the score is the owner's decision.
 * Before this change the next action date of a **contact** was saved 5 hours 30 minutes late (`ENGINEERING_LEARNINGS.md` L-55). It is right from now on; dates saved earlier are not corrected.
 
 ## Tests
 
 `supabase/tests/lead_follow_ups_test.sql` (also packages and the lead fields), the "Follow-ups, packages and prices" block of `api_integration.test.ts`, `ui_lead_follow_ups.test.mjs` (1280 and 390 px),
 `ui_lead_workspace.test.mjs` (the tab on a database without the migration).
+Reminders: `activity_report_follow_up_reminders_test.sql`, the whole-path block of `api_integration.test.ts`, `ui_lead_follow_ups.test.mjs` (the lead opens). **Not tested:** a real push on a real phone.

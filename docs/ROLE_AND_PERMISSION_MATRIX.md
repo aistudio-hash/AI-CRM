@@ -242,7 +242,8 @@ Read only, through `sales_pipeline_report`; the lead reports use the same row so
 | --- | --- | --- | --- | --- | --- |
 | Conversion, service, package, follow-up, lost-reason and source reports | every department | own department | own and own members' leads | own leads | nothing (empty; clients refused) |
 | CEO-wise pipeline | yes | no (`restricted`) | no | no | no |
-| Google Sheets import history | every import | own department's imports | no (`restricted`) | no (`restricted`) | no |
+| Google Sheets import history (department keys and employees' own sheets) | every import | own department's imports | no (`restricted`) | no (`restricted`) | no |
+| Work done (20270713000100; the people of the Sales performance page) | everybody in Sales | own department | own team and own work | own work | nothing (empty; clients refused) |
 
 ### My performance (stage 5, docs/SALES_PERFORMANCE.md)
 

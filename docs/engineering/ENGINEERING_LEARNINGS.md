@@ -73,6 +73,10 @@ Each entry: **Problem** / **Where** / **Cause** / **What did not work** (if anyt
 - **Cause:** 361 migrations redefine functions repeatedly; later files write `CREATE OR REPLACE FUNCTION` in upper case, so a lower-case `grep` stops at an old one. Also, 36 timestamp prefixes are shared by two or more files; order between them is by the full file name.
 - **Prevention:** `grep -in`, read the last match; or ask a scratch database (`pg_get_functiondef`). Give a new migration a timestamp later than everything on `staging` and `main`.
 
+### L-57 One test through the whole path finds what the tests of the parts do not (verified, 30 Dec 2026)
+* **Trap:** every step from the Google Sheet to onboarding had its own test with its own made-up rows. Only one lead taken through all steps by a real Sales Executive over HTTP showed that a demo they book for a Business
+  Associate counted for nobody but the Business Associate. **Rule:** a report or a workflow over several features gets one test that makes its data through the real routes (`api_integration.test.ts`, "the whole path").
+
 ### L-55 A date-and-time box has no time zone, and the database fills in its own (verified, 30 Dec 2026)
 * **Trap:** `<input type="datetime-local">` gives `2026-12-31T10:00`. Sent like that, `::timestamptz` reads it in the session's zone, which is UTC: 15:30 in India. The contact history did this from its first day; nothing failed,
   the follow-ups were just late. **Rule:** the browser sends `new Date(value).toISOString()`, the schema demands an offset (`z.string().datetime({ offset: true })`), and the database function refuses a text without one.

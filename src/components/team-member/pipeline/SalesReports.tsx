@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type {
   SalesPipelineOverview,
   SalesPipelineReport,
+  SalesReportActivity,
   SalesReportConversion,
   SalesReportFollowUps,
   SalesReportImports,
@@ -12,13 +13,14 @@ import type {
 } from '../../../../shared/contracts';
 import { ApiError, errorMessage } from '../../../lib/api/client';
 import { pipelineApi } from '../../../lib/api/endpoints';
-import { fmtDateTime } from '../../payments/PaymentBits';
+import { fmtDate, fmtDateTime } from '../../payments/PaymentBits';
 import { PhoneFold } from '../../common/PhoneFold';
 import { btn, Card, ErrorBanner, LEAD_SOURCES, money, selectCls, Spinner, useServiceCatalog } from './shared';
 
-type ReportId = 'conversion-employee' | 'conversion-department' | 'conversion-ceo' | 'services' | 'packages' | 'follow-ups' | 'lost-reasons' | 'sources' | 'imports';
+type ReportId = 'activity' | 'conversion-employee' | 'conversion-department' | 'conversion-ceo' | 'services' | 'packages' | 'follow-ups' | 'lost-reasons' | 'sources' | 'imports';
 const REPORTS: { id: ReportId; label: string }[] = [
   { id: 'conversion-employee', label: 'Employee-wise conversion' },
+  { id: 'activity', label: 'Work done' },
   { id: 'conversion-department', label: 'Department-wise conversion' },
   { id: 'conversion-ceo', label: 'CEO-wise pipeline' },
   { id: 'services', label: 'Service-wise interest' },
@@ -31,14 +33,15 @@ const REPORTS: { id: ReportId; label: string }[] = [
 /** What a report says about itself, so nobody reads a number differently from what it counts. */
 const HINTS: Record<ReportId, string> = {
   'conversion-employee': 'Leads per employee. Conversion is won of all leads; win rate is won of the decided ones (won and lost).',
+  activity: 'What each employee did in the period, on the day it was done; this month when no dates are chosen. Calls are the answered ones: from Crocodial, or from the contact history for a person without Crocodial. Demos counts the ones booked in the period, Demos done the ones held, for who booked and who gave them. Revenue is what Accounts verified. Work two people share counts for both, and once in the totals.',
   'conversion-department': 'The same, per department.',
   'conversion-ceo': 'Per CEO, over the departments each supervises. A department with several CEOs counts under each; the totals count every lead once.',
   services: 'Leads that show interest in each service, by what Sales saved: Interested or Quoted, and how many of those leads are won or lost.',
   packages: 'Per package: the leads, the quoted ones and the won ones, with the value (price x quantity) quoted and sold.',
-  'follow-ups': 'Every follow-up date written in a pitch. Completed: a later entry followed. Missed: nothing followed and the lead is still open. Closed: the lead was won or lost since.',
+  'follow-ups': 'Every follow-up planned on a lead. Completed: a result was written, reached or not. Missed: its time passed with no result and the lead is still open. Closed: cancelled, or the lead was won or lost since.',
   'lost-reasons': 'Why leads were lost, from the reason chosen when the lead moved to Lost.',
   sources: 'Where the leads came from, and what became of them.',
-  imports: 'Leads uploaded from Google Sheets: one row per upload, newest first.'
+  imports: 'Leads uploaded from Google Sheets, with a department key or from an employee\'s own sheet: one row per upload, newest first.'
 };
 const RESTRICTED: Partial<Record<ReportId, string>> = {
   'conversion-ceo': 'CEO-wise reporting is for the Managing Director.',
@@ -57,13 +60,14 @@ interface Filters {
 }
 const NO_FILTERS: Filters = { departmentId: '', ownerId: '', source: '', serviceCode: '', createdFrom: '', createdTo: '', followUpFrom: '', followUpTo: '' };
 /** The filters a report shows are the filters it sends and counts: one that is hidden on this report (set on another) is neither sent nor counted. */
-const SHOWN: Record<'imports' | 'followUps' | 'other', (keyof Filters)[]> = {
+const SHOWN: Record<'activity' | 'imports' | 'followUps' | 'other', (keyof Filters)[]> = {
+  activity: ['departmentId', 'ownerId', 'createdFrom', 'createdTo'],
   imports: ['departmentId', 'createdFrom', 'createdTo'],
   followUps: ['departmentId', 'ownerId', 'source', 'serviceCode', 'createdFrom', 'createdTo', 'followUpFrom', 'followUpTo'],
   other: ['departmentId', 'ownerId', 'source', 'serviceCode', 'createdFrom', 'createdTo']
 };
 const toParams = (f: Filters, report: ReportId): Record<string, string> => {
-  const shown = SHOWN[report === 'imports' ? 'imports' : report === 'follow-ups' ? 'followUps' : 'other'];
+  const shown = SHOWN[report === 'imports' || report === 'activity' ? report : report === 'follow-ups' ? 'followUps' : 'other'];
   return Object.fromEntries(Object.entries(f).filter(([k, v]) => v !== '' && shown.includes(k as keyof Filters)));
 };
 
@@ -120,6 +124,31 @@ const ConversionView: React.FC<{ data: SalesReportConversion; first: string }> =
       rows={data.rows.map(r => [
         <span key="n">{r.name}{r.departments && r.departments.length > 0 && <span className="block text-[11px] font-normal text-slate-500">{r.departments.join(', ')}</span>}</span>,
         r.total, r.open, r.won, r.lost, pct(r.conversionPct), pct(r.winRatePct), money(r.wonAmount)
+      ])} />
+  </>
+);
+
+const ActivityView: React.FC<{ data: SalesReportActivity }> = ({ data }) => (
+  <>
+    <p className="text-xs font-semibold text-slate-600" data-testid="rep-period">{fmtDate(data.from)} to {fmtDate(data.to)}</p>
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
+      <Stat label="Leads uploaded" value={data.totals.uploaded} testId="rep-uploaded" />
+      <Stat label="Leads assigned" value={data.totals.assigned} testId="rep-assigned" />
+      <Stat label="Leads contacted" value={data.totals.contacted} testId="rep-contacted" />
+      <Stat label="Calls completed" value={data.totals.calls} testId="rep-calls" />
+      <Stat label="Products pitched" value={data.totals.pitched} testId="rep-pitched" />
+      <Stat label="Demos scheduled" value={data.totals.demosScheduled} testId="rep-demos" />
+      <Stat label="Demos completed" value={data.totals.demosCompleted} testId="rep-demos-done" />
+      <Stat label="Quotations" value={data.totals.quotations} testId="rep-quotations" />
+      <Stat label="Won" value={data.totals.won} testId="rep-won" />
+      <Stat label="Lost" value={data.totals.lost} testId="rep-lost" />
+      <Stat label="Revenue" value={money(data.totals.revenue)} testId="rep-revenue" />
+    </div>
+    <DataTable testId="report-table" empty="No Sales employees for these filters."
+      columns={[{ label: 'Employee' }, ...['Uploaded', 'Assigned', 'Contacted', 'Calls', 'Pitched', 'Demos', 'Demos done', 'Quotations', 'Won', 'Lost', 'Conversion', 'Revenue'].map(label => ({ label, right: true }))]}
+      rows={data.rows.map(r => [
+        <span key="n">{r.name}{r.team && <span className="block text-[11px] font-normal text-slate-500">{r.team}</span>}</span>,
+        r.uploaded, r.assigned, r.contacted, r.calls, r.pitched, r.demosScheduled, r.demosCompleted, r.quotations, r.won, r.lost, pct(r.conversionPct), money(r.revenue)
       ])} />
   </>
 );
@@ -181,7 +210,7 @@ const ImportsView: React.FC<{ data: SalesReportImports }> = ({ data }) => (
       <Stat label="Failed" value={data.totals.failed} testId="rep-failed" />
     </div>
     <DataTable testId="report-table" empty="No Google Sheets imports for these filters."
-      columns={[{ label: 'When' }, { label: 'File' }, { label: 'Key' }, { label: 'Department' }, { label: 'Rows', right: true }, { label: 'Created', right: true }, { label: 'Duplicates', right: true }, { label: 'Invalid', right: true }, { label: 'Failed', right: true }]}
+      columns={[{ label: 'When' }, { label: 'File' }, { label: 'Uploaded with' }, { label: 'Department' }, { label: 'Rows', right: true }, { label: 'Created', right: true }, { label: 'Duplicates', right: true }, { label: 'Invalid', right: true }, { label: 'Failed', right: true }]}
       rows={data.rows.map(r => [fmtDateTime(r.createdAt), r.fileName, r.integration ?? '—', r.department ?? '—', r.totalRows, r.created, r.duplicates, r.invalid, r.failed])} />
     {data.totals.imports > data.rows.length && <p className="text-[11px] text-slate-500">The newest {data.rows.length} of {data.totals.imports} imports are listed; the numbers above cover all of them.</p>}
   </>
@@ -189,6 +218,7 @@ const ImportsView: React.FC<{ data: SalesReportImports }> = ({ data }) => (
 
 const body = (id: ReportId, d: SalesPipelineReport): React.ReactNode => {
   switch (d.report) {
+    case 'ACTIVITY': return <ActivityView data={d} />;
     case 'CONVERSION_EMPLOYEE':
     case 'CONVERSION_DEPARTMENT':
     case 'CONVERSION_CEO':
@@ -204,7 +234,7 @@ const body = (id: ReportId, d: SalesPipelineReport): React.ReactNode => {
 };
 
 /**
- * "Reports" (Sales pipeline, Phase 4b): conversion per employee, department and CEO, service and package interest, follow-up completion, lost reasons,
+ * "Reports" (Sales pipeline, Phase 4b): the work done, conversion per employee, department and CEO, service and package interest, follow-up completion, lost reasons,
  * lead sources and the Google Sheets import history. The database applies the caller's scope to every report (a role that may not see one gets
  * `restricted` and no rows); nothing here decides who sees what. An older database (migration 20270606000100 not run yet) shows a note.
  */
@@ -241,6 +271,8 @@ export const SalesReports: React.FC<{ /** The reports are about one department (
       if (mine !== seq.current) return;
       if (e instanceof ApiError && e.status === 404) setHidden(true);
       else if (e instanceof ApiError && e.status === 503) setNeedsUpdate(true);
+      // a database from before 20270713000100 does not know this report; it answers the others
+      else if (report === 'activity' && e instanceof ApiError && e.status === 422 && /one of the reports/.test(e.message)) setError('This report needs a database update that has not been applied yet. Ask an administrator to run the latest migrations.');
       else setError(errorMessage(e));
     } finally {
       if (mine === seq.current) setBusy(false);
@@ -264,6 +296,7 @@ export const SalesReports: React.FC<{ /** The reports are about one department (
   const employees = base?.byEmployee ?? [];
   const departments = base?.byDepartment ?? [];
   const isImports = report === 'imports';
+  const isWork = report === 'activity';
   const restricted = !!data?.restricted;
 
   return (
@@ -294,13 +327,13 @@ export const SalesReports: React.FC<{ /** The reports are about one department (
                   {employees.filter(e => e.ownerId).map(e => <option key={e.ownerId as string} value={e.ownerId as string}>{e.fullName ?? 'Unknown'}</option>)}
                 </select>
               )}
-              {!isImports && (
+              {!isImports && !isWork && (
                 <select aria-label="Filter by source" className={selectCls} value={f.source} onChange={e => set({ source: e.target.value })}>
                   <option value="">All sources</option>
                   {LEAD_SOURCES.map(s => <option key={s}>{s}</option>)}
                 </select>
               )}
-              {!isImports && (
+              {!isImports && !isWork && (
                 <select aria-label="Filter by service" className={selectCls} value={f.serviceCode} onChange={e => set({ serviceCode: e.target.value })}>
                   <option value="">All services</option>
                   {[...new Set(services.map(s => s.category))].map(cat => (
@@ -310,11 +343,11 @@ export const SalesReports: React.FC<{ /** The reports are about one department (
                   ))}
                 </select>
               )}
-              <label className="text-[11px] font-semibold text-slate-500">{isImports ? 'Imported from' : 'Created from'}
-                <input type="date" aria-label="Created from" className={`${selectCls} w-full mt-0.5`} value={f.createdFrom} onChange={e => set({ createdFrom: e.target.value })} />
+              <label className="text-[11px] font-semibold text-slate-500">{isWork ? 'From' : isImports ? 'Imported from' : 'Created from'}
+                <input type="date" aria-label={isWork ? 'From' : 'Created from'} className={`${selectCls} w-full mt-0.5`} value={f.createdFrom} onChange={e => set({ createdFrom: e.target.value })} />
               </label>
-              <label className="text-[11px] font-semibold text-slate-500">{isImports ? 'Imported to' : 'Created to'}
-                <input type="date" aria-label="Created to" className={`${selectCls} w-full mt-0.5`} value={f.createdTo} onChange={e => set({ createdTo: e.target.value })} />
+              <label className="text-[11px] font-semibold text-slate-500">{isWork ? 'To' : isImports ? 'Imported to' : 'Created to'}
+                <input type="date" aria-label={isWork ? 'To' : 'Created to'} className={`${selectCls} w-full mt-0.5`} value={f.createdTo} onChange={e => set({ createdTo: e.target.value })} />
               </label>
               {report === 'follow-ups' && (
                 <>

@@ -36,6 +36,7 @@ import { dispatchQuietly, runDispatch } from './automations/dispatcher.js';
 import { resolveAttendancePlaces } from './automations/attendancePlaces.js';
 import { runAttendanceReminders } from './automations/attendanceReminders.js';
 import { runChatUnansweredReminders } from './automations/chatWaiting.js';
+import { runFollowUpReminders } from './automations/followUpReminders.js';
 import { runSalesMotivation } from './automations/salesMotivation.js';
 import { runSalesPerformanceHrReport, runSalesPerformanceNotices, runSalesPerformanceReports } from './automations/salesPerformance.js';
 import { messageIdFrom, pushChatMessage } from './automations/chatPush.js';
@@ -377,6 +378,11 @@ app.post('/internal/attendance/reminders', async c => {
     log('error', 'meeting reminders failed', c, { message: e instanceof Error ? e.message : 'error' });
     return { reminders: 0, error: 'FAILED' };
   });
+  // the follow-ups planned on leads (20270713000100): due now, and once a morning the overdue ones; before the delivery step below, which sends their pushes too
+  const followUps = await runFollowUpReminders().catch(e => {
+    log('error', 'follow-up reminders failed', c, { message: e instanceof Error ? e.message : 'error' });
+    return { due: 0, overdue: 0, skipped: 'FAILED' };
+  });
   const run = await runAttendanceReminders();
   // the demo pipeline (20270317000100): demos running long (ask the BA, re-match the next demo or tell the client it starts late) and BA
   // no-shows. A re-match moves the meeting to the new BA's calendar and a late notice e-mails the client: those go out now, not at the next
@@ -423,7 +429,7 @@ app.post('/internal/attendance/reminders', async c => {
     log('error', 'candidate e-mail run failed', c, { message: e instanceof Error ? e.message : 'error' });
     return { error: 'FAILED' } as Record<string, unknown>;
   });
-  return c.json(ok({ ...run, chatWaiting, salesMotivation, salesPerformance, salesPerformanceNotices, salesPerformanceHr, meetings, demos, mdSummaries, demoWhatsApp, careerMail }));
+  return c.json(ok({ ...run, followUps, chatWaiting, salesMotivation, salesPerformance, salesPerformanceNotices, salesPerformanceHr, meetings, demos, mdSummaries, demoWhatsApp, careerMail }));
 });
 
 // Safety net + retries: call with "Authorization: Bearer <AUTOMATION_DISPATCH_SECRET>"

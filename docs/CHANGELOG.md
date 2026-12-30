@@ -17,6 +17,11 @@ Management, attendance, notifications and mobile-first UI upgrade (Tasks 01-08).
 changed, and nothing existing was removed. It is therefore a **minor** release.
 
 ### Added
+* **Work done** (docs/SALES_PIPELINE_REPORTS.md §2.1), a new report on the Reports tab: per Sales employee and period, leads uploaded, assigned and contacted, calls, pitches, demos, quotations, won, lost, conversion
+  and the revenue Accounts verified. Team Leads and Department Heads now have the Reports tab next to their leads. *Sheets imports* also lists uploads from employees' own Google Sheets; *Follow-up completion* reads
+  the follow-ups of the leads.
+* **Reminders of follow-ups** (docs/LEAD_FOLLOW_UPS.md). The owner of a lead is told when a planned follow-up is due (opened from the bell, it shows the lead) and once a morning how many are overdue.
+  Migration for both: `20270713000100_activity_report_follow_up_reminders.sql` (after `20270711000100`).
 * **Follow-ups with a purpose, notes and a result** (docs/LEAD_FOLLOW_UPS.md). The Follow-ups tab of a lead plans, changes and closes follow-ups; a result goes into the contact history and can plan the next one. *Leads ›
   Follow-ups* lists overdue, today's, upcoming and closed follow-ups over all the leads a person works on. The lead's follow-up date stays the earliest planned one, whoever writes it.
 * **Packages and prices** (docs/QUOTATION_CART_AND_PROPOSALS.md). The Managing Director adds and changes packages on one screen, with a history of every price change. Linked to a CRM service, a package can also be
