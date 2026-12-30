@@ -46,7 +46,7 @@ const FLIP_STYLE = `
 const SPARKS = [['-70px', '-18px'], ['-46px', '30px'], ['14px', '-26px'], ['18px', '28px'], ['-10px', '46px']];
 
 /** The nudge to tap, a different one on each card. */
-const NUDGES = ['Psst… tap for the fix', 'Tap me, I have a cure', 'Tap before a rival does', 'Tap and watch it vanish'];
+const NUDGES = ['Tap to see the solution', 'Tap me, I have a cure', 'Tap before a rival does', 'Tap and watch it vanish'];
 
 /** The business's problems: a card each, which turns over to the Amuwa service that solves it. */
 export const ProblemCards: React.FC<{ problems: Problem[]; theme: Dress; services: string[]; trade: string; ba: string; display: React.CSSProperties; face: React.CSSProperties; highlight: string }> = ({ problems, theme: t, services, trade, ba, display, face, highlight }) => {
