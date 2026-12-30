@@ -73,10 +73,10 @@ today against the target up to today; `fullTarget` is the whole period's.
 
 | Figure | Counted |
 | --- | --- |
-| Leads contacted | different leads, by phone number, with an answered Crocodial call to a lead, a contact, conversation or pitch written down, a completed visit or a completed demo. **By the day it was recorded**: a date typed in by hand moves nothing |
+| Leads contacted (from 1 January 2027 also the contact history, last section) | different leads, by phone number, with an answered Crocodial call to a lead, a contact, conversation or pitch written down, a completed visit or a completed demo. **By the day it was recorded**: a date typed in by hand moves nothing |
 | Successful conversations | of those, the leads with a call as long as the motivation setting asks (60 s) or a conversation, client response, visit or demo recorded |
 | Interested / not interested | of the leads contacted, what the lead says **now** |
-| Follow-ups due | planned in Crocodial or on a pitch, for a day of the period, unless the lead was won or lost before. They belong to who planned them, or to who has the lead on that day |
+| Follow-ups due (from 1 January 2027 the follow-ups list, last section) | planned in Crocodial or on a pitch, for a day of the period, unless the lead was won or lost before. They belong to who planned them, or to who has the lead on that day |
 | Completed / on time / overdue | done at all / done by the end of the due day / past and not done |
 | Demos | completed only with a decision maker present and nobody missing. Cancelled apart; missed = nobody came, or never closed. A Telecaller has the demos of the leads they handed over |
 | Quotations | sent once, on the day of the first sending, for the sender. A draft is not sent; a revision is no second quotation and brings its value |
@@ -356,3 +356,25 @@ Only Team Members were scored. A Team Lead who sells as well was missing from th
 * **Known limits:** without targets for the role the rating is "Not enough data"; a Team Lead has no *My performance* page of their own.
 * **Before the migration is run** everything works as before.
 * **Verified:** `sales_performance_team_leads_test.sql` (159, 31 checks; the Team Members' figures are compared with the functions as they were). **Not run:** the live or the testing database.
+
+## Contact history and follow-ups (migration `20270715000100_score_contact_history_follow_ups.sql`)
+
+Owner's decision of 30 Dec 2026: what is written in the contact history of a lead and closed in its follow-ups list counts in the score, **from 1 January 2027** (`private.sp_records_from()`).
+
+| | Before | From 1 January 2027 |
+| --- | --- | --- |
+| Contact history (`lead_interactions`) | not counted | Connected, Replied and Met: the lead is contacted, and a successful conversation. Any other result: not |
+| Follow-ups | Crocodial, and the dates on pitches | Crocodial, and the follow-ups list of the lead (`lead_follow_ups`), which has the dates of pitches too |
+
+* **Contacts:** for who wrote it, on the day it was written (nobody can type that day). One lead and phone number counts once in a period, whatever else reached it. A call typed in is no call of the call target.
+* **A follow-up** is asked for on the day of its date. **Done:** a result was written, also when nobody answered; **on time:** by the end of that day. **Missed:** its time passed without a result.
+  Not asked for: a cancelled one, and an open one of a lead that was lost, won or sent to Accounts by the end of that day.
+* **Whose:** as before: who planned it, unless the lead was given to somebody else before that day; planned by a manager or by an import: who has the lead on that day.
+* **Crocodial copies its follow-up date to the lead**, and so into the list. The two (same lead, same day) are one follow-up: Crocodial's, done when either of the two is. Deleted in Crocodial and still open here: not asked for.
+* **No date before the start changes.** December, older periods and stored reports keep their figures. A week that has days on both sides counts each day by its own rule.
+* Weights, targets and Sales motivation (daily points) do not change. The *Work done* report no longer adds what the score counts now.
+* **Known limits:** a contact is what the employee typed: the CRM cannot prove it, as with pitches and conversations. A follow-up moved to a later date is asked for on the new date, also when it was overdue; the lead's
+  activity and the audit log keep the old date (`FOLLOW_UP_MOVED`). A second follow-up planned here for the same lead and day as one of Crocodial is not asked for separately.
+* **Before the migration is run** everything works as before. Run after 1 January, the days in between that are already stored keep the old rule.
+* **Speed** (scratch database, one month of 360 people, 20,000 leads, 100,000 contacts, 80,000 follow-ups): everybody 1.2 s, one person 0.1 s.
+* **Verified:** `score_contact_history_follow_ups_test.sql` (167; the figures of everybody in March 2026 are compared with the function as it was). **Not run:** the live or the testing database.

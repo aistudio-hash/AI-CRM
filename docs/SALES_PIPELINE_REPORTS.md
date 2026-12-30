@@ -53,7 +53,7 @@ Every report answers `{ report, restricted, rows, ... }`; types are in `shared/c
 * **Whose work:** the active people of the Sales teams that the caller sees on the Sales performance page (`private.perf_visible`): own work, the team, the department, everybody. Never Support or Accounts.
 * **Period:** the day the work was done, not the day the lead was made. No dates: this month up to today. At most one year.
 * **Source:** the figures of the Sales performance evaluation (`private.sp_figures`), so a number here and there is the same. Counted here, because the evaluation does not have them:
-  uploads (`lead_upload_batches`), the contact history (`lead_interactions`: a lead reached there is a lead contacted, once per lead), and demos somebody booked for a colleague to give.
+  uploads (`lead_upload_batches`), the contact history before 1 January 2027 (`lead_interactions`: a lead reached there is a lead contacted, once per lead; from that day the evaluation counts it), and demos somebody booked for a colleague to give.
 * **Calls** are the answered ones: from Crocodial, or from the contact history for a person without Crocodial.
 * **Demos** counts what was booked in the period, **Demos done** what was held, for who booked it, who gave it and the lead's Telecaller. The evaluation counts by the date of the demo, for who gives it.
 * **Won and revenue** follow the payment that Accounts verified, less what was reversed. A sale or a demo that two people share counts for each of them and once in the totals. Support is not part of it.

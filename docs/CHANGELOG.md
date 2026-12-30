@@ -17,6 +17,9 @@ Management, attendance, notifications and mobile-first UI upgrade (Tasks 01-08).
 changed, and nothing existing was removed. It is therefore a **minor** release.
 
 ### Added
+* **Contact history and follow-ups in the Sales performance score** from 1 January 2027 (docs/SALES_PERFORMANCE.md). A lead reached in the contact history (Connected, Replied, Met) is a lead contacted, once; the
+  follow-ups are those of the lead's follow-ups list: done with a result, missed without one. Earlier periods keep their figures.
+  Migration: `20270715000100_score_contact_history_follow_ups.sql` (after `20270713000100`).
 * **Work done** (docs/SALES_PIPELINE_REPORTS.md §2.1), a new report on the Reports tab: per Sales employee and period, leads uploaded, assigned and contacted, calls, pitches, demos, quotations, won, lost, conversion
   and the revenue Accounts verified. Team Leads and Department Heads now have the Reports tab next to their leads. *Sheets imports* also lists uploads from employees' own Google Sheets; *Follow-up completion* reads
   the follow-ups of the leads.

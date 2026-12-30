@@ -77,6 +77,11 @@ Each entry: **Problem** / **Where** / **Cause** / **What did not work** (if anyt
 * **Trap:** every step from the Google Sheet to onboarding had its own test with its own made-up rows. Only one lead taken through all steps by a real Sales Executive over HTTP showed that a demo they book for a Business
   Associate counted for nobody but the Business Associate. **Rule:** a report or a workflow over several features gets one test that makes its data through the real routes (`api_integration.test.ts`, "the whole path").
 
+### L-58 One fact in two lists: look for the copy before adding a second source to a count (verified, 30 Dec 2026)
+* **Trap:** the score counted follow-ups from Crocodial and was to count the lead's follow-ups list as well. `private.croc_reconcile_one` copies Crocodial's follow-up date to `customers.next_follow_up_at`, and a trigger makes a
+  row of the list from it: added up, every Crocodial follow-up would count twice and one of the two would look missed. The same holds for the dates on pitches. **Rule:** before adding a source to a figure, search who writes it
+  (`select proname from pg_proc where prosrc ~ '<table or column>'`), and test one fact that is in both. A new scoring rule gets a start day (`private.sp_records_from()`), so that no past period changes.
+
 ### L-55 A date-and-time box has no time zone, and the database fills in its own (verified, 30 Dec 2026)
 * **Trap:** `<input type="datetime-local">` gives `2026-12-31T10:00`. Sent like that, `::timestamptz` reads it in the session's zone, which is UTC: 15:30 in India. The contact history did this from its first day; nothing failed,
   the follow-ups were just late. **Rule:** the browser sends `new Date(value).toISOString()`, the schema demands an offset (`z.string().datetime({ offset: true })`), and the database function refuses a text without one.
