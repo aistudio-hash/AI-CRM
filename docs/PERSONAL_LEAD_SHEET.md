@@ -41,7 +41,8 @@ Business Name and Phone Number are required. Columns may be in any order; missin
 | --- | --- |
 | Business Name, Phone Number, Email, Address, City, Industry, Lead Source, Remarks | the lead's own fields (Industry = business type) |
 | Contact Person | the lead's name; empty: the Business Name |
-| Alternate Phone Number, Website, State, Country | lines in the lead's notes, and `personal_sheet_rows.details` (a lead has no columns for them yet) |
+| Alternate Phone Number, Website, State | the lead's own fields (`customers.alternate_phone`, `website`, `state`, migration 20270711000100). Also lines in the notes and `personal_sheet_rows.details`, as before; leads uploaded earlier have them in the notes only |
+| Country | a line in the lead's notes, and `personal_sheet_rows.details` |
 | Interested Service | optional; a service name or code; several with `;` |
 | Assigned Employee Email | empty: the lead is the uploader's. Otherwise the existing owner rule decides (`private.can_assign_customer_owner`): a member keeps their own leads, a Team Lead gives to their team, a Department Head to their Sales teams |
 | Department, Assigned Team Lead Email | never used to decide anything. If filled, they must be the ones the lead really gets, else the row fails and says which one is right |

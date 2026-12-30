@@ -1,7 +1,8 @@
 import type {
-  CatalogImportResult, CatalogList, CatalogPackage, NegotiationDetail, NegotiationList, PublicNegotiation, ProposalDetail, ProposalInsights, ProposalOfferSettings, ProposalRecommendation, ProposalList, ProposalSummary, ProposalTheme, ProposalWhatsAppRequest,
+  CatalogImportResult, CatalogList, CatalogPackage, CatalogPackageChange, NegotiationDetail, NegotiationList, PublicNegotiation, ProposalDetail, ProposalInsights, ProposalOfferSettings, ProposalRecommendation, ProposalList, ProposalSummary, ProposalTheme, ProposalWhatsAppRequest,
   PublicProposal, PublicProposalAnswer, PublicProposalExpired
 } from '../../../shared/contracts';
+import type { CatalogPackageInput } from '../../../shared/validation';
 import { api } from './client';
 
 /** The package catalogue and web proposals (docs/QUOTATION_CART_AND_PROPOSALS.md). */
@@ -9,7 +10,11 @@ export const catalogApi = {
   list: () => api.get<CatalogList>('/catalog/packages'),
   import: (rows: unknown[]) => api.post<CatalogImportResult>('/catalog/packages/import', { rows }),
   setPrice: (packageId: string, b: { price: number | null; gstRate: number; maxDiscountPct: number | null; isActive: boolean }) =>
-    api.patch<CatalogPackage>(`/catalog/packages/${encodeURIComponent(packageId)}`, b)
+    api.patch<CatalogPackage>(`/catalog/packages/${encodeURIComponent(packageId)}`, b),
+  // one package added or changed, and its price history (20270711000100)
+  add: (b: CatalogPackageInput) => api.post<CatalogPackage & { othersLinked?: number }>('/catalog/packages', b),
+  update: (packageId: string, b: Partial<CatalogPackageInput>) => api.patch<CatalogPackage & { othersLinked?: number }>(`/catalog/packages/${encodeURIComponent(packageId)}/details`, b),
+  history: (packageId: string) => api.get<CatalogPackageChange[]>(`/catalog/packages/${encodeURIComponent(packageId)}/history`)
 };
 
 export const proposalsApi = {

@@ -73,6 +73,15 @@ Each entry: **Problem** / **Where** / **Cause** / **What did not work** (if anyt
 - **Cause:** 361 migrations redefine functions repeatedly; later files write `CREATE OR REPLACE FUNCTION` in upper case, so a lower-case `grep` stops at an old one. Also, 36 timestamp prefixes are shared by two or more files; order between them is by the full file name.
 - **Prevention:** `grep -in`, read the last match; or ask a scratch database (`pg_get_functiondef`). Give a new migration a timestamp later than everything on `staging` and `main`.
 
+### L-55 A date-and-time box has no time zone, and the database fills in its own (verified, 30 Dec 2026)
+* **Trap:** `<input type="datetime-local">` gives `2026-12-31T10:00`. Sent like that, `::timestamptz` reads it in the session's zone, which is UTC: 15:30 in India. The contact history did this from its first day; nothing failed,
+  the follow-ups were just late. **Rule:** the browser sends `new Date(value).toISOString()`, the schema demands an offset (`z.string().datetime({ offset: true })`), and the database function refuses a text without one.
+  Test with the browser in `Asia/Kolkata` and the server in UTC.
+
+### L-56 One value, many writers: follow it with a trigger instead of changing the writers (decision, 30 Dec 2026)
+* `customers.next_follow_up_at` is written by many functions (lead form, contact, pitch, field visit, Telecaller, Crocodial, Accounts). The follow-up list follows it with one trigger, and writes back under a transaction-local setting (`crm.follow_up_sync`) so the two never call each
+  other in a circle. The writers, and any older function a person runs again, keep working.
+
 ### L-54 Triggers of a table run in the order of their names, and the order can decide the result (verified, 30 Dec 2026)
 
 Completing a demo fires `ba_demos_status_sync` (through the BA contact it marks the lead Ready to buy, which reads as stage Negotiation) and `ba_demos_sales_stage_upd` (Demo completed, forward only). In the other

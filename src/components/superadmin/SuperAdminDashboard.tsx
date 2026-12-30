@@ -42,6 +42,7 @@ const ReportPerformance = lazy(() => import('./performance/ReportPerformance'));
 const SuperAdminPerformance = lazy(() => import('./performance/SuperAdminPerformance'));
 const NotificationHealth = lazy(() => import('../notifications/NotificationHealth'));
 const EmailManagement = lazy(() => import('../email/EmailManagement'));
+const PackagesAndPrices = lazy(() => import('./PackagesAndPrices').then(m => ({ default: m.PackagesAndPrices })));
 const WalletAdmin = lazy(() => import('../wallet/WalletAdmin'));
 // Dashboard Explorer: loaded only when opened (the preview frame is a separate bundle, loaded only when a preview starts)
 const DashboardExplorer = lazy(() => import('../dashboard-explorer/DashboardExplorer'));
@@ -149,6 +150,7 @@ export const SuperAdminDashboard: React.FC = () => {
       {page === 'demo-setup' && <DemoSetupPage manage />}
       {page === 'demo-performance' && <DemoPerformancePage showGap />}
       {page === 'quotations' && <QuotationsPage key={negotiation.key} canApprove negotiationFor={negotiation.negotiationFor} />}
+      {page === 'packages' && <Suspense fallback={<div role="status" className="p-8 text-sm text-slate-500">Loading</div>}><PackagesAndPrices /></Suspense>}
       {page === 'incentives' && <IncentiveSetup />}
       {page === 'wallet-admin' && <Suspense fallback={<div role="status" className="p-8 text-sm text-slate-500">Loading</div>}><WalletAdmin /></Suspense>}
       {page === 'top-performers' && <TopPerformersPage mode="COMPANY" />}

@@ -218,6 +218,7 @@ try {
     await page.getByRole('button', { name: 'Save changes' }).click();
     await page.getByText('Changes saved.').waitFor();
     const last = await page.evaluate(() => window.__calls.filter(c => c.method === 'PATCH').at(-1).body);
+    check((await page.locator('#edit-state').count()) === 0, 'lead page: on a database without the state, the website and the second number, the fields are left out');
     check(last.city === 'Vadodara' && !('nextFollowUpAt' in last), 'lead page: only the edit is sent', last);
     check((await page.getByTestId('lead-unsaved').count()) === 0, 'lead page: saved');
     await ctx.close();

@@ -46,7 +46,7 @@ export const ContactHistoryTab: React.FC<{ leadId: string; onLogged?: () => void
       setData(await leadInteractionsApi.add(leadId, {
         channel, outcome, summary: summary.trim(),
         requirements: requirements.trim() || undefined, objections: objections.trim() || undefined,
-        nextAction: nextAction.trim() || undefined, nextActionAt: nextAt || undefined
+        nextAction: nextAction.trim() || undefined, nextActionAt: nextAt ? new Date(nextAt).toISOString() : undefined
       }));
       setOutcome(''); setSummary(''); setRequirements(''); setObjections(''); setNextAction(''); setNextAt('');
       onLogged?.();

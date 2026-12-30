@@ -21700,6 +21700,83 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(q.status === 200 && (await stageOf(quoted)).stage === 'INTERESTED', 'automatic stage: Sales can still change the stage by hand', q);
 }
 
+// ---- Follow-ups, packages and prices, alternate phone / website / state (20270711000100; docs/LEAD_FOLLOW_UPS.md) ----
+{
+  console.log('--- follow-ups, packages and prices');
+  const inDays = (n: number) => new Date(Math.floor(Date.now() / 60_000) * 60_000 + n * 86_400_000).toISOString();
+  const same = (a: string | null, b: string) => !!a && new Date(a).getTime() === new Date(b).getTime();
+  let q: any = await api('a', 'POST', '/pipeline/leads', { name: 'Follow API Lead', company: 'Follow API Co', phone: '+91 97214 00004', leadSource: 'Referral', services: ['AI_CALLING'],
+    alternatePhone: '0261 2345678', website: 'www.example.com', state: 'Gujarat' });
+  const leadId = q.json.data?.id as string;
+  check(q.status === 201 && q.json.data.alternatePhone === '0261 2345678' && q.json.data.website === 'www.example.com' && q.json.data.state === 'Gujarat', 'lead fields: Add Lead saves and returns the alternate phone, the website and the state', q);
+  q = await api('a', 'PATCH', `/pipeline/leads/${leadId}`, { website: '', state: 'Goa' });
+  check(q.status === 200 && q.json.data.website === null && q.json.data.state === 'Goa' && q.json.data.alternatePhone === '0261 2345678', 'lead fields: an edit changes only what was sent', q);
+  for (const bad of [{ alternatePhone: 'call me' }, { website: 'not a site' }, { state: 'x'.repeat(101) }]) {
+    q = await api('a', 'PATCH', `/pipeline/leads/${leadId}`, bad);
+    check(q.status === 422, `lead fields: ${Object.keys(bad)[0]} is checked`, q);
+  }
+
+  const base = `/pipeline/leads/${leadId}/follow-ups`;
+  q = await api('a', 'GET', base);
+  check(q.status === 200 && q.json.data.canEdit === true && q.json.data.items.length === 0, 'follow-up: a new lead has none', q);
+  const at = inDays(2);
+  q = await api('a', 'POST', base, { dueAt: at, purpose: 'DEMO', notes: '  Show the bot ' });
+  const first = q.json.data?.items?.[0];
+  check(q.status === 201 && first?.purpose === 'DEMO' && first.notes === 'Show the bot' && first.status === 'PLANNED' && same(first.dueAt, at), 'follow-up: planned with its date, purpose and notes', q);
+  q = await api('a', 'POST', base, { dueAt: at, purpose: 'DEMO' });
+  check(q.status === 409, 'follow-up: a second click does not plan it twice', q);
+  for (const bad of [{ dueAt: '2027-01-01T10:00', purpose: 'DEMO' }, { dueAt: at }, { dueAt: at, purpose: 'LUNCH' }, { dueAt: inDays(-1), purpose: 'DEMO' }, { dueAt: at, purpose: 'DEMO', status: 'DONE' }]) {
+    q = await api('a', 'POST', base, bad);
+    check(q.status === 422, `follow-up: refused (${JSON.stringify(bad).slice(0, 60)})`, q);
+  }
+  q = await api('a', 'PATCH', `${base}/${first.id}`, { purpose: 'MEETING' });
+  check(q.status === 200 && q.json.data.items[0].purpose === 'MEETING' && q.json.data.items[0].notes === 'Show the bot', 'follow-up: changed, the rest kept', q);
+  q = await api('a', 'GET', '/pipeline/follow-ups?view=UPCOMING&purpose=MEETING&pageSize=100');
+  check(q.status === 200 && q.json.data.items.some((x: any) => x.leadId === leadId && x.company === 'Follow API Co') && q.json.data.counts.upcoming >= 1, 'follow-up: it is in the salesperson\'s own list', q);
+  const next = inDays(5);
+  q = await api('a', 'POST', `${base}/${first.id}/close`, { channel: 'MEETING', outcome: 'MET', summary: 'Liked it', next: { dueAt: next, purpose: 'QUOTATION' } });
+  check(q.status === 200 && q.json.data.items.length === 2 && q.json.data.items[0].purpose === 'QUOTATION' && q.json.data.items[1].status === 'DONE' && q.json.data.items[1].outcome === 'Liked it', 'follow-up: the result closes it and plans the next one', q);
+  check(same((await api('a', 'GET', `/pipeline/customers/${leadId}`)).json.data.nextFollowUpAt, next), 'follow-up: the lead\'s follow-up date is the next one');
+  check((await api('a', 'GET', `/pipeline/leads/${leadId}/interactions`)).json.data.items[0].summary === 'Liked it', 'follow-up: what was said is in the contact history');
+  q = await api('a', 'POST', `${base}/${first.id}/close`, { channel: 'CALL', outcome: 'CONNECTED', summary: 'Again' });
+  check(q.status === 409, 'follow-up: closed once', q);
+  // a time typed without its zone is India time, not the database server's
+  q = await api('a', 'POST', `/pipeline/leads/${leadId}/interactions`, { channel: 'CALL', outcome: 'CONNECTED', summary: 'Call at ten', nextAction: 'Call', nextActionAt: inDays(8).slice(0, 10) + 'T10:00' });
+  check(q.status === 201 && same(q.json.data.items[0].nextActionAt, inDays(8).slice(0, 10) + 'T10:00:00+05:30'), 'contact history: 10:00 is 10:00 in India', q);
+  const second = (await api('a', 'GET', base)).json.data.items[0];
+  check(same(second.dueAt, inDays(8).slice(0, 10) + 'T10:00:00+05:30') && second.notes === 'Call', 'follow-up: a contact\'s next date moves the planned one', second);
+  for (const who of ['sm', 'accm']) {
+    for (const [method, path, body] of [['GET', base], ['POST', base, { dueAt: at, purpose: 'DEMO' }], ['PATCH', `${base}/${second.id}`, { purpose: 'DEMO' }], ['POST', `${base}/${second.id}/cancel`, {}],
+      ['POST', `${base}/${second.id}/close`, { channel: 'CALL', outcome: 'CONNECTED', summary: 'Not mine' }]] as const) {
+      q = await api(who, method, path, body);
+      check(q.status === 404, `follow-up: ${who} (not in the lead's scope) gets 404 on ${method} ${path.replace(leadId, ':id').replace(second.id, ':fid')}`, q);
+    }
+    q = await api(who, 'GET', '/pipeline/follow-ups?view=UPCOMING&pageSize=100');
+    check(q.status === 200 && !q.json.data.items.some((x: any) => x.leadId === leadId), `follow-up: nor in ${who}'s list`, q);
+  }
+  q = await api('a', 'POST', `${base}/${second.id}/cancel`, { reason: 'Bought already' });
+  check(q.status === 200 && q.json.data.items.every((x: any) => x.status !== 'PLANNED') && (await api('a', 'GET', `/pipeline/customers/${leadId}`)).json.data.nextFollowUpAt === null, 'follow-up: cancelled, and the lead has no date', q);
+  for (const path of [base, '/pipeline/follow-ups', '/catalog/packages/FUP-API-1/history']) check((await api(null, 'GET', path)).status === 401, `signed out: 401 on ${path.replace(leadId, ':id')}`);
+  check((await api('a', 'GET', '/pipeline/follow-ups?view=ALL')).status === 422, 'follow-up: an unknown view is refused');
+
+  await db.query(`delete from public.catalog_packages where package_id = 'FUP-API-1'`);
+  const pack = { packageId: 'FUP-API-1', serviceName: 'Follow API Bot', category: 'AUTOMATION', plan: 'MONTHLY', serviceCode: 'AI_CALLING', price: '1500', maxDiscountPct: 10, description: 'A bot' };
+  for (const who of ['a', 'sm', 'accm']) check((await api(who, 'POST', '/catalog/packages', pack)).status === 403, `packages: ${who} cannot add one`);
+  q = await api('sa', 'POST', '/catalog/packages', pack);
+  check(q.status === 201 && Number(q.json.data.price) === 1500 && Number(q.json.data.gstRate) === 18, 'packages: the Managing Director adds one', q);
+  check((await api('sa', 'POST', '/catalog/packages', pack)).status === 409, 'packages: a package ID is used once');
+  q = await api('a', 'GET', '/pipeline/service-packages');
+  check(q.status === 200 && q.json.data.some((x: any) => x.name === 'Follow API Bot - Monthly' && Number(x.defaultPrice) === 1500), 'packages: it can be chosen on Product Pitch', q);
+  check((await api('a', 'PATCH', '/catalog/packages/FUP-API-1/details', { price: 1 })).status === 403, 'packages: an employee cannot change the price');
+  q = await api('sa', 'PATCH', '/catalog/packages/FUP-API-1/details', { price: 1800, reason: 'Costs went up' });
+  check(q.status === 200 && Number(q.json.data.price) === 1800 && q.json.data.description === 'A bot', 'packages: the price changes, the rest stays', q);
+  for (const bad of [{ price: -1 }, { gstRate: 200 }, { plan: 'WEEKLY' }, { total: 5 }, {}]) check((await api('sa', 'PATCH', '/catalog/packages/FUP-API-1/details', bad)).status === 422, `packages: refused (${JSON.stringify(bad)})`);
+  q = await api('sa', 'GET', '/catalog/packages/FUP-API-1/history');
+  check(q.status === 200 && q.json.data.length === 2 && Number(q.json.data[0].before.price) === 1500 && Number(q.json.data[0].after.price) === 1800 && q.json.data[0].reason === 'Costs went up' && q.json.data[0].by, 'packages: the history has who, before, after and why', q);
+  check((await api('a', 'GET', '/catalog/packages/FUP-API-1/history')).status === 403, 'packages: the history is for those who manage prices');
+  await db.query(`delete from public.catalog_packages where package_id = 'FUP-API-1'`);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

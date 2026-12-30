@@ -20,6 +20,7 @@ import { employeesApi } from '../../lib/api/endpoints';
 import { WorkUpdatesPanel, useWorkUpdateCounts } from '../tasks/WorkUpdates';
 import { useOpenWorkUpdateRequest } from '../tasks/workUpdateEvents';
 import { PipelineWorkspace, type PipelineSection } from '../team-member/pipeline/PipelineWorkspace';
+import { LeadsWithFollowUps } from '../team-member/pipeline/LeadsWithFollowUps';
 import { usePipelineCounts } from '../team-member/pipeline/shared';
 
 import { ceoLeadTagDepartments } from '../leadTags/ceoDepartments';
@@ -181,9 +182,9 @@ export const SalesHeadDashboard: React.FC = () => {
       {page === 'operations' && operationsHead && <OperationsDashboard />}
       {page === 'unified-supervision' && operationsHead && <UnifiedSupervisionPage />}
       {page === 'overview' && <SalesOverview go={go} />}
-      {page === 'leads-list' && (operationsHead
-        ? <OhDepartmentLeads key={intent.n} initialFilter={intent.filter} go={go} onBack={intent.filter ? () => go(home) : undefined} />
-        : <LeadList key={intent.n} initialFilter={intent.filter} go={go} onBack={intent.filter ? () => go(home) : undefined} />)}
+      {page === 'leads-list' && <LeadsWithFollowUps key={intent.n}>{operationsHead
+        ? <OhDepartmentLeads initialFilter={intent.filter} go={go} onBack={intent.filter ? () => go(home) : undefined} />
+        : <LeadList initialFilter={intent.filter} go={go} onBack={intent.filter ? () => go(home) : undefined} />}</LeadsWithFollowUps>}
       {page === 'leads-assign' && <LeadAssign />}
       {page === 'sheet-upload' && <LeadAssign title="Sheet Upload" />}
       {(page === 'my-leads' || page === 'my-potential' || page === 'my-onboarding' || page === 'my-part-payments') && (

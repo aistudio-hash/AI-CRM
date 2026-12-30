@@ -44,6 +44,7 @@ import type {
 } from '../../shared/contracts.js';
 import type { AiWebsiteOnboardingInput, LeadCreateInput, LeadUpdateInput, PartPaymentsQuery, PipelineListQuery } from '../../shared/validation.js';
 import { likePattern, pageRange, unwrap, unwrapOne } from './base.js';
+import { fromDatabaseError } from '../http/errors.js';
 
 const BASE_COLUMNS = `id, lifecycle_stage, lead_status, lead_tag_id, name, company, phone, whatsapp, email, city, address, business_category,
   lead_source, notes, next_follow_up_at, expected_budget, deal_amount, amount_received, amount_verified, payment_status, payment_workflow, payment_due_date,
@@ -481,8 +482,19 @@ export class PipelineRepository {
 
   /** One customer, with the name of its department (the lists do not need the name, so only this read asks for it). */
   async get(id: string): Promise<PipelineCustomer> {
+    const more = this.moreDetails(id);
+    more.catch(() => undefined); // (looked at below: a failed first query must not leave it unhandled)
     const row = unwrapOne(await this.db.from('customers').select(`${BASE_COLUMNS}, department:departments!customers_department_id_fkey(name)`).eq('id', id).maybeSingle(), 'Customer') as any;
-    return { ...mapPipelineCustomer(row), departmentName: row.department?.name ?? null };
+    return { ...mapPipelineCustomer(row), departmentName: row.department?.name ?? null, ...(await more) };
+  }
+
+  /** Alternate phone, website and state (20270711000100). Nothing on a database without the columns: the screens then leave the fields out. */
+  private async moreDetails(id: string): Promise<Pick<PipelineCustomer, 'alternatePhone' | 'website' | 'state'>> {
+    const { data, error } = await this.db.from('customers').select('alternate_phone, website, state').eq('id', id).maybeSingle();
+    if (error?.code === '42703') return {};
+    if (error) throw fromDatabaseError(error);
+    const r = data as { alternate_phone: string | null; website: string | null; state: string | null } | null;
+    return r ? { alternatePhone: r.alternate_phone, website: r.website, state: r.state } : {};
   }
 
   async documents(customerId: string): Promise<CustomerDocument[]> {

@@ -77,7 +77,8 @@ import {
   pipelineController as pipeline,
   usersController as users,
   leadInteractionController as leadInteractions,
-  leadPricingController as leadPricing
+  leadPricingController as leadPricing,
+  leadFollowUpController as leadFollowUps
 } from './controllers/index.js';
 import { salesAutomationController as salesAutomation } from './controllers/salesAutomation.js';
 import type { RouteDef } from './http/types.js';
@@ -246,6 +247,13 @@ export const routes: RouteDef[] = [
   // Contact history of a lead (20270707000100): read it; log a contact (the database checks who may work on the lead)
   { method: 'GET', path: '/pipeline/leads/:id/interactions', handler: leadInteractions.get },
   { method: 'POST', path: '/pipeline/leads/:id/interactions', handler: leadInteractions.add },
+  // Follow-ups of a lead, and the caller's own list over their leads (20270711000100)
+  { method: 'GET', path: '/pipeline/follow-ups', handler: leadFollowUps.list },
+  { method: 'GET', path: '/pipeline/leads/:id/follow-ups', handler: leadFollowUps.get },
+  { method: 'POST', path: '/pipeline/leads/:id/follow-ups', handler: leadFollowUps.add },
+  { method: 'PATCH', path: '/pipeline/leads/:id/follow-ups/:followUpId', handler: leadFollowUps.update },
+  { method: 'POST', path: '/pipeline/leads/:id/follow-ups/:followUpId/close', handler: leadFollowUps.close },
+  { method: 'POST', path: '/pipeline/leads/:id/follow-ups/:followUpId/cancel', handler: leadFollowUps.cancel },
   // Price versions of a lead (20270708000100): worked out by the database from the catalogue
   { method: 'GET', path: '/pipeline/leads/:id/prices', handler: leadPricing.prices },
   { method: 'POST', path: '/pipeline/leads/:id/prices/preview', handler: leadPricing.preview },
@@ -1451,6 +1459,10 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/catalog/packages', handler: proposals.catalog },
   { method: 'POST', path: '/catalog/packages/import', handler: proposals.importCatalog },
   { method: 'PATCH', path: '/catalog/packages/:packageId', handler: proposals.setPrice },
+  // one package added, changed, and its price history (20270711000100)
+  { method: 'POST', path: '/catalog/packages', handler: proposals.addPackage },
+  { method: 'PATCH', path: '/catalog/packages/:packageId/details', handler: proposals.updatePackage },
+  { method: 'GET', path: '/catalog/packages/:packageId/history', handler: proposals.packageHistory },
   { method: 'GET', path: '/proposals', handler: proposals.list },
   { method: 'GET', path: '/proposals/:id', handler: proposals.get },
   { method: 'POST', path: '/proposals/:id/approve-insights', handler: proposals.approveInsights },

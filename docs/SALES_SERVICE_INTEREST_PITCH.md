@@ -75,6 +75,9 @@ owner id, an author or a status of PURCHASED cannot be sent (422). The database 
 
 ## 7. Known limits
 
+* Since 20270711000100 the packages come from the package catalogue (docs/QUOTATION_CART_AND_PROPOSALS.md, "Packages and prices"): a catalogue package with a CRM service is copied into `service_packages`
+  by trigger. Change it there; a direct change to the copy is overwritten by the next change of the catalogue package.
+
 * **No screen to manage packages yet** (API only). A small Managing Director screen is a follow-up.
 * The sections are on the lead page only, not on the Potential page. Interests and pitches are not in reports, the board filters or the Sales
   Automation API yet (Phase 4).

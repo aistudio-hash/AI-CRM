@@ -20,6 +20,7 @@ import { WorkUpdatesPanel, useWorkUpdateCounts } from '../tasks/WorkUpdates';
 import { useOpenWorkUpdateRequest } from '../tasks/workUpdateEvents';
 import { MemberSections, useMemberWorkspace } from '../team-member/MemberSections';
 import { PipelineWorkspace, type PipelineSection } from '../team-member/pipeline/PipelineWorkspace';
+import { LeadsWithFollowUps } from '../team-member/pipeline/LeadsWithFollowUps';
 import { usePipelineCounts } from '../team-member/pipeline/shared';
 import { UnifiedOverview } from './UnifiedOverview';
 import {
@@ -137,8 +138,8 @@ export const UnifiedDashboard: React.FC = () => {
         : <PipelineWorkspace section="leads" counts={pipelineCounts} ownOnly startWithAdd resetKey={nonce} onNavigate={s => go(PAGE_OF[s])} />;
       case 'sales-leads': case 'sales-potential': case 'sales-onboarding': case 'sales-part-payments':
         return <PipelineWorkspace section={SECTION_OF[page] as PipelineSection} counts={pipelineCounts} ownOnly resetKey={nonce} onNavigate={s => go(PAGE_OF[s])} />;
-      case 'sales-dept-leads': return <LeadList key={nonce} go={() => undefined} />;
-      case 'sales-team-leads': return <TeamCustomers />;
+      case 'sales-dept-leads': return <LeadsWithFollowUps key={nonce}><LeadList go={() => undefined} /></LeadsWithFollowUps>;
+      case 'sales-team-leads': return <LeadsWithFollowUps><TeamCustomers /></LeadsWithFollowUps>;
       case 'sales-assign': return <LeadAssign />;
       case 'sales-follow-ups': return <FollowUps userId={userId} userName={displayName} />;
       case 'sales-performance': return who === 'HEAD' ? <SalesPerformance /> : <PerformanceManagement mode="TEAM_LEAD" />;
