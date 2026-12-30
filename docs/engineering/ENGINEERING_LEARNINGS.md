@@ -73,6 +73,12 @@ Each entry: **Problem** / **Where** / **Cause** / **What did not work** (if anyt
 - **Cause:** 361 migrations redefine functions repeatedly; later files write `CREATE OR REPLACE FUNCTION` in upper case, so a lower-case `grep` stops at an old one. Also, 36 timestamp prefixes are shared by two or more files; order between them is by the full file name.
 - **Prevention:** `grep -in`, read the last match; or ask a scratch database (`pg_get_functiondef`). Give a new migration a timestamp later than everything on `staging` and `main`.
 
+### L-54 Triggers of a table run in the order of their names, and the order can decide the result (verified, 30 Dec 2026)
+
+Completing a demo fires `ba_demos_status_sync` (through the BA contact it marks the lead Ready to buy, which reads as stage Negotiation) and `ba_demos_sales_stage_upd` (Demo completed, forward only). In the other
+order the lead would already be "in Negotiation" and stay there. PostgreSQL runs triggers of the same kind alphabetically, so the name is part of the logic: say so in the migration and test the result
+(`sales_stage_automatic_test.sql`, part 1).
+
 ### L-53 One Escape key press can close two windows (verified, 29 Dec 2026)
 
 `Dialog` listens for Escape on `document`, the older `Modal` on `window`. A key press reaches both, and React applies the first one's state change **between** the two listeners, so "is a window open on top?" is

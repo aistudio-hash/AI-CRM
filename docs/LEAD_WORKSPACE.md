@@ -35,7 +35,8 @@ refused. A save on a tab brings its effects (follow-up date, status, tag, timeli
 
 The tab strip is keyboard usable (arrow keys, Home, End), scrolls sideways on a phone and slides to the opened tab; each panel is labelled by its tab.
 
-**Known limits.** A follow-up has a date but no purpose or status of its own (planned: stage 4 of the sales pipeline work); a booked demo or a sent quotation does not move the sales stage by itself (stage 3).
+**Known limits.** A follow-up has a date but no purpose or status of its own (planned: stage 4 of the sales pipeline work). A booked or completed demo, a sent
+quotation and a client's price request move the sales stage by themselves once `20270710000100` is run (docs/SALES_STAGE_HISTORY.md); the header shows it when the booking or the quotation is closed.
 
 ## Contact history
 

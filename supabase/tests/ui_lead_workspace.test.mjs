@@ -181,9 +181,13 @@ try {
     check(true, `${at}: "Create quotation" opens the quotation editor with this lead chosen`);
     await page.keyboard.press('Escape');
     check((await page.evaluate(() => window.__closed)) === undefined && (await editor.count()) === 1, `${at}: Escape does not throw the quotation away`);
+    await page.evaluate(() => { window.__stage = 'QUOTATION_SENT'; }); // what the database does when the quotation is sent (20270710000100)
     await editor.getByRole('button', { name: 'Back to the lead' }).click();
     await editor.waitFor({ state: 'detached' });
     check(await selected('Quotations') && (await sent('POST', '/quotations')).length === 0, `${at}: back on the lead, nothing was saved by opening it`);
+    await page.getByTestId('lead-summary').getByText('Quotation sent').waitFor();
+    check(true, `${at}: the header follows the stage that sending the quotation moved`);
+    await page.evaluate(() => { delete window.__stage; });
     await ctx.close();
   }
 

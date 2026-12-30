@@ -48,10 +48,34 @@ that count Potential are unchanged. Lost is new: nothing in the app set `LOST` b
 ## 5. Known limits (not verified or not built)
 
 * The section is mounted on the lead page only (lifecycle Lead). Whether a lost lead can still be opened on that page, so that it can be reopened from the screen, was not checked; reopening works through the API (tested). The Potential page has no card yet (Phase 4).
-* No board, filter or report by stage, and no notification yet (Phase 4). Won by conversion is Phase 5.
+* No notification of a stage change yet.
 * Leads created before the migration have no history until their stage changes (the first history row is the change itself).
 * The history is capped at the newest 200 rows in the response.
 * Not run: a real database or the live app; `test:worker`.
+
+## Stages that move by themselves (30 Dec 2026)
+
+Migration `20270710000100_sales_stage_automatic.sql` (triggers only; it changes no lead when it is run). Verified: `sales_stage_automatic_test.sql` (164), the "automatic sales stages" block of
+`api_integration.test.ts`, `quotation_negotiations_test.sql`.
+
+| What happens | The lead moves to |
+| --- | --- |
+| A demo is booked (any way: Book demo, the Business Associate, Crocodial) | Demo scheduled |
+| A demo is completed | Demo completed |
+| A quotation is sent, or its web proposal is published (status SENT) | Quotation sent |
+| The client asks for another price or a change on the web proposal | Negotiation |
+| The demo is cancelled or the client does not join, and no other demo is coming up | from Demo scheduled only: back to Demo completed if there was an earlier one, else what the status says (Interested) |
+
+* **Forward only.** A demo or a quotation never takes back a lead that is further on. Sales can still set any stage by hand, back or forward; the next event moves it forward again.
+* **Never** Won (Accounts), Lost or reopened (a person, with a reason), nor while the lead is with Accounts.
+* **The status follows** as it does for a change by hand: New or Contacted becomes Interested (and the tag the basic tag of that status); Interested and Ready to buy stay.
+* **It never blocks**: when the lead cannot be updated the demo, quotation or answer is saved and the reason is in the audit log (`LEAD_STAGE_AUTO_FAILED`).
+* The history row is "automatic" and its note says what moved it. The author is the person whose action it followed; a client's own answer has none.
+* **What it corrects**: a completed demo marks the lead Ready to buy (`20270505000100_lead_progress_from_calls_and_demos.sql`), and Ready to buy with no stage reads as Negotiation. The demo triggers run
+  before that one (triggers of a table run in the order of their names: `ba_demos_sales_stage_*` before `ba_demos_status_sync`), so the lead reads as Demo completed. Do not rename them.
+
+**Known limits.** Demos and quotations from before the migration do not move their lead (a completed one still reads as Negotiation); the next event does. Pitches do not move the stage. The owner gets the usual
+"Customer updated" notification when somebody else's action moved the lead. A lead that was sent a quotation now counts as Interested wherever the status is counted (dashboards, Sales Performance).
 
 ## A database that also ran the older version
 

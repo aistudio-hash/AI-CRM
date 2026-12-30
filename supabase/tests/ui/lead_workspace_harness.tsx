@@ -63,7 +63,7 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   if (p === '/quotation-clients/L1/research') return json({ job: null, report: null, insights: null });
   if (p === '/customers') return json({ items: [], total: 0, page: 1, pageSize: 20 });
   if (p.endsWith('/payment-overview')) return json({ dealAmount: null, agreedAmount: null, taxBasis: null, verified: 0, pending: 0, balance: 0, payments: [] });
-  if (p.endsWith('/stage') && method === 'GET') return json({ stage: 'ASSIGNED', lifecycleStage: 'LEAD', canChange: true, next: ['CONTACTED', 'LOST'], lostReasons: [{ code: 'NOT_NOW', label: 'Not now' }], history: [] });
+  if (p.endsWith('/stage') && method === 'GET') return json({ stage: w.__stage ?? 'ASSIGNED', lifecycleStage: 'LEAD', canChange: true, next: ['CONTACTED', 'LOST'], lostReasons: [{ code: 'NOT_NOW', label: 'Not now' }], history: [] });
   if (p.endsWith('/demo') && method === 'GET') return json((window as any).__noDemo
     ? { leadId: 'lead-1', temperature: null, demoStatus: null, businessAssociate: null, demo: null }
     : { leadId: 'lead-1', temperature: 'HOT', demoStatus: 'SCHEDULED', stage: 'DEMO', businessAssociate: { id: 'ba1', name: 'Meera Rao' },

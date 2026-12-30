@@ -69,6 +69,7 @@ reset role;
 insert into qn select 'n', id from quotation_negotiations where proposal_id = test.qn('p');
 select test.check((select count(*) = 1 from quotation_proposal_responses where proposal_id = test.qn('p')) and
                   (select count(*) = 1 from notifications where recipient_id = test.id('sq_ba') and type = 'PROPOSAL_CHANGES_REQUESTED' and entity_id = test.qn('q')), 'one response, one notification to the Business Associate');
+select test.check((select sales_stage = 'NEGOTIATION' from customers where name = 'QN Lead'), 'and the lead moved to Negotiation by itself (20270710000100)');
 
 \echo '   the Business Associate: the list, the badge, the figures'
 set role authenticated;

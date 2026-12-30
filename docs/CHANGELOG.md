@@ -17,6 +17,9 @@ Management, attendance, notifications and mobile-first UI upgrade (Tasks 01-08).
 changed, and nothing existing was removed. It is therefore a **minor** release.
 
 ### Added
+* **Sales stages move by themselves** (docs/SALES_STAGE_HISTORY.md). Booking a demo, completing it, sending a quotation and a client's price request move the lead to Demo scheduled, Demo completed, Quotation sent and
+  Negotiation. Forward only; Won still follows Accounts and Lost still needs a person and a reason. The history says what moved the lead. A completed demo no longer reads as Negotiation.
+  Migration `20270710000100_sales_stage_automatic.sql` (after `20270709000300`).
 * **One lead page for everyone** (docs/LEAD_WORKSPACE.md). The salesperson's own lead page and the lead pop-up of heads and managers are now the same workspace: eight facts at the top, buttons for every next step
   (call, WhatsApp, add interaction, pitch product, add package and price, schedule demo, add follow-up, create quotation, update stage) and nine tabs (Overview, Customer Information, Contact History, Product Pitch,
   Packages & Pricing, Demos, Follow-ups, Quotations, Activity Timeline). The timeline says who did what. No rule, table or function changed, and there is no migration of its own.
