@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { ProposalTheme, TrustedBrand } from '../../../shared/contracts';
 import { Tilt, reduced } from './ProposalMotion';
+import { usePhone } from './proposalPhone';
 
 /**
  * Proof on the client's proposal: the brands of the client's industry, and customer reviews. Only real, approved material is shown.
@@ -47,29 +48,30 @@ function useCarousel(ref: React.RefObject<HTMLUListElement>, count: number): voi
   }, [ref, count]);
 }
 
-/** One row of the industry's brands: a single one rests in the middle, more of them move (resting on hover or a finger; wrapped and still with reduced motion). No brands, no section. */
+/** The industry's brands. On a phone all of them rest, two in a line, none cut off. Wider: one row, where a single brand rests in the middle and more of them move (resting on hover; wrapped and still with reduced motion). No brands, no section. */
 export const TrustedBrands: React.FC<{ theme: ProposalTheme; heading: React.CSSProperties; brands: TrustedBrand[]; industry: string }> = ({ theme: t, heading, brands, industry }) => {
   const rowRef = useRef<HTMLUListElement>(null);
   // a logo that cannot be loaded leaves the row, never a broken picture
   const [broken, setBroken] = useState<string[]>([]);
   const shown = brands.filter(b => !broken.includes(b.id));
-  useCarousel(rowRef, shown.length);
+  const phone = usePhone();
+  useCarousel(rowRef, phone ? 0 : shown.length);
   if (!shown.length) return null;
-  const moving = shown.length > 1;
+  const moving = !phone && shown.length > 1;
   const half = Array.from({ length: moving ? Math.ceil(8 / shown.length) : 1 }).flatMap((_, n) => shown.map(b => ({ b, n })));
   const row = (second: boolean) => half.map(({ b, n }) => { const dupe = second || n > 0; return (
     <li key={`${second ? 'd' : 'o'}${n}-${b.id}`} aria-hidden={dupe || undefined} data-brand={dupe ? undefined : b.name}
-      className={`pp-logo mr-2.5 sm:mr-3 min-w-[8.5rem] sm:min-w-[10rem] shrink-0 rounded-xl border bg-white px-3 pt-2.5 pb-2 text-center${dupe ? ' pp-dupe' : ''}`} style={{ borderColor: `${t.accent}33` }}>
-      <span className="flex h-10 items-center justify-center sm:h-12">
-        <img src={b.logo} alt="" draggable={false} onError={() => setBroken(x => [...x, b.id])} className="h-auto max-h-10 w-auto max-w-[7.5rem] object-contain sm:max-h-12" />
+      className={`pp-logo rounded-xl border bg-white text-center ${phone ? 'w-[calc(50%-0.25rem)] px-2 py-1.5' : 'mr-3 min-w-[10rem] shrink-0 px-3 pt-2.5 pb-2'}${dupe ? ' pp-dupe' : ''}`} style={{ borderColor: `${t.accent}33` }}>
+      <span className="flex h-12 items-center justify-center">
+        <img src={b.logo} alt="" draggable={false} onError={() => setBroken(x => [...x, b.id])} className="h-auto max-h-12 w-auto max-w-full object-contain sm:max-w-[7.5rem]" />
       </span>
-      <span className="mt-1.5 block whitespace-nowrap text-xs font-medium" style={{ color: t.text }}>{b.name}</span>
+      <span className="mt-1 block text-[11px] font-medium leading-tight sm:mt-1.5 sm:whitespace-nowrap sm:text-xs" style={{ color: t.text }}>{b.name}</span>
     </li>); });
   return (
-    <section id="brands" aria-labelledby="brands-title" className="pp-reveal py-4 sm:py-6">
+    <section id="brands" aria-labelledby="brands-title" className="pp-reveal py-2 sm:py-6">
       <h2 id="brands-title" className="px-4 text-center text-[19px] leading-snug sm:text-[22px]" style={{ ...heading, color: t.primary }}>Trusted by brands in {industry}</h2>
       <div className="pp-brandrow mx-auto mt-2 max-w-[70rem] touch-pan-y select-none overflow-hidden" style={moving ? edgeFade : undefined}>
-        <ul ref={rowRef} className={moving ? 'pp-marquee flex w-max py-2' : 'flex justify-center py-2'}>{row(false)}{moving && row(true)}</ul>
+        <ul ref={rowRef} className={moving ? 'pp-marquee flex w-max py-2' : phone ? 'flex flex-wrap justify-center gap-2 px-4' : 'flex justify-center py-2'}>{row(false)}{moving && row(true)}</ul>
       </div>
     </section>
   );
