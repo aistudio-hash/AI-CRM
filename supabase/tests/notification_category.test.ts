@@ -22,6 +22,8 @@ const expect: [string, string | null, string][] = [
   ['TICKET_FROM_CLIENT', 'support_ticket', 'Tickets'], ['ATTENDANCE_REMINDER', 'attendance', 'Attendance'], ['LEAVE_AWAITING_HR', null, 'Leave'],
   ['INVOICE_PAID', null, 'Accounts'], ['ONBOARDING_VERIFIED', null, 'Onboarding'], ['LEAD_ASSIGNED', null, 'Sales'], ['CUSTOMER_ASSIGNED', null, 'Customers'],
   ['RECRUITER_NEW_APPLICATION', null, 'HR'], ['SALES_PERFORMANCE_REPORT', 'sales_performance_report', 'Reports'], ['REPORT_SUBMITTED', null, 'Reports'],
+  // the reminders of a lead's follow-ups (20270713000100)
+  ['LEAD_FOLLOW_UP_DUE', 'customer', 'Sales'], ['LEAD_FOLLOW_UPS_OVERDUE', null, 'Sales'],
   // the daily report seen at once by every higher authority (20270401000100)
   ['DAILY_REPORT_SUBMITTED', 'work_report', 'Reports'], ['DAILY_REPORT_UPDATED', 'work_report', 'Reports'], ['ANNOUNCEMENT', null, 'Announcements'],
   // HR dashboard upgrade, Phase 3: the review meeting invitation is a meeting; a review waiting for a time is HR's

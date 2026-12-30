@@ -65,8 +65,8 @@ website column, a priority column, lead reports by service / package / lost reas
 | 4a. Overview and stage board | built (see `SALES_PIPELINE_BOARD.md`): summary cards, filters, Kanban / table / employee-wise / department-wise on the Sales Team Member and Managing Director (Wabastore Sales) lead pages. Tests: SQL `sales_pipeline_board_test.sql` (140), API block, browser `ui_stage_board.test.mjs`. Not on the Team Lead / Department Head dashboards yet. |
 | 4b. Reports | built (see `SALES_PIPELINE_REPORTS.md`): nine reports (conversion per employee / department / CEO, service and package interest, follow-up completion, lost reasons, lead sources, Sheets imports) in a Reports tab beside the board. Tests: SQL `sales_pipeline_reports_test.sql` (141), API block in `api_integration.test.ts`, browser `ui_sales_reports.test.mjs`. Not on the Team Lead / Department Head dashboards yet; no export. |
 | 1b. Google Sheet per employee | built (see `PERSONAL_LEAD_SHEET.md`): a personal key, the *Amuwa CRM* menu, the Upload Leads from Google Sheets window. Tests: SQL `personal_lead_sheet_test.sql`, unit `personal_lead_sheet.test.ts`, API block, browser `ui_lead_upload.test.mjs`. Not run: Google's own Apps Script runtime. |
-| 4c. Notifications | not started |
-| 5. WON conversion | not started |
+| 4c. Notifications | built (see `LEAD_FOLLOW_UPS.md`, Reminders): a planned follow-up is told when it is due, the overdue ones once a morning. Lead assigned, upload summary, demos, quotation approval, client's answers, payment and onboarding notices existed. Not built (decision): a notice to the Team Lead for each lost lead or overdue follow-up; they have the list and the reports |
+| 5. WON conversion | the existing Accounts workflow is kept: Won follows the verified payment, never a click. The whole path from the Google Sheet to onboarding is one block of `api_integration.test.ts` ("the whole path") |
 
 ## 5. Open questions for the owner
 

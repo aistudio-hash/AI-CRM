@@ -47,5 +47,10 @@ check(sales.salesReportFromAddress('?open=sales-report&kind=WEEK&from=2026-12-21
 check(sales.handleSalesReportWorkerMessage({ type: 'open-sales-report', kind: 'MONTH', from: '2026-11-01' }) && sales.pendingSalesReport()?.kind === 'MONTH' && !sales.handleSalesReportWorkerMessage({ type: 'open-chat' }) && !sales.handleSalesReportWorkerMessage(null),
   'a push tapped while the CRM is open');
 sales.clearPendingSalesReport();
+// a follow-up of a lead that is due (20270713000100): the lead; the notices about several of them name the page and open nothing
+const { OPEN_LEAD_EVENT } = await import('../../src/components/leads/openLeadEvents.js');
+record(OPEN_LEAD_EVENT);
+check(open({ type: 'LEAD_FOLLOW_UP_DUE', entityType: 'customer', entityId: id }) && events.length === 1 && events[0].type === OPEN_LEAD_EVENT && events[0].detail === id, 'a follow-up that is due opens its lead', events);
+check(!open({ type: 'LEAD_FOLLOW_UP_DUE', entityType: null, entityId: null }) && !open({ type: 'LEAD_FOLLOW_UPS_OVERDUE', entityType: null, entityId: null }) && events.length === 0, 'several follow-ups open no single lead');
 check(open({ type: 'SOMETHING', entityType: null, entityId: null }) === false && events.length === 0, 'a notification about nothing in particular opens nothing (and says so)');
 console.log(`=== NOTIFICATION OPEN TESTS PASSED (${passed}) ===`);

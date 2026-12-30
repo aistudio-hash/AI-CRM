@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client';
 import { AddLeadView, EditLeadView } from '../../../src/components/team-member/pipeline/LeadForms';
 import { PipelineWorkspace } from '../../../src/components/team-member/pipeline/PipelineWorkspace';
 import { LeadsWithFollowUps } from '../../../src/components/team-member/pipeline/LeadsWithFollowUps';
+import { OpenLeadHost } from '../../../src/components/leads/OpenLeadHost';
+import { openNotificationTarget } from '../../../src/components/notifications/openNotification';
 import { PackagesAndPrices } from '../../../src/components/superadmin/PackagesAndPrices';
 import './withAppFeedback';
 
@@ -57,6 +59,8 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     else if (f[2] === 'close') { Object.assign(it, { status: body.outcome === 'NO_ANSWER' ? 'NO_ANSWER' : 'DONE', outcome: body.summary, closedBy: 'Asha Sales', closedAt: new Date().toISOString() }); if (body.next) items = [...items, plan(body.next)]; }
     return json(answer(), method === 'POST' && !f[1] ? 201 : 200);
   }
+  if (p === '/pipeline/reports/conversion-employee') return json({ report: 'CONVERSION_EMPLOYEE', restricted: false, rows: [{ key: 'u1', name: 'Asha Sales', total: 4, open: 2, won: 1, lost: 1, wonAmount: 5000, conversionPct: 25, winRatePct: 50 }], totals: { total: 4, open: 2, won: 1, lost: 1, wonAmount: 5000, conversionPct: 25, winRatePct: 50 } });
+  if (p === '/pipeline/board/overview') return json({ total: 4, stages: {}, followUpsDue: 0, byEmployee: [], byDepartment: [] });
   if (p === '/pipeline/leads' && method === 'POST') return json({ ...lead, ...body }, 201);
   if (p === '/pipeline/leads/L1' && method === 'PATCH') { lead = { ...lead, ...body }; return json(lead); }
   if (p === '/pipeline/customers/L1') return json(lead);
@@ -77,4 +81,6 @@ w.mountLead = () => show(<EditLeadView id="L1" onBack={() => undefined} onMovedT
 w.mountLeads = () => show(<PipelineWorkspace section="leads" counts={null} board onNavigate={() => undefined} />);
 w.mountManager = () => show(<LeadsWithFollowUps><p>The team list</p></LeadsWithFollowUps>);
 w.mountAdd = () => show(<AddLeadView onCancel={() => undefined} onSaved={id => { w.__saved = id; }} />);
+w.mountHost = (signedIn: boolean) => { w.__profile = signedIn ? { id: 'u1', role: 'TEAM_MEMBER' } : null; show(<><p>Another screen</p><OpenLeadHost /></>); };
+w.openNotification = openNotificationTarget;
 w.mountPackages = () => show(<PackagesAndPrices />);

@@ -21777,6 +21777,145 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   await db.query(`delete from public.catalog_packages where package_id = 'FUP-API-1'`);
 }
 
+// ---- From the Google Sheet to a customer in onboarding (docs/SALES_PIPELINE_REPORTS.md, 20270713000100): one Sales Executive's lead through every step, over HTTP,
+// then the "Work done" report and the reminders of the follow-ups. The refusals of each step are in the blocks of their features above.
+{
+  console.log('--- the whole path: sheet, lead, pitch, price, demo, follow-up, quotation, payment, onboarding, report');
+  const envKeys = ['AUTOMATION_MODE', 'STORAGE_PROVIDER', 'R2_ENDPOINT', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_BUCKET', 'AUTOMATION_DISPATCH_SECRET'];
+  const envBefore = Object.fromEntries(envKeys.map(k => [k, process.env[k]]));
+  const fake = await startFakeR2({ key: 'r2-w-key', secret: 'r2-w-secret', bucket: 'amuwa-files', cors: false });
+  Object.assign(process.env, { AUTOMATION_MODE: 'disabled', STORAGE_PROVIDER: 'r2', R2_ENDPOINT: fake.endpoint, R2_ACCESS_KEY_ID: 'r2-w-key', R2_SECRET_ACCESS_KEY: 'r2-w-secret', R2_BUCKET: 'amuwa-files', AUTOMATION_DISPATCH_SECRET: 'whole-path-secret' });
+  try {
+    let q: any = await api('sa', 'POST', '/users', { email: 'whole.path@amuwa.com', fullName: 'Whole Path Seller', password: 'Sup3rSecret!', role: 'TEAM_MEMBER', teamId: sales.id });
+    check(q.status === 201, 'whole path: a Sales Executive', q);
+    const seller = q.json.data.id as string;
+    tokens.set('wp', tokenFor(seller));
+    const baHi = (await db.query(`select id from public.profiles where email = 'api.dp.bahi@example.com'`)).rows[0].id as string;
+    tokens.set('dpBaHi', tokenFor(baHi));
+    const svc = (await db.query(`select s.code, s.name from public.crm_services s join public.ba_product_skills k on k.service_code = s.code and k.active where k.ba_id = $1 limit 1`, [baHi])).rows[0] as { code: string; name: string };
+    await db.query(`insert into public.catalog_packages (package_id, category, service_name, service_code, plan, plan_label, price, gst_rate, max_discount_pct, sort_order)
+      values ('WHOLE-1', 'AUTOMATION', 'Whole Path Bot', $1, 'MONTHLY', 'Monthly', 10000, 18, 0, 1) on conflict (package_id) do update set price = 10000, gst_rate = 18, is_active = true`, [svc.code]);
+    await db.query(`insert into public.service_prices (service_code, unit_label, unit_price, gst_rate, max_discount_pct, is_active) values ($1, 'one time', 10000, 18, 0, true)
+      on conflict (service_code) do update set unit_price = 10000, gst_rate = 18, is_active = true`, [svc.code]);
+    const report = async (who: string, params = '') => (await api(who, 'GET', `/pipeline/reports/activity${params}`)).json.data;
+    const mine = (d: any) => d.rows.find((x: any) => x.key === seller);
+
+    // 1. the sheet
+    q = await api('wp', 'POST', '/lead-sheet', {});
+    const key = q.json.data?.key as string;
+    check(q.status === 201 && /^crmls_/.test(key), 'whole path: the employee connects the own Google Sheet', q);
+    const row = (n: number, o: Record<string, unknown> = {}) => ({ row: n, importKey: `wholepath${String(n).padStart(8, '0')}`, businessName: `Whole Path Shop ${n}`, contactPerson: 'Kiran Shah', phone: `97773${String(n).padStart(5, '0')}`, altPhone: '', email: `shop${n}@example.com`,
+      website: 'shop.example.com', address: '', city: 'Surat', state: 'Gujarat', country: 'India', industry: 'Retail', service: svc.name, leadSource: 'Referral', remarks: '', department: '', assigneeEmail: '', teamLeadEmail: '', ...o });
+    const upload = (n: number, rows: unknown[]) => api(null, 'POST', '/integrations/lead-sheet/upload', { uploadId: `3333333${n}-3333-4333-8333-333333333333`, sheetName: 'My leads', last: true, rows }, undefined, { authorization: `Bearer ${key}` });
+    q = await upload(1, [row(2), row(3), row(4, { phone: '123' })]);
+    check(q.status === 200 && q.json.data.summary.created === 2 && q.json.data.summary.failed === 1, 'whole path: two leads are created, the wrong row is told', q);
+    q = await upload(2, [row(2), row(3)]);
+    check(q.status === 200 && q.json.data.summary.created === 0, 'whole path: the same rows again make no second lead', q);
+    const ids = (await db.query(`select id from public.customers where owner_id = $1 order by phone`, [seller])).rows.map((x: any) => x.id as string);
+    check(ids.length === 2, 'whole path: two leads in the CRM', ids);
+    const [lead, other] = ids;
+    const stage = async () => (await api('wp', 'GET', `/pipeline/customers/${lead}/stage`)).json.data;
+    q = await api('wp', 'GET', '/pipeline/customers?stage=LEAD&pageSize=50');
+    check(q.json.data.items.some((x: any) => x.id === lead) && (await stage()).stage === 'ASSIGNED', 'whole path: the lead is in the seller\'s pipeline, Assigned', q.json.data);
+
+    // 2. contact, pitch, price
+    q = await api('wp', 'POST', `/pipeline/leads/${lead}/interactions`, { channel: 'CALL', outcome: 'CONNECTED', summary: 'Wants fewer missed calls' });
+    check(q.status === 201 && (await stage()).stage === 'CONTACTED', 'whole path: the first contact moves it to Contacted', q);
+    q = await api('wp', 'POST', `/pipeline/customers/${lead}/pitches`, { serviceCode: svc.code, packageName: 'Whole Path Bot', customerResponse: 'Likes it', interestLevel: 'HOT', demoStatus: 'TO_BE_SCHEDULED' });
+    check(q.status === 201 || q.status === 200, 'whole path: the product is pitched', q);
+    q = await api('wp', 'POST', `/pipeline/leads/${lead}/prices`, { gstApplicable: true, items: [{ packageId: 'WHOLE-1', quantity: 1 }] });
+    check(q.status === 201 && Number(q.json.data.items[0].total) === 11800, 'whole path: the price with 18% GST is worked out by the database (11,800)', q);
+
+    // 3. the demo, given by the Business Associate
+    const day = (await db.query(`select d::date::text as d from generate_series(current_date + 2, current_date + 12, interval '1 day') d
+      where extract(dow from d) between 1 and 6 and not exists (select 1 from public.office_holidays h where h.day = d::date) order by d limit 1`)).rows[0].d as string;
+    q = await api('wp', 'GET', `/demo-pipeline/leads/${lead}/slots?serviceCode=${svc.code}&language=hi&clientTimezone=Asia/Kolkata&from=${day}&to=${day}`);
+    check(q.status === 200 && q.json.data.slots.length > 0, 'whole path: free demo times', q);
+    q = await api('wp', 'POST', `/demo-pipeline/leads/${lead}/book`, { serviceCode: svc.code, language: 'hi', clientTimezone: 'Asia/Kolkata', startsAt: q.json.data.slots[0].start, idempotencyKey: 'api-whole-path-1' });
+    check(q.status === 201 && (await stage()).stage === 'DEMO_SCHEDULED', 'whole path: the demo is booked, the lead moves to Demo scheduled', q);
+    const demo = q.json.data.id as string;
+    await db.query(`update public.ba_demos set starts_at = now() - interval '2 minutes', ends_at = now() + interval '28 minutes' where id = $1`, [demo]);
+    q = await api('dpBaHi', 'POST', `/demo-pipeline/demos/${demo}/start`, {});
+    check(q.status === 200, 'whole path: the Business Associate starts the demo', q);
+    q = await api('dpBaHi', 'POST', `/demo-pipeline/demos/${demo}/end`, { completed: true, authorisedPersonAttended: true, feedback: 'Asked for the price' });
+    check(q.status === 200 && (await stage()).stage === 'DEMO_COMPLETED', 'whole path: and completes it: Demo completed', q);
+
+    // 4. a follow-up, and the reminder when it is due (moved to noon of a working day in the past, so the run is the same at any hour)
+    q = await api('wp', 'POST', `/pipeline/leads/${lead}/follow-ups`, { dueAt: new Date(Date.now() + 3 * 86_400_000).toISOString(), purpose: 'QUOTATION', notes: 'Private note' });
+    check(q.status === 201, 'whole path: a follow-up is planned', q);
+    const followUp = q.json.data.items[0].id as string;
+    const noon = (await db.query(`update public.lead_follow_ups set due_at = date_trunc('day', now() at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata' + interval '12 hours' where id = $1 returning due_at`, [followUp])).rows[0].due_at as Date;
+    const { runFollowUpReminders } = await import('../../server/automations/followUpReminders.js');
+    let run = await runFollowUpReminders(new Date(noon.getTime() + 60_000));
+    q = await api('wp', 'GET', '/notifications?pageSize=50');
+    const told = (Array.isArray(q.json.data) ? q.json.data : q.json.data.items).filter((n: any) => n.type === 'LEAD_FOLLOW_UP_DUE');
+    check(run.due >= 1 && !run.skipped && told.length === 1 && told[0].entityType === 'customer' && told[0].entityId === lead && /Whole Path Shop 2/.test(told[0].title), 'whole path: the reminder reaches the seller and is about the lead', { run, told });
+    run = await runFollowUpReminders(new Date(noon.getTime() + 6 * 60_000));
+    check(run.due === 0, 'whole path: the next run does not repeat it', run);
+    q = await api(null, 'POST', '/internal/attendance/reminders', {}, undefined, { authorization: 'Bearer whole-path-secret' });
+    check(q.status === 200 && typeof q.json.data.followUps?.due === 'number' && q.json.data.followUps.skipped !== 'FAILED' && q.json.data.followUps.skipped !== 'MIGRATION_NOT_RUN', 'whole path: the 5-minute run includes the follow-up reminders', q);
+    q = await api('wp', 'POST', `/pipeline/leads/${lead}/follow-ups/${followUp}/close`, { channel: 'CALL', outcome: 'CONNECTED', summary: 'Send the quotation' });
+    check(q.status === 200, 'whole path: the follow-up is closed with its result', q);
+
+    // 5. the quotation
+    q = await api('wp', 'POST', '/quotations', { customerId: lead, items: [{ serviceCode: svc.code, quantity: 1, unitPrice: 10000, discountPct: 0, gstRate: 18 }], gstApplicable: true, validityDays: 15 });
+    check(q.status === 201 && q.json.data.total === 11800, 'whole path: the quotation has the same total', q);
+    const quote = q.json.data.id as string;
+    if (q.json.data.needsApproval) {
+      q = await api('wp', 'POST', `/quotations/${quote}/request-approval`, {});
+      q = await api('sa', 'POST', `/quotations/${quote}/decide`, { approve: true });
+      check(q.status === 200, 'whole path: the quotation is approved', q);
+    }
+    q = await api('wp', 'POST', `/quotations/${quote}/finalize`, {});
+    check(q.status === 200 && q.json.data.hasPdf, 'whole path: the quotation has its PDF', q);
+
+    // 6. not Won by hand; Lost needs a reason
+    q = await api('wp', 'POST', `/pipeline/customers/${lead}/stage`, { stage: 'WON' });
+    check(q.status >= 400, 'whole path: nobody marks the lead Won without the payment', q);
+    q = await api('wp', 'POST', `/pipeline/customers/${other}/stage`, { stage: 'LOST' });
+    check(q.status === 422, 'whole path: Lost needs a reason', q);
+    const reason = (await db.query(`select code from public.lead_lost_reasons where is_active order by sort_order limit 1`)).rows[0].code as string;
+    q = await api('wp', 'POST', `/pipeline/customers/${other}/stage`, { stage: 'LOST', reasonCode: reason, note: 'Bought elsewhere' });
+    check(q.status === 200, 'whole path: the other lead is lost, with the reason', q);
+
+    // 7. Accounts, and back as a customer in onboarding
+    q = await api('wp', 'POST', `/pipeline/customers/${lead}/send-to-accounts`, { amount: 11800, note: 'Agreed' });
+    check(q.status === 200, 'whole path: sent to Accounts', q);
+    let d = await report('wp');
+    check(mine(d).won === 0 && mine(d).revenue === 0, 'whole path: not won and no revenue before Accounts verified the payment', mine(d));
+    q = await chooseGst(lead);
+    check(q.status === 200, 'whole path: Accounts chooses the GST of the order', q);
+    q = await api('accm', 'POST', `/pipeline/customers/${lead}/accounts/payments`, { type: 'FULL', amount: 11800, method: 'UPI', reference: 'UTR-WHOLE-1', verify: false });
+    check(q.status === 201, 'whole path: Accounts records the payment', q);
+    q = await api('accm', 'POST', `/pipeline/customers/${lead}/accounts/payments/${q.json.data.payments[0].id}/verify`, {});
+    check(q.status === 200 && q.json.data.verified === 11800, 'whole path: and verifies it', q);
+    q = await api('accm', 'POST', `/pipeline/customers/${lead}/accounts/payment-confirmed`, {});
+    check(q.status === 200, 'whole path: payment confirmed', q);
+    q = await api('wp', 'GET', `/pipeline/customers/${lead}`);
+    check(q.json.data.id === lead && q.json.data.lifecycleStage === 'ONBOARDING' && q.json.data.onboarding.paymentVerified === true, 'whole path: the same record is now a customer in onboarding', q.json.data?.onboarding);
+    const history = (await stage()).history.map((h: any) => h.toStage);
+    check(['CONTACTED', 'DEMO_SCHEDULED', 'DEMO_COMPLETED', 'WON'].every(x => history.includes(x)), 'whole path: the history has every stage from the upload to Won', history);
+
+    // 8. the report
+    d = await report('wp');
+    const m = mine(d);
+    check(d.report === 'ACTIVITY' && d.rows.length === 1 && m.uploaded === 2 && m.contacted >= 1 && m.pitched === 1 && m.demosScheduled === 1 && m.demosCompleted === 1 && m.quotations === 1 && m.won === 1 && m.lost === 1 && m.revenue === 11800,
+      'whole path: "Work done" shows the seller the own work and nobody else\'s', d);
+    check(!!mine(await report('dh')) && !!mine(await report('sa')), 'whole path: the Department Head and the Managing Director see it');
+    q = await api('sm', 'GET', '/pipeline/reports/activity');
+    check(q.status >= 400 || !mine(q.json.data), 'whole path: Support does not', q);
+    check((await api(null, 'GET', '/pipeline/reports/activity')).status === 401, 'whole path: nobody without a login');
+    q = await api('sa', 'GET', '/pipeline/reports/activity?createdFrom=2026-12-31&createdTo=2026-12-01');
+    check(q.status === 422, 'whole path: a period that ends before it starts is refused', q);
+    q = await api('dh', 'GET', '/pipeline/reports/imports');
+    check(q.status === 200 && q.json.data.rows.some((x: any) => /^Whole Path Seller/.test(x.integration ?? '') && x.created === 2), 'whole path: the import report has the upload from the own sheet', q.json.data?.rows?.[0]);
+  } finally {
+    for (const k of envKeys) { if (envBefore[k] === undefined) delete process.env[k]; else process.env[k] = envBefore[k]; }
+    await db.query(`delete from public.catalog_packages where package_id = 'WHOLE-1'`);
+    await fake.close?.();
+  }
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

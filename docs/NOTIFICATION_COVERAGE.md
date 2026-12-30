@@ -58,6 +58,15 @@ The reminder (`public.chat_unanswered_remind`, service role only) runs on the 5-
 nothing for a message older than 3 days; none once an employee answered. Before the migration is run the call does nothing. It is a bell notification (and the bell's sound),
 not a device push.
 
+## Follow-ups of a lead (20270713000100)
+
+| Event | Who is told |
+| --- | --- |
+| A planned follow-up is due | the owner of the lead, once (bell and push); it opens the lead |
+| Follow-ups of earlier days are still open | the owner of the leads, once a morning on working days (bell) |
+
+Rules and limits: `LEAD_FOLLOW_UPS.md`, Reminders.
+
 ## Not covered by this change
 
 The introduction also names Tickets, Customers, HR, Attendance, Leave, Sales, Accounts and Onboarding; their numbered sections were not part of the request and those modules are

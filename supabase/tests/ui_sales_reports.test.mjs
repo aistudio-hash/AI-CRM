@@ -1,4 +1,4 @@
-// Browser test of the Sales "Reports" tab (20270606000100): the nine reports (what each shows, what is sent), the filters (sent with the report, only those a
+// Browser test of the Sales "Reports" tab (20270606000100): the ten reports (what each shows, what is sent), the filters (sent with the report, only those a
 // report uses, Clear), a role that may not see a report (a note), an empty report (a note, no rate), a slow answer that must not replace a later one, a report
 // fixed to one department, an old database (a note), a role that may not see the tab (nothing) and a server error (a banner). Desktop and phone width. The API is
 // a fake. Synthetic names only.
@@ -42,6 +42,13 @@ const reportOf = (name, q, mode) => {
       return { report: 'CONVERSION_EMPLOYEE', restricted: false, totals: ig ? T(4, 1, 1, 2, 10000) : T(7, 3, 2, 2, 15000),
         rows: ig ? [{ key: M2, name: 'Member Two', ...T(1, 0, 1, 0, 10000) }, { key: M1, name: 'Member One', ...T(3, 1, 0, 2, 0) }]
                  : [{ key: M1, name: 'Member One', ...T(4, 2, 0, 2, 0) }, { key: M2, name: 'Member Two', ...T(3, 1, 2, 0, 15000) }] };
+    }
+    case 'activity': {
+      const one = { key: M1, name: 'Member One', team: 'Alpha Team', uploaded: 5, assigned: 6, contacted: 4, calls: 9, pitched: 3, demosScheduled: 2, demosCompleted: 1, quotations: 1, won: 1, lost: 1, conversionPct: 16.7, revenue: 11800 };
+      const two = { ...one, key: M2, name: 'Member Two', uploaded: 0, contacted: 1, calls: 0, lost: 0, conversionPct: null };
+      const rows = q.ownerId ? [one] : [one, two];
+      return { report: 'ACTIVITY', restricted: false, from: q.createdFrom ?? '2026-12-01', to: q.createdTo ?? '2026-12-30', rows,
+        totals: { uploaded: 5, assigned: 12, contacted: q.ownerId ? 4 : 5, calls: 9, pitched: 6, demosScheduled: 3, demosCompleted: 2, quotations: 2, won: 1, lost: 1, revenue: 11800 } };
     }
     case 'conversion-department':
       return { report: 'CONVERSION_DEPARTMENT', restricted: false, totals: T(7, 3, 2, 2, 15000), rows: [{ key: DEPT_A, name: 'Alpha Sales', ...T(7, 3, 2, 2, 15000) }] };
@@ -88,7 +95,7 @@ function api(req, res) {
   const m = p.match(/^\/pipeline\/reports\/([a-z-]+)$/);
   if (m) {
     const data = reportOf(m[1], q, state.mode);
-    if (!data) return fail(res, 422, 'VALIDATION_ERROR', 'Choose one of the reports in the list.');
+    if (!data || (state.mode === 'before' && m[1] === 'activity')) return fail(res, 422, 'VALIDATION_ERROR', 'Choose one of the reports in the list.');
     // the Services report answers slowly: a later report must not be replaced by it
     if (m[1] === 'services' && state.slow) return setTimeout(() => ok(res, data), 600);
     return ok(res, data);
@@ -132,6 +139,19 @@ try {
     check(await page.getByTestId('report-table-row').count() === 2 && /Member One/.test(t1) && /Member Two/.test(t1) && /66\.7%/.test(t1) && /0%/.test(t1), `${label}: one row per employee, with each one's conversion`, t1);
     check(/Conversion is won of all leads/.test(await page.getByTestId('report-hint').innerText()), `${label}: the report says what it counts`);
 
+    await tab('activity'); await table().getByText('Alpha Team').first().waitFor();
+    const work = await table().innerText();
+    check(await page.getByTestId('report-table-row').count() === 2 && await stat('rep-uploaded') === '5' && await stat('rep-contacted') === '5' && await stat('rep-calls') === '9' && await stat('rep-pitched') === '6' && await stat('rep-demos') === '3'
+      && await stat('rep-demos-done') === '2' && await stat('rep-quotations') === '2' && await stat('rep-won') === '1' && await stat('rep-lost') === '1' && /11,800/.test(await stat('rep-revenue')) && /16\.7%/.test(work) && /—/.test(work),
+      `${label}: work done: the totals count a shared sale once; a row per employee, a dash where there is no rate`, work);
+    check(/1 Dec 2026 to 30 Dec 2026/.test(await page.getByTestId('rep-period').innerText()), `${label}: work done: the period it covers is written`);
+    await filters();
+    check(await page.getByLabel('Filter by source').count() === 0 && await page.getByLabel('Filter by service').count() === 0 && await page.getByLabel('Filter by employee').count() === 1, `${label}: work done: only the filters it uses`);
+    await page.getByLabel('From', { exact: true }).fill('2026-11-01');
+    await page.getByLabel('Filter by employee').selectOption(M1);
+    await page.waitForFunction(() => /1 Nov 2026/.test(document.querySelector('[data-testid="rep-period"]')?.textContent || '') && document.querySelectorAll('[data-testid="report-table-row"]').length === 1);
+    check(reportCalls('activity').some(c => c.q.createdFrom === '2026-11-01' && c.q.ownerId === M1), `${label}: work done: the period and the employee are sent`);
+    await page.getByRole('button', { name: /Clear 2 filters/ }).click();
     await tab('conversion-department'); await table().getByText('Alpha Sales').first().waitFor();
     check(reportCalls('conversion-department').length === 1 && /Alpha Sales/.test(await table().innerText()), `${label}: department-wise conversion`);
     await tab('conversion-ceo'); await table().getByText('Chief One').first().waitFor();
@@ -219,6 +239,15 @@ try {
     await open();
     await page.getByTestId('reports-needs-update').waitFor();
     check(/database update/.test(await page.getByTestId('reports-needs-update').innerText()) && (await page.getByRole('alert').count()) === 0, `${label}: before the migration is run the reports say so`);
+    // a database that has the older reports only
+    state = fresh(); state.mode = 'before';
+    await open();
+    await table().waitFor();
+    await tab('activity');
+    await page.getByRole('alert').waitFor();
+    check(/database update/.test(await page.getByRole('alert').innerText()), `${label}: before the new migration only "Work done" says it needs a database update`);
+    await tab('sources'); await table().getByText('Referral').first().waitFor();
+    check(await page.getByRole('alert').count() === 0, `${label}: the other reports still work`);
     // a role that may not see the tab
     state = fresh(); state.mode = 'hidden';
     await open();

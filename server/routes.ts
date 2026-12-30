@@ -393,7 +393,7 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/sales-performance/people/:id/history', handler: salesPerformance.personHistory },
   { method: 'GET', path: '/sales-performance/reports/:id', handler: salesPerformance.report },
   { method: 'POST', path: '/sales-performance/reports/:id/correct', handler: salesPerformance.correct },
-  // (20270606000100) the reports of the pipeline: conversion, services, packages, follow-ups, lost reasons, sources, Sheets imports
+  // (20270606000100) the reports of the pipeline: conversion, services, packages, follow-ups, lost reasons, sources, Sheets imports, the work done (20270713000100)
   { method: 'GET', path: '/pipeline/reports/:report', handler: pipeline.salesReport },
   { method: 'POST', path: '/pipeline/customers/:id/pitches', handler: pipeline.addLeadPitch },
   { method: 'POST', path: '/pipeline/customers/:id/send-to-accounts', handler: pipeline.sendToAccounts, options: S },

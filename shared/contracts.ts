@@ -11718,7 +11718,36 @@ export interface SalesReportImports extends SalesReportBase {
   rows: SalesReportImportRow[];
   totals: { imports: number; rows: number; created: number; duplicates: number; invalid: number; failed: number };
 }
+/** (20270713000100) The work done by one employee in the period; a sale that two people worked on counts in full for each. */
+export interface SalesReportActivityRow {
+  key: string;
+  name: string;
+  team: string | null;
+  uploaded: number;
+  assigned: number;
+  contacted: number;
+  calls: number;
+  pitched: number;
+  demosScheduled: number;
+  demosCompleted: number;
+  quotations: number;
+  won: number;
+  lost: number;
+  /** Won of the leads the person worked on in the period. */
+  conversionPct: number | null;
+  /** Rupees verified by Accounts, less what was reversed. */
+  revenue: number;
+}
+export interface SalesReportActivity extends SalesReportBase {
+  report: 'ACTIVITY';
+  from: string;
+  to: string;
+  rows: SalesReportActivityRow[];
+  /** Won and revenue count every sale once; the others add the rows up. */
+  totals: Omit<SalesReportActivityRow, 'key' | 'name' | 'team' | 'conversionPct'>;
+}
 export type SalesPipelineReport =
+  | SalesReportActivity
   | SalesReportConversion
   | SalesReportServices
   | SalesReportPackages

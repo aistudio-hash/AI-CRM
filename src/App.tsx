@@ -21,6 +21,7 @@ import { useOpenMeetingRequest } from './components/meetings/meetingEvents';
 import { useOpenNoticeRequest } from './components/notices/noticeEvents';
 import { useOpenWalletRequest } from './components/wallet/walletEvents';
 import { NoticePopupHost } from './components/notices/NoticePopupHost';
+import { OpenLeadHost } from './components/leads/OpenLeadHost';
 import { TabBar } from './components/layout/TabBar';
 
 // Dedicated Department Panels
@@ -876,6 +877,8 @@ export function App() {
                 </EmployeeSearch>
                 {/* company notices not yet acknowledged open here, on every employee dashboard (20270202000100) */}
                 <NoticePopupHost />
+                {/* the lead of a follow-up reminder that was tapped (20270713000100) */}
+                <OpenLeadHost />
               </EmployeeSecureChat>
             </NotificationProvider>
           </LeadStoreProvider>

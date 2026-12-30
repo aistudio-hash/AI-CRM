@@ -10,6 +10,8 @@ reset role;
 \i supabase/migrations/20270604000100_sales_pipeline_board.sql
 \i supabase/migrations/20270606000100_sales_pipeline_reports.sql
 \i supabase/migrations/20270606000100_sales_pipeline_reports.sql
+-- and the version of today (it also reads the follow-ups list and the employees' own Google Sheets): everything below holds for it too
+\i supabase/migrations/20270713000100_activity_report_follow_up_reminders.sql
 
 delete from lead_upload_batches where file_name like 'RPT %';
 delete from sales_automation_integrations where name like 'RPT %';

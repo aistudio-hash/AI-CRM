@@ -1,4 +1,5 @@
 import { openChat } from '../chat/chatEvents';
+import { openLead } from '../leads/openLeadEvents';
 import { openFromNotification } from '../issues/issueEvents';
 import { openSalesReport, type SalesReportPeriod } from '../sales-performance/salesReportEvents';
 
@@ -21,6 +22,11 @@ export function openNotificationTarget(n: OpenableNotification): boolean {
   // (20270704000100) the weekly or monthly Sales performance report sent to HR: that week or month on HR's Sales performance page
   if (n.entityType === 'sales_performance_report') {
     openSalesReport(n.salesReport ?? null);
+    return true;
+  }
+  // (20270713000100) a follow-up that is due: the lead itself
+  if (n.type === 'LEAD_FOLLOW_UP_DUE' && n.entityType === 'customer' && n.entityId) {
+    openLead(n.entityId);
     return true;
   }
   return openFromNotification(n);
