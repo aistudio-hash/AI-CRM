@@ -32,7 +32,7 @@ const COMMON: Record<string, string[]> = {
   technology: ['Demo done. Follow-up pending?', 'You automate clients. Who automates you?', 'Leads everywhere, answers nowhere?'],
   general: ['Customers ask today. Do they hear back today?', 'Too many enquiries, too little follow-up?', 'Good work deserves more than missed calls.']
 };
-export interface Problem { line: string; found: string; detail?: string }
+export interface Problem { line: string; found: string; detail?: string; service?: string; noProduct?: boolean }
 /** At most four short lines: what the research and the client's own words say first, then the trade's common questions up to three. */
 export function problemsFor(offers: ProposalOffer[], insights: ProposalInsights, trade: string): Problem[] {
   const named = offers.filter(o => o.challenge).map(o => ({ service: o.service ?? '', challenge: o.challenge, benefit: null, noProduct: o.status === 'NO_PRODUCT', text: o.challenge }));
@@ -40,7 +40,10 @@ export function problemsFor(offers: ProposalOffer[], insights: ProposalInsights,
   const seen = new Set<string>();
   const raw = [...named, ...told].filter(x => { const k = brief(x.text).toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 4);
   const lines = hooksFor(raw, trade === 'cafe' ? 'restaurant' : trade);
-  const out = raw.map((x, i): Problem => ({ line: lines[i], found: lines[i] === brief(x.text) ? '' : brief(x.text), detail: x.text }))
+  const out = raw.map((x, i): Problem => ({
+    line: lines[i], found: lines[i] === brief(x.text) ? '' : brief(x.text), detail: x.text,
+    // only an offer names a service; a finding in words is matched to one on its card (fixFor)
+    service: 'noProduct' in x && !x.noProduct ? x.service : undefined, noProduct: 'noProduct' in x && x.noProduct === true }))
     // a further finding that has no line of its own says less than the three before it
     .filter((p, i) => i < 3 || p.found);
   for (const q of COMMON[trade] ?? COMMON.general) if (out.length < 3 && !out.some(o => o.line === q)) out.push({ line: q, found: '' });
@@ -117,4 +120,26 @@ export function faqsFor(chosen: string[], suggested: string[], trade: string): F
   return [...list,
     { id: 'support', q: 'What support do I get after I start?', a: 'Our onboarding team sets things up with you, and your Business Associate stays your point of contact.' },
     { id: 'next', q: 'What happens after I accept?', a: 'You can pay securely online where it is available; your invoice follows once the payment is verified.' }];
+}
+
+/** Words of a problem and the product that answers them. */
+const ANSWERS: [RegExp, RegExp][] = [
+  [/book|appointment|slot|reserv/i, BOOK], [/review|rating|reputation/i, QR], [/website|google|search|found|online presence|visib/i, SITE],
+  [/call|phone/i, CALL], [/enquir|inquir|message|whatsapp|repl|question/i, CHAT], [/follow|repeat|return|come back|retention|lead/i, SALES], [/social|instagram|facebook|post|reel/i, SOCIAL]
+];
+
+/**
+ * The service a problem's card turns over to: the offer's own; else the product its words point to; else the industry's next one. Only a
+ * product Amuwa sells to this client, none twice where another will do. None for a problem with no Amuwa product.
+ */
+export function fixFor(p: Problem, services: string[], trade: string, used: Set<string>): { service: string; gain: string } | null {
+  if (p.noProduct) return null;
+  const free = (re: RegExp) => services.find(s => re.test(s) && !used.has(s));
+  const text = `${p.detail ?? ''} ${p.line} ${p.found}`;
+  const hit = p.service ?? ANSWERS.filter(([words]) => words.test(text)).map(([, product]) => free(product)).find(Boolean)
+    ?? outcomesFor(trade).map(([, product]) => free(product)).find(Boolean);
+  if (!hit) return null;
+  used.add(hit);
+  const gain = outcomeOf(trade, hit);
+  return { service: shortName(hit), gain: gain === shortName(hit) ? '' : gain };
 }
