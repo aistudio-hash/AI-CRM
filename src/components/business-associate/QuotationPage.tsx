@@ -404,6 +404,8 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
             <select id="qt-client" className={tcInput} value={contactId} disabled={!!q || contacts.items === null} onChange={e => setContactId(e.target.value)}>
               <option value="">{contacts.items === null ? 'Loading…' : source.pickerLabel}</option>
               {q && !(contacts.items ?? []).some(c => c.id === contactId) && <option value={contactId}>{q.client?.name ?? 'Client'}{q.client?.company ? ` · ${q.client.company}` : ''}</option>}
+              {/* opened for one lead (the lead workspace): it is the chosen client even when it is not in the searched list */}
+              {!q && contact && contactId && !(contacts.items ?? []).some(c => c.id === contactId) && <option value={contactId}>{contact.name}{contact.company ? ` · ${contact.company}` : ''}</option>}
               {(contacts.items ?? []).map(c => <option key={c.id} value={c.id}>{c.name}{c.company ? ` · ${c.company}` : ''}</option>)}
             </select>
           </Field>

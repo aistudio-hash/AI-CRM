@@ -128,6 +128,7 @@ try {
   // ---- Edit lead: the saved details are shown and edited
   {
     const page = await open('mountEdit', true);
+    await page.getByRole('tab', { name: 'Customer Information' }).click();
     await page.waitForSelector(section);
     check(await page.inputValue('#aiw-clientName') === 'Kavya Nair' && await page.inputValue('#aiw-googleMapsLink') === 'https://maps.app.goo.gl/nairbakes'
       && await page.$eval('#aiw-businessType', s => s.value) === 'Restaurant / Food', 'the lead page shows the saved details');
@@ -147,13 +148,16 @@ try {
   // ---- Edit lead: AI Website newly chosen on a lead without details
   {
     const page = await open('mountEdit', false);
+    await page.getByRole('tab', { name: 'Customer Information' }).click();
     await page.waitForSelector('text=AI Website');
     check(!(await page.isVisible(section)), 'a lead without AI Website shows no section');
     await page.getByText('AI Website', { exact: true }).first().click();
     await page.waitForSelector(section);
     check(await page.isVisible('[data-testid="aiw-not-saved"]') && await page.inputValue('#aiw-clientName') === 'Kavya Nair', 'choosing it on the lead page shows the section, started from the lead');
+    // the missing details are on another tab than the one that is open: saving goes there and shows them
+    await page.getByRole('tab', { name: 'Activity Timeline' }).click();
     await page.click('button:has-text("Save changes")');
-    await page.waitForSelector('#aiw-onGoogleMaps-error');
+    await page.waitForSelector('#aiw-onGoogleMaps-error', { state: 'visible' });
     check(!(await posts(page)).some(c => c.method === 'PATCH'), 'the new service is not saved without its details');
     await page.close();
   }

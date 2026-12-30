@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   INTERACTION_CHANNELS, INTERACTION_CHANNEL_LABELS, INTERACTION_OUTCOMES, INTERACTION_OUTCOME_LABELS,
   type InteractionChannel, type InteractionOutcome, type LeadInteractions
@@ -17,7 +17,7 @@ const inputCls = `${selectCls} w-full`;
  * The contact history of a lead: how many times it was contacted, the last contact, a form to log the next one and the list. Entries are never edited
  * (a wrong one is answered by a new one); the database decides who may log and read.
  */
-export const ContactHistoryTab: React.FC<{ leadId: string; onLogged?: () => void }> = ({ leadId, onLogged }) => {
+export const ContactHistoryTab: React.FC<{ leadId: string; onLogged?: () => void; /** Raised by "Add interaction": puts the cursor in the form. */ start?: number }> = ({ leadId, onLogged, start = 0 }) => {
   const [data, setData] = useState<LeadInteractions | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [channel, setChannel] = useState<InteractionChannel>('CALL');
@@ -33,6 +33,9 @@ export const ContactHistoryTab: React.FC<{ leadId: string; onLogged?: () => void
     leadInteractionsApi.get(leadId).then(d => { setData(d); setError(null); }, e => setError(userMessage(e)));
   }, [leadId]);
   useEffect(load, [load]);
+  const first = useRef<HTMLSelectElement>(null);
+  const ready = !!data?.canLog;
+  useEffect(() => { if (start && ready) first.current?.focus(); }, [start, ready]);
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -76,7 +79,7 @@ export const ContactHistoryTab: React.FC<{ leadId: string; onLogged?: () => void
           <div className="grid sm:grid-cols-2 gap-3">
             <label className="text-[11px] font-semibold text-slate-600 space-y-1 block">
               <span>How *</span>
-              <select className={inputCls} value={channel} onChange={e => setChannel(e.target.value as InteractionChannel)} disabled={busy} data-testid="contact-channel">
+              <select ref={first} className={inputCls} value={channel} onChange={e => setChannel(e.target.value as InteractionChannel)} disabled={busy} data-testid="contact-channel">
                 {INTERACTION_CHANNELS.map(c => <option key={c} value={c}>{INTERACTION_CHANNEL_LABELS[c]}</option>)}
               </select>
             </label>

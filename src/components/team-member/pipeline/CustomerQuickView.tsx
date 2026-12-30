@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AiWebsiteOnboardingCard } from './AiWebsiteOnboarding';
 import { AI_WEBSITE_SERVICE } from '../../../../shared/validation';
 import { DeleteCustomerButton } from '../../common/DeleteCustomer';
@@ -10,8 +10,7 @@ import { ErrorBanner, Loading, Modal } from '../../support-member/SupportParts';
 import { ActivityCard } from './LeadForms';
 import { LeadWhatsAppStatus } from '../../leads/LeadWhatsApp';
 import { LeadStageSection } from './LeadStage';
-import { ContactHistoryTab } from '../../leads/ContactHistoryTab';
-import { WorkspaceTabs, workspacePanelProps } from '../../leads/WorkspaceTabs';
+import { LastConversation, LeadActions, LeadSummary, LeadTabPanels, useLeadWorkspace } from '../../leads/LeadWorkspace';
 import { CrocodialLeadActivityCard } from '../../crocodial/CrocodialLeadActivityCard';
 import { ServiceChips, useServiceCatalog } from './shared';
 
@@ -26,15 +25,27 @@ export const CustomerQuickView: React.FC<{ id: string; title?: string; onClose: 
     pipelineApi.get(id).then(setC, e => setError(errorMessage(e)));
     pipelineApi.paymentOverview(id).then(setPay, () => setPay(null));
   }, [id]);
+  /** Something was saved from a tab: read the lead again; what is shown stays if that fails. */
+  const reload = useCallback(() => { pipelineApi.get(id).then(setC, () => undefined); }, [id]);
+  // the booking window or the quotation editor is open on top: Escape belongs to it, not to this pop-up
+  const covered = useRef(false);
+  const uncover = useRef(0);
+  const overlay = useCallback((open: boolean) => {
+    window.clearTimeout(uncover.current);
+    if (open) covered.current = true;
+    // the key press that closed the window on top reaches this pop-up next: let it pass first
+    else uncover.current = window.setTimeout(() => { covered.current = false; });
+  }, []);
+  const close = useCallback(() => { if (!covered.current) onClose(); }, [onClose]);
 
   return (
-    <Modal title={title || c?.company || c?.name || 'Customer'} wide onClose={onClose}>
+    <Modal title={title || c?.company || c?.name || 'Customer'} wide onClose={close}>
       {error ? (
         <ErrorBanner message={error} />
       ) : !c ? (
         <Loading label="Loading customer..." />
       ) : (
-        <CustomerBody id={id} c={c} pay={pay} byCode={byCode} onClose={onClose} />
+        <CustomerBody id={id} c={c} pay={pay} byCode={byCode} onClose={onClose} onChanged={reload} onOverlay={overlay} />
       )}
     </Modal>
   );
@@ -43,12 +54,20 @@ export const CustomerQuickView: React.FC<{ id: string; title?: string; onClose: 
 type Detail = PipelineCustomerDetail;
 
 /**
- * A customer past the lead stage keeps the single page. A lead (or a potential / onboarding / lost one) opens as a small workspace of tabs: Overview,
- * Customer, Contact History and Timeline. Pitch, pricing, demos, follow-ups and quotations are added as their own tabs when those parts are built.
+ * A customer past the lead stage keeps the single page. A lead (or a potential / onboarding / lost one) opens as the lead workspace (LeadWorkspace.tsx): the
+ * same facts, action buttons and nine tabs as the salesperson's own lead page, without the form that edits the lead's details.
  */
-const CustomerBody: React.FC<{ id: string; c: Detail; pay: PaymentOverview | null; byCode: ReturnType<typeof useServiceCatalog>['byCode']; onClose: () => void }> = ({ id, c, pay, byCode, onClose }) => {
+const CustomerBody: React.FC<{
+  id: string;
+  c: Detail;
+  pay: PaymentOverview | null;
+  byCode: ReturnType<typeof useServiceCatalog>['byCode'];
+  onClose: () => void;
+  onChanged: () => void;
+  onOverlay: (open: boolean) => void;
+}> = ({ id, c, pay, byCode, onClose, onChanged, onOverlay }) => {
   const isLead = c.lifecycleStage !== 'CUSTOMER';
-  const [tab, setTab] = useState('overview');
+  const ws = useLeadWorkspace(id);
   const badges = (
     <div className="flex flex-wrap items-center gap-2">
       <PaymentStatusBadge status={c.paymentStatus} />
@@ -91,16 +110,7 @@ const CustomerBody: React.FC<{ id: string; c: Detail; pay: PaymentOverview | nul
       <PaymentHistory payments={pay.payments} />
     </div>
   );
-  const lastConversation = c.conversations.length > 0 && (
-    <div>
-      <h3 className="text-xs font-bold text-slate-800 mb-2">Last conversation</h3>
-      <p className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-sm text-slate-900 whitespace-pre-line break-words">{c.conversations[0].note}</p>
-      <p className="mt-1 text-[11px] text-slate-500">
-        {c.conversations[0].author ? `${c.conversations[0].author.fullName} · ` : ''}
-        {fmtDateTime(c.conversations[0].occurredAt)}
-      </p>
-    </div>
-  );
+  const lastConversation = <LastConversation conversations={c.conversations} />;
   const remove = <div className="flex justify-end"><DeleteCustomerButton customerId={id} name={c.company || c.name} onDeleted={onClose} /></div>;
 
   if (!isLead) {
@@ -122,41 +132,37 @@ const CustomerBody: React.FC<{ id: string; c: Detail; pay: PaymentOverview | nul
   return (
     <div className="space-y-4">
       {badges}
-      <WorkspaceTabs
-        label="Lead workspace"
-        active={tab}
-        onChange={setTab}
-        tabs={[{ id: 'overview', label: 'Overview' }, { id: 'customer', label: 'Customer' }, { id: 'contact', label: 'Contact History' }, { id: 'timeline', label: 'Timeline' }]}
+      <LeadSummary lead={c} stage={ws.stage} />
+      <LeadActions lead={c} ws={ws} />
+      <LeadTabPanels
+        lead={c}
+        ws={ws}
+        onChanged={onChanged}
+        onOverlay={onOverlay}
+        overview={
+          <>
+            <LeadStageSection customerId={id} onSaved={onChanged} onInfo={ws.setStage} start={ws.start('stage')} />
+            {services}
+            {lastConversation}
+          </>
+        }
+        customer={
+          <>
+            {facts}
+            {services}
+            <AiWebsiteOnboardingCard data={c.aiWebsiteOnboarding} hasService={c.services.includes(AI_WEBSITE_SERVICE)} />
+            {payments}
+            {remove}
+          </>
+        }
+        contactAfter={
+          <>
+            <LeadWhatsAppStatus customerId={id} />
+            <CrocodialLeadActivityCard customerId={id} />
+          </>
+        }
+        timeline={<ActivityCard activities={c.activities} title="Activity timeline" />}
       />
-      {tab === 'overview' && (
-        <div {...workspacePanelProps('overview')} className="space-y-5">
-          <LeadStageSection customerId={id} />
-          {facts}
-          {services}
-          {lastConversation}
-        </div>
-      )}
-      {tab === 'customer' && (
-        <div {...workspacePanelProps('customer')} className="space-y-5">
-          {facts}
-          {services}
-          <AiWebsiteOnboardingCard data={c.aiWebsiteOnboarding} hasService={c.services.includes(AI_WEBSITE_SERVICE)} />
-          {payments}
-          {remove}
-        </div>
-      )}
-      {tab === 'contact' && (
-        <div {...workspacePanelProps('contact')} className="space-y-5">
-          <ContactHistoryTab leadId={id} />
-          <LeadWhatsAppStatus customerId={id} />
-          <CrocodialLeadActivityCard customerId={id} />
-        </div>
-      )}
-      {tab === 'timeline' && (
-        <div {...workspacePanelProps('timeline')}>
-          <ActivityCard activities={c.activities} title="Timeline" />
-        </div>
-      )}
     </div>
   );
 };

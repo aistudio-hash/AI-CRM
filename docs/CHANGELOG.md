@@ -17,6 +17,9 @@ Management, attendance, notifications and mobile-first UI upgrade (Tasks 01-08).
 changed, and nothing existing was removed. It is therefore a **minor** release.
 
 ### Added
+* **One lead page for everyone** (docs/LEAD_WORKSPACE.md). The salesperson's own lead page and the lead pop-up of heads and managers are now the same workspace: eight facts at the top, buttons for every next step
+  (call, WhatsApp, add interaction, pitch product, add package and price, schedule demo, add follow-up, create quotation, update stage) and nine tabs (Overview, Customer Information, Contact History, Product Pitch,
+  Packages & Pricing, Demos, Follow-ups, Quotations, Activity Timeline). The timeline says who did what. No rule, table or function changed, and there is no migration of its own.
 * **Upload Leads from Google Sheets, for each employee** (docs/PERSONAL_LEAD_SHEET.md). Upload Leads now opens *Upload Leads from Google Sheets*: each Sales employee connects their own sheet with a personal key
   and uploads from the sheet's *Amuwa CRM* menu (validate, preview, upload, history, failed rows). Leads are saved with that person's permissions, and a repeated upload adds nothing twice. The Excel / CSV upload stays
   behind *Upload a file instead*; the department keys keep working. Migration `20270709000200_personal_sheet_own_names.sql` (after `20270527000100`; it replaces `20270709000100`, which does not need to be run).

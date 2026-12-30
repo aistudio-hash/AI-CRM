@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Building2, Check, Clock, MapPin, MessageCircle, Phone, Send } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Clock, MapPin, Send } from 'lucide-react';
 import type { Conversation, LeadStatus, LeadTag, PaymentOverview, PipelineCustomerDetail, ServiceCatalogItem, ServiceRequirement } from '../../../../shared/contracts';
 import { LEAD_STATUSES } from '../../../../shared/contracts';
 import { AI_WEBSITE_SERVICE, leadCreateSchema } from '../../../../shared/validation';
@@ -14,10 +14,10 @@ import { useLeadTags } from '../../leadTags/useLeadTags';
 import { fmtDate, PaymentHistory, rupees, WorkflowBadge } from '../../payments/PaymentBits';
 import { SendToAccountsDialog } from './SendToAccountsDialog';
 import { ConversationSection } from './LeadConversations';
-import { LeadInterestPitchSection } from './LeadInterestPitch';
 import { LeadStageSection } from './LeadStage';
 import { CrocodialLeadActivityCard } from '../../crocodial/CrocodialLeadActivityCard';
 import { LeadWhatsAppStatus } from '../../leads/LeadWhatsApp';
+import { LastConversation, LeadActions, LeadSummary, LeadTabPanels, useLeadWorkspace } from '../../leads/LeadWorkspace';
 import {
   blockDecimals,
   Avatar,
@@ -820,9 +820,23 @@ export const EditLeadView: React.FC<{
     pipelineApi.get(id).then(hydrate, err => setLoadError(errorMessage(err)));
   };
   useEffect(load, [id]);
-  /** Refresh only the activity list (a conversation was saved) without touching what is being edited. */
-  const refreshActivities = () => {
-    void pipelineApi.get(id).then(l => setLead(cur => (cur ? { ...cur, activities: l.activities } : cur)), () => undefined);
+  const ws = useLeadWorkspace(id);
+  const saved = useRef(lead);
+  saved.current = lead;
+  /**
+   * Something was saved from a tab (a conversation, a contact, a pitch, a follow-up, the stage): read what it may have moved, without touching what is being
+   * edited. A box that still holds the saved value follows the new one; one the person has changed keeps their text.
+   */
+  const refreshLead = () => {
+    void pipelineApi.get(id).then(l => {
+      const old = saved.current;
+      if (!old) return;
+      setLead({ ...old, activities: l.activities, conversations: l.conversations, nextFollowUpAt: l.nextFollowUpAt, leadStatus: l.leadStatus, leadTagId: l.leadTagId });
+      setConversations(l.conversations);
+      setForm(f => (f.nextFollowUpAt === toLocalInput(old.nextFollowUpAt) ? { ...f, nextFollowUpAt: toLocalInput(l.nextFollowUpAt) } : f));
+      setStatus(s => (s === old.leadStatus ? l.leadStatus : s));
+      setTagId(t => (t === (old.leadTagId ?? '') ? l.leadTagId ?? '' : t));
+    }, () => undefined);
   };
   // Where the lead is in the Accounts workflow (the request, who sent it, any reason it came back).
   useEffect(() => {
@@ -900,6 +914,7 @@ export const EditLeadView: React.FC<{
       if (!c.ok) {
         setAiwErrors(c.errors);
         setError('Fill in the AI Website client onboarding details.');
+        ws.open('customer');
         focusFirstInvalid(document.querySelector('main') ?? document);
         return false;
       }
@@ -909,6 +924,7 @@ export const EditLeadView: React.FC<{
     if (Object.keys(body).length === 0 && !tagChange) return true;
     if (Array.isArray(body.services) && (body.services as string[]).length === 0) {
       setErrors({ services: 'Select at least one service.' });
+      ws.open('customer');
       focusFirstInvalid(document.querySelector('main') ?? document);
       return false;
     }
@@ -922,11 +938,14 @@ export const EditLeadView: React.FC<{
       if (tagChange && !(tagById.get(tagChange)?.seed && body.leadStatus)) await leadTagsApi.setOnLead(id, tagChange);
       const fresh = await pipelineApi.get(id);
       hydrate(fresh);
+      ws.refreshStage();
       notifyPipelineChanged();
       return true;
     } catch (err) {
-      setErrors(apiFieldErrors(err));
+      const fields = apiFieldErrors(err);
+      setErrors(fields);
       setError(errorMessage(err));
+      if (Object.keys(fields).length > 0) ws.open('customer');
       focusFirstInvalid(document.querySelector('main') ?? document);
       return false;
     } finally {
@@ -938,11 +957,13 @@ export const EditLeadView: React.FC<{
     if (await save()) setNotice('Changes saved.');
   };
 
-  const phoneDigits = (lead.whatsapp || lead.phone || '').replace(/\D/g, '');
   const statusIndex = LEAD_STATUSES.indexOf(status);
   const firstName = lead.name.split(' ')[0];
   /** With Accounts for payment confirmation: Sales cannot change the lead until Accounts answers. */
   const locked = lead.paymentWorkflow === 'PENDING_PAYMENT_CONFIRMATION';
+  // an empty box whose saved value is empty too is not a change
+  const edited = Object.entries(changes()).some(([k, v]) => v !== '' || !!(lead as unknown as Record<string, unknown>)[k]);
+  const unsaved = !locked && (edited || !!tagChange || aiwDirty);
 
   const detailField = (label: string, key: keyof typeof form, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
     <div>
@@ -969,7 +990,8 @@ export const EditLeadView: React.FC<{
           <ArrowLeft className="w-3.5 h-3.5" /> Back to leads
         </button>
         {!locked && (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {unsaved && !saving && <span className="text-[11px] font-semibold text-amber-700" data-testid="lead-unsaved">Not saved yet</span>}
             <button type="button" className={btn.secondary} onClick={() => hydrate(lead)} disabled={saving}>
               Cancel
             </button>
@@ -988,7 +1010,7 @@ export const EditLeadView: React.FC<{
 
       {/* 1 · Lead header and the actions available on this lead */}
       <Card className="overflow-hidden">
-        <div className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="p-5 space-y-5">
           <div className="flex items-center gap-4 min-w-0">
             <Avatar name={lead.name} size="lg" />
             <div className="min-w-0">
@@ -1001,12 +1023,6 @@ export const EditLeadView: React.FC<{
                 <WorkflowBadge workflow={lead.paymentWorkflow} />
               </div>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1 text-xs text-slate-500">
-                <span className="inline-flex items-center gap-1">
-                  <Building2 className="w-3.5 h-3.5" /> {lead.company}
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <Phone className="w-3.5 h-3.5" /> {lead.phone}
-                </span>
                 {lead.city && (
                   <span className="inline-flex items-center gap-1">
                     <MapPin className="w-3.5 h-3.5" /> {lead.city}
@@ -1014,190 +1030,189 @@ export const EditLeadView: React.FC<{
                 )}
                 <span className="inline-flex items-center gap-1">
                   <Clock className="w-3.5 h-3.5" /> Added {longDate(lead.createdAt)}
-                  {lead.leadSource ? ` · ${lead.leadSource}` : ''}
                 </span>
               </div>
             </div>
           </div>
-          <div className="flex flex-wrap gap-2">
-            {lead.phone && (
-              <a className={btn.secondary} href={`tel:${lead.phone.replace(/\s/g, '')}`}>
-                <Phone className="w-3.5 h-3.5" /> Call
-              </a>
-            )}
-            {phoneDigits && (
-              <a className={btn.secondary} href={`https://wa.me/${phoneDigits}`} target="_blank" rel="noopener noreferrer">
-                <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
-              </a>
-            )}
-          </div>
-        </div>
-
-        <div className="px-5 pb-5 border-t border-slate-100 pt-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-slate-900">Where is this lead?</h2>
-            <span className="text-xs text-slate-500">{locked ? 'With Accounts - locked until they answer' : 'Tap a step to change the status'}</span>
-          </div>
-          <ol className="mt-4 grid grid-cols-4 relative" aria-label="Lead status">
-            <div className="absolute top-4 left-[12.5%] right-[12.5%] h-0.5 bg-slate-200" aria-hidden="true">
-              <div className="h-full bg-emerald-700 transition-all" style={{ width: `${(statusIndex / 3) * 100}%` }} />
-            </div>
-            {LEAD_STATUSES.map((s, i) => {
-              const done = i < statusIndex;
-              const current = i === statusIndex;
-              return (
-                <li key={s} className="relative flex flex-col items-center text-center">
-                  <button
-                    type="button"
-                    onClick={() => chooseStage(s)}
-                    disabled={locked}
-                    aria-pressed={current}
-                    aria-label={`${LEAD_STATUS_LABEL[s]} - ${LEAD_STATUS_HINT[s]}`}
-                    className={`relative z-10 w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 disabled:cursor-not-allowed ${
-                      done || current ? 'bg-emerald-700 text-white' : 'bg-white border-2 border-slate-200 text-slate-400 hover:border-emerald-400'
-                    } ${current ? 'ring-4 ring-emerald-100' : ''}`}
-                  >
-                    {done ? <Check className="w-4 h-4" /> : i + 1}
-                  </button>
-                  <span className={`mt-2 text-xs ${current ? 'font-bold text-slate-900' : 'font-medium text-slate-700'}`}>{LEAD_STATUS_LABEL[s]}</span>
-                  <span className="text-[11px] text-slate-400">{LEAD_STATUS_HINT[s]}</span>
-                </li>
-              );
-            })}
-          </ol>
-          {tagsOn && (
-            <div className="mt-4 grid grid-cols-1 sm:grid-cols-[auto_minmax(0,20rem)] sm:items-start gap-x-3 gap-y-1">
-              <label htmlFor="edit-leadTag" className="text-xs font-medium text-slate-500 sm:pt-2.5">
-                Tag
-              </label>
-              <LeadTagSelect id="edit-leadTag" tags={activeTags} current={currentTag} onChange={chooseTag} disabled={locked} />
-            </div>
-          )}
-          {status === 'READY_TO_BUY' && !locked && (
-            <div className="mt-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 p-4 rounded-xl bg-emerald-800 text-white">
-              <div>
-                <div className="text-sm font-bold">{firstName} is ready to buy</div>
-                <div className="text-xs text-emerald-100">Upload the payment proof and send them to Accounts. When Accounts confirms the payment, they move to Customer onboarding by themselves.</div>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-white text-emerald-800 text-xs font-bold hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-                  onClick={() => setSendOpen(true)}
-                  disabled={saving}
-                >
-                  <Send className="w-3.5 h-3.5" aria-hidden="true" /> Send to Accounts
-                </button>
-                <button
-                  type="button"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-emerald-300/60 text-white text-xs font-bold hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-                  onClick={() => setMoveOpen(true)}
-                  disabled={saving}
-                >
-                  Save &amp; move to Potential <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          )}
+          <LeadSummary lead={lead} stage={ws.stage} />
+          <LeadActions lead={lead} ws={ws} />
         </div>
       </Card>
 
       {lead.paymentWorkflow !== 'NONE' && lead.paymentWorkflow !== 'PAYMENT_CONFIRMED' && <AccountsStateCard workflow={lead.paymentWorkflow} overview={overview} />}
-      {journey && journey.journey !== 'NONE' && (
-        <Card className="p-4">
-          <JourneyStrip journey={journey} />
-        </Card>
-      )}
+      {/* 2 · The nine tabs (LeadWorkspace.tsx); what is edited here is kept while another tab is open, and "Save changes" above saves it */}
+      <LeadTabPanels
+        lead={lead}
+        ws={ws}
+        onChanged={refreshLead}
+        overview={
+          <>
+            <Card className="p-5">
+              <div>
+                <div className="flex items-center justify-between">
+                  <h2 className="text-sm font-bold text-slate-900">Where is this lead?</h2>
+                  <span className="text-xs text-slate-500">{locked ? 'With Accounts - locked until they answer' : 'Tap a step to change the status'}</span>
+                </div>
+                <ol className="mt-4 grid grid-cols-4 relative" aria-label="Lead status">
+                  <div className="absolute top-4 left-[12.5%] right-[12.5%] h-0.5 bg-slate-200" aria-hidden="true">
+                    <div className="h-full bg-emerald-700 transition-all" style={{ width: `${(statusIndex / 3) * 100}%` }} />
+                  </div>
+                  {LEAD_STATUSES.map((s, i) => {
+                    const done = i < statusIndex;
+                    const current = i === statusIndex;
+                    return (
+                      <li key={s} className="relative flex flex-col items-center text-center">
+                        <button
+                          type="button"
+                          onClick={() => chooseStage(s)}
+                          disabled={locked}
+                          aria-pressed={current}
+                          aria-label={`${LEAD_STATUS_LABEL[s]} - ${LEAD_STATUS_HINT[s]}`}
+                          className={`relative z-10 w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 disabled:cursor-not-allowed ${
+                            done || current ? 'bg-emerald-700 text-white' : 'bg-white border-2 border-slate-200 text-slate-400 hover:border-emerald-400'
+                          } ${current ? 'ring-4 ring-emerald-100' : ''}`}
+                        >
+                          {done ? <Check className="w-4 h-4" /> : i + 1}
+                        </button>
+                        <span className={`mt-2 text-xs ${current ? 'font-bold text-slate-900' : 'font-medium text-slate-700'}`}>{LEAD_STATUS_LABEL[s]}</span>
+                        <span className="text-[11px] text-slate-400">{LEAD_STATUS_HINT[s]}</span>
+                      </li>
+                    );
+                  })}
+                </ol>
+                {tagsOn && (
+                  <div className="mt-4 grid grid-cols-1 sm:grid-cols-[auto_minmax(0,20rem)] sm:items-start gap-x-3 gap-y-1">
+                    <label htmlFor="edit-leadTag" className="text-xs font-medium text-slate-500 sm:pt-2.5">
+                      Tag
+                    </label>
+                    <LeadTagSelect id="edit-leadTag" tags={activeTags} current={currentTag} onChange={chooseTag} disabled={locked} />
+                  </div>
+                )}
+                {status === 'READY_TO_BUY' && !locked && (
+                  <div className="mt-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 p-4 rounded-xl bg-emerald-800 text-white">
+                    <div>
+                      <div className="text-sm font-bold">{firstName} is ready to buy</div>
+                      <div className="text-xs text-emerald-100">Upload the payment proof and send them to Accounts. When Accounts confirms the payment, they move to Customer onboarding by themselves.</div>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-white text-emerald-800 text-xs font-bold hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                        onClick={() => setSendOpen(true)}
+                        disabled={saving}
+                      >
+                        <Send className="w-3.5 h-3.5" aria-hidden="true" /> Send to Accounts
+                      </button>
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-emerald-300/60 text-white text-xs font-bold hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                        onClick={() => setMoveOpen(true)}
+                        disabled={saving}
+                      >
+                        Save &amp; move to Potential <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </Card>
+            {journey && journey.journey !== 'NONE' && (
+              <Card className="p-4">
+                <JourneyStrip journey={journey} />
+              </Card>
+            )}
+            {/* the sales stage of the lead and its history (20270529000100) */}
+            <LeadStageSection customerId={id} onSaved={refreshLead} onInfo={ws.setStage} start={ws.start('stage')} />
+            {conversations.length > 0 && <Card className="p-5"><LastConversation conversations={conversations} /></Card>}
+          </>
+        }
+        customer={
+          <>
+            <Card className="p-5">
+              <h2 className="text-sm font-bold text-slate-900 mb-4">Customer details</h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-x-8 gap-y-4">
+                {detailField('Customer Name', 'name')}
+                {detailField('Business name', 'company')}
+                {detailField('Mobile', 'phone', { type: 'tel' })}
+                <WhatsAppField
+                  id="edit-whatsapp"
+                  phone={form.phone}
+                  whatsapp={form.whatsapp}
+                  same={sameWhatsapp}
+                  error={errors.whatsapp}
+                  disabled={locked}
+                  inputClassName={`${inputCls} bg-slate-50 border-transparent focus:bg-white`}
+                  onChange={n => {
+                    setSameWhatsapp(n.same);
+                    setForm(f => ({ ...f, whatsapp: n.whatsapp }));
+                  }}
+                />
+                {detailField('Email', 'email', { type: 'email' })}
+                {detailField('City', 'city')}
+                {detailField('Business address', 'address')}
+                <div>
+                  <label htmlFor="edit-leadSource" className="block text-xs font-medium text-slate-500 mb-1">
+                    Lead source
+                  </label>
+                  <select
+                    id="edit-leadSource"
+                    className={`${inputCls} bg-slate-50 border-transparent`}
+                    value={form.leadSource}
+                    disabled={locked}
+                    onChange={e => setForm(f => ({ ...f, leadSource: e.target.value }))}
+                  >
+                    {[...new Set([form.leadSource, ...LEAD_SOURCES])].filter(Boolean).map(s => (
+                      <option key={s}>{s}</option>
+                    ))}
+                  </select>
+                </div>
+                {detailField('Next follow-up', 'nextFollowUpAt', { type: 'datetime-local' })}
+              </div>
+            </Card>
 
-      {/* 2 · Customer details - full width */}
-      <Card className="p-5">
-        <h2 className="text-sm font-bold text-slate-900 mb-4">Customer details</h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-x-8 gap-y-4">
-          {detailField('Customer Name', 'name')}
-          {detailField('Business name', 'company')}
-          {detailField('Mobile', 'phone', { type: 'tel' })}
-          <WhatsAppField
-            id="edit-whatsapp"
-            phone={form.phone}
-            whatsapp={form.whatsapp}
-            same={sameWhatsapp}
-            error={errors.whatsapp}
-            disabled={locked}
-            inputClassName={`${inputCls} bg-slate-50 border-transparent focus:bg-white`}
-            onChange={n => {
-              setSameWhatsapp(n.same);
-              setForm(f => ({ ...f, whatsapp: n.whatsapp }));
-            }}
-          />
-          {detailField('Email', 'email', { type: 'email' })}
-          {detailField('City', 'city')}
-          {detailField('Business address', 'address')}
-          <div>
-            <label htmlFor="edit-leadSource" className="block text-xs font-medium text-slate-500 mb-1">
-              Lead source
-            </label>
-            <select
-              id="edit-leadSource"
-              className={`${inputCls} bg-slate-50 border-transparent`}
-              value={form.leadSource}
-              disabled={locked}
-              onChange={e => setForm(f => ({ ...f, leadSource: e.target.value }))}
-            >
-              {[...new Set([form.leadSource, ...LEAD_SOURCES])].filter(Boolean).map(s => (
-                <option key={s}>{s}</option>
-              ))}
-            </select>
-          </div>
-          {detailField('Next follow-up', 'nextFollowUpAt', { type: 'datetime-local' })}
-        </div>
-      </Card>
+            <Card className="p-5">
+              <div className="flex items-center justify-between mb-3">
+                <h2 className="text-sm font-bold text-slate-900">Services interested in</h2>
+                <span className="text-xs text-slate-500">{selected.length} selected</span>
+              </div>
+              <ServicePicker services={services} value={selected} onChange={setSelected} variant="chips" error={errors.services} disabled={locked} />
+            </Card>
 
-      {/* 3 · Services interested in - full width */}
-      <Card className="p-5">
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="text-sm font-bold text-slate-900">Services interested in</h2>
-          <span className="text-xs text-slate-500">{selected.length} selected</span>
-        </div>
-        <ServicePicker services={services} value={selected} onChange={setSelected} variant="chips" error={errors.services} disabled={locked} />
-      </Card>
+            {hasAiWebsite ? (
+              <AiWebsiteOnboardingFields
+                value={aiw}
+                onChange={v => { setAiw(v); setAiwDirty(true); }}
+                errors={aiwErrors}
+                disabled={locked}
+                footer={
+                  !lead.aiWebsiteOnboarding ? (
+                    <p className="mt-2 text-[11px] text-amber-700" data-testid="aiw-not-saved">Not saved yet: fill in the details and press Save changes.</p>
+                  ) : null
+                }
+              />
+            ) : (
+              // AI Website was unticked: the saved details are kept with the lead (shown, not edited) in case it is chosen again
+              lead.aiWebsiteOnboarding && <AiWebsiteOnboardingCard data={lead.aiWebsiteOnboarding} hasService={false} />
+            )}
 
-      {hasAiWebsite ? (
-        <AiWebsiteOnboardingFields
-          value={aiw}
-          onChange={v => { setAiw(v); setAiwDirty(true); }}
-          errors={aiwErrors}
-          disabled={locked}
-          footer={
-            !lead.aiWebsiteOnboarding ? (
-              <p className="mt-2 text-[11px] text-amber-700" data-testid="aiw-not-saved">Not saved yet: fill in the details and press Save changes.</p>
-            ) : null
-          }
-        />
-      ) : (
-        // AI Website was unticked: the saved details are kept with the lead (shown, not edited) in case it is chosen again
-        lead.aiWebsiteOnboarding && <AiWebsiteOnboardingCard data={lead.aiWebsiteOnboarding} hasService={false} />
-      )}
+            {/* Subscription: Sales sets the plan and duration of each saved service; the dates are read-only here (they come from the panel activation) */}
+            <SubscriptionPanel key={`${id}-${lead.services.join(',')}`} customerId={id} />
+          </>
+        }
+        contactBefore={
+          <ConversationSection customerId={id} conversations={conversations} onChange={setConversations} onSaved={refreshLead} />
+        }
+        contactAfter={
+          <>
+            {/* the welcome WhatsApp about our services (sent once when the lead got its sales person) */}
+            <LeadWhatsAppStatus customerId={id} />
 
-      {/* Subscription: Sales sets the plan and duration of each saved service; the dates are read-only here (they come from the panel activation) */}
-      <SubscriptionPanel key={`${id}-${lead.services.join(',')}`} customerId={id} />
-
-      {/* 4 + 5 · Last conversation and the conversation history */}
-      <ConversationSection customerId={id} conversations={conversations} onChange={setConversations} onSaved={refreshActivities} />
-
-      {/* the sales stage of the lead and its history (20270529000100) */}
-      <LeadStageSection customerId={id} onSaved={refreshActivities} />
-
-      {/* what the lead is interested in (package, price told, billing) and the pitch history (20270528000100) */}
-      <LeadInterestPitchSection customerId={id} onSaved={refreshActivities} />
-
-      {/* the welcome WhatsApp about our services (sent once when the lead got its sales person) */}
-      <LeadWhatsAppStatus customerId={id} />
-
-      {/* Crocodial calls, follow-ups and remarks of a lead linked to Crocodial (nothing otherwise) */}
-      <CrocodialLeadActivityCard customerId={id} />
-
-      {/* 6 · Last activities - full width, at the bottom */}
-      <ActivityCard activities={lead.activities} title="Last activities" />
+            {/* Crocodial calls, follow-ups and remarks of a lead linked to Crocodial (nothing otherwise) */}
+            <CrocodialLeadActivityCard customerId={id} />
+          </>
+        }
+        timeline={<ActivityCard activities={lead.activities} title="Activity timeline" />}
+      />
 
       {moveOpen && (
         <MoveToPotentialDialog
@@ -1351,7 +1366,7 @@ export const ActivityCard: React.FC<{ activities: PipelineCustomerDetail['activi
             <div className="min-w-0">
               <div className="text-xs">
                 <span className="font-semibold text-slate-900">{activityTitle(a.type)}</span>
-                <span className="text-slate-400"> · {longDate(a.occurredAt)}</span>
+                <span className="text-slate-400"> · {a.actorName ? `${a.actorName} · ` : ''}{longDate(a.occurredAt)}</span>
               </div>
               {a.note && <div className="text-xs text-slate-600 break-words">{a.note}</div>}
             </div>

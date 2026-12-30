@@ -1,10 +1,21 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 
 export interface WorkspaceTab { id: string; label: string; badge?: number | string | null }
 
 /** An accessible tab strip (arrow keys, Home / End; scrolls sideways on a phone). The caller renders the panel with `workspacePanelProps(id)`. */
 export const WorkspaceTabs: React.FC<{ tabs: WorkspaceTab[]; active: string; onChange: (id: string) => void; label: string }> = ({ tabs, active, onChange, label }) => {
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const strip = useRef<HTMLDivElement>(null);
+  // a tab opened from a button may be past the edge of the strip: slide the strip (never the page) until it shows
+  useEffect(() => {
+    const box = strip.current;
+    const tab = refs.current[active];
+    if (!box || !tab) return;
+    const b = box.getBoundingClientRect();
+    const t = tab.getBoundingClientRect();
+    if (t.left < b.left) box.scrollLeft -= b.left - t.left;
+    else if (t.right > b.right) box.scrollLeft += t.right - b.right;
+  }, [active]);
   const move = (e: React.KeyboardEvent, index: number) => {
     let next = index;
     if (e.key === 'ArrowRight') next = (index + 1) % tabs.length;
@@ -17,7 +28,7 @@ export const WorkspaceTabs: React.FC<{ tabs: WorkspaceTab[]; active: string; onC
     refs.current[tabs[next].id]?.focus();
   };
   return (
-    <div role="tablist" aria-label={label} className="flex gap-1 overflow-x-auto border-b border-slate-200 -mx-1 px-1" data-testid="workspace-tabs">
+    <div ref={strip} role="tablist" aria-label={label} className="flex gap-1 overflow-x-auto border-b border-slate-200 -mx-1 px-1" data-testid="workspace-tabs">
       {tabs.map((t, i) => (
         <button
           key={t.id}
