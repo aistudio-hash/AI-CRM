@@ -13,12 +13,25 @@ Migration: `supabase/migrations/20261107000100_hr_email_automation.sql` (additiv
 > - The employee's own 7-day reminder and HR's weekly overdue reminder are unchanged.
 > - Once a review has started, Confirm is HR's final decision, taken after the Department Head and CEO reports. **Probation Confirmations** is now **Employee Confirmations**.
 
+## HR's day-before reminders and editing the dates (migration `20270713000100_hr_day_before_reminders.sql`)
+
+* `private.hr_schedule_day_before()` is called by the daily check. It covers weekends, holidays, the turn of the year and 29 February. The e-mail has the
+  name and the day, never the date of birth or the age. An HR member is not reminded of their own day.
+* A reminder that could not be sent on the day before is dropped ("Too late to send"), because "tomorrow" would be wrong. A greeting or reminder about
+  somebody who has left since it was queued is dropped as well.
+* HR corrects a date of birth or joining date in HR dashboard > employee profile > **Edit date of birth and joining date**
+  (`POST /api/v1/hr/email-automation/employee-dates`, HR staff only, audited). A new joining date also moves an open probation cycle.
+* Deploy the code first, then run the migration.
+* Did the daily check run? `select value, updated_at from public.hr_automation_state where key = 'last_schedule';` must show today after 09:00.
+
 ## What is sent, and when
 
 | E-mail | To | When | Once per |
 | --- | --- | --- | --- |
 | Birthday (`Happy Birthday, <name>! 🎂`) | the employee | their date of birth, 09:00 India time | employee and year |
 | Work anniversary (`Happy Work Anniversary, <name>! 🎉`) | the employee | joining-date anniversary (years of service counted from the real joining date, at least 1) | employee and anniversary year |
+| Birthday Reminder – `<name>` | HR | the day **before** the birthday, 09:00 India time | employee, year and HR recipient |
+| Work Anniversary Reminder – `<name>` (completed years) | HR | the day **before** the anniversary, 09:00 India time | employee, anniversary year and HR recipient |
 | Employee Confirmation Reminder — `<name>` — Due `<date>` | the employee | 7 days before the probation end | confirmation cycle |
 | Action Required: Confirmation Due in 7 Days — `<name>` (lists id, department, designation, joining date, confirmation due date, reporting manager) | HR | 7 days before the probation end | cycle and HR recipient |
 | Overdue: Probation Confirmation Pending | HR only | after the end date while still undecided: weekly, at most 8 times | cycle, week and HR recipient |

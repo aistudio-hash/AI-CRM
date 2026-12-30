@@ -1046,6 +1046,9 @@ export const hrApi = {
   attendance: (date?: string) => api.get<AttendanceDay>('/hr/attendance', { date }),
   manualPunch: (body: { profileId: string; kind: 'RM' | 'BIOMETRIC'; at: string }) => api.post<null>('/hr/attendance/punch', body),
   personalDetails: () => api.get<PersonalDetails[]>('/hr/personal-details'),
+  /** HR staff correct a date of birth / joining date; employeeKey = profile id, or HR:<record id>. An omitted date stays as it is. */
+  setEmployeeDates: (body: { employeeKey: string; dateOfBirth?: string; joiningDate?: string }) =>
+    api.post<{ employeeKey: string; dateOfBirth: string | null; joiningDate: string | null }>('/hr/email-automation/employee-dates', body),
   myLeave: () => api.get<LeaveRequest[]>('/leave/mine'),
   // paid leave (balance from the database's ledger; a paid request reserves the days until the final approval deducts them)
   myPaidLeave: () => api.get<PaidLeaveBalance>('/leave/paid-balance'),
