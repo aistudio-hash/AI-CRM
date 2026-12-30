@@ -38,7 +38,7 @@ select test.check((select uplift_total = 1000 from ba_quotations where id = (sel
 select test.must_fail($$select ba_quotation_save((select v::uuid from t_pe where k = 'up'), null, jsonb_build_object('items', jsonb_build_array(jsonb_build_object('packageId', 'WP-CB-A01', 'quantity', 1))))$$,
   'no price typed on a package with no sheet price is refused', 'enter the selling price');
 select ba_quotation_save((select v::uuid from t_pe where k = 'up'), null, jsonb_build_object('validityDays', null, 'paymentTerms', null, 'items', jsonb_build_array(
-  jsonb_build_object('packageId', 'WP-API-A01', 'quantity', 1, 'unitPrice', 2500), jsonb_build_object('packageId', 'WP-CB-A01', 'quantity', 1, 'unitPrice', 3000))));
+  jsonb_build_object('packageId', 'WP-API-A01', 'quantity', 1, 'unitPrice', 2500), jsonb_build_object('packageId', 'AU-BK-J01', 'quantity', 1, 'unitPrice', 3000))));
 select test.check((select q.total = 5500 and q.uplift_total = 500 and not exists (select 1 from jsonb_array_elements(q.items) i where (i ->> 'pricePending')::boolean) and jsonb_array_length(q.price_flags) = 0
                      from ba_quotations q where q.id = (select v::uuid from t_pe where k = 'up')), 'the typed price is the selling price, nothing is pending or flagged');
 

@@ -11100,7 +11100,7 @@ export interface CrocHrOptions { departments: { id: string; name: string; divisi
 // ---------------------------------------------------------------------------
 // Inventory quotation cart and web proposals (migration 20270520000100, docs/QUOTATION_CART_AND_PROPOSALS.md)
 // ---------------------------------------------------------------------------
-export type CatalogCategory = 'AUTOMATION' | 'CHANNEL' | 'RECHARGE' | 'ADDON';
+export type CatalogCategory = 'PRODUCT' | 'MARKETING' | 'AUTOMATION' | 'CHANNEL' | 'RECHARGE' | 'ADDON';
 export type CatalogPlan = 'MONTHLY' | 'SEMI_ANNUAL' | 'ANNUAL' | 'ONE_TIME' | 'PER_TEMPLATE' | 'QUANTITY' | 'RECHARGE';
 export interface CatalogPackage {
   packageId: string;
@@ -11113,6 +11113,11 @@ export interface CatalogPackage {
   description: string | null;
   /** null: no confirmed price (needs authorised pricing confirmation). */
   price: number | null;
+  /** (20270712000100) the price list gives a start or a range: the salesperson sets the price, never below priceFrom */
+  priceFrom?: number | null;
+  priceTo?: number | null;
+  /** what the package includes, as the price list writes it */
+  features?: string[];
   gstRate: number;
   maxDiscountPct: number | null;
   rechargeTier: string | null;
@@ -11251,6 +11256,9 @@ export interface ProposalCatalogueItem {
   billing: string | null;
   plan: string | null;
   price: number | null;
+  /** (20270712000100) "From ₹…": only without a price */
+  priceFrom?: number | null;
+  features?: string[];
   gstRate: number;
   status: 'PRICED' | 'REQUEST_PRICE';
   included: boolean;
@@ -11273,6 +11281,7 @@ export interface ProposalRecommendation {
   /** PACKAGE = a catalogue package; SERVICE = the service itself (crm_services); NONE = nothing Amuwa sells for it */
   product: 'PACKAGE' | 'SERVICE' | 'NONE';
   standardPrice: number | null;
+  priceFrom?: number | null;
   gstRate: number;
   include: boolean;
   requestPrice: boolean;

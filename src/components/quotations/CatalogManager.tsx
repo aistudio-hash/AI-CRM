@@ -8,7 +8,7 @@ import { readXlsx } from '../../lib/xlsxReader';
 import { Card, CardHead } from '../tasks/head/headParts';
 import { ErrorBanner, Spinner } from '../team-member/pipeline/shared';
 import { tcBtn, tcInput } from '../telecaller/ui';
-import { CATEGORY_LABEL, planText } from './CatalogCart';
+import { CATEGORY_LABEL, planText, rangeText } from './CatalogCart';
 
 /**
  * The package catalogue of the quotation cart (Super Admin and the Sales Department Head; the database checks). Import the pricing workbook
@@ -48,11 +48,11 @@ export const CatalogManager: React.FC = () => {
 
   if (items === null) return <Card><Spinner label="Loading the package catalogue…" /></Card>;
   if (!canManage) return null;
-  const pending = items.filter(p => p.purchasable && p.price === null);
+  const pending = items.filter(p => p.isActive && p.purchasable && p.price === null);
   const shown = onlyPending ? pending : items;
   return (
     <Card>
-      <CardHead title="Package catalogue (quotation cart)" hint={`${items.length} packages · ${pending.length} waiting for a confirmed price`} />
+      <CardHead title="Package catalogue (quotation cart)" hint={`${items.filter(p => p.isActive).length} packages · ${pending.length} waiting for a confirmed price`} />
       <div className="px-5 pb-5 space-y-4">
         {error && <ErrorBanner message={error} />}
         {notice && <div role="status" className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm">{notice}</div>}
@@ -78,7 +78,8 @@ export const CatalogManager: React.FC = () => {
                 {shown.map(p => (
                   <tr key={p.packageId}>
                     <td className="px-3 py-2 font-mono text-xs">{p.packageId}</td>
-                    <td className="px-3 py-2">{p.serviceName}{!p.purchasable && <div className="text-[11px] text-slate-500">Policy: {p.policyNote || 'not sold'}</div>}</td>
+                    <td className="px-3 py-2">{p.serviceName}{!p.purchasable ? <div className="text-[11px] text-slate-500">Policy: {p.policyNote || 'not sold'}</div>
+                      : <div className={`text-[11px] ${p.isActive ? 'text-slate-500' : 'text-rose-700'}`}>{[p.isActive ? null : 'No longer sold.', p.price === null && rangeText(p), p.policyNote].filter(Boolean).join(' ')}</div>}</td>
                     <td className="px-3 py-2">{CATEGORY_LABEL[p.category]}</td>
                     <td className="px-3 py-2">{planText(p)}{p.ratePerMessage !== null ? ` · ₹${p.ratePerMessage}/msg` : ''}</td>
                     <td className="px-3 py-2">{!p.purchasable ? '-' : <input type="number" min="0" step="0.01" className={`${tcInput} w-32`} value={edit[p.packageId] ?? (p.price === null ? '' : String(p.price))} onChange={e => setEdit(x => ({ ...x, [p.packageId]: e.target.value }))} aria-label={`Confirmed price of ${p.packageId}`} />}</td>

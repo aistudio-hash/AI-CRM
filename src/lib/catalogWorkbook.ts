@@ -36,6 +36,8 @@ export function categoryOf(text: string): CatalogCategory | null {
   if (/add[\s-]?on/.test(t)) return 'ADDON';
   if (/channel/.test(t)) return 'CHANNEL';
   if (/automation/.test(t)) return 'AUTOMATION';
+  if (/video|social|\bads\b|marketing/.test(t)) return 'MARKETING';
+  if (/product/.test(t)) return 'PRODUCT';
   return null;
 }
 export function planOf(text: string, category: CatalogCategory): CatalogPlan | null {
@@ -104,7 +106,7 @@ export function parseCatalogWorkbook(wb: Workbook): CatalogParse {
   }
   rows.filter(r => r.ratePerMessage !== undefined && r.ratePerMessage < 0.16).forEach(r => problems.push(`${r.packageId}: the rate ₹${r.ratePerMessage} a message is below the ₹0.16 minimum.`));
   const ok = rows.filter(r => r.ratePerMessage === undefined || r.ratePerMessage >= 0.16);
-  const byCategory: Record<CatalogCategory, number> = { AUTOMATION: 0, CHANNEL: 0, RECHARGE: 0, ADDON: 0 };
+  const byCategory: Record<CatalogCategory, number> = { PRODUCT: 0, MARKETING: 0, AUTOMATION: 0, CHANNEL: 0, RECHARGE: 0, ADDON: 0 };
   ok.forEach(r => { byCategory[r.category]++; });
   return { rows: ok, problems, byCategory };
 }

@@ -15,7 +15,7 @@ function clientSees(r: ProposalRecommendation, row: Row): string {
   if (!row.include) return 'Not shown to the client';
   if (r.product === 'NONE') return 'Client sees the problem; no Amuwa product to add yet';
   const typed = Number(row.price);
-  const price = row.requestPrice ? null : row.price && typed > 0 ? Math.max(typed, r.standardPrice ?? 0) : r.standardPrice;
+  const price = row.requestPrice ? null : row.price && typed > 0 ? Math.max(typed, r.standardPrice ?? r.priceFrom ?? 0) : r.standardPrice;
   return price === null ? 'Client sees Request Price' : `Client sees ${inr(price)} with + Add to Cart`;
 }
 
@@ -74,13 +74,13 @@ export const ProposalRecommendations: React.FC<{ proposalId: string; editable: b
                   <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Recommended solution</p>
                   <p className="font-semibold text-slate-900">{r.service}{r.plan ? <span className="font-normal text-slate-500"> · {r.plan}</span> : null}</p>
                   {r.product === 'NONE' ? <p className="text-xs text-amber-700">No Amuwa catalogue product for this service yet.</p>
-                    : r.standardPrice === null ? <p className="text-xs text-amber-700">Standard package price unavailable</p>
+                    : r.standardPrice === null ? <p className="text-xs text-amber-700">{r.priceFrom ? `Starts at ${inr(r.priceFrom)}: set the price, or the client asks for it` : 'Standard package price unavailable'}</p>
                     : <p className="text-xs text-slate-600">Standard price {inr(r.standardPrice)}</p>}
                 </div>
                 <div className="space-y-1.5 md:w-56">
                   {r.product !== 'NONE' && (
                     <label htmlFor={id} className="block text-xs font-medium text-slate-600">{r.standardPrice === null ? 'Optional selling price (₹)' : 'Selling price (₹, at or above standard)'}
-                      <input id={id} type="number" inputMode="numeric" min={r.standardPrice ?? 1} step="1" className={tcInput} disabled={!editable || busy || row.requestPrice}
+                      <input id={id} type="number" inputMode="numeric" min={r.standardPrice ?? r.priceFrom ?? 1} step="1" className={tcInput} disabled={!editable || busy || row.requestPrice}
                         placeholder={r.standardPrice === null ? 'Not set' : String(r.standardPrice)} value={row.price} onChange={e => set(r.ref, { price: e.target.value })} />
                     </label>
                   )}

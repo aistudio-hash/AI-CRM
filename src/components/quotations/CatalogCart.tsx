@@ -5,9 +5,9 @@ import { inr } from '../business-associate/ui';
 import { tcInput } from '../telecaller/ui';
 
 /** One cart line as the quotation editor keeps it (a catalogue line: the database prices it from the package). */
-export interface CartLine { packageId: string; quantity: string; discountPct: string; description: string; unitPrice: string }
+export interface CartLine { packageId: string; quantity: string; discountPct: string; description: string; unitPrice: string; /** the saved line's own name: a plan that is no longer in the list keeps it */ name?: string }
 
-export const CATEGORY_LABEL: Record<CatalogCategory, string> = { AUTOMATION: 'Automation', CHANNEL: 'Channel', RECHARGE: 'Recharges Plan', ADDON: 'Add-ons' };
+export const CATEGORY_LABEL: Record<CatalogCategory, string> = { PRODUCT: 'Main Products', MARKETING: 'Video, Social & Ads', AUTOMATION: 'Automation', CHANNEL: 'Channel', RECHARGE: 'Recharges Plan', ADDON: 'Add-ons' };
 const PLAN_LABEL: Record<string, string> = {
   MONTHLY: 'Monthly', SEMI_ANNUAL: 'Semi-Annual', ANNUAL: 'Annual', ONE_TIME: 'One-time', PER_TEMPLATE: 'Per template', QUANTITY: 'Per unit', RECHARGE: 'Recharge'
 };
@@ -21,8 +21,17 @@ const SUBSCRIPTION = new Set(['MONTHLY', 'SEMI_ANNUAL', 'ANNUAL']);
 const singleBilling = (pkgs: CatalogPackage[]): string | null =>
   pkgs.every(p => p.plan === 'ONE_TIME') || /one[- ]time/i.test(pkgs[0]?.serviceName ?? '') ? 'One-time'
     : /per template/i.test(pkgs[0]?.serviceName ?? '') ? 'Per template' : null;
-const boxLabel = (p: CatalogPackage) => (p.category === 'RECHARGE' && p.messageType) || (SUBSCRIPTION.has(p.plan) ? PLAN_LABEL[p.plan] : planText(p));
+/** "Annual" for a duration; the plan's own name where several plans share one ("Basic (yearly)", "Startup (yearly)"). */
+const boxLabel = (p: CatalogPackage) => (p.category === 'RECHARGE' && p.messageType) || (SUBSCRIPTION.has(p.plan) && (!p.planLabel || p.planLabel.startsWith(PLAN_LABEL[p.plan])) ? PLAN_LABEL[p.plan] : planText(p));
+/** Two durations or plans of one service are one product: choosing the other one changes the line (messages and one-off services may repeat). */
+export const samePlanGroup = (a: CatalogPackage | undefined, b: CatalogPackage | undefined) =>
+  !!a && !!b && a.packageId !== b.packageId && a.category === b.category && a.serviceName === b.serviceName && SUBSCRIPTION.has(a.plan) && SUBSCRIPTION.has(b.plan);
+/** "From ₹5,000" or "₹5,000 – ₹25,000": the price list's start or range, not a price. */
+export const rangeText = (p: Pick<CatalogPackage, 'priceFrom' | 'priceTo'>) => (p.priceFrom == null ? null : p.priceTo ? `${inr(p.priceFrom)} – ${inr(p.priceTo)}` : `From ${inr(p.priceFrom)}`);
+const ORDER = Object.keys(CATEGORY_LABEL);
 const Pending: React.FC<{ edit?: boolean }> = ({ edit }) => <span className="inline-flex rounded-full border border-slate-300 px-2 py-0.5 text-[11px] font-medium text-slate-600">{edit ? 'Set price in cart' : 'Price Pending'}</span>;
+
+const Open: React.FC<{ p: CatalogPackage; edit?: boolean }> = ({ p, edit }) => { const r = rangeText(p); return r ? <span className="text-right font-semibold text-slate-900">{r}</span> : <Pending edit={edit} />; };
 
 interface Props {
   catalog: CatalogPackage[];
@@ -63,12 +72,13 @@ export const CatalogCart: React.FC<Props> = ({ catalog, lines, readOnly, gstAppl
     const needle = q.trim().toLowerCase();
     const map = new Map<string, CatalogPackage[]>();
     for (const p of catalog) {
-      if (!p.purchasable || (category !== 'ALL' && p.category !== category)) continue;
+      // a manager's list also holds the plans that are no longer sold
+      if (!p.purchasable || !p.isActive || (category !== 'ALL' && p.category !== category)) continue;
       if (needle && !p.serviceName.toLowerCase().includes(needle) && !p.packageId.toLowerCase().includes(needle)) continue;
       const k = `${p.category}|${p.serviceName}`;
       map.set(k, [...(map.get(k) ?? []), p]);
     }
-    return [...map.entries()].map(([key, pkgs]) => {
+    return [...map.entries()].sort((a, b) => ORDER.indexOf(a[1][0].category) - ORDER.indexOf(b[1][0].category)).map(([key, pkgs]) => {
       const single = singleBilling(pkgs);
       return { key, name: pkgs[0].serviceName, single, pkgs: single ? pkgs.slice(0, 1) : pkgs };
     });
@@ -89,7 +99,7 @@ export const CatalogCart: React.FC<Props> = ({ catalog, lines, readOnly, gstAppl
             </a>
           </div>
           <div className="flex flex-wrap gap-2" role="tablist" aria-label="Service categories">
-            {(['ALL', 'AUTOMATION', 'CHANNEL', 'RECHARGE', 'ADDON'] as const).map(c => (
+            {(['ALL', 'PRODUCT', 'MARKETING', 'AUTOMATION', 'CHANNEL', 'RECHARGE', 'ADDON'] as const).filter(c => c === 'ALL' || catalog.some(p => p.category === c && p.isActive)).map(c => (
               <button key={c} type="button" role="tab" aria-selected={category === c} onClick={() => setCategory(c)}
                 className={`h-8 px-3 rounded-full text-xs font-semibold border ${category === c ? 'bg-slate-900 border-slate-900 text-white' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}`}>
                 {c === 'ALL' ? 'All' : CATEGORY_LABEL[c]}
@@ -117,7 +127,7 @@ export const CatalogCart: React.FC<Props> = ({ catalog, lines, readOnly, gstAppl
                             <button key={p.packageId} type="button" role="radio" aria-checked={on} aria-label={boxLabel(p)} onClick={() => setChosen(c => ({ ...c, [g.key]: p.packageId }))}
                               className={`w-full flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-sm ${on ? 'border-slate-900 border-2 px-[11px] py-[7px]' : 'border-slate-200 hover:border-slate-400'}`}>
                               <span className="text-slate-700">{boxLabel(p)}</span>
-                              {p.price === null ? <Pending edit={editPrice} /> : <span className="font-semibold text-slate-900">{inr(p.price)}</span>}
+                              {p.price === null ? <Open p={p} edit={editPrice} /> : <span className="font-semibold text-slate-900">{inr(p.price)}</span>}
                             </button>
                           );
                         })}
@@ -125,8 +135,14 @@ export const CatalogCart: React.FC<Props> = ({ catalog, lines, readOnly, gstAppl
                     ) : (
                       <div className="flex items-center justify-between gap-2 rounded-md border border-slate-200 px-3 py-2 text-sm">
                         <span className="text-slate-700">{g.single ?? boxLabel(pick)}</span>
-                        {pick.price === null ? <Pending edit={editPrice} /> : <span className="font-semibold text-slate-900">{inr(pick.price)}</span>}
+                        {pick.price === null ? <Open p={pick} edit={editPrice} /> : <span className="font-semibold text-slate-900">{inr(pick.price)}</span>}
                       </div>
+                    )}
+                    {!!pick.features?.length && (
+                      <details className="text-xs text-slate-600">
+                        <summary className="cursor-pointer font-medium text-slate-700">What's included</summary>
+                        <ul className="mt-1.5 list-disc space-y-0.5 pl-4">{pick.features.map(x => <li key={x}>{x}</li>)}</ul>
+                      </details>
                     )}
                     <button type="button" className="mt-auto w-full inline-flex items-center justify-center gap-1 h-9 rounded-md bg-slate-900 text-white text-sm font-medium hover:bg-slate-700" onClick={() => onAdd(pick.packageId)}
                       aria-label={`${inCart.has(pick.packageId) ? 'Add more' : 'Add'} ${g.name} ${planText(pick)} to cart`}>
@@ -154,7 +170,8 @@ export const CatalogCart: React.FC<Props> = ({ catalog, lines, readOnly, gstAppl
               <div key={index} className="px-4 py-3 space-y-2">
                 <div className="flex items-start gap-2">
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold text-slate-900 leading-snug">{p?.serviceName ?? line.packageId}</p>
+                    <p className="text-sm font-semibold text-slate-900 leading-snug">{p?.serviceName ?? line.name ?? line.packageId}</p>
+                    {(!p || !p.isActive) && !readOnly && <p className="text-xs text-rose-700">No longer in the price list. Remove it and add the current plan.</p>}
                     {p && <p className="text-xs text-slate-500">{single ?? boxLabel(p)}</p>}
                   </div>
                   {!readOnly && <button type="button" className="p-1 rounded text-slate-400 hover:text-rose-600" onClick={() => onRemove(index)} aria-label={`Remove ${p?.serviceName ?? line.packageId}`}><Trash2 className="w-4 h-4" aria-hidden="true" /></button>}
@@ -170,24 +187,25 @@ export const CatalogCart: React.FC<Props> = ({ catalog, lines, readOnly, gstAppl
                     <input className="w-14 text-xs border border-slate-200 rounded-md px-1.5 py-1" inputMode="decimal" value={line.discountPct === '0' ? '' : line.discountPct} placeholder="Disc %" aria-label="Discount percent"
                       onChange={e => onChange(index, { discountPct: e.target.value.replace(/[^0-9.]/g, '') || '0' })} />
                   )}
-                  <span className="ml-auto text-sm font-semibold text-slate-900">{p?.price === null && !editPrice ? <Pending /> : inr(perLine(index))}</span>
+                  <span className="ml-auto text-sm font-semibold text-slate-900">{p?.price === null && !editPrice && p.priceFrom == null ? <Pending /> : inr(perLine(index))}</span>
                 </div>
-                {editPrice && p && (() => {
+                {(editPrice || (p?.price === null && p.priceFrom != null)) && p && (() => {
                   const std = p.price;
                   const sell = line.unitPrice === '' ? null : Number(line.unitPrice);
                   const diff = std != null && sell != null ? Math.round((sell - std) * 100) / 100 : null;
-                  const low = std != null && sell != null && sell < std;
+                  const least = std ?? p.priceFrom ?? null;
+                  const low = least != null && sell != null && sell < least;
                   const missing = std == null && sell == null;
                   return (
                     <div className="space-y-1.5">
                       <label className="block text-xs font-medium text-slate-600">Selling price (₹)
                         <input className={`mt-1 w-full h-9 rounded-md border px-2 text-sm font-semibold text-slate-900 disabled:bg-slate-50 ${low || missing ? 'border-rose-400' : 'border-slate-300'}`} inputMode="decimal" disabled={readOnly}
-                          value={line.unitPrice} placeholder={std == null ? 'Enter price' : String(std)} aria-invalid={low || missing}
+                          value={line.unitPrice} placeholder={std == null ? rangeText(p) ?? 'Enter price' : String(std)} aria-invalid={low || missing}
                           onChange={e => onChange(index, { unitPrice: e.target.value.replace(/[^0-9.]/g, '') })} />
                       </label>
-                      {(low || missing) && <p role="alert" className="text-xs text-rose-700">{low ? `Cannot be below the standard price ${inr(std!)}.` : 'Enter the selling price for this service.'}</p>}
+                      {(low || missing) && <p role="alert" className="text-xs text-rose-700">{low ? `Cannot be below the ${std == null ? 'starting' : 'standard'} price ${inr(least!)}.` : 'Enter the selling price for this service.'}</p>}
                       <dl className="text-xs text-slate-500 space-y-0.5">
-                        <div className="flex justify-between"><dt>Standard price</dt><dd>{std == null ? 'None' : inr(std)}</dd></div>
+                        <div className="flex justify-between"><dt>{std == null && p.priceFrom != null ? 'Price list' : 'Standard price'}</dt><dd>{std == null ? rangeText(p) ?? 'None' : inr(std)}</dd></div>
                         {diff !== null && <div className="flex justify-between"><dt>Price difference</dt><dd>{diff > 0 ? '+' : diff < 0 ? '-' : ''}{inr(Math.abs(diff))}</dd></div>}
                         <div className="flex justify-between font-semibold text-slate-700"><dt>Final quotation value</dt><dd>{inr(perLine(index))}</dd></div>
                       </dl>

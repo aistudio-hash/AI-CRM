@@ -49,18 +49,18 @@ export function problemsFor(offers: ProposalOffer[], insights: ProposalInsights,
 
 // ---- 3. solutions by industry: what the client gets, and the product that does it ----
 type Outcome = [title: string, product: RegExp];
-const CHAT = /whatsapp (ai )?chatbot/i, CALL = /calling/i, BOOK = /appointo|booking auto/i, CRM = /^ai crm/i, QR = /^ai ?qr/i, SALES = /sales automation/i, SITE = /website/i, PANEL = /whatsapp api panel/i, SOCIAL = /social media management/i, MAPS = /google business/i;
+const CHAT = /whatsapp (ai )?chatbot/i, CALL = /calling/i, BOOK = /appointo|booking auto/i, CRM = /^ai crm/i, QR = /^ai ?qr/i, SALES = /sales automation/i, SITE = /webtara|website/i, PANEL = /whatsapp api panel/i, SOCIAL = /social media/i, ADS = /meta ads/i, VIDEO = /ai video/i;
 const OUTCOMES: Record<string, Outcome[]> = {
-  realestate: [['Property enquiries, answered instantly', CHAT], ['Smart lead follow-ups', CALL], ['Turn enquiries into site visits', BOOK], ['Every buyer in one place', CRM], ['Listings people can find', SITE]],
-  restaurant: [['Menu and order questions, handled', CHAT], ['Order updates that send themselves', /petpooja/i], ['Happy diners, more reviews', QR], ['Tables booked without phone calls', BOOK]],
+  realestate: [['Property enquiries, answered instantly', CHAT], ['Smart lead follow-ups', CALL], ['Turn enquiries into site visits', BOOK], ['Listings people can find', SITE], ['New buyers from Facebook and Instagram', ADS], ['Every buyer in one place', CRM]],
+  restaurant: [['Menu and order questions, handled', CHAT], ['Happy diners, more reviews', QR], ['Your dishes in their feed, every day', SOCIAL], ['Order updates that send themselves', /petpooja/i], ['Tables booked without phone calls', BOOK]],
   jewellery: [["Today's gold rate, sent for you", /gold rate auto/i], ['Customers engaged between festivals', PANEL], ['Bishi collections on time', /bishi/i], ['Happy customers, more reviews', QR], ['Catalogue questions, answered', CHAT]],
-  education: [['Admission enquiries, answered instantly', CHAT], ['Student follow-ups, never forgotten', CALL], ['Counselling slots booked online', BOOK], ['Every enquiry in one place', CRM]],
-  fitness: [['Membership enquiries, answered', CHAT], ['Trials booked in a tap', BOOK], ['Renewal reminders on time', SALES], ['Happy members, more reviews', QR]],
-  salon: [['Appointments that book themselves', BOOK], ['Clients back in the chair', SALES], ['Happy clients, more reviews', QR], ['Price questions, answered', CHAT]],
-  healthcare: [['Appointments without the phone queue', BOOK], ['Common questions, answered', CHAT], ['Reminder calls made for you', CALL], ['Easy to find on Google', MAPS]],
-  retail: [['Offers straight to WhatsApp', PANEL], ['Shoppers followed up', SALES], ['Happy shoppers, more reviews', QR], ['Stock questions, answered', CHAT]],
-  fashion: [['New collections, straight to WhatsApp', PANEL], ['Instagram enquiries in one inbox', /instagram panel/i], ['Style questions, answered', CHAT], ['Shoppers followed up', SALES]],
-  bakery: [['Cake orders, answered instantly', CHAT], ['Festive offers to every customer', PANEL], ['Sweet reviews on Google', QR], ['Easy to find on Google', MAPS]],
+  education: [['Admission enquiries, answered instantly', CHAT], ['Student follow-ups, never forgotten', CALL], ['Counselling slots booked online', BOOK], ['More admission enquiries', ADS], ['Every enquiry in one place', CRM]],
+  fitness: [['Membership enquiries, answered', CHAT], ['Trials booked in a tap', BOOK], ['Happy members, more reviews', QR], ['New members from your area', ADS], ['Renewal reminders on time', SALES]],
+  salon: [['Appointments that book themselves', BOOK], ['Happy clients, more reviews', QR], ['Found when they search nearby', SITE], ['Price questions, answered', CHAT], ['Clients back in the chair', SALES]],
+  healthcare: [['Appointments without the phone queue', BOOK], ['Common questions, answered', CHAT], ['Easy to find on Google', SITE], ['Reminder calls made for you', CALL]],
+  retail: [['Offers straight to WhatsApp', PANEL], ['Happy shoppers, more reviews', QR], ['Your shop in their feed, every day', SOCIAL], ['Stock questions, answered', CHAT], ['Shoppers followed up', SALES]],
+  fashion: [['New collections, straight to WhatsApp', PANEL], ['Instagram enquiries in one inbox', /instagram panel/i], ['New collections in their feed, every day', SOCIAL], ['Style questions, answered', CHAT], ['Shoppers followed up', SALES]],
+  bakery: [['Cake orders, answered instantly', CHAT], ['Festive offers to every customer', PANEL], ['Sweet reviews on Google', QR], ['Festive offers on Reels', VIDEO], ['Easy to find on Google', SITE]],
   hospitality: [['Guest questions, day and night', CHAT], ['Bookings without back-and-forth', BOOK], ['Happy guests, more reviews', QR], ['A website that welcomes', SITE]],
   automobile: [['Test drives booked in a tap', BOOK], ['Every enquiry called back', CALL], ['Service reminders on time', SALES], ['Every buyer in one place', CRM]],
   manufacturing: [['Every quotation followed up', SALES], ['Dealers and orders in one place', CRM], ['Payment reminders from Tally', /tally/i], ['A website buyers can trust', SITE]],
@@ -74,16 +74,16 @@ export const outcomeOf = (trade: string, service: string) => outcomesFor(trade).
 // ---- product families: how the catalogue's own services are grouped (the first match wins; a new service nobody grouped goes to "More services") ----
 export type FamilyId = 'whatsapp' | 'calling' | 'crm' | 'aiqr' | 'appointo' | 'website' | 'automation' | 'messaging' | 'integrations' | 'google' | 'creative' | 'more';
 export const FAMILIES: { id: FamilyId; name: string; line: string; test: RegExp }[] = [
-  { id: 'messaging', name: 'SMS, RCS & Instagram', line: 'Beyond WhatsApp', test: /\brcs\b|\bsms\b|instagram panel/i },
+  { id: 'messaging', name: 'SMS, RCS & Instagram', line: 'Beyond WhatsApp', test: /\brcs\b|\bsms\b|instagram (panel|add)/i },
   { id: 'whatsapp', name: 'WhatsApp API', line: 'Chat, campaigns, trust', test: /whatsapp|blue tick|template approval/i },
-  { id: 'calling', name: 'AI Calling', line: 'Calls made for you', test: /calling|voice message/i },
+  { id: 'calling', name: 'AI Calling', line: 'Calls made for you', test: /calling|voice message|crocodial/i },
   { id: 'integrations', name: 'Integrations', line: 'Tools that talk', test: /integration/i },
   { id: 'crm', name: 'AI CRM', line: 'Every lead, one place', test: /^ai crm/i },
   { id: 'aiqr', name: 'AIQR', line: 'Reviews made easy', test: /^ai ?qr/i },
   { id: 'appointo', name: 'Appointo & Booking', line: 'Slots fill themselves', test: /appointo|booking/i },
-  { id: 'website', name: 'AI Website', line: 'Found and trusted', test: /website/i },
-  { id: 'google', name: 'Google & Social', line: 'Be seen nearby', test: /google|gmb|meta ads|social media|starter package|growth package/i },
-  { id: 'creative', name: 'Design & Video', line: 'Look the part', test: /creative|video|design|branding|shoot|reel|gold rate package/i },
+  { id: 'website', name: 'WebTara Website', line: 'Found and trusted', test: /webtara|website/i },
+  { id: 'google', name: 'Social Media & Ads', line: 'Be seen nearby', test: /google|gmb|meta ads|social media|starter package|growth package/i },
+  { id: 'creative', name: 'AI Video', line: 'Your offer in a minute', test: /creative|video|design|branding|shoot|reel|gold rate package/i },
   { id: 'automation', name: 'Automations', line: 'Routine, on autopilot', test: /automation/i },
   { id: 'more', name: 'More services', line: 'Also from Amuwa', test: /./ }
 ];
@@ -106,7 +106,7 @@ const FAQS: { id: string; test: RegExp; q: (trade: string) => string; a: string 
   { id: 'booking', test: /appointo|booking/i, q: t => `Can customers book ${VISIT[t] ?? 'appointments'} themselves?`, a: 'Yes. They pick a free slot from the times you open, without calling you.' },
   { id: 'crm', test: /^ai crm|crm integration/i, q: () => 'How does a CRM help with many leads?', a: 'Every lead, its owner and its next follow-up sit in one place, so nothing depends on memory.' },
   { id: 'aiqr', test: /^ai ?qr/i, q: () => 'What does AIQR do at my counter?', a: 'Customers scan it to reach you and share their feedback in a few taps.' },
-  { id: 'website', test: /website/i, q: () => 'Do I need to write the website myself?', a: 'No. You share your details and photos; we prepare the pages and you approve them.' },
+  { id: 'website', test: /webtara|website/i, q: () => 'Do I need to write the website myself?', a: 'No. You share your details and photos; we prepare the pages and you approve them.' },
   { id: 'sales', test: /sales automation|gold rate auto|bishi|petpooja|shopify|tally/i, q: () => 'Will automation change how my team works?', a: 'It takes over the routine messages. Your team keeps the conversations that need a person.' },
   { id: 'google', test: /google|gmb|meta ads|social media/i, q: () => 'How soon will I see results online?', a: 'It depends on your area and competition, so we never promise a date. Your Business Associate explains what to expect.' }
 ];

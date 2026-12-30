@@ -164,7 +164,10 @@ try {
   await page.getByText('BA Client').waitFor();
   check(await page.getByText('Sent', { exact: true }).isVisible(), 'the Business Associate page lists its quotations, with the new statuses');
   // New quotation opens on the catalogue cards: packages as buttons, a sticky cart, no service dropdown or Add service rows
-  baCatalog = [pkg('WP-API-A01', 'MONTHLY', 'Monthly', 2000), pkg('WP-API-A02', 'SEMI_ANNUAL', 'Semi-Annual', null)];
+  baCatalog = [pkg('WP-API-A01', 'MONTHLY', 'Monthly', 2000), pkg('WP-API-A02', 'SEMI_ANNUAL', 'Semi-Annual', 8000),
+    { ...pkg('SMS-PN-D01', 'MONTHLY', 'Monthly', null), serviceName: 'Text Message Panel' },
+    { ...pkg('AICRM-CUSTOM', 'QUANTITY', 'Custom', null), category: 'PRODUCT', serviceName: 'AI CRM', priceFrom: 10000, features: ['Service records in one place'] },
+    { ...pkg('WP-REG-E02', 'ONE_TIME', 'One-time', 3000), serviceName: 'Retired Service', isActive: false }];
   await page.getByRole('button', { name: /New quotation/i }).first().click();
   await page.getByRole('heading', { name: 'WhatsApp API Panel' }).waitFor();
   check(await page.getByRole('button', { name: 'Add service' }).count() === 0 && await page.locator('select:not(#qt-client)').count() === 0, 'BA: no service dropdown and no Add service rows');
@@ -172,9 +175,23 @@ try {
   await page.getByRole('button', { name: /Add more WhatsApp API Panel Monthly/ }).click();
   const cart = page.locator('#quotation-cart');
   const totals = cart.locator('dl').last();
+  check(await cart.getByLabel('Add GST').isChecked() && (await totals.innerText()).includes('₹4,720'), 'BA: a new quotation adds 18% GST on top of the price list (2 × ₹2,000 + GST)');
+  await cart.getByLabel('Add GST').uncheck();
   check((await totals.innerText()).includes('₹4,000'), 'BA: Add to cart, then Add more, makes 2 × ₹2,000 in the cart');
   await page.getByRole('radio', { name: 'Semi-Annual' }).click();
   await page.getByRole('button', { name: /Add WhatsApp API Panel Semi-Annual to cart/ }).click();
+  check((await totals.innerText()).includes('₹16,000') && (await cart.innerText()).includes('1 item'), 'BA: another plan of the same service changes the line, it is never sold twice');
+  await page.getByRole('radio', { name: 'Monthly' }).click();
+  await page.getByRole('button', { name: /Add WhatsApp API Panel Monthly to cart/ }).click();
+  const crm = page.locator('article', { hasText: 'AI CRM' });
+  await crm.getByText("What's included").click();
+  check((await crm.innerText()).includes('From ₹10,000') && await crm.getByText('Service records in one place').isVisible() && await page.locator('article').first().getByText('Main Products').isVisible(), 'BA: main products come first, with "From" where the list gives a start, and what is included');
+  check(await page.getByText('Retired Service').count() === 0, 'BA: a plan that is no longer in the price list is not offered');
+  await crm.getByRole('button', { name: /Add AI CRM/ }).click();
+  await cart.getByLabel('Selling price (₹)').nth(1).fill('9000');
+  check((await cart.innerText()).includes('Cannot be below the starting price ₹10,000'), 'BA: never below the starting price');
+  await cart.getByRole('button', { name: 'Remove AI CRM' }).click();
+  await page.getByRole('button', { name: /Add Text Message Panel Monthly to cart/ }).click();
   check((await cart.innerText()).includes('Enter the selling price') && (await totals.innerText()).includes('₹4,000'), 'BA: a package with no sheet price asks for the selling price and is not in the total yet');
   // a package with no standard price is priced right in the cart
   const sell = cart.getByLabel('Selling price (₹)');
