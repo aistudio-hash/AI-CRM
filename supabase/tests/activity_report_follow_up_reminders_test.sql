@@ -9,6 +9,8 @@ reset role;
 -- an earlier test may have put an older report back
 \i supabase/migrations/20270713000100_activity_report_follow_up_reminders.sql
 \i supabase/migrations/20270713000100_activity_report_follow_up_reminders.sql
+-- the latest report function: the one above belongs to the score as it was before the contact history counted in it (from 1 January 2027)
+\i supabase/migrations/20270715000100_score_contact_history_follow_ups.sql
 delete from customers where department_id in (select id from departments where slug like 'sar-%');
 delete from lead_upload_batches where department_id in (select id from departments where slug like 'sar-%');
 delete from auth.users where email like 'sar.%@example.com';

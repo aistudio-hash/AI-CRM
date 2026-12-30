@@ -13,7 +13,7 @@ export const CATEGORIES: { key: WeightKey; label: string; metrics: PerformanceMe
   { key: 'revenue', label: 'Verified revenue', metrics: ['REVENUE'] }
 ];
 export const TARGET_FIELDS: { metric: PerformanceMetric; label: string; hint: string }[] = [
-  { metric: 'LEADS_CONTACTED', label: 'Leads contacted', hint: 'Different leads reached by call, visit, demo or conversation' },
+  { metric: 'LEADS_CONTACTED', label: 'Leads contacted', hint: 'Different leads reached by call, visit, demo, conversation or contact history' },
   { metric: 'FOLLOW_UPS', label: 'Follow-ups done', hint: 'Never more is asked for than was due. Without a target, everything due counts' },
   { metric: 'DEMOS_COMPLETED', label: 'Demos completed', hint: 'Demos the client attended' },
   { metric: 'LEADS_PITCHED', label: 'Leads pitched', hint: 'Different leads with a pitch written down' },

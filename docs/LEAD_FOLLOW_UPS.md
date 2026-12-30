@@ -62,8 +62,9 @@ The code works before the migration: the tab keeps the one date it had, the list
 
 ## Not changed (known limits)
 
-* Sales performance and Sales motivation keep counting follow-ups from Crocodial and the pitch history, and contacts from Crocodial, pitches, conversations and visits. **What is written only in the contact history of
-  a lead, or closed as a follow-up there, gives no points today.** The report *Work done* does count it. Changing the score is the owner's decision.
+* **Sales performance** counts the contact history and these follow-ups from 1 January 2027 (docs/SALES_PERFORMANCE.md, "Contact history and follow-ups"; owner's decision of 30 Dec 2026). Before that day it counts
+  follow-ups from Crocodial and the pitch history only.
+* **Sales motivation** (daily points and notices) still counts follow-ups from Crocodial and the pitch history, and contacts from Crocodial, pitches, conversations and visits.
 * Before this change the next action date of a **contact** was saved 5 hours 30 minutes late (`ENGINEERING_LEARNINGS.md` L-55). It is right from now on; dates saved earlier are not corrected.
 
 ## Tests
