@@ -5682,6 +5682,24 @@ await db.query(`alter table public.generated_invoices alter column paid_only set
   check(hrMail('hr.api@amuwa.com', 'Employee Confirmation Review Required — Probation Person').length === 1, 'HR automation: every HR department member is also told');
   check(emails().filter(o => /Employment Confirmation – Amuwa Corporation$/.test(o.body.subject)).length === 0, 'HR automation: nothing confirms the employee by itself');
 
+  // HR is told the day before (20270713000100): all four birthday / anniversary e-mails through the real scheduler endpoint
+  const { rows: [{ tomorrow }] } = await db.query(`select to_char(private.hr_today() + 1, 'YYYY-MM-DD') as tomorrow`);
+  await addRecord('HRBD-T1', 'Tomorrow Birthday', 'hrbd.tb@example.com', '2020-01-15', `1990-${tomorrow.slice(5) === '02-29' ? '02-28' : tomorrow.slice(5)}`);
+  await addRecord('HRBD-T2', 'Tomorrow Anniversary', 'hrbd.ta@example.com', `${Number(tomorrow.slice(0, 4)) - 3}-${tomorrow.slice(5)}`, '1991-01-01');
+  await hrRun();
+  const tb = hrMail('hr.inbox@example.com', 'Birthday Reminder – Tomorrow Birthday');
+  const ta = hrMail('hr.inbox@example.com', 'Work Anniversary Reminder – Tomorrow Anniversary');
+  check(tb.length === 1 && /gentle reminder that tomorrow, .+, is Tomorrow Birthday's birthday/.test(tb[0].body.text) && !/1990/.test(tb[0].body.text) && hrMail('hr.api@amuwa.com', 'Birthday Reminder – Tomorrow Birthday').length === 1,
+    'HR automation: every HR recipient is reminded of a birthday the day before, without the year of birth', tb[0]?.body);
+  check(ta.length === 1 && /Tomorrow Anniversary will complete 3 years with Amuwa Corporation tomorrow, /.test(ta[0].body.text), 'HR automation: and of a work anniversary, with the completed years', ta[0]?.body);
+  check(!emails().some(o => /hrbd\.t[ab]@/.test(o.body.to[0])), 'HR automation: the employee is not greeted a day early');
+  // the reminders still waiting for the other HR members go, and the ones sent leave today's provider count (100 a day by default), which later sections use up
+  await db.query(`delete from public.hr_employees where id in ('HRBD-T1', 'HRBD-T2')`);
+  await db.query(`delete from public.hr_email_events where kind in ('BIRTHDAY_REMINDER_HR', 'ANNIVERSARY_REMINDER_HR') and status <> 'SENT'`);
+  await db.query(`update public.email_usage_daily set accepted_recipients = greatest(0, accepted_recipients
+                    - (select count(*)::int from public.email_messages where template in ('hr-birthday_reminder_hr', 'hr-anniversary_reminder_hr') and status = 'ACCEPTED'))
+                  where provider = 'resend' and day = (now() at time zone 'UTC')::date`);
+
   // never twice
   const mid = emails().length;
   hr = await hrRun();

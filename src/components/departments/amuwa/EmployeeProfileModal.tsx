@@ -27,6 +27,8 @@ interface EmployeeProfileModalProps {
   onMarkLeft?: () => void;
   /** HR staff / the Super Admin: correct the member's own contact number and emergency contact number (kept separate). */
   onSaveContacts?: (contact: string | null, emergency: string | null) => Promise<{ contactNumber: string | null; emergencyContact: string | null }>;
+  /** HR staff: correct the date of birth / joining date (only the changed ones are passed). The birthday and anniversary e-mails follow them. */
+  onSaveDates?: (dates: { dateOfBirth?: string; joiningDate?: string }) => Promise<void>;
   /**
    * Intern management (20270320000100), for the HR members named for it only: Intern / Employee beside the buttons above. The database saves it
    * on the member's HR record and adds or removes them in Internship Reviews; it resolves with the saved type, or rejects with the server's message.
@@ -41,6 +43,7 @@ export const EmployeeProfileModal: React.FC<EmployeeProfileModalProps> = ({
   onConvert,
   onMarkLeft,
   onSaveContacts,
+  onSaveDates,
   onSetEmploymentType
 }) => {
   const [emp, setEmp] = useState<Employee>(employee);
@@ -77,6 +80,28 @@ export const EmployeeProfileModal: React.FC<EmployeeProfileModalProps> = ({
       setContactError(err instanceof Error ? err.message : 'Could not save the numbers.');
     } finally {
       setContactBusy(false);
+    }
+  };
+  const [dateDraft, setDateDraft] = useState<{ birth: string; joining: string } | null>(null);
+  const [datesBusy, setDatesBusy] = useState(false);
+  const [datesError, setDatesError] = useState<string | null>(null);
+  const saveDates = async () => {
+    if (!onSaveDates || !dateDraft || datesBusy) return;
+    const changed = {
+      ...(dateDraft.birth && dateDraft.birth !== emp.dateOfBirth ? { dateOfBirth: dateDraft.birth } : {}),
+      ...(dateDraft.joining && dateDraft.joining !== emp.joiningDate ? { joiningDate: dateDraft.joining } : {})
+    };
+    if (!Object.keys(changed).length) { setDateDraft(null); return; }
+    setDatesBusy(true);
+    setDatesError(null);
+    try {
+      await onSaveDates(changed);
+      setEmp(e => ({ ...e, ...changed }));
+      setDateDraft(null);
+    } catch (err) {
+      setDatesError(errorText(err, 'Could not save the dates.'));
+    } finally {
+      setDatesBusy(false);
     }
   };
   const isTrainee = emp.status === 'Training / Probation' || emp.status === 'Intern';
@@ -429,7 +454,7 @@ export const EmployeeProfileModal: React.FC<EmployeeProfileModalProps> = ({
             </div>
           </div>
 
-          {(emp.dateOfBirth || emp.bloodGroup || emp.emergencyContact || emp.contactNumber || emp.designationType || onSaveContacts) && (
+          {(emp.dateOfBirth || emp.bloodGroup || emp.emergencyContact || emp.contactNumber || emp.designationType || onSaveContacts || onSaveDates) && (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-4 rounded-2xl bg-slate-50 border border-slate-200" aria-label="Personal details">
               {[
                 ['DESIGNATION', emp.designationType],
@@ -443,6 +468,32 @@ export const EmployeeProfileModal: React.FC<EmployeeProfileModalProps> = ({
                   <span className="text-xs font-bold font-mono text-slate-900 mt-0.5 block" data-testid={`personal-${String(label).toLowerCase().replace(/\s+/g, '-')}`}>{value || '-'}</span>
                 </div>
               ))}
+              {onSaveDates && !dateDraft && (
+                <div className="col-span-2 sm:col-span-4">
+                  <button type="button" className="text-xs font-bold text-blue-600 hover:underline" data-testid="edit-dates"
+                    onClick={() => { setDatesError(null); setDateDraft({ birth: emp.dateOfBirth ?? '', joining: /^\d{4}-\d{2}-\d{2}$/.test(emp.joiningDate ?? '') ? emp.joiningDate : '' }); }}>
+                    Edit date of birth and joining date
+                  </button>
+                </div>
+              )}
+              {onSaveDates && dateDraft && (
+                <div className="col-span-2 sm:col-span-4 grid grid-cols-1 sm:grid-cols-2 gap-3" data-testid="dates-form">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Date of birth
+                    <input type="date" className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm" value={dateDraft.birth} onChange={e => setDateDraft(d => d && ({ ...d, birth: e.target.value }))} />
+                  </label>
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Joining date
+                    <input type="date" className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm" value={dateDraft.joining} onChange={e => setDateDraft(d => d && ({ ...d, joining: e.target.value }))} />
+                  </label>
+                  <p className="sm:col-span-2 text-[11px] text-slate-500">Birthday and work anniversary e-mails use these dates. A new joining date also changes the probation end date.</p>
+                  {datesError && <p role="alert" className="sm:col-span-2 text-xs text-rose-600">{datesError}</p>}
+                  <div className="sm:col-span-2 flex gap-2">
+                    <button type="button" disabled={datesBusy} className="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-bold disabled:opacity-50" onClick={() => void saveDates()}>{datesBusy ? 'Saving…' : 'Save dates'}</button>
+                    <button type="button" disabled={datesBusy} className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold" onClick={() => setDateDraft(null)}>Cancel</button>
+                  </div>
+                </div>
+              )}
               {onSaveContacts && !editContacts && (
                 <div className="col-span-2 sm:col-span-4">
                   <button type="button" className="text-xs font-bold text-blue-600 hover:underline" data-testid="edit-contacts" onClick={() => { setContactDraft({ contact: emp.contactNumber || '', emergency: emp.emergencyContact || '' }); setContactError(null); setEditContacts(true); }}>

@@ -70,6 +70,15 @@ check(m.subject === 'Employee Confirmation Completed – Asha Verma'
   && m.text.includes('Confirmation Effective Date: 14 March 2027') && m.text.includes('Approval Status: Approved')
   && m.text.includes("Please ensure the employee's HR records are updated accordingly."), 'confirmation notice to HR', m.text);
 
+// the day before, to HR (20270713000100): the approved wording
+m = renderHrEmail('BIRTHDAY_REMINDER_HR', { employeeName: 'Asha Verma', occasionDate: '2027-01-01' });
+check(m.subject === 'Birthday Reminder – Asha Verma' && m.text === "Dear HR Team,\n\nThis is a gentle reminder that tomorrow, 1 January 2027, is Asha Verma's birthday. Kindly make the necessary arrangements.\n\nRegards,\nAmuwa Corporation",
+  'birthday reminder to HR', m);
+m = renderHrEmail('ANNIVERSARY_REMINDER_HR', { employeeName: 'Asha Verma', occasionDate: '2027-07-18', years: 3 });
+check(m.subject === 'Work Anniversary Reminder – Asha Verma' && m.text === 'Dear HR Team,\n\nThis is a gentle reminder that Asha Verma will complete 3 years with Amuwa Corporation tomorrow, 18 July 2027.\n\nRegards,\nAmuwa Corporation',
+  'work anniversary reminder to HR', m);
+check(renderHrEmail('ANNIVERSARY_REMINDER_HR', { employeeName: 'A', years: 1 }).text.includes('will complete 1 year with'), 'one completed year is singular');
+
 m = renderHrEmail('BIRTHDAY', { employeeName: '<script>alert(1)</script> "Eve"' });
 check(!m.html.includes('<script>') && m.html.includes('&lt;script&gt;'), 'names are HTML-escaped (no markup injection through a name)');
 check(renderHrEmail('BIRTHDAY', {}).subject === 'Happy Birthday, Employee! 🎂', 'a missing name does not break the mail');

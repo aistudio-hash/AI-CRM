@@ -2923,7 +2923,9 @@ export type HrEmailKind =
   // intern management (20270320000100)
   | 'INTERNSHIP_ASSIGNED' | 'INTERNSHIP_DUE_SOON' | 'INTERNSHIP_OVERDUE' | 'INTERNSHIP_EXTENDED' | 'INTERNSHIP_COMPLETED'
   // HR's Extend button on Employee Confirmations (20270423000300)
-  | 'PROBATION_EXTENDED_EMPLOYEE';
+  | 'PROBATION_EXTENDED_EMPLOYEE'
+  // the day before a birthday / work anniversary, to HR (20270713000100)
+  | 'BIRTHDAY_REMINDER_HR' | 'ANNIVERSARY_REMINDER_HR';
 export type HrEmailStatus = 'PENDING' | 'SENDING' | 'RETRY' | 'SENT' | 'FAILED' | 'SKIPPED' | 'DRY_RUN';
 
 export type HrAutomationCode = 'BIRTHDAY' | 'ANNIVERSARY' | 'CONFIRMATION';
@@ -3041,6 +3043,8 @@ export interface WelcomeEmailList { items: WelcomeEmailItem[]; counts: Partial<R
 
 export interface HrEmailRunSummary {
   schedule: { day: string; birthdays: number; anniversaries: number; cyclesOpened: number; reminders: number; overdueReminders: number;
+    /** HR's reminders the day before a birthday / anniversary (20270713000100), when the database has it */
+    dayBeforeReminders?: number;
     /** intern management (20270320000100): the due-soon and overdue e-mails planned, when the database has it */
     internships?: Record<string, unknown> | { error: string } | null } | null;
   send: { mode: 'off' | 'dry_run' | 'live'; claimed: number; sent: number; dryRun: number; skipped: number; retrying: number; failed: number; note?: string };

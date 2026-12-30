@@ -7,6 +7,8 @@
 \set QUIET 1
 \echo '--- 141. Attendance statement and export'
 reset role;
+-- the older migration below knows fewer e-mail kinds: take out what the day-before reminders (20270713000100) queued in other suites
+delete from hr_email_events where kind in ('BIRTHDAY_REMINDER_HR', 'ANNIVERSARY_REMINDER_HR');
 \i supabase/migrations/20270312000100_employee_review_cycles.sql
 -- ... and the HR-only confirmation (20270321000100) that replaces some of those functions, so the latest definitions are tested
 \i supabase/migrations/20270321000100_hr_only_employee_confirmation.sql
