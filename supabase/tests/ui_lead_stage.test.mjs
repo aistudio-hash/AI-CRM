@@ -29,7 +29,7 @@ const REASONS = [{ code: 'NOT_NOW', label: 'Not now' }, { code: 'PRICE_TOO_HIGH'
 const OPEN = ['NEW_LEAD', 'ASSIGNED', 'CONTACTED', 'PITCH_IN_PROGRESS', 'INTERESTED', 'DEMO_SCHEDULED', 'DEMO_COMPLETED', 'QUOTATION_SENT', 'NEGOTIATION'];
 const fresh = () => ({
   calls: [], mode: 'ok', saveFail: null, stage: 'ASSIGNED', canChange: true,
-  history: [{ id: 'h1', fromStage: null, toStage: 'ASSIGNED', changedAt: '2026-12-19T09:00:00+05:30', source: 'AUTO', reasonCode: null, reasonLabel: null, note: null, author: { id: 'u1', fullName: 'Member A' } }]
+  history: [{ id: 'h1', fromStage: null, toStage: 'ASSIGNED', changedAt: '2026-12-19T09:00:00+05:30', source: 'AUTO', reasonCode: null, reasonLabel: null, note: 'Demo booked', author: { id: 'u1', fullName: 'Member A' } }]
 });
 let state = fresh();
 const info = () => ({
@@ -103,7 +103,7 @@ try {
     const first = await page.getByTestId('stage-entry').first().innerText();
     check(/Assigned → Contacted/.test(first) && /spoke to the owner/.test(first) && /Member A/.test(first) && (await page.getByTestId('stage-entry').count()) === 2, `${label}: the history has the new entry first, with its note and author`, first);
     const auto = await page.getByTestId('stage-entry').nth(1).innerText();
-    check(/automatic/.test(auto), `${label}: an automatic change is marked as such`, auto);
+    check(/automatic/.test(auto) && /Demo booked/.test(auto), `${label}: an automatic change is marked as such, with what moved it`, auto);
 
     // lost: a reason first
     await page.getByLabel('Move to').selectOption('LOST');

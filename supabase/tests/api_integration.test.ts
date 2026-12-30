@@ -21681,6 +21681,25 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(q.status === 422 || q.status === 400, 'price: a bad id is refused', q);
 }
 
+// ---- Sales stages that move by themselves (20270710000100): the leads of the demo and quotation blocks above, booked / completed / sent through their routes
+{
+  console.log('--- automatic sales stages');
+  const stageOf = async (id: string) => (await api('sa', 'GET', `/pipeline/customers/${id}/stage`)).json.data;
+  const leadOf = async (sql: string) => (await db.query(sql)).rows[0]?.id as string;
+  const booked = await leadOf(`select k.lead_id as id from public.ba_demos d join public.ba_contacts k on k.id = d.contact_id where d.idempotency_key = 'api-dp-key-0004'`);
+  let s = await stageOf(booked);
+  check(s.stage === 'DEMO_SCHEDULED' && s.history[0].source === 'AUTO' && s.history[0].note === 'Demo booked' && s.history[0].author !== null, 'automatic stage: booking a demo moves the lead to Demo scheduled, with who and why', s);
+  const done = await leadOf(`select k.lead_id as id from public.ba_demos d join public.ba_contacts k on k.id = d.contact_id where d.title = 'API DP now' limit 1`);
+  s = await stageOf(done);
+  check(s.stage === 'DEMO_COMPLETED' && s.history[0].note === 'Demo completed' && !s.history.some((h: any) => h.toStage === 'NEGOTIATION'), 'automatic stage: ending the demo as completed: Demo completed, not Negotiation', s);
+  const quoted = await leadOf(`select id from public.customers where name = 'Quote Client' and company = 'Quote Co' limit 1`);
+  s = await stageOf(quoted);
+  check(s.stage === 'QUOTATION_SENT' && /^Quotation QT-\d{4}-\d{5} sent$/.test(s.history[0].note) && s.history.filter((h: any) => h.toStage === 'QUOTATION_SENT').length === 1,
+    'automatic stage: sending the quotation (two clicks) moves the lead once, and accepting it does not make it Won', s);
+  const q = await api('a', 'POST', `/pipeline/customers/${quoted}/stage`, { stage: 'INTERESTED' });
+  check(q.status === 200 && (await stageOf(quoted)).stage === 'INTERESTED', 'automatic stage: Sales can still change the stage by hand', q);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();
