@@ -6609,3 +6609,14 @@ export const meetActivityQuerySchema = z.object({
   from: isoDay.optional(), to: isoDay.optional(), client: z.string().trim().max(100).optional(), business: z.string().trim().max(100).optional(), meetingStatus: z.enum(MEET_MEETING_STATUSES).optional(),
   summaryStatus: z.enum(MEET_SUMMARY_STATUSES).optional(), language: z.string().regex(/^[a-z]{2,10}$/).optional(), page: z.coerce.number().int().min(1).max(10_000).default(1), pageSize: z.coerce.number().int().min(1).max(50).default(20)
 }).strict();
+
+// ---- Trusted brands on the quotation page (migration 20270713000100) ----
+export const brandSaveSchema = z.object({
+  name: z.string().trim().min(2, 'Enter the brand name.').max(80),
+  trades: z.array(z.enum(['jewellery', 'fashion', 'restaurant', 'bakery', 'healthcare', 'salon', 'retail', 'education', 'realestate', 'technology', 'manufacturing', 'fitness'])).min(1, 'Choose at least one industry.').max(12),
+  /** a new logo; left out, the logo stays as it is */
+  logo: z.string().max(150_000, 'The logo is too large: use one under 100 KB.').regex(/^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/, 'The logo must be a PNG, WebP or JPEG image.').optional(),
+  show: z.boolean(),
+  approved: z.boolean()
+}).strict();
+export type BrandSaveInput = z.infer<typeof brandSaveSchema>;

@@ -3,6 +3,8 @@
  * and the readability check on AI themes, the research insights drafted for the Business Associate (verified items only), the pricing
  * workbook reader, and the WhatsApp message (dry run by default, the link not a PDF, test recipients only). Nothing real is sent.
  */
+import { isOwnBrand } from '../../shared/brands.js';
+import { shownBrands } from '../../server/proposals/brands.js';
 import { contrast, industryTheme, presetFor, PROPOSAL_PRESETS, validTheme } from '../../server/proposals/theme.js';
 import { proposalWebhookPayload, proposalWhatsAppDelivery, proposalWhatsAppMode, ProposalWebhookSender, type ProposalWhatsAppJob } from '../../server/proposals/whatsapp.js';
 import { draftInsights } from '../../src/lib/proposalInsights.js';
@@ -27,6 +29,12 @@ check(presetFor('Bakery', 'Sweet Crumbs').preset === 'bakery' && presetFor('Cake
 check(presetFor('IT services', null).preset === 'technology' && presetFor('Software company', null).preset === 'technology', 'a technology business gets the midnight and purple preset');
 check(presetFor('Plastic manufacturer', null).preset === 'manufacturing' && presetFor('Engineering works', null).preset === 'manufacturing', 'a manufacturer gets the steel and navy preset');
 check(presetFor('Something new', null).preset === 'general', 'an unknown industry falls back to the general preset');
+check(presetFor('Fitness', 'Golden Gym').preset === 'fitness' && presetFor('Retail shop', 'Ruby Jewellers').preset === 'jewellery', 'the business category decides; a plain "shop" still looks at the name');
+check(isOwnBrand('PNG Jewellers', 'PNG Jewellers, Kharghar') && isOwnBrand('Sai Ram Jewellers', 'Sairam Jewellers') && isOwnBrand('Lakmé Salon', 'Lakme Salon Vashi')
+  && !isOwnBrand('PNG Jewellers', 'Ruby Jewellers') && !isOwnBrand('Urban Gym', 'Golden Gym') && !isOwnBrand('Raymond', null), "a client's own brand is recognised, and no other");
+const fake = (code: string | null, data: unknown = null) => ({ rpc: async () => ({ data, error: code ? { code, message: 'x' } : null }) }) as unknown as Parameters<typeof shownBrands>[0];
+check(await shownBrands(fake('PGRST202'), 'jewellery', 'A') === undefined && (await shownBrands(fake('57014'), 'jewellery', 'A'))?.length === 0
+  && (await shownBrands(fake(null, [{ id: '1', name: 'Tanishq', logo: '/x.png' }]), 'jewellery', 'Tanishq Vashi'))?.length === 0, 'built-in logos only on a database without the list; a failed read shows none');
 check(presetFor('Fashion Studio', null).preset === 'fashion' && presetFor('Boutique', null).preset === 'fashion', 'a fashion studio or boutique gets the fashion preset, not a shop');
 check(presetFor('Interior designer', null).preset === 'realestate' && presetFor('Skin clinic', null).preset === 'healthcare', 'designers and clinics keep their earlier industries');
 check(industryTheme(PROPOSAL_PRESETS.retail, { category: 'fashion studio', name: 'QT client' }).preset === 'fashion', 'a version published with the old shop preset shows the fashion theme (the category decides)');

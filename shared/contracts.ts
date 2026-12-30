@@ -11199,6 +11199,8 @@ export interface ProposalList { total: number; items: ProposalSummary[] }
 export interface ProposalWhatsAppRequest { id: string; status: string; detail: string | null; recipient: string | null; version: number; attempts: number; delivery: { mode: string; ready: boolean; note: string } }
 /** What the client's page shows (no CRM login): approved facts only. */
 export interface PublicProposal {
+  /** the approved brands of the client's industry (absent on a database before 20270713000100: the built-in logos then) */
+  brands?: TrustedBrand[];
   version: number;
   quotationNo: string;
   revision: number;
@@ -11551,3 +11553,9 @@ export interface MeetSessionDetail extends Omit<MeetSessionMaterial, 'events'> {
   interactionSeconds: number | null; disconnectedSeconds: number | null; captureSeconds: number | null; rejoins: number; incomplete: IncompletePeriod[]; consentWithdrawnAt: string | null; meetingStatus: MeetMeetingStatus;
   transcriptStatus: MeetTranscriptStatus; summaryStatus: MeetSummaryStatus; summaryError: string | null; nextFollowUp: string | null; engine: MeetEngine | null; lines: TranscriptLine[]; languageChanges: { at: string; from: string | null; to: string | null; /** a second language of the meeting */ also?: string | null }[];
 }
+
+// ---- Trusted brands on the quotation page (migration 20270713000100) ----
+/** A brand a quotation page shows: approved, switched on, with a logo. `logo` is a path on this site or an image data URI. */
+export interface TrustedBrand { id: string; name: string; logo: string }
+/** A brand as its administrators see it. */
+export interface BrandRecord { id: string; name: string; trades: string[]; logo: string | null; show: boolean; approved: boolean; approvedAt: string | null }

@@ -4,6 +4,7 @@ import { StaffManagementPanel } from '../../../common/StaffManagementPanel';
 import { SalesLeads, SalesOnboarding, SalesPartPayments, SalesPotential } from './SalesLeads';
 import { SalesTeamPerformance } from './SalesTeamPerformance';
 import { useWabastoreId } from './useSalesOverview';
+import { BrandManager } from '../../../quotations/BrandManager';
 
 /**
  * Super Admin dashboard of the Wabastore Sales sub-department:
@@ -17,6 +18,8 @@ export const SalesSuperAdminDashboard: React.FC<{ activeTab: ActiveTab; onSelect
   switch (activeTab) {
     case 'staff_access':
       return <StaffManagementPanel departmentSlug="wabastore" subDept="sales" view="access" />;
+    case 'sales_brands':
+      return <BrandManager />;
     case 'sales_team_performance':
       return (
         <SalesTeamPerformance

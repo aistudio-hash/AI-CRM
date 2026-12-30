@@ -608,3 +608,19 @@ salesperson and asked for by the client; the message recharge rates stay as they
 * **To confirm with the owner:** are WebTara and Appointo yearly; are the Social Media prices per month; are the Meta Ads setup cost and ad budget included;
   loyalty points on Startup and Enterprise; Instagram Panel Rs 5,000 a year against Rs 2,000 a month; Rs 8,000 panels for 6 months or for a quarter; Utility
   11.5 paise and Marketing 76 paise against the floor of 16 paise; the 1 to 2 lakh recharge slab; prices of the six automations, CRM and Petpooja integrations.
+
+## Trusted brands by industry (20270713000100)
+
+* **One list** (`quotation_brands`): name, logo, industries, display status, approval. Managed under **Service prices** (Sales Head, Sales
+  Department Head) and **Wabastore Sales > Trusted Brands** (Super Admin). The database checks `private.can_manage_catalog`; changes are audited.
+* **A quotation shows** a brand only when it is approved, switched on, has a logo and is mapped to the industry of the client's business
+  category, and is not the client's own (`shared/brands.ts`). No brands, no section. The server attaches them to the page (`server/proposals/brands.ts`).
+* **Every seeded brand starts "waiting for approval"**, so after the migration the section is hidden until someone approves brands that are
+  Amuwa clients and agreed to be named.
+* **Logos:** the nine already in `public/logos/clients/`; uploads are kept in the list itself (PNG, WebP or JPEG up to about 100 KB; an SVG or a
+  large file is drawn smaller in the browser, same proportions).
+* **Before the migration** the page shows the nine built-in logos, as before.
+* **Still needed (no logo file yet):** TigerEye Estate, Lakmé Salon, Karemal Salon, Maharaja Jewellers, Sai Ram Jewellers, Cambridge,
+  Peter England, Urban Gym, Disha Academy.
+* **Industry rule:** the business category decides; the business name is used only when the category names no industry or just "shop"
+  (`server/proposals/theme.ts`). Retail no longer borrows the fashion brands: add "Retail" to a brand to show it there.

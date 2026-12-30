@@ -16,6 +16,7 @@ import { faqsFor, industryName, outcomesFor, problemsFor, shortName } from './pr
 import { dress, pageTheme } from './proposalPalette';
 import type { Dress } from './proposalPalette';
 import { Reviews, TrustedBrands } from './ProposalProof';
+import { builtInBrands, isOwnBrand } from '../../../shared/brands';
 
 /**
  * The client's web proposal (/proposal/<token>): no login, a single-scrolling sales page in the business's own industry theme (the server picks
@@ -395,7 +396,8 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
         </Part>
 
         {/* 4. The brands of the client's own industry, or nothing */}
-        <TrustedBrands theme={t} heading={display} trade={trade} industry={industry} />
+        <TrustedBrands theme={t} heading={display} industry={industry}
+          brands={data.brands ?? builtInBrands(trade).filter(b => !isOwnBrand(b.name, data.business.name))} />
 
         {/* 5. Questions about what is chosen */}
         <Part theme={t} id="faqs" title="Quick answers"><Faqs theme={t} items={faqs} card={card} /></Part>

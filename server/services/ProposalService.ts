@@ -1,5 +1,5 @@
 import type { CatalogImportResult, CatalogList, CatalogPackage, NegotiationDetail, NegotiationList, ProposalDetail, ProposalList, ProposalOfferSettings, ProposalRecommendation, ProposalSummary, ProposalTheme, PublicProposal, ProposalWhatsAppRequest } from '../../shared/contracts.js';
-import {
+import { brandSaveSchema,
   catalogImportSchema, catalogPackageIdSchema, catalogPriceSchema, negotiationListQuerySchema, negotiationRespondSchema, proposalListQuerySchema, proposalOfferSchema, proposalPrepareSchema, proposalRecommendationsSchema, proposalThemeRequestSchema, proposalWhatsAppSchema, uuidSchema
 } from '../../shared/validation.js';
 import { baAiSettings, callAiJson } from '../ba/ai.js';
@@ -34,10 +34,21 @@ export class ProposalService {
     return this.repo.list(q.mine === 'true', (q.page - 1) * q.pageSize, q.pageSize);
   }
   /** The detail with its preview and snapshot in the theme the client's page shows (industryTheme), so the Business Associate sees the same page. */
-  private themed(d: ProposalDetail): ProposalDetail {
-    const page = (v: PublicProposal | null) => v && { ...v, theme: industryTheme(v.theme, v.business) };
-    return { ...d, snapshot: page(d.snapshot), preview: page(d.preview) };
+  private async themed(d: ProposalDetail): Promise<ProposalDetail> {
+    const page = async (v: PublicProposal | null) => {
+      if (!v) return v;
+      const theme = industryTheme(v.theme, v.business);
+      return { ...v, theme, brands: await this.repo.shownBrands(theme.preset, v.business?.name) };
+    };
+    const [snapshot, preview] = await Promise.all([page(d.snapshot), page(d.preview)]);
+    return { ...d, snapshot, preview };
   }
+
+  // the trusted brands of the quotation page: who may read and change the list is decided in the database
+  brands() { return this.repo.brands(); }
+  addBrand(body: unknown) { return this.repo.saveBrand(null, parse(brandSaveSchema, body)); }
+  changeBrand(id: unknown, body: unknown) { return this.repo.saveBrand(parse(uuidSchema, id), parse(brandSaveSchema, body)); }
+  removeBrand(id: unknown) { return this.repo.deleteBrand(parse(uuidSchema, id)); }
   private async detail(id: string): Promise<ProposalDetail> { return this.themed(await this.repo.get(id)); }
   get(id: unknown): Promise<ProposalDetail> { return this.detail(parse(uuidSchema, id)); }
   async forQuotation(quotationId: unknown): Promise<ProposalDetail | null> { const d = await this.repo.forQuotation(parse(uuidSchema, quotationId)); return d && this.themed(d); }

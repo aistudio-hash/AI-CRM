@@ -1331,6 +1331,10 @@ export const quotationController = {
 /** The package catalogue and web proposals (migration 20270520000100). */
 export const proposalController = {
   catalog: (async ctx => ok(await svc(ctx).proposals.catalog())) as Handler,
+  brands: (async ctx => ok(await svc(ctx).proposals.brands())) as Handler,
+  addBrand: (async ctx => ok(await svc(ctx).proposals.addBrand(ctx.req.body))) as Handler,
+  changeBrand: (async ctx => ok(await svc(ctx).proposals.changeBrand(ctx.params.id, ctx.req.body))) as Handler,
+  removeBrand: (async ctx => ok(await svc(ctx).proposals.removeBrand(ctx.params.id))) as Handler,
   importCatalog: (async ctx => ok(await svc(ctx).proposals.importCatalog(ctx.req.body))) as Handler,
   setPrice: (async ctx => ok(await svc(ctx).proposals.setPrice(ctx.params.packageId, ctx.req.body))) as Handler,
   list: (async ctx => ok(await svc(ctx).proposals.list(ctx.req.query))) as Handler,

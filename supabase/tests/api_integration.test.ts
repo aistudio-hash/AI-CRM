@@ -20727,6 +20727,25 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   await new Promise(x => srv.close(x));
 }
 
+// --- Trusted brands of the quotation page (20270713000100): only the catalogue's managers change the list; nothing shows before approval ---
+{
+  let r = await api(null, 'GET', '/quotation-brands');
+  check(r.status === 401, 'brand API: the list needs a session (401)', r);
+  r = await api('ba1', 'POST', '/quotation-brands', { name: 'API Brand', trades: ['fitness'], show: true, approved: true });
+  check(r.status === 403, 'brand API: a Business Associate cannot add a brand (403)', r);
+  r = await api('sa', 'POST', '/quotation-brands', { name: 'API Brand', trades: ['fitness'], show: true, approved: true, logo: 'https://example.com/logo.png' });
+  check(r.status === 422, 'brand API: an outside image link is refused (422)', r);
+  r = await api('sa', 'POST', '/quotation-brands', { name: 'API Brand', trades: ['fitness'], show: true, approved: true, logo: 'data:image/png;base64,iVBORw0KGgo=' });
+  check(r.status < 300 && r.json.data.approved === true, 'brand API: the Super Admin adds an approved brand', r);
+  const id = r.json.data.id as string;
+  r = await api('sa', 'PATCH', `/quotation-brands/${id}`, { name: 'API Brand', trades: ['fitness'], show: false, approved: true });
+  check(r.status < 300 && r.json.data.show === false && r.json.data.logo.startsWith('data:image/png'), 'brand API: hidden, the logo kept', r);
+  r = await api('sa', 'DELETE', `/quotation-brands/${id}`);
+  check(r.status < 300, 'brand API: removed', r);
+  r = await api('sa', 'GET', '/quotation-brands');
+  check(r.status === 200 && r.json.data.items.length === 18, 'brand API: the eighteen brands of the list remain', r);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

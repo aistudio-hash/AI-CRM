@@ -55,6 +55,7 @@ const RESTORABLE: Partial<Record<ActiveTab, true>> = {
   sales_potential: true,
   sales_onboarding: true,
   sales_part_payments: true,
+  sales_brands: true,
   sales_reports: true,
   support_tickets: true,
   support_customers: true,

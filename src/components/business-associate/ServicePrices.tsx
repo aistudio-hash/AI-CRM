@@ -6,6 +6,7 @@ import { PageTitle } from '../layout/shell';
 import { Card } from '../tasks/head/headParts';
 import { ErrorBanner, Spinner } from '../team-member/pipeline/shared';
 import { EmptyState, tcBtn, tcInput } from '../telecaller/ui';
+import { BrandManager } from '../quotations/BrandManager';
 import { CatalogManager } from '../quotations/CatalogManager';
 
 interface Row { unitLabel: string; unitPrice: string; gstRate: string; maxDiscountPct: string; isActive: boolean }
@@ -70,6 +71,7 @@ export const ServicePrices: React.FC = () => {
         )}
       </Card>
       <CatalogManager />
+      <BrandManager />
     </div>
   );
 };
