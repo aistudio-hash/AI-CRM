@@ -6617,7 +6617,6 @@ export const brandSaveSchema = z.object({
   trades: z.array(z.enum(['jewellery', 'fashion', 'restaurant', 'bakery', 'healthcare', 'salon', 'retail', 'education', 'realestate', 'technology', 'manufacturing', 'fitness'])).min(1, 'Choose at least one industry.').max(12),
   /** a new logo; left out, the logo stays as it is */
   logo: z.string().max(150_000, 'The logo is too large: use one under 100 KB.').regex(/^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/, 'The logo must be a PNG, WebP or JPEG image.').optional(),
-  show: z.boolean(),
-  approved: z.boolean()
+  show: z.boolean()
 }).strict();
 export type BrandSaveInput = z.infer<typeof brandSaveSchema>;

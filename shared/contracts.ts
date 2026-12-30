@@ -11559,7 +11559,7 @@ export interface MeetSessionDetail extends Omit<MeetSessionMaterial, 'events'> {
 }
 
 // ---- Trusted brands on the quotation page (migration 20270714000100) ----
-/** A brand a quotation page shows: approved, switched on, with a logo. `logo` is a path on this site or an image data URI. */
+/** A brand a quotation page shows: switched on, with a logo. `logo` is a path on this site or an image data URI. */
 export interface TrustedBrand { id: string; name: string; logo: string }
 /** A brand as its administrators see it. */
-export interface BrandRecord { id: string; name: string; trades: string[]; logo: string | null; show: boolean; approved: boolean; approvedAt: string | null }
+export interface BrandRecord { id: string; name: string; trades: string[]; logo: string | null; show: boolean }

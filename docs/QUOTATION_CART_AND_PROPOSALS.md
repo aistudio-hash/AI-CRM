@@ -611,16 +611,13 @@ salesperson and asked for by the client; the message recharge rates stay as they
 
 ## Trusted brands by industry (20270714000100)
 
-* **One list** (`quotation_brands`): name, logo, industries, display status, approval. Managed under **Service prices** (Sales Head, Sales
-  Department Head) and **Wabastore Sales > Trusted Brands** (Super Admin). The database checks `private.can_manage_catalog`; changes are audited.
-* **A quotation shows** a brand only when it is approved, switched on, has a logo and is mapped to the industry of the client's business
-  category, and is not the client's own (`shared/brands.ts`). No brands, no section. The server attaches them to the page (`server/proposals/brands.ts`).
-* **Every seeded brand starts "waiting for approval"**, so after the migration the section is hidden until someone approves brands that are
-  Amuwa clients and agreed to be named.
-* **Logos:** the nine already in `public/logos/clients/`; uploads are kept in the list itself (PNG, WebP or JPEG up to about 100 KB; an SVG or a
-  large file is drawn smaller in the browser, same proportions).
-* **Before the migration** the page shows the nine built-in logos, as before.
-* **Still needed (no logo file yet):** TigerEye Estate, Lakmé Salon, Karemal Salon, Maharaja Jewellers, Sai Ram Jewellers, Cambridge,
-  Peter England, Urban Gym, Disha Academy.
+* **One list** (`quotation_brands`): name, logo, industries, shown or hidden. Managed under **Service prices** (Sales Head, Sales Department
+  Head) and **Wabastore Sales > Trusted Brands** (Super Admin). The database checks `private.can_manage_catalog`; changes are audited.
+* **A quotation shows** a brand when it is switched on, has a logo, is mapped to the industry of the client's business category and is not the
+  client's own (`shared/brands.ts`). No brands, no section.
+* **No approval step** (owner's decision, 30 December 2026). Whoever adds a brand makes sure it is an Amuwa client that agreed to be named.
+* **Logos:** the eighteen in `public/logos/clients/` (nine supplied by the owner on 30 December, their plain margins trimmed). "Karemal Salon" of
+  the handwritten list is **Karamel Salon**, as its logo writes it.
+* **Before the migration** the page shows the same eighteen built-in logos.
 * **Industry rule:** the business category decides; the business name is used only when the category names no industry or just "shop"
-  (`server/proposals/theme.ts`). Retail no longer borrows the fashion brands: add "Retail" to a brand to show it there.
+  (`server/proposals/theme.ts`). Retail shows no brand until one is given that industry.

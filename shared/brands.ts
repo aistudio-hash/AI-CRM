@@ -25,10 +25,24 @@ export function isOwnBrand(brand: string, business: string | null | undefined): 
 
 const built = (file: string, name: string, ...trades: BrandTrade[]) => ({ id: file, name, logo: `/logos/clients/${file}.png`, trades });
 const BUILT_IN = [
-  built('tanishq', 'Tanishq', 'jewellery'), built('reliance-trends', 'Reliance Trends', 'fashion', 'retail'),
-  built('malabar-gold', 'Malabar Gold & Diamonds', 'jewellery'), built('png-jewellers', 'PNG Jewellers', 'jewellery'),
-  built('bharati-vidyapeeth', 'Bharati Vidyapeeth', 'education'), built('lodha', 'Lodha', 'realestate'), built('jk-shah-classes', 'J.K. Shah Classes', 'education'),
-  built('kolte-patil', 'Kolte-Patil Developers', 'realestate'), built('raymond', 'Raymond', 'fashion', 'retail')
+  built('tanishq', 'Tanishq', 'jewellery'),
+  built('reliance-trends', 'Reliance Trends', 'fashion'),
+  built('malabar-gold', 'Malabar Gold & Diamonds', 'jewellery'),
+  built('png-jewellers', 'PNG Jewellers', 'jewellery'),
+  built('maharaja-jewellers', 'Maharaja Jewellers', 'jewellery'),
+  built('sai-ram-jewellers', 'Sai Ram Jewellers', 'jewellery'),
+  built('bharati-vidyapeeth', 'Bharati Vidyapeeth', 'education'),
+  built('lodha', 'Lodha', 'realestate'),
+  built('jk-shah-classes', 'J.K. Shah Classes', 'education'),
+  built('disha-academy', 'Disha Academy', 'education'),
+  built('kolte-patil', 'Kolte-Patil Developers', 'realestate'),
+  built('tigereye-estate', 'TigerEye Estate', 'realestate'),
+  built('raymond', 'Raymond', 'fashion'),
+  built('cambridge', 'Cambridge', 'fashion'),
+  built('peter-england', 'Peter England', 'fashion'),
+  built('lakme-salon', 'Lakmé Salon', 'salon'),
+  built('karamel-salon', 'Karamel Salon', 'salon'),
+  built('urban-gym', 'Urban Gym', 'fitness')
 ];
 export const builtInBrands = (trade: string): TrustedBrand[] =>
   BUILT_IN.filter(b => (b.trades as string[]).includes(trade)).map(({ id, name, logo }) => ({ id, name, logo }));

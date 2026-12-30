@@ -1,8 +1,8 @@
 -- =============================================================================
 -- Trusted brands on the client's quotation page (docs/QUOTATION_CART_AND_PROPOSALS.md).
--- One list of brands: name, logo, industries, display status, approval status. Kept by the people who keep the price catalogue
--- (private.can_manage_catalog: Super Admin and the Sales Department Head). A quotation shows a brand only when it is approved, switched on,
--- has a logo and is mapped to the client's industry. Every brand starts "waiting for approval". Safe to run again.
+-- One list of brands: name, logo, industries, display status. Kept by the people who keep the price catalogue
+-- (private.can_manage_catalog: Super Admin and the Sales Department Head). A quotation shows a brand only when it is switched on,
+-- has a logo and is mapped to the client's industry (the owner's decision: no separate approval step). Safe to run again.
 -- Until this is run the page shows the built-in logos, as before.
 -- =============================================================================
 create table if not exists public.quotation_brands (
@@ -13,8 +13,6 @@ create table if not exists public.quotation_brands (
   logo_file text check (logo_file ~ '^[a-z0-9-]{1,60}$'),
   logo_data text check (char_length(logo_data) <= 150000 and logo_data ~ '^data:image/(png|webp|jpeg);base64,[A-Za-z0-9+/]+={0,2}$'),
   is_shown boolean not null default true,
-  approved_at timestamptz,
-  approved_by uuid references public.profiles (id) on delete set null,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -25,20 +23,20 @@ revoke all on public.quotation_brands from public, anon, authenticated;
 insert into public.quotation_brands (name, trades, logo_file)
 select v.name, array[v.trade], v.logo_file
   from (values
-    ('Lodha', 'realestate', 'lodha'), ('TigerEye Estate', 'realestate', null), ('Kolte-Patil Developers', 'realestate', 'kolte-patil'),
-    ('Lakmé Salon', 'salon', null), ('Karemal Salon', 'salon', null),
+    ('Lodha', 'realestate', 'lodha'), ('TigerEye Estate', 'realestate', 'tigereye-estate'), ('Kolte-Patil Developers', 'realestate', 'kolte-patil'),
+    ('Lakmé Salon', 'salon', 'lakme-salon'), ('Karamel Salon', 'salon', 'karamel-salon'),
     ('PNG Jewellers', 'jewellery', 'png-jewellers'), ('Tanishq', 'jewellery', 'tanishq'), ('Malabar Gold & Diamonds', 'jewellery', 'malabar-gold'),
-    ('Maharaja Jewellers', 'jewellery', null), ('Sai Ram Jewellers', 'jewellery', null),
-    ('Reliance Trends', 'fashion', 'reliance-trends'), ('Raymond', 'fashion', 'raymond'), ('Cambridge', 'fashion', null), ('Peter England', 'fashion', null),
-    ('Urban Gym', 'fitness', null),
-    ('J.K. Shah Classes', 'education', 'jk-shah-classes'), ('Bharati Vidyapeeth', 'education', 'bharati-vidyapeeth'), ('Disha Academy', 'education', null)
+    ('Maharaja Jewellers', 'jewellery', 'maharaja-jewellers'), ('Sai Ram Jewellers', 'jewellery', 'sai-ram-jewellers'),
+    ('Reliance Trends', 'fashion', 'reliance-trends'), ('Raymond', 'fashion', 'raymond'), ('Cambridge', 'fashion', 'cambridge'), ('Peter England', 'fashion', 'peter-england'),
+    ('Urban Gym', 'fitness', 'urban-gym'),
+    ('J.K. Shah Classes', 'education', 'jk-shah-classes'), ('Bharati Vidyapeeth', 'education', 'bharati-vidyapeeth'), ('Disha Academy', 'education', 'disha-academy')
   ) as v (name, trade, logo_file)
 on conflict (lower(btrim(name))) do nothing;
 
 create or replace function private.brand_json(b public.quotation_brands)
 returns jsonb language sql stable set search_path = '' as $$
   select jsonb_build_object('id', b.id, 'name', b.name, 'trades', to_jsonb(b.trades), 'logo', coalesce(b.logo_data, '/logos/clients/' || b.logo_file || '.png'),
-    'show', b.is_shown, 'approved', b.approved_at is not null, 'approvedAt', b.approved_at)
+    'show', b.is_shown)
 $$;
 revoke all on function private.brand_json(public.quotation_brands) from public, anon, authenticated;
 
@@ -60,7 +58,6 @@ declare
   b public.quotation_brands;
   v_name text := btrim(coalesce(p_brand ->> 'name', ''));
   v_logo text := nullif(p_brand ->> 'logo', '');
-  v_approved boolean := coalesce((p_brand ->> 'approved')::boolean, false);
   v_trades text[];
 begin
   if not coalesce(private.can_manage_catalog(), false) then
@@ -80,22 +77,17 @@ begin
     raise exception 'CONFLICT: A brand with this name is already in the list.' using errcode = 'P0001';
   end if;
   if p_id is null then
-    insert into public.quotation_brands (name, trades, logo_data, is_shown, approved_at, approved_by)
-    values (v_name, v_trades, v_logo, coalesce((p_brand ->> 'show')::boolean, true), case when v_approved then now() end, case when v_approved then auth.uid() end)
+    insert into public.quotation_brands (name, trades, logo_data, is_shown)
+    values (v_name, v_trades, v_logo, coalesce((p_brand ->> 'show')::boolean, true))
     returning * into b;
   else
     update public.quotation_brands q set name = v_name, trades = v_trades, logo_data = coalesce(v_logo, q.logo_data),
-        is_shown = coalesce((p_brand ->> 'show')::boolean, q.is_shown),
-        approved_at = case when v_approved then coalesce(q.approved_at, now()) end,
-        approved_by = case when v_approved then coalesce(q.approved_by, auth.uid()) end, updated_at = now()
+        is_shown = coalesce((p_brand ->> 'show')::boolean, q.is_shown), updated_at = now()
      where q.id = p_id returning * into b;
     if b.id is null then raise exception 'NOT_FOUND: This brand is no longer in the list.' using errcode = 'P0001'; end if;
   end if;
-  if b.approved_at is not null and b.logo_data is null and b.logo_file is null then
-    raise exception 'VALIDATION_ERROR: Add the brand''s logo before approving it.' using errcode = 'P0001';
-  end if;
   perform private.write_audit(case when p_id is null then 'QUOTATION_BRAND_ADDED' else 'QUOTATION_BRAND_CHANGED' end, 'quotation_brand', b.id, null, null,
-    jsonb_build_object('name', b.name, 'trades', to_jsonb(b.trades), 'shown', b.is_shown, 'approved', b.approved_at is not null, 'newLogo', v_logo is not null));
+    jsonb_build_object('name', b.name, 'trades', to_jsonb(b.trades), 'shown', b.is_shown, 'newLogo', v_logo is not null));
   return private.brand_json(b);
 end $$;
 revoke all on function public.quotation_brand_save(uuid, jsonb) from public, anon;
@@ -116,13 +108,13 @@ end $$;
 revoke all on function public.quotation_brand_delete(uuid) from public, anon;
 grant execute on function public.quotation_brand_delete(uuid) to authenticated;
 
--- what a quotation page may show for one industry: approved, switched on, with a logo (name and picture only)
+-- what a quotation page may show for one industry: switched on, with a logo (name and picture only)
 create or replace function public.proposal_brands(p_trade text)
 returns jsonb language sql stable security definer set search_path = '' as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', b.id, 'name', b.name, 'logo', coalesce(b.logo_data, '/logos/clients/' || b.logo_file || '.png'))
            order by b.created_at, b.name), '[]'::jsonb)
     from public.quotation_brands b
-   where b.approved_at is not null and b.is_shown and (b.logo_data is not null or b.logo_file is not null) and p_trade = any (b.trades)
+   where b.is_shown and (b.logo_data is not null or b.logo_file is not null) and p_trade = any (b.trades)
 $$;
 revoke all on function public.proposal_brands(text) from public, anon;
 grant execute on function public.proposal_brands(text) to authenticated, service_role;
