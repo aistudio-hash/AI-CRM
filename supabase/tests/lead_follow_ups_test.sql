@@ -99,7 +99,7 @@ select test.check(test.sfunext('One') = test.sfuat('3 days')::timestamptz, 'and 
 select test.must_fail(format($$select public.lead_follow_up_save('%s', '%s', jsonb_build_object('dueAt', test.sfuat('5 days')))$$, test.sfu('One'), test.sfuid('One')), 'it cannot be moved onto another one', 'CONFLICT: This lead already has');
 select public.lead_follow_up_close(test.sfu('One'), test.sfuid('One'), jsonb_build_object('channel', 'CALL', 'outcome', 'CONNECTED', 'summary', 'Wants the yearly plan',
   'next', jsonb_build_object('dueAt', test.sfuat('1 day'), 'purpose', 'PRICE', 'notes', 'Yearly price')));
-select test.check(test.sfulist('One') = 'PLANNED PRICE, DONE DEMO, CANCELLED GENERAL, PLANNED QUOTATION, PLANNED PAYMENT', 'the result closes it and plans the next one', test.sfulist('One'));
+select test.check(test.sfulist('One') = 'PLANNED PRICE, DONE DEMO, CANCELLED GENERAL, PLANNED QUOTATION, PLANNED PAYMENT', 'the result closes it and plans the next one');
 select test.check(test.sfunext('One') = test.sfuat('1 day')::timestamptz, 'which is now the lead''s date');
 select test.check((public.lead_interactions_get(test.sfu('One')) ->> 'count')::int = 1 and public.lead_interactions_get(test.sfu('One')) -> 'items' -> 0 ->> 'summary' = 'Wants the yearly plan'
   and public.lead_interactions_get(test.sfu('One')) -> 'items' -> 0 ->> 'nextAction' = 'Price discussion: Yearly price', 'what was said is in the contact history, once');
@@ -112,7 +112,7 @@ select public.lead_follow_up_close(test.sfu('One'), test.sfuid('One'), '{"channe
 select test.check(test.sfulist('One') like 'NO_ANSWER PRICE%' and test.sfunext('One') = test.sfuat('5 days')::timestamptz, 'nobody answered: closed as not reached, and the next planned one takes over');
 select public.lead_follow_up_cancel(test.sfu('One'), test.sfuid('One'), 'Sent already');
 select public.lead_follow_up_cancel(test.sfu('One'), test.sfuid('One'), null);
-select test.check(test.sfunext('One') is null and test.sfulist('One') not like '%PLANNED%', 'when all are cancelled the lead has no date', test.sfulist('One'));
+select test.check(test.sfunext('One') is null and test.sfulist('One') not like '%PLANNED%', 'when all are cancelled the lead has no date');
 
 \echo '   5. a contact or a pitch with a next date'
 reset role;
@@ -123,11 +123,11 @@ update public.customers set next_follow_up_at = (select due_at from public.lead_
 select set_config('crm.follow_up_sync', '', false);
 set role authenticated; select test.login('sfu_m1');
 select public.lead_interaction_add(test.sfu('Two'), jsonb_build_object('channel', 'CALL', 'outcome', 'CONNECTED', 'summary', 'Saw the demo', 'nextAction', 'Send the quotation', 'nextActionAt', test.sfuat('2 days')));
-select test.check(test.sfulist('Two') = 'DONE DEMO, PLANNED GENERAL', 'a contact with a next date was the overdue follow-up: it is closed and the next one planned', test.sfulist('Two'));
+select test.check(test.sfulist('Two') = 'DONE DEMO, PLANNED GENERAL', 'a contact with a next date was the overdue follow-up: it is closed and the next one planned');
 select test.check((select x ->> 'outcome' = 'Saw the demo' from jsonb_array_elements(public.lead_follow_ups_get(test.sfu('Two')) -> 'items') x where x ->> 'status' = 'DONE')
   and public.lead_follow_ups_get(test.sfu('Two')) -> 'items' -> 0 ->> 'notes' = 'Send the quotation', 'with what was said and what comes next');
 select public.lead_pitch_add(test.sfu('Two'), jsonb_build_object('customerResponse', 'Later please', 'nextAction', 'Call in a week', 'followUpAt', test.sfuat('7 days')));
-select test.check(test.sfulist('Two') = 'DONE DEMO, PLANNED GENERAL' and test.sfunext('Two') = test.sfuat('7 days')::timestamptz, 'a pitch moves a follow-up that was not due yet', test.sfulist('Two'));
+select test.check(test.sfulist('Two') = 'DONE DEMO, PLANNED GENERAL' and test.sfunext('Two') = test.sfuat('7 days')::timestamptz, 'a pitch moves a follow-up that was not due yet');
 select test.check(public.lead_follow_ups_get(test.sfu('Two')) -> 'items' -> 0 ->> 'notes' = 'Call in a week', 'with its next action');
 
 \echo '   6. who sees and changes what'
@@ -137,18 +137,18 @@ select test.login('sfu_n1'); select test.sfulead('Beta', jsonb_build_object('nex
 create or replace function pg_temp.sees() returns text language sql as $$
   select coalesce(string_agg(replace(x ->> 'leadName', 'SFU ', ''), ',' order by x ->> 'leadName'), '') from (select jsonb_array_elements(public.lead_follow_ups_list(jsonb_build_object('view', v), 1, 100) -> 'items') x
     from unnest(array['OVERDUE', 'TODAY', 'UPCOMING']) v) y where x ->> 'leadName' like 'SFU %' $$;
-select test.check(pg_temp.sees() = 'Beta', 'the list: a member sees their own leads'' follow-ups', pg_temp.sees());
-select test.login('sfu_m1'); select test.check(pg_temp.sees() = 'Four,Old,Three,Two', '(the other member: theirs)', pg_temp.sees());
-select test.login('sfu_tl'); select test.check(pg_temp.sees() = 'Four,Mine,Old,Three,Two', 'a Team Lead: the team''s', pg_temp.sees());
-select test.login('sfu_dh'); select test.check(pg_temp.sees() = 'Four,Mine,Old,Three,Two', 'a Department Head: the department''s', pg_temp.sees());
-select test.login('sa'); select test.check(pg_temp.sees() = 'Beta,Four,Mine,Old,Three,Two', 'the Managing Director: all', pg_temp.sees());
+select test.check(pg_temp.sees() = 'Beta', 'the list: a member sees their own leads'' follow-ups');
+select test.login('sfu_m1'); select test.check(pg_temp.sees() = 'Four,Old,Three,Two', '(the other member: theirs)');
+select test.login('sfu_tl'); select test.check(pg_temp.sees() = 'Four,Mine,Old,Three,Two', 'a Team Lead: the team''s');
+select test.login('sfu_dh'); select test.check(pg_temp.sees() = 'Four,Mine,Old,Three,Two', 'a Department Head: the department''s');
+select test.login('sa'); select test.check(pg_temp.sees() = 'Beta,Four,Mine,Old,Three,Two', 'the Managing Director: all');
 select test.check(jsonb_array_length(public.lead_follow_ups_list(jsonb_build_object('view', 'UPCOMING', 'departmentId', test.dept('sfu-b'))) -> 'items') = 1, 'of one department when asked');
 select test.login('sfu_tl');
 select test.check((select count(*) from jsonb_array_elements(public.lead_follow_ups_list('{}') -> 'owners')) = 2
   and (public.lead_follow_ups_list(jsonb_build_object('ownerId', test.id('sfu_m2'))) -> 'counts' ->> 'upcoming')::int = 1
   and (public.lead_follow_ups_list('{}') -> 'counts' ->> 'overdue')::int = 1, 'the counts follow the employee filter');
 select test.check((public.lead_follow_ups_list('{"view":"UPCOMING"}', 2, 3) ->> 'total')::int = 4 and jsonb_array_length(public.lead_follow_ups_list('{"view":"UPCOMING"}', 2, 3) -> 'items') = 1, 'pages');
-select test.check((public.lead_follow_ups_list('{"view":"CLOSED"}') ->> 'total')::int = 6, 'the closed ones of the last 90 days', public.lead_follow_ups_list('{"view":"CLOSED"}') ->> 'total');
+select test.check((public.lead_follow_ups_list('{"view":"CLOSED"}') ->> 'total')::int = 6, 'the closed ones of the last 90 days');
 select test.check(jsonb_array_length(public.lead_follow_ups_list('{"view":"CLOSED","purpose":"PRICE"}') -> 'items') = 1, 'by purpose');
 select test.must_fail($$select public.lead_follow_ups_list('{"view":"ALL"}')$$, 'an unknown view is refused', 'filters are not valid');
 select test.login('sfu_m2');
@@ -174,7 +174,7 @@ select test.must_fail(format($$select public.lead_follow_up_cancel('%s', '%s')$$
 reset role;
 update public.customers set payment_workflow = 'NONE', lifecycle_stage = 'CUSTOMER' where id = test.sfu('Four');
 set role authenticated; select test.login('sfu_m1');
-select test.check(pg_temp.sees() = 'Old,Three,Two', 'a customer''s follow-ups leave the Sales list', pg_temp.sees());
+select test.check(pg_temp.sees() = 'Old,Three,Two', 'a customer''s follow-ups leave the Sales list');
 select test.must_fail(format($$select public.lead_follow_up_save('%s', null, jsonb_build_object('dueAt', test.sfuat('6 days'), 'purpose', 'DEMO'))$$, test.sfu('Four')), 'and none is planned on a customer', 'CONFLICT');
 reset role;
 select test.check((select count(*) from audit_logs where action = 'FOLLOW_UP_PLANNED' and entity_id::text = test.sfu('One')::text) = 3 and (select count(*) from audit_logs where action = 'FOLLOW_UP_CLOSED' and entity_id::text = test.sfu('One')::text) = 4, 'every change is audited');
@@ -198,7 +198,7 @@ select public.catalog_package_save('SFU-1', '{"price":1200.50,"reason":"New year
 select public.catalog_package_save('SFU-1', '{"description":"A better bot"}');
 select test.check(jsonb_array_length(public.catalog_package_history('SFU-1')) = 2 and public.catalog_package_history('SFU-1') -> 0 ->> 'reason' = 'New year price' and public.catalog_package_history('SFU-1') -> 0 ->> 'by' is not null
   and (public.catalog_package_history('SFU-1') #>> '{0,before,price}')::numeric = 1000 and (public.catalog_package_history('SFU-1') #>> '{0,after,price}')::numeric = 1200.5
-  and public.catalog_package_history('SFU-1') #> '{1,before}' = 'null'::jsonb, 'the history has who, before, after and why, and only price changes', public.catalog_package_history('SFU-1')::text);
+  and public.catalog_package_history('SFU-1') #> '{1,before}' = 'null'::jsonb, 'the history has who, before, after and why, and only price changes');
 select public.catalog_package_set_price('SFU-1', 1300, 18, 10, true);
 select test.check((public.catalog_package_history('SFU-1') #>> '{0,after,price}')::numeric = 1300 and public.catalog_package_history('SFU-1') #>> '{0,reason}' is null, 'the older "Confirm price" is in it too, without the earlier reason');
 select test.check((test.sfupk('SFU-1')).default_price = 1300, 'and reaches Product Pitch');
@@ -206,7 +206,7 @@ select public.catalog_package_save(null, '{"packageId":"SFU-2","serviceName":"SF
 select test.check((test.sfupk('SFU-2')).id is null, 'a package without a CRM service is not offered on Product Pitch');
 select public.catalog_package_save(null, '{"packageId":"SFU-3","serviceName":"SFU Bot","category":"AUTOMATION","plan":"MONTHLY","price":5}');
 select test.check((public.catalog_package_save('SFU-1', jsonb_build_object('serviceCode', (select code from sfu_s where n = 1), 'sameService', true)) ->> 'othersLinked')::int = 2, 'one click links every plan of the same name');
-select test.check((test.sfupk('SFU-2')).name = 'SFU Bot - Annual' and (test.sfupk('SFU-3')).name = 'SFU Bot - Monthly (SFU-3)', 'two packages with the same name and plan are told apart by the package ID', (test.sfupk('SFU-3')).name);
+select test.check((test.sfupk('SFU-2')).name = 'SFU Bot - Annual' and (test.sfupk('SFU-3')).name = 'SFU Bot - Monthly (SFU-3)', 'two packages with the same name and plan are told apart by the package ID');
 select public.catalog_package_save('SFU-1', '{"isActive":false}');
 select test.check(not (test.sfupk('SFU-1')).is_active, 'a package not offered any more leaves the pitch list, and is kept');
 select public.catalog_package_save('SFU-2', '{"serviceCode":""}');
