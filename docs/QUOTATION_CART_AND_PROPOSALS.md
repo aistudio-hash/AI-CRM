@@ -609,7 +609,7 @@ salesperson and asked for by the client; the message recharge rates stay as they
   loyalty points on Startup and Enterprise; Instagram Panel Rs 5,000 a year against Rs 2,000 a month; Rs 8,000 panels for 6 months or for a quarter; Utility
   11.5 paise and Marketing 76 paise against the floor of 16 paise; the 1 to 2 lakh recharge slab; prices of the six automations, CRM and Petpooja integrations.
 
-## Trusted brands by industry (20270713000100)
+## Trusted brands by industry (20270714000100)
 
 * **One list** (`quotation_brands`): name, logo, industries, display status, approval. Managed under **Service prices** (Sales Head, Sales
   Department Head) and **Wabastore Sales > Trusted Brands** (Super Admin). The database checks `private.can_manage_catalog`; changes are audited.

@@ -6611,7 +6611,7 @@ export const meetActivityQuerySchema = z.object({
   summaryStatus: z.enum(MEET_SUMMARY_STATUSES).optional(), language: z.string().regex(/^[a-z]{2,10}$/).optional(), page: z.coerce.number().int().min(1).max(10_000).default(1), pageSize: z.coerce.number().int().min(1).max(50).default(20)
 }).strict();
 
-// ---- Trusted brands on the quotation page (migration 20270713000100) ----
+// ---- Trusted brands on the quotation page (migration 20270714000100) ----
 export const brandSaveSchema = z.object({
   name: z.string().trim().min(2, 'Enter the brand name.').max(80),
   trades: z.array(z.enum(['jewellery', 'fashion', 'restaurant', 'bakery', 'healthcare', 'salon', 'retail', 'education', 'realestate', 'technology', 'manufacturing', 'fitness'])).min(1, 'Choose at least one industry.').max(12),

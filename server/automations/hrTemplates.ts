@@ -15,7 +15,7 @@ export interface HrMailPayload {
   confirmationEffectiveDate?: string;
   approvalStatus?: string;
   years?: number;
-  /** The birthday / anniversary itself, in HR's day-before reminder (20270713000100); never the date of birth. */
+  /** The birthday / anniversary itself, in HR's day-before reminder (20270714000100); never the date of birth. */
   occasionDate?: string;
   daysLeft?: number;
   daysOverdue?: number;

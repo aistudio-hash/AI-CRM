@@ -1,5 +1,5 @@
 -- =============================================================================
--- The trusted brands of the quotation page (20270713000100). Runs after quotation_price_list_test.sql (the people of standard_quotations_test.sql).
+-- The trusted brands of the quotation page (20270714000100). Runs after quotation_price_list_test.sql (the people of standard_quotations_test.sql).
 -- Who may manage the list, what a quotation is allowed to show, and that nothing shows before it is approved. Synthetic data; safe to run again.
 -- =============================================================================
 \set ON_ERROR_STOP 1
@@ -8,8 +8,8 @@
 reset role;
 select set_config('request.jwt.claims', '', false);
 drop table if exists quotation_brands cascade;
-\i supabase/migrations/20270713000100_quotation_trusted_brands.sql
-\i supabase/migrations/20270713000100_quotation_trusted_brands.sql
+\i supabase/migrations/20270714000100_quotation_trusted_brands.sql
+\i supabase/migrations/20270714000100_quotation_trusted_brands.sql
 select test.check((select count(*) = 18 and count(*) filter (where approved_at is null) = 18 and count(*) filter (where logo_file is not null) = 9 from quotation_brands),
   '18 brands of the list, 9 with their logo, none approved yet; running it again adds none');
 
@@ -45,4 +45,4 @@ select test.check(jsonb_array_length(quotation_brands_list() -> 'items') = 18, '
 reset role;
 select test.check((select count(*) >= 6 from audit_logs where entity_type = 'quotation_brand'), 'every change is in the audit log');
 delete from quotation_brands;
-\i supabase/migrations/20270713000100_quotation_trusted_brands.sql
+\i supabase/migrations/20270714000100_quotation_trusted_brands.sql

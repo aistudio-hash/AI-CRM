@@ -1397,7 +1397,7 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/catalog/packages', handler: proposals.catalog },
   { method: 'POST', path: '/catalog/packages/import', handler: proposals.importCatalog },
   { method: 'PATCH', path: '/catalog/packages/:packageId', handler: proposals.setPrice },
-  // The trusted brands of the quotation page (20270713000100)
+  // The trusted brands of the quotation page (20270714000100)
   { method: 'GET', path: '/quotation-brands', handler: proposals.brands },
   { method: 'POST', path: '/quotation-brands', handler: proposals.addBrand },
   { method: 'PATCH', path: '/quotation-brands/:id', handler: proposals.changeBrand },

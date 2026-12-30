@@ -312,7 +312,7 @@ try {
   await phone.goto(`${base}/?t=${'B'.repeat(40)}`);
   await phone.getByRole('heading', { name: 'Steel Works', level: 1 }).waitFor();
   check(await phone.locator('#brands').count() === 0, 'an industry without approved brands has no brands section');
-  // the brand list from the server (20270713000100) replaces the built-in logos
+  // the brand list from the server (20270714000100) replaces the built-in logos
   const withBrands = async (brands, business) => {
     await phone.route('**/api/v1/public/proposals/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: snapshot({ brands, ...(business ? { business: { ...snapshot().business, name: business } } : {}) }) }) }));
     await phone.goto(`${base}/?t=${'L'.repeat(40)}`);

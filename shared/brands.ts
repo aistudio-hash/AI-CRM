@@ -1,6 +1,6 @@
 /**
  * The brands of the client's quotation page: the industries they can be mapped to, the rule that keeps a client's own brand off their own
- * page, and the built-in logos the page showed before the brand list existed (used only until migration 20270713000100 is run).
+ * page, and the built-in logos the page showed before the brand list existed (used only until migration 20270714000100 is run).
  */
 import type { TrustedBrand } from './contracts.js';
 

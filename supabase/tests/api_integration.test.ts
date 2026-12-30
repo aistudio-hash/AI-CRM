@@ -5682,7 +5682,7 @@ await db.query(`alter table public.generated_invoices alter column paid_only set
   check(hrMail('hr.api@amuwa.com', 'Employee Confirmation Review Required — Probation Person').length === 1, 'HR automation: every HR department member is also told');
   check(emails().filter(o => /Employment Confirmation – Amuwa Corporation$/.test(o.body.subject)).length === 0, 'HR automation: nothing confirms the employee by itself');
 
-  // HR is told the day before (20270713000100): all four birthday / anniversary e-mails through the real scheduler endpoint
+  // HR is told the day before (20270714000100): all four birthday / anniversary e-mails through the real scheduler endpoint
   const { rows: [{ tomorrow }] } = await db.query(`select to_char(private.hr_today() + 1, 'YYYY-MM-DD') as tomorrow`);
   await addRecord('HRBD-T1', 'Tomorrow Birthday', 'hrbd.tb@example.com', '2020-01-15', `1990-${tomorrow.slice(5) === '02-29' ? '02-28' : tomorrow.slice(5)}`);
   await addRecord('HRBD-T2', 'Tomorrow Anniversary', 'hrbd.ta@example.com', `${Number(tomorrow.slice(0, 4)) - 3}-${tomorrow.slice(5)}`, '1991-01-01');
@@ -20745,7 +20745,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   await new Promise(x => srv.close(x));
 }
 
-// --- Trusted brands of the quotation page (20270713000100): only the catalogue's managers change the list; nothing shows before approval ---
+// --- Trusted brands of the quotation page (20270714000100): only the catalogue's managers change the list; nothing shows before approval ---
 {
   let r = await api(null, 'GET', '/quotation-brands');
   check(r.status === 401, 'brand API: the list needs a session (401)', r);
