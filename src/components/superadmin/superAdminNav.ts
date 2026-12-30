@@ -3,7 +3,7 @@ import type { NavWorkspace, RoleMenu } from '../layout/roleNav';
 /** The Super Admin's pages (remembered in the browser, as before). */
 export const SUPER_ADMIN_PAGES = ['overview', 'departments', 'team', 'reports', 'income', 'incentives', 'wallet-admin', 'top-performers', 'report-performance', 'performance',
   'security', 'lead-whatsapp', 'demo-whatsapp', 'crocodial', 'crocodial-activity', 'lead-tags', 'ai-studio', 'chat', 'notifications', 'notification-health', 'email', 'dashboard-explorer',
-  'quotations', 'demo-setup', 'demo-performance', 'support-mapping', 'employee-transfer', 'sales-automation', 'sales-motivation', 'sales-motivation-board', 'sales-performance-settings', 'sales-performance'] as const;
+  'quotations', 'demo-setup', 'demo-performance', 'support-mapping', 'employee-transfer', 'sales-automation', 'sales-motivation', 'sales-motivation-board', 'sales-performance-settings', 'sales-performance', 'packages'] as const;
 export type SuperAdminPage = (typeof SUPER_ADMIN_PAGES)[number];
 
 type P = SuperAdminPage;
@@ -24,7 +24,7 @@ export function superAdminMenu(o: { chatUnread?: number }): RoleMenu<P> {
         one('home', 'overview'),
         { id: 'company', tabs: [tab('departments', 'Departments'), tab('support-mapping', 'Support mapping'), tab('team', 'Team members'), tab('employee-transfer', 'Employee transfer'), tab('wallet-admin', 'Wallet'), tab('performance', 'Performance'),
           tab('top-performers', 'Rankings'), tab('sales-motivation-board', 'Motivation leaderboard')] },
-        { id: 'reports', label: 'Money and reports', tabs: [tab('income', 'Department income'), tab('incentives', 'Incentives'), tab('quotations', 'Quotations'),
+        { id: 'reports', label: 'Money and reports', tabs: [tab('income', 'Department income'), tab('incentives', 'Incentives'), tab('quotations', 'Quotations'), tab('packages', 'Packages and prices'),
           tab('reports', 'Business reports'), tab('sales-performance', 'Sales performance'), tab('report-performance', 'Reports and performance')] },
         { id: 'demos', tabs: [tab('demo-setup', 'Setup'), tab('demo-performance', 'Performance')] }
       ] },

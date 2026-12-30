@@ -653,6 +653,10 @@ export interface PipelineCustomer {
   businessCategory: string | null;
   leadSource: string | null;
   notes: string | null;
+  /** Only on one lead's details, not in the lists; absent from a database without 20270711000100. */
+  alternatePhone?: string | null;
+  website?: string | null;
+  state?: string | null;
   nextFollowUpAt: string | null;
   expectedBudget: number | null;
   dealAmount: number | null;
@@ -11178,6 +11182,9 @@ export interface CatalogPackage {
   priceConfirmedAt: string | null;
 }
 export interface CatalogList { canManage: boolean; items: CatalogPackage[] }
+/** One change of what a package costs or whether it is sold (20270711000100). `before` is null when the package was added. */
+export interface CatalogPriceTerms { price: number | null; gstRate: number; maxDiscountPct: number | null; isActive: boolean }
+export interface CatalogPackageChange { at: string; by: string | null; before: CatalogPriceTerms | null; after: CatalogPriceTerms; reason: string | null }
 export interface CatalogImportResult { added: number; updated: number; total: number }
 
 export type ProposalInsightSection = 'strengths' | 'weaknesses' | 'opportunities' | 'competitors' | 'recommendations' | 'requirements';

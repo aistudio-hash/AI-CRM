@@ -21,7 +21,7 @@ managers and the Potential list (`CustomerQuickView`). Both show, for every cust
 | Product Pitch | the services of interest and the pitch history (`20270528000100_sales_service_interest_pitch.sql`) |
 | Packages & Pricing | the price versions (`docs/LEAD_PRICE_VERSIONS.md`) |
 | Demos | the current or latest demo (`lead_demo_status`), and the CRM's own booking window (`BookDemoDialog`) |
-| Follow-ups | the next follow-up (`customers.next_follow_up_at`), set or removed through the lead update (`PATCH /pipeline/leads/:id`), and the dates noted with contacts and pitches |
+| Follow-ups | the planned follow-ups with purpose and notes, the form to plan one, and the closed ones with what happened (docs/LEAD_FOLLOW_UPS.md). Before that migration: the next date only, as before |
 | Quotations | the lead's quotations (`quotation_list`); "New quotation" and "Open" use the Quotations screen's own editor, on top of the lead |
 | Activity Timeline | every activity of the lead (`customer_activities`), with who did it |
 
@@ -35,7 +35,7 @@ refused. A save on a tab brings its effects (follow-up date, status, tag, timeli
 
 The tab strip is keyboard usable (arrow keys, Home, End), scrolls sideways on a phone and slides to the opened tab; each panel is labelled by its tab.
 
-**Known limits.** A follow-up has a date but no purpose or status of its own (planned: stage 4 of the sales pipeline work). A booked or completed demo, a sent
+**Known limits.** A booked or completed demo, a sent
 quotation and a client's price request move the sales stage by themselves once `20270710000100` is run (docs/SALES_STAGE_HISTORY.md); the header shows it when the booking or the quotation is closed.
 
 ## Contact history

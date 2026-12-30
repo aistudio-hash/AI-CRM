@@ -624,7 +624,12 @@ const leadFields = {
   leadStatus: z.enum(LEAD_STATUSES).optional(),
   nextFollowUpAt: z.preprocess(v => (v === '' ? null : v), datetime.nullable().optional()),
   expectedBudget: z.preprocess(v => (v === '' || v === null ? null : v), z.coerce.number().min(0).max(1e12).nullable().optional()),
-  notes: optionalText(5000)
+  notes: optionalText(5000),
+  // 20270711000100; a second number may be a landline, so it is not held to the mobile rule
+  alternatePhone: z.preprocess(v => (typeof v === 'string' && v.trim() === '' ? null : v), z.string().trim().regex(/^[0-9+()/.\s-]{5,25}$/, 'Enter a phone number.').nullable().optional()),
+  website: z.preprocess(v => (typeof v === 'string' && v.trim() === '' ? null : v),
+    trimmed(300).regex(/^(https?:\/\/)?[^\s/$.?#][^\s]*\.[^\s]{2,}$/i, 'Enter a web address such as www.example.com.').nullable().optional()),
+  state: optionalText(100)
 };
 
 // ---- AI Website client onboarding (migration 20270113000200) ----------------------------------------------------------------------------
@@ -6371,6 +6376,29 @@ export const catalogPriceSchema = z
     isActive: z.boolean().default(true)
   })
   .strict();
+// one package added or changed on "Packages and prices" (20270711000100). An empty price means: not confirmed yet.
+const catalogDetails = z.object({
+  category: z.enum(CATALOG_CATEGORIES, { message: 'Choose the category.' }),
+  serviceName: z.string().trim().min(2, 'Give the package a name of 2 to 200 characters.').max(200, 'Give the package a name of 2 to 200 characters.'),
+  serviceCode: z.preprocess(v => (v === '' ? null : v), z.string().regex(/^[A-Z][A-Z0-9_]{1,59}$/, 'Choose a service from the list.').nullable().optional()),
+  plan: z.enum(CATALOG_PLANS, { message: 'Choose how the package is billed.' }),
+  planLabel: optionalText(120),
+  unitLabel: optionalText(60),
+  description: optionalText(1000),
+  price: z.preprocess(v => (v === '' ? null : v), z.coerce.number({ message: 'Enter the price.' }).min(0, 'Enter the price.').max(1_000_000_000, 'Enter the price.').nullable().optional()),
+  gstRate: z.coerce.number({ message: 'Enter the GST rate (0 to 100).' }).min(0, 'Enter the GST rate (0 to 100).').max(100, 'Enter the GST rate (0 to 100).').optional(),
+  maxDiscountPct: z.preprocess(v => (v === '' ? null : v), z.coerce.number().min(0, 'The discount limit must be 0 to 100 %.').max(100, 'The discount limit must be 0 to 100 %.').nullable().optional()),
+  isActive: z.boolean().optional(),
+  reason: z.string().trim().max(500, 'Keep the reason within 500 characters.').optional(),
+  /** Give the CRM service to the other plans of the same service too. */
+  sameService: z.boolean().optional()
+}).strict();
+export const catalogPackageCreateSchema = catalogDetails.extend({
+  packageId: z.preprocess(v => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9._/ -]{0,59}$/, 'The package ID can have letters, digits, spaces and . _ / -').optional())
+}).strict();
+export type CatalogPackageInput = z.input<typeof catalogPackageCreateSchema>;
+export const catalogPackageUpdateSchema = catalogDetails.partial().refine(v => Object.keys(v).length > 0, { message: 'Nothing to update.' });
 export const catalogPackageIdSchema = z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9._/ -]{0,59}$/, 'Unknown package.');
 const insightList = z.array(z.string().trim().min(1).max(300)).max(6, 'At most 6 points.');
 export const proposalInsightsSchema = z

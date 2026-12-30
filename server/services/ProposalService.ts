@@ -1,6 +1,6 @@
-import type { CatalogImportResult, CatalogList, CatalogPackage, NegotiationDetail, NegotiationList, ProposalDetail, ProposalList, ProposalOfferSettings, ProposalRecommendation, ProposalSummary, ProposalTheme, PublicProposal, ProposalWhatsAppRequest } from '../../shared/contracts.js';
+import type { CatalogImportResult, CatalogList, CatalogPackage, CatalogPackageChange, NegotiationDetail, NegotiationList, ProposalDetail, ProposalList, ProposalOfferSettings, ProposalRecommendation, ProposalSummary, ProposalTheme, PublicProposal, ProposalWhatsAppRequest } from '../../shared/contracts.js';
 import {
-  catalogImportSchema, catalogPackageIdSchema, catalogPriceSchema, negotiationListQuerySchema, negotiationRespondSchema, proposalListQuerySchema, proposalOfferSchema, proposalPrepareSchema, proposalRecommendationsSchema, proposalThemeRequestSchema, proposalWhatsAppSchema, uuidSchema
+  catalogImportSchema, catalogPackageCreateSchema, catalogPackageIdSchema, catalogPackageUpdateSchema, catalogPriceSchema, negotiationListQuerySchema, negotiationRespondSchema, proposalListQuerySchema, proposalOfferSchema, proposalPrepareSchema, proposalRecommendationsSchema, proposalThemeRequestSchema, proposalWhatsAppSchema, uuidSchema
 } from '../../shared/validation.js';
 import { baAiSettings, callAiJson } from '../ba/ai.js';
 import { parse } from '../http/validate.js';
@@ -28,6 +28,12 @@ export class ProposalService {
     const b = parse(catalogPriceSchema, body);
     return this.repo.setPrice(parse(catalogPackageIdSchema, packageId), b.price, b.gstRate, b.maxDiscountPct, b.isActive);
   }
+
+  addPackage(body: unknown): Promise<CatalogPackage> { return this.repo.savePackage(null, parse(catalogPackageCreateSchema, body)); }
+  updatePackage(packageId: unknown, body: unknown): Promise<CatalogPackage> {
+    return this.repo.savePackage(parse(catalogPackageIdSchema, packageId), parse(catalogPackageUpdateSchema, body));
+  }
+  packageHistory(packageId: unknown): Promise<CatalogPackageChange[]> { return this.repo.packageHistory(parse(catalogPackageIdSchema, packageId)); }
 
   list(query: unknown): Promise<ProposalList> {
     const q = parse(proposalListQuerySchema, query ?? {});

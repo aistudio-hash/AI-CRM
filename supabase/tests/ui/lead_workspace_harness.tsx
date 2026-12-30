@@ -72,6 +72,8 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   if (p.endsWith('/quotations') && method === 'GET') return json({ total: 2, items: [
     { id: 'q1', number: 'Q-1001', revision: 1, status: 'SENT', total: 12980, needsApproval: false, approvalStatus: 'NONE', owner: { id: 'u1', name: 'Asha Sales' }, createdAt: '2026-12-20T05:00:00Z', sentAt: '2026-12-21T05:00:00Z' },
     { id: 'q2', number: 'Q-1002', revision: 2, status: 'DRAFT', total: 11000, needsApproval: true, approvalStatus: 'PENDING', owner: { id: 'u1', name: 'Asha Sales' }, createdAt: '2026-12-22T05:00:00Z', sentAt: null }] });
+  // (a database without the follow-ups, 20270711000100: the tab keeps the one date; with them: ui_lead_follow_ups.test.mjs)
+  if (p.endsWith('/follow-ups')) return json({ code: 'SERVICE_UNAVAILABLE', message: 'This feature needs a database update that has not been applied yet.' }, 503);
   if (p.endsWith('/interactions') && method === 'GET') return json(interactions);
   if (p.endsWith('/interactions') && method === 'POST') {
     if (w.__fail) return json({ code: 'VALIDATION_ERROR', message: 'The next action must be in the future.' }, 422);

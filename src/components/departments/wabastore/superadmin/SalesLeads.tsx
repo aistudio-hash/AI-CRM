@@ -5,6 +5,7 @@ import { OnboardingListView } from '../../../team-member/pipeline/OnboardingView
 import { PartPaymentsView } from '../../../payments/PartPaymentsView';
 import { CustomerQuickView } from '../../../team-member/pipeline/CustomerQuickView';
 import { StageBoard } from '../../../team-member/pipeline/StageBoard';
+import { FollowUpsView } from '../../../team-member/pipeline/FollowUpsView';
 import { SalesReports } from '../../../team-member/pipeline/SalesReports';
 import { useSalesOverview } from './useSalesOverview';
 
@@ -17,18 +18,18 @@ import { useSalesOverview } from './useSalesOverview';
 export const SalesLeads: React.FC<{ departmentId: string | undefined; initialOwnerId?: string }> = ({ departmentId, initialOwnerId }) => {
   const { data } = useSalesOverview(departmentId);
   const [openId, setOpenId] = useState<string | null>(null);
-  // the list, the stage board (20270604000100) or the reports (20270606000100) over the same department's leads
-  const [view, setView] = useState<'list' | 'board' | 'reports'>('list');
+  // the list, the follow-ups (20270711000100), the stage board (20270604000100) or the reports (20270606000100) over the same department's leads
+  const [view, setView] = useState<'list' | 'follow-ups' | 'board' | 'reports'>('list');
   if (!departmentId) return null;
-  const tab = (on: boolean) => `px-3 py-1.5 rounded-lg text-xs font-semibold ${on ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`;
+  const tab = (on: boolean) => `shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold ${on ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`;
   return (
     <>
-      <div role="tablist" aria-label="Leads view" className="mb-4 inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5">
-        {([['list', 'Leads list'], ['board', 'Pipeline board'], ['reports', 'Reports']] as const).map(([id, label]) => (
+      <div role="tablist" aria-label="Leads view" className="mb-4 inline-flex max-w-full overflow-x-auto rounded-xl border border-slate-200 bg-slate-50 p-0.5">
+        {([['list', 'Leads list'], ['follow-ups', 'Follow-ups'], ['board', 'Pipeline board'], ['reports', 'Reports']] as const).map(([id, label]) => (
           <button key={id} type="button" role="tab" aria-selected={view === id} className={tab(view === id)} onClick={() => setView(id)}>{label}</button>
         ))}
       </div>
-      {view === 'board' ? <StageBoard departmentId={departmentId} onOpen={setOpenId} /> : view === 'reports' ? <SalesReports departmentId={departmentId} /> : <LeadsView
+      {view === 'follow-ups' ? <FollowUpsView departmentId={departmentId} onOpen={setOpenId} readOnly /> : view === 'board' ? <StageBoard departmentId={departmentId} onOpen={setOpenId} /> : view === 'reports' ? <SalesReports departmentId={departmentId} /> : <LeadsView
         key={initialOwnerId || 'all'}
         counts={data?.leads ? { leads: data.leads } : null}
         showInbound={false}

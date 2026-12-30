@@ -159,6 +159,8 @@ import { LeadInteractionService } from './LeadInteractionService.js';
 import { LeadInteractionRepository } from '../repositories/LeadInteractionRepository.js';
 import { LeadPricingService } from './LeadPricingService.js';
 import { LeadPricingRepository } from '../repositories/LeadPricingRepository.js';
+import { LeadFollowUpService } from './LeadFollowUpService.js';
+import { LeadFollowUpRepository } from '../repositories/LeadFollowUpRepository.js';
 
 /** Request-scoped service container (repositories share the caller's RLS client). */
 export function createServices(db: SupabaseClient) {
@@ -254,7 +256,8 @@ export function createServices(db: SupabaseClient) {
     hrEmployeeFiles: new HrEmployeeFileService(new HrEmployeeFileRepository(db), new StorageRepository()),
     client: new ClientService(new ClientRepository(db), new StorageRepository()),
     leadInteractions: new LeadInteractionService(new LeadInteractionRepository(db)),
-    leadPricing: new LeadPricingService(new LeadPricingRepository(db))
+    leadPricing: new LeadPricingService(new LeadPricingRepository(db)),
+    leadFollowUps: new LeadFollowUpService(new LeadFollowUpRepository(db))
   };
 }
 export type Services = ReturnType<typeof createServices>;

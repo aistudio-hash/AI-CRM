@@ -1361,6 +1361,9 @@ export const proposalController = {
   catalog: (async ctx => ok(await svc(ctx).proposals.catalog())) as Handler,
   importCatalog: (async ctx => ok(await svc(ctx).proposals.importCatalog(ctx.req.body))) as Handler,
   setPrice: (async ctx => ok(await svc(ctx).proposals.setPrice(ctx.params.packageId, ctx.req.body))) as Handler,
+  addPackage: (async ctx => ok(await svc(ctx).proposals.addPackage(ctx.req.body), 201)) as Handler,
+  updatePackage: (async ctx => ok(await svc(ctx).proposals.updatePackage(ctx.params.packageId, ctx.req.body))) as Handler,
+  packageHistory: (async ctx => ok(await svc(ctx).proposals.packageHistory(ctx.params.packageId))) as Handler,
   list: (async ctx => ok(await svc(ctx).proposals.list(ctx.req.query))) as Handler,
   get: (async ctx => ok(await svc(ctx).proposals.get(ctx.params.id))) as Handler,
   forQuotation: (async ctx => ok(await svc(ctx).proposals.forQuotation(ctx.params.id))) as Handler,
@@ -1720,6 +1723,16 @@ export const employeeTransferController = {
 export const leadInteractionController = {
   get: (async ctx => ok(await svc(ctx).leadInteractions.get(ctx.params.id))) as Handler,
   add: (async ctx => ok(await svc(ctx).leadInteractions.add(ctx.params.id, ctx.req.body), 201)) as Handler
+};
+
+// Follow-ups of a lead (20270711000100)
+export const leadFollowUpController = {
+  get: (async ctx => ok(await svc(ctx).leadFollowUps.get(ctx.params.id))) as Handler,
+  add: (async ctx => ok(await svc(ctx).leadFollowUps.add(ctx.params.id, ctx.req.body), 201)) as Handler,
+  update: (async ctx => ok(await svc(ctx).leadFollowUps.update(ctx.params.id, ctx.params.followUpId, ctx.req.body))) as Handler,
+  close: (async ctx => ok(await svc(ctx).leadFollowUps.close(ctx.params.id, ctx.params.followUpId, ctx.req.body))) as Handler,
+  cancel: (async ctx => ok(await svc(ctx).leadFollowUps.cancel(ctx.params.id, ctx.params.followUpId, ctx.req.body))) as Handler,
+  list: (async ctx => ok(await svc(ctx).leadFollowUps.list(ctx.req.query))) as Handler
 };
 
 // Price versions of a lead (20270708000100)

@@ -34,4 +34,6 @@ the "Price versions of a lead" block of `api_integration.test.ts`, `lead_price_v
 
 ## Not here
 
+Packages and their prices are kept on *Packages and prices* (docs/QUOTATION_CART_AND_PROPOSALS.md). A version holds the price of the day it was saved; how long an offer is valid is the quotation's own date.
+
 Linking a quotation to its price version is not done: the version is a working price. Demo, follow-up and quotation tabs and reports are not part of this change.

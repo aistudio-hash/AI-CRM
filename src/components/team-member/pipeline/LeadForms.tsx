@@ -283,8 +283,11 @@ const EMPTY = {
   company: '',
   phone: '',
   whatsapp: '',
+  alternatePhone: '',
   email: '',
+  website: '',
   city: '',
+  state: '',
   address: '',
   businessCategory: '',
   leadSource: 'Walk-in',
@@ -414,8 +417,11 @@ export const AddLeadView: React.FC<{
       ...form,
       leadSource: form.leadSource === 'Other' ? otherSource.trim() : form.leadSource,
       whatsapp: whatsappValue(sameWhatsapp, form.phone, form.whatsapp).trim() || null,
+      alternatePhone: form.alternatePhone || null,
       email: form.email || null,
+      website: form.website || null,
       city: form.city || null,
+      state: form.state || null,
       address: form.address || null,
       businessCategory: form.businessCategory === 'Other' ? otherCategory.trim() || 'Other' : form.businessCategory || null,
       nextFollowUpAt: fromLocalInput(form.nextFollowUpAt),
@@ -464,6 +470,9 @@ export const AddLeadView: React.FC<{
       if (chosenTag && !chosenTag.seed) await leadTagsApi.setOnLead(lead.id, chosenTag.id).catch(e => (tagError = e));
       notifyPipelineChanged();
       onSaved(lead.id);
+      if (lead.alternatePhone === undefined && (form.alternatePhone || form.website || form.state)) {
+        toast.error('The lead was saved, but the alternate phone, the website and the state need a database update first. Add them to the notes for now.');
+      }
       if (tagError && chosenTag) toast.error(`The lead was saved, but the tag "${chosenTag.label}" could not be set: ${errorMessage(tagError)}`);
     } catch (err) {
       setErrors(apiFieldErrors(err));
@@ -570,8 +579,17 @@ export const AddLeadView: React.FC<{
             {input('email', { type: 'email', placeholder: 'name@business.com', autoComplete: 'email' })}
             {photoTag('email')}
           </Field>
+          <Field label="Alternate phone" htmlFor="lead-alternatePhone" error={errors.alternatePhone}>
+            {input('alternatePhone', { type: 'tel', placeholder: 'Second number', maxLength: 25 })}
+          </Field>
+          <Field label="Website" htmlFor="lead-website" error={errors.website}>
+            {input('website', { inputMode: 'url', placeholder: 'www.example.com', maxLength: 300 })}
+          </Field>
           <Field label="City" htmlFor="lead-city" error={errors.city}>
             {input('city', { placeholder: 'e.g. Mumbai' })}
+          </Field>
+          <Field label="State" htmlFor="lead-state" error={errors.state}>
+            {input('state', { placeholder: 'e.g. Maharashtra', maxLength: 100, autoComplete: 'address-level1' })}
           </Field>
           <Field label="Business address" htmlFor="lead-address" error={errors.address}>
             {input('address', { placeholder: 'Shop / office address', autoComplete: 'street-address' })}
@@ -770,7 +788,7 @@ export const EditLeadView: React.FC<{
   const { items: services } = useServiceCatalog();
   const [lead, setLead] = useState<PipelineCustomerDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [form, setForm] = useState({ name: '', company: '', phone: '', whatsapp: '', email: '', city: '', address: '', leadSource: '', nextFollowUpAt: '' });
+  const [form, setForm] = useState({ name: '', company: '', phone: '', whatsapp: '', email: '', city: '', address: '', alternatePhone: '', website: '', state: '', leadSource: '', nextFollowUpAt: '' });
   const [sameWhatsapp, setSameWhatsapp] = useState(true);
   const [status, setStatus] = useState<LeadStatus>('NEW');
   // The lead's tag ('' on a server without tags); its stage is the status, so the READY_TO_BUY prompt follows the tag
@@ -806,6 +824,9 @@ export const EditLeadView: React.FC<{
       whatsapp: l.whatsapp || '',
       email: l.email || '',
       city: l.city || '',
+      alternatePhone: l.alternatePhone || '',
+      website: l.website || '',
+      state: l.state || '',
       address: l.address || '',
       leadSource: l.leadSource || '',
       nextFollowUpAt: toLocalInput(l.nextFollowUpAt)
@@ -881,6 +902,8 @@ export const EditLeadView: React.FC<{
     if (tagsOn) setTagId(seedTagOf(activeTags, s)?.id ?? '');
   };
 
+  /** The database has the alternate phone, the website and the state (20270711000100). */
+  const hasMore = lead.alternatePhone !== undefined;
   /** Only the fields that changed are sent. */
   const changes = () => {
     const body: Record<string, unknown> = {};
@@ -897,6 +920,11 @@ export const EditLeadView: React.FC<{
     cmp('email', form.email.trim() || null, lead.email);
     cmp('city', form.city.trim() || null, lead.city);
     cmp('address', form.address.trim() || null, lead.address);
+    if (hasMore) {
+      cmp('alternatePhone', form.alternatePhone.trim() || null, lead.alternatePhone);
+      cmp('website', form.website.trim() || null, lead.website);
+      cmp('state', form.state.trim() || null, lead.state);
+    }
     cmp('leadSource', form.leadSource, lead.leadSource);
     cmp('nextFollowUpAt', fromLocalInput(form.nextFollowUpAt), lead.nextFollowUpAt ? new Date(lead.nextFollowUpAt).toISOString() : null);
     if (status !== lead.leadStatus) body.leadStatus = status;
@@ -1147,8 +1175,11 @@ export const EditLeadView: React.FC<{
                     setForm(f => ({ ...f, whatsapp: n.whatsapp }));
                   }}
                 />
+                {hasMore && detailField('Alternate phone', 'alternatePhone', { type: 'tel', maxLength: 25 })}
                 {detailField('Email', 'email', { type: 'email' })}
+                {hasMore && detailField('Website', 'website', { inputMode: 'url', maxLength: 300 })}
                 {detailField('City', 'city')}
+                {hasMore && detailField('State', 'state', { maxLength: 100 })}
                 {detailField('Business address', 'address')}
                 <div>
                   <label htmlFor="edit-leadSource" className="block text-xs font-medium text-slate-500 mb-1">

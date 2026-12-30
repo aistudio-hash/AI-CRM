@@ -5,6 +5,7 @@ import { leadInteractionsApi } from '../../lib/api/leadInteractions';
 import { pipelineApi } from '../../lib/api/endpoints';
 import { userMessage } from '../../lib/feedback/errors';
 import { fmtDateTime } from '../payments/PaymentBits';
+import { FollowUpPlanner } from './FollowUpPlanner';
 import { btn, ErrorBanner, formatFollowUp, notifyPipelineChanged, Pill, selectCls } from '../team-member/pipeline/shared';
 
 interface Planned { key: string; at: string; what: string; by: string | null; from: 'Contact' | 'Pitch' }
@@ -22,11 +23,16 @@ const localNow = () => {
   return d.toISOString().slice(0, 16);
 };
 
+/** The follow-ups of a lead. On a database without them (20270711000100 not run yet) the tab keeps what it had: the one date. */
+export const FollowUpsTab: React.FC<{ lead: PipelineCustomerDetail; start?: number; onSaved: () => void }> = props => (
+  <FollowUpPlanner key={props.lead.id} leadId={props.lead.id} nextAt={props.lead.nextFollowUpAt} start={props.start} onSaved={props.onSaved} fallback={<FollowUpDate {...props} />} />
+);
+
 /**
- * The follow-ups of a lead: the next one (the lead's follow-up date, the one the lists and reminders use), a box to set or clear it, and the ones noted with
+ * Without the follow-ups: the next one (the lead's follow-up date, the one the lists and reminders use), a box to set or clear it, and the ones noted with
  * earlier contacts and pitches. Nothing new is stored: the date goes through the existing lead update, which the database allows or refuses.
  */
-export const FollowUpsTab: React.FC<{ lead: PipelineCustomerDetail; start?: number; onSaved: () => void }> = ({ lead, start = 0, onSaved }) => {
+const FollowUpDate: React.FC<{ lead: PipelineCustomerDetail; start?: number; onSaved: () => void }> = ({ lead, start = 0, onSaved }) => {
   const [contacts, setContacts] = useState<LeadInteractions | null>(null);
   const [pitches, setPitches] = useState<LeadPitch[]>([]);
   const [loaded, setLoaded] = useState(false);

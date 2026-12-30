@@ -17,6 +17,12 @@ Management, attendance, notifications and mobile-first UI upgrade (Tasks 01-08).
 changed, and nothing existing was removed. It is therefore a **minor** release.
 
 ### Added
+* **Follow-ups with a purpose, notes and a result** (docs/LEAD_FOLLOW_UPS.md). The Follow-ups tab of a lead plans, changes and closes follow-ups; a result goes into the contact history and can plan the next one. *Leads ›
+  Follow-ups* lists overdue, today's, upcoming and closed follow-ups over all the leads a person works on. The lead's follow-up date stays the earliest planned one, whoever writes it.
+* **Packages and prices** (docs/QUOTATION_CART_AND_PROPOSALS.md). The Managing Director adds and changes packages on one screen, with a history of every price change. Linked to a CRM service, a package can also be
+  chosen on Product Pitch.
+* **Alternate phone, website and state** on a lead; the Google Sheet upload fills them (docs/PERSONAL_LEAD_SHEET.md).
+  Migration for all three: `20270711000100_packages_follow_ups_lead_fields.sql` (after `20270709000300`).
 * **Sales stages move by themselves** (docs/SALES_STAGE_HISTORY.md). Booking a demo, completing it, sending a quotation and a client's price request move the lead to Demo scheduled, Demo completed, Quotation sent and
   Negotiation. Forward only; Won still follows Accounts and Lost still needs a person and a reason. The history says what moved the lead. A completed demo no longer reads as Negotiation.
   Migration `20270710000100_sales_stage_automatic.sql` (after `20270709000300`).
@@ -179,6 +185,7 @@ changed, and nothing existing was removed. It is therefore a **minor** release.
 - **The Managing Director's dashboard** shows the "Turn on notifications" banner, worded for meeting updates (#292).
 
 ### Fixed
+* **The next action date of a contact was saved 5 hours 30 minutes late**: 10:00 became 15:30. It is now saved as typed; dates saved earlier are not corrected.
 * **A lead's status or stage could not be saved on a database that ran both versions of the sales stages** (*column "reason" ... does not exist*): the trigger of the older version (`20270617000100`, on `staging` only)
   is removed. No lead is changed. Migration `20270709000300_remove_older_stage_trigger.sql` (after `20270529000100`).
 * **A campaign with more failed than sent messages could not be saved** ("cannot be more than sent"). On the WhatsApp panel failed is not part of sent (sent + failed = everyone). The client's Campaigns page now

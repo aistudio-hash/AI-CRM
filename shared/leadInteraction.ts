@@ -26,7 +26,9 @@ export const leadInteractionSchema = z
     requirements: optionalText(2000, 'the requirements'),
     objections: optionalText(2000, 'the objections'),
     nextAction: optionalText(500, 'the next action'),
-    nextActionAt: z.union([z.literal('').transform(() => undefined), z.string().trim().regex(/^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}/, 'Enter the next action date and time.')]).optional()
+    nextActionAt: z.union([z.literal('').transform(() => undefined), z.string().trim().regex(/^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}/, 'Enter the next action date and time.')
+      // a time without a zone is India time: the database would read it in its own zone (UTC) and plan the follow-up 5:30 hours late
+      .transform(v => (/(Z|[+-][0-9]{2}:?[0-9]{2})$/i.test(v) ? v : `${v}+05:30`))]).optional()
   })
   .strict();
 export type LeadInteractionInput = z.infer<typeof leadInteractionSchema>;

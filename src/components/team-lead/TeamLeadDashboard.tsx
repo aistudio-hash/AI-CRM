@@ -16,6 +16,7 @@ import { useOpenReportsRequest, useReportsBadge } from '../reports/reportEvents'
 import { NotificationBell } from '../notifications/NotificationBell';
 import { useOpenWorkUpdateRequest } from '../tasks/workUpdateEvents';
 import { PipelineWorkspace, type PipelineSection } from '../team-member/pipeline/PipelineWorkspace';
+import { LeadsWithFollowUps } from '../team-member/pipeline/LeadsWithFollowUps';
 import { usePipelineCounts } from '../team-member/pipeline/shared';
 import { CrocodialTeamPanel, useCrocodialNav } from '../crocodial/CrocodialTeamPanel';
 import { useRememberedPage } from '../../hooks/useRememberedPage';
@@ -173,7 +174,7 @@ export const TeamLeadDashboard: React.FC<TeamLeadDashboardProps> = ({ userName }
       {(nav === 'my-leads' || nav === 'my-potential' || nav === 'my-onboarding' || nav === 'my-part-payments') && (
         <PipelineWorkspace section={MY_SECTION[nav]} counts={pipelineCounts} ownOnly resetKey={navNonce} onNavigate={s => setNav(MY_NAV[s])} />
       )}
-      {nav === 'customers' && <TeamCustomers />}
+      {nav === 'customers' && (sales ? <LeadsWithFollowUps><TeamCustomers /></LeadsWithFollowUps> : <TeamCustomers />)}
       {nav === 'telecaller-performance' && sales && <TelecallerPerformance title="Team Telecaller Performance" />}
       {nav === 'motivation-board' && sales && <SalesMotivationBoard />}
       {nav === 'sales-performance' && sales && <TeamSalesPerformance />}

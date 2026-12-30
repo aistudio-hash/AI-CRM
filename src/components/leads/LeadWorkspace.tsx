@@ -33,7 +33,7 @@ export type LeadTabId = (typeof LEAD_TABS)[number]['id'];
 export type LeadAction = 'interaction' | 'pitch' | 'price' | 'demo' | 'followup' | 'quotation' | 'stage';
 const TAB_OF: Record<LeadAction, LeadTabId> = { interaction: 'contact', pitch: 'pitch', price: 'pricing', demo: 'demo', followup: 'followups', quotation: 'quotations', stage: 'overview' };
 /** Tabs with a form somebody may be half-way through: once opened they stay, so looking at another tab does not lose what was typed. The others are read again. */
-const KEEP: LeadTabId[] = ['customer', 'contact', 'pitch', 'pricing'];
+const KEEP: LeadTabId[] = ['customer', 'contact', 'pitch', 'pricing', 'followups'];
 
 export interface LeadWorkspaceState {
   tab: LeadTabId;

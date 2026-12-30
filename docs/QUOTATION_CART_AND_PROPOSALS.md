@@ -21,6 +21,22 @@ and republishes on the same link. Acceptance is not payment: invoicing stays wit
   sent to `catalog_import` (adds and updates by package ID, never deletes). **Known gap:** "Pricing Plan Amuwa.xlsx" was not available when this
   was built, so the 108 package IDs are not loaded; import the workbook on each environment.
 
+## Packages and prices (migration 20270711000100, December 2026)
+
+**One list to keep.** The Managing Director's *Money and reports › Packages and prices* (and, as before, the end of *Service prices* for the Sales Department Head) adds a package, changes one and shows its price
+history. Quotations, the price versions of a lead and Product Pitch all read this list.
+
+* **Add / change** (`catalog_package_save`, `POST /catalog/packages`, `PATCH /catalog/packages/:packageId/details`): name, category, CRM service, billing, plan name, unit, description, price before GST, GST %,
+  largest discount %, offered or not. Only what changed is sent. The same people as the import and *Confirm price* (`private.can_manage_catalog`), checked in the database. Recharges and policy rows keep
+  coming from the workbook.
+* **Price history** (`catalog_package_changes`, `GET /catalog/packages/:packageId/history`): written by a trigger, so an import and *Confirm price* are in it too: who, when, before, after and the reason.
+  It begins with the migration.
+* **Product Pitch.** `service_packages` had no screen and stayed empty. A package that names a **CRM service** is now copied there by trigger (name and plan, price in whole rupees, billing), so it can be chosen on
+  Product Pitch, in the board's package filter and in the package report. A package that is not offered any more, or not linked any more, is switched off there, never deleted. The seeded packages name no service:
+  link each once; *Link the other packages named ...* does all plans of a service together.
+  The link also reaches quotations made from then on: the line carries the real service code, and a proposal no longer recommends another plan of a service that is already quoted.
+* **Limits.** A discount above the package's largest discount is refused, and every discount needs approval, as before. The validity of an offer is the quotation's valid-until date.
+
 ## Cart (quotation editor)
 
 `src/components/quotations/CatalogCart.tsx` inside the existing `QuotationEditor`: category filters, search by name or ID, service cards with
