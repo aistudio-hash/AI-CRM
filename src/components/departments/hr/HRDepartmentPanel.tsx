@@ -1814,6 +1814,10 @@ export const HRDepartmentPanel: React.FC<HRDepartmentPanelProps> = ({ activeTab 
           onConvert={() => { handleConvertTraineeToEmployee(selectedProfileEmp.id); setSelectedProfileEmp(null); }}
           onMarkLeft={() => { handleMarkLeft(selectedProfileEmp.id); setSelectedProfileEmp(null); }}
           onSaveContacts={selectedProfileEmp.profileId ? (contact, emergency) => saveMemberContacts(selectedProfileEmp.profileId!, contact, emergency) : undefined}
+          onSaveDates={async dates => {
+            await hrApi.setEmployeeDates({ employeeKey: selectedProfileEmp.profileId ?? `HR:${selectedProfileEmp.id}`, ...dates });
+            void loadDirectory(true);
+          }}
           onSetEmploymentType={internManager ? async type => {
             const key = selectedProfileEmp.profileId ?? `HR:${selectedProfileEmp.id}`;
             const r = await internshipsApi.setType(key, type);

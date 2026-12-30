@@ -199,6 +199,34 @@ try {
   check(await page.evaluate(() => window.__tab) === 'hr_requests', 'People opens Employee Requests');
   await page.close();
 
+  // HR corrects a date of birth in the employee profile: only the changed date is sent, and a refusal keeps the form open
+  page = await open();
+  const sent = [];
+  await page.route('**/api/v1/hr/email-automation/employee-dates', async route => {
+    const body = JSON.parse(route.request().postData());
+    sent.push(body);
+    const bad = body.dateOfBirth > '2020';
+    await route.fulfill({ status: bad ? 422 : 200, contentType: 'application/json', body: JSON.stringify(bad
+      ? { success: false, error: { code: 'VALIDATION_ERROR', message: 'Enter a valid date of birth (age 14 to 100).' } } : { success: true, data: body }) });
+  });
+  const ops = sidebar(page).getByRole('button', { name: /HR & Operations/ });
+  if (!(await ops.isVisible())) await sidebar(page).getByRole('button', { name: /^People$/ }).click();
+  await ops.click();
+  await page.locator('main').getByRole('button', { name: /Wabastore/ }).first().click();
+  await page.locator('main').getByRole('button', { name: /Anita Anniversary/ }).first().click();
+  await page.getByTestId('edit-dates').click();
+  const dates = page.getByTestId('dates-form');
+  await dates.getByLabel('Date of birth').fill('2023-12-01');
+  await dates.getByRole('button', { name: 'Save dates' }).click();
+  await dates.getByRole('alert').getByText('Enter a valid date of birth').waitFor();
+  await dates.getByLabel('Date of birth').fill('1992-01-12');
+  await dates.getByRole('button', { name: 'Save dates' }).click();
+  await dates.waitFor({ state: 'detached' });
+  check(sent.length === 2 && JSON.stringify(sent[1]) === JSON.stringify({ employeeKey: 'p-anniv', dateOfBirth: '1992-01-12' }), 'HR saves a corrected date of birth; the untouched joining date is not sent', sent);
+  check(/12.*Jan.*1992/.test(await page.getByTestId('personal-date-of-birth').innerText()), 'the profile shows the saved date');
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  await page.close();
+
   check(!errors.length, 'no page errors', errors);
   console.log(`=== ${passed} HR SHELL BROWSER CHECKS PASSED ===`);
 } finally {

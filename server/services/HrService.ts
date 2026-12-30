@@ -94,7 +94,7 @@ export class HrService {
     const base = await this.repo.emailCards();
     const s = automationSettings();
     const sample = { employeeName: 'Asha Verma', employeeCode: 'EMP-1A2B3C4D', department: 'Sales', designation: 'Sales Executive', reportingManager: 'Rohan Mehta',
-                     joiningDate: '2026-04-10', probationEndDate: '2026-10-10', years: 2, daysLeft: 7 };
+                     joiningDate: '2026-04-10', probationEndDate: '2026-10-10', years: 2, daysLeft: 7, occasionDate: '2026-04-10' };
     const sampleMail = (label: string, to: string, kind: HrEmailKind) => {
       const m = renderHrEmail(kind, sample);
       return { label, to, subject: m.subject, text: m.text };
@@ -104,8 +104,8 @@ export class HrService {
       settings: { mode: s.mode, emailConfigured: liveChannels(s).includes('EMAIL'), testMode: !!s.testRecipients },
       runsAt: '9:00 AM and 10:30 AM (India time), every day',
       templates: {
-        BIRTHDAY: [sampleMail('Birthday e-mail', 'The employee', 'BIRTHDAY')],
-        ANNIVERSARY: [sampleMail('Work anniversary e-mail', 'The employee', 'ANNIVERSARY')],
+        BIRTHDAY: [sampleMail('Birthday e-mail', 'The employee', 'BIRTHDAY'), sampleMail('Reminder to HR, the day before', 'The HR team', 'BIRTHDAY_REMINDER_HR')],
+        ANNIVERSARY: [sampleMail('Work anniversary e-mail', 'The employee', 'ANNIVERSARY'), sampleMail('Reminder to HR, the day before', 'The HR team', 'ANNIVERSARY_REMINDER_HR')],
         CONFIRMATION: [
           sampleMail('Reminder to the employee', 'The employee', 'PROBATION_REMINDER_EMPLOYEE'),
           sampleMail('Reminder to HR', 'The HR team', 'PROBATION_REMINDER_HR')

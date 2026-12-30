@@ -15,6 +15,8 @@ export interface HrMailPayload {
   confirmationEffectiveDate?: string;
   approvalStatus?: string;
   years?: number;
+  /** The birthday / anniversary itself, in HR's day-before reminder (20270713000100); never the date of birth. */
+  occasionDate?: string;
   daysLeft?: number;
   daysOverdue?: number;
   designation?: string;
@@ -65,6 +67,7 @@ export function longDate(iso: string | undefined): string {
 
 const hrSignature = `<p>Best regards,<br>HR Team<br>Amuwa Corporation</p>`;
 const hrSignatureRegards = `<p>Regards,<br>HR Team<br>Amuwa Corporation</p>`;
+const companySignature = `<p>Regards,<br>Amuwa Corporation</p>`;
 const automationSignature = `<p>Regards,<br>AI CRM – HR Automation</p>`;
 const details = (rows: [string, string][]) => `<ul>${rows.map(([k, v]) => `<li><b>${esc(k)}:</b> ${esc(v)}</li>`).join('')}</ul>`;
 
@@ -96,6 +99,20 @@ ${hrSignature}`;
 <p>Thank you for being an important part of our team. We look forward to many more years of collaboration, growth, and success together.</p>
 <p>Wishing you continued achievements and a successful journey ahead!</p>
 ${hrSignature}`;
+      break;
+    }
+    case 'BIRTHDAY_REMINDER_HR':
+      subject = `Birthday Reminder – ${name}`;
+      html = `<p>Dear HR Team,</p>
+<p>This is a gentle reminder that tomorrow, ${esc(longDate(p.occasionDate))}, is ${esc(name)}'s birthday. Kindly make the necessary arrangements.</p>
+${companySignature}`;
+      break;
+    case 'ANNIVERSARY_REMINDER_HR': {
+      const y = Math.max(1, Number(p.years) || 1);
+      subject = `Work Anniversary Reminder – ${name}`;
+      html = `<p>Dear HR Team,</p>
+<p>This is a gentle reminder that ${esc(name)} will complete ${y} year${y === 1 ? '' : 's'} with Amuwa Corporation tomorrow, ${esc(longDate(p.occasionDate))}.</p>
+${companySignature}`;
       break;
     }
     case 'PROBATION_REMINDER_EMPLOYEE':

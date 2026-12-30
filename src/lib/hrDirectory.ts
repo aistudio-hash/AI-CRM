@@ -48,7 +48,7 @@ interface DirectoryRow {
   joiningDate: string | null;
   monthlySalary: string | null;
   workingHours: string | null;
-  hrData: { documentsCollected?: boolean; notes?: string; leftDate?: string; trainingEndDate?: string };
+  hrData: { documentsCollected?: boolean; notes?: string; leftDate?: string; trainingEndDate?: string; dateOfBirth?: string };
 }
 
 export const ROLE_LABEL: Record<string, string> = {
@@ -82,6 +82,7 @@ function toEmployee(r: DirectoryRow): Employee {
     joiningDate: joined,
     trainingEndDate: r.hrData?.trainingEndDate,
     leftDate: r.hrData?.leftDate,
+    dateOfBirth: r.hrData?.dateOfBirth,
     workingHours: r.workingHours || DEFAULT_HOURS,
     monthlySalary: r.monthlySalary || '',
     documentsCollected: !!r.hrData?.documentsCollected,
@@ -119,7 +120,7 @@ export async function fetchHrDirectory(): Promise<HrDirectory> {
     const d = e.profileId ? byProfile.get(e.profileId) : undefined;
     if (!d) continue;
     if (d.joiningDate) e.joiningDate = d.joiningDate;
-    e.dateOfBirth = d.dateOfBirth ?? undefined;
+    e.dateOfBirth = d.dateOfBirth ?? e.dateOfBirth;
     e.bloodGroup = d.bloodGroup ?? undefined;
     e.emergencyContact = d.emergencyContact ?? undefined;
     e.contactNumber = d.contactNumber ?? undefined;
@@ -150,7 +151,9 @@ export async function saveHrRecord(emp: Employee): Promise<void> {
       documentsCollected: emp.documentsCollected,
       notes: emp.notes ?? null,
       leftDate: emp.leftDate ?? null,
-      trainingEndDate: emp.trainingEndDate ?? null
+      trainingEndDate: emp.trainingEndDate ?? null,
+      // this object replaces the stored one: an HR-only record keeps its date of birth here (a CRM account has it in its personal details)
+      ...(!emp.profileId && emp.dateOfBirth ? { dateOfBirth: emp.dateOfBirth } : {})
     },
     updated_at: new Date().toISOString()
   });

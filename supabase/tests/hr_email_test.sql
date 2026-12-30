@@ -135,6 +135,36 @@ select test.check(test.ev('BIRTHDAY', 'Hrx Late') = 1, 'a run that was missed by
 select hr_schedule_emails(date '2027-05-23');
 select test.check(test.ev('BIRTHDAY', 'Hrx Late') = 1, 'a run three days late does not');
 
+-- ---------------------------------------------------------------- HR is told the day before (20270713000100)
+\echo '   day before, to HR'
+\i supabase/migrations/20270713000100_hr_day_before_reminders.sql
+\i supabase/migrations/20270713000100_hr_day_before_reminders.sql
+create temp table db4 as select hr_schedule_emails(date '2029-04-13') as j;
+select test.check(test.ev('BIRTHDAY_REMINDER_HR', 'Hrx Bday') = test.hrcount() and test.ev('ANNIVERSARY_REMINDER_HR', 'Hrx Anniv') = test.hrcount()
+                  and (select (j ->> 'dayBeforeReminders')::int >= 2 * test.hrcount() from db4), 'the day before, every HR recipient gets the birthday and the anniversary reminder');
+select test.check((select bool_and(send_after = timestamptz '2029-04-13 09:00:00+05:30' and event_date = date '2029-04-14' and payload ->> 'occasionDate' = '2029-04-14'
+                      and not payload ? 'dateOfBirth' and payload::text not like '%1990%') from hr_email_events where kind = 'BIRTHDAY_REMINDER_HR' and payload ->> 'employeeName' = 'Hrx Bday'),
+  'at 09:00 on the day before, with the day but without the date of birth');
+select test.check((select bool_and((payload ->> 'years')::int = 6) from hr_email_events where kind = 'ANNIVERSARY_REMINDER_HR' and payload ->> 'employeeName' = 'Hrx Anniv'), 'with the years completed tomorrow (6)');
+select test.check((select count(*) = 0 from hr_email_events where kind = 'BIRTHDAY' and payload ->> 'employeeName' = 'Hrx Bday' and event_date = date '2029-04-14'), 'the employee is not greeted a day early');
+select test.check(test.ev('BIRTHDAY_REMINDER_HR', 'Hrx Susp') = 0 and test.ev('BIRTHDAY_REMINDER_HR', 'Hrx Left') = 0 and test.ev('ANNIVERSARY_REMINDER_HR', 'Hrx Susp') = 0, 'nothing about inactive or resigned people');
+select hr_schedule_emails(date '2029-04-13');
+select test.check(test.ev('BIRTHDAY_REMINDER_HR', 'Hrx Bday') = test.hrcount(), 'once only, however often the check runs');
+-- across the new year, 29 February, and an HR member's own day
+insert into employee_personal_details (profile_id, date_of_birth, joining_date) values (test.id('hrx_tm'), date '1996-08-10', date '2025-08-10')
+  on conflict (profile_id) do update set date_of_birth = excluded.date_of_birth, joining_date = excluded.joining_date;
+select hr_schedule_emails(date '2028-12-31');
+select hr_schedule_emails(date '2029-02-27');
+select hr_schedule_emails(date '2029-08-09');
+select test.check((select count(*) = test.hrcount() and bool_and(send_after = timestamptz '2028-12-31 09:00:00+05:30') from hr_email_events where kind = 'BIRTHDAY_REMINDER_HR' and payload ->> 'employeeName' = 'Hrx Prob'),
+  'a birthday on 1 January is announced on 31 December');
+select test.check((select count(*) = test.hrcount() from hr_email_events where kind = 'BIRTHDAY_REMINDER_HR' and payload ->> 'employeeName' = 'Hrx Leap' and event_date = date '2029-02-28'),
+  'a 29 February birthday is announced on 27 February in a common year');
+select test.check(test.ev('BIRTHDAY_REMINDER_HR', 'HRX Member') = test.hrcount() - 1
+                  and not exists (select 1 from hr_email_events where kind like '%REMINDER_HR' and payload ->> 'employeeName' = 'HRX Member' and recipient_email = 'hrx.tm@amuwa.com'), 'an HR member is not reminded of their own birthday');
+delete from employee_personal_details where profile_id = test.id('hrx_tm');
+select hr_schedule_emails(date '2027-04-14');
+
 -- ---------------------------------------------------------------- approval workflow
 \echo '   approval'
 create temp table cyc as select id from hr_probation_cycles where employee_name = 'Hrx Prob';
@@ -275,6 +305,14 @@ values ('T:future', 'BIRTHDAY', 'a@b.co', '{}', private.hr_today(), now() + inte
 select test.check(jsonb_array_length(hr_email_claim(10, 'live')) = 0, 'an e-mail is not claimed before its send time');
 select test.check((select count(*) = 2 and bool_and(last_error like 'Too late%') from hr_email_events where event_key in ('T:old', 'T:old-anniv-retry') and status = 'SKIPPED'),
   'a birthday greeting that is days late is skipped, not sent');
+-- the day-before reminders: due today for tomorrow = sent; the day has come = dropped; the person left meanwhile = nothing goes out
+insert into hr_email_events (event_key, kind, employee_key, recipient_email, payload, event_date, send_after, status)
+values ('T:tomorrow', 'BIRTHDAY_REMINDER_HR', test.id('hrx_bday')::text, 'hr@b.co', '{}', private.hr_today() + 1, now() - interval '1 minute', 'PENDING'),
+       ('T:came', 'ANNIVERSARY_REMINDER_HR', test.id('hrx_bday')::text, 'hr@b.co', '{}', private.hr_today(), now() - interval '1 day', 'RETRY'),
+       ('T:left', 'BIRTHDAY', test.id('hrx_susp')::text, 'a@b.co', '{}', private.hr_today(), now() - interval '1 minute', 'PENDING');
+select test.check((select count(*) = 1 and min(e ->> 'kind') = 'BIRTHDAY_REMINDER_HR' from jsonb_array_elements(hr_email_claim(10, 'live')) e), 'only the reminder for tomorrow is claimed');
+select test.check((select status = 'SKIPPED' and last_error like 'Too late%' from hr_email_events where event_key = 'T:came'), 'a reminder whose day has come is dropped');
+select test.check((select status = 'SKIPPED' and last_error like '%no longer active%' from hr_email_events where event_key = 'T:left'), 'somebody who left after the e-mail was queued gets none');
 insert into hr_email_events (event_key, kind, cycle_id, recipient_email, payload, event_date, send_after, status)
 values ('T:decided', 'PROBATION_REMINDER_HR', (select id from cyc), 'a@b.co', '{}', private.hr_today(), now() - interval '1 minute', 'PENDING');
 select test.check(jsonb_array_length(hr_email_claim(10, 'live')) = 0, 'a reminder for a confirmation that has been decided is not claimed');
