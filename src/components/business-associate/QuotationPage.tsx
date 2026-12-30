@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, CheckCircle2, Download, Eye, FilePlus2, FileText, Globe2, Pencil, Plus, Save, Send, ShieldCheck, Sparkles, Trash2, XCircle } from 'lucide-react';
 import type { BaQuotationRow, CatalogPackage, QuotationDetail, ServicePrice } from '../../../shared/contracts';
 import { catalogApi } from '../../lib/api/proposals';
-import { CatalogCart, planText, type CartLine } from '../quotations/CatalogCart';
+import { CatalogCart, samePlanGroup, planText, type CartLine } from '../quotations/CatalogCart';
 import { ProposalPanel } from '../quotations/ProposalPanel';
 import { ProposalLinkCard } from '../quotations/ProposalLinkCard';
 import { ResearchCard } from '../quotations/ResearchCard';
@@ -46,7 +46,8 @@ const TEXT_FIELDS: { key: keyof Form; label: string; rows?: number }[] = [
   { key: 'implementationTimeline', label: 'Implementation timeline (restating the timeline entered above)' }
 ];
 const emptyForm = (): Form => ({
-  lines: [], gstApplicable: false, validityDays: '', paymentTerms: '', timeline: '', notes: '', introduction: '', understanding: '', recommendedServices: '', scopeSummary: '',
+  // 18 % GST is added on top of the price list unless it is unticked (decision of 30 Dec 2026)
+  lines: [], gstApplicable: true, validityDays: '', paymentTerms: '', timeline: '', notes: '', introduction: '', understanding: '', recommendedServices: '', scopeSummary: '',
   commercialTerms: '', implementationTimeline: '', exclusions: '', extraNotes: '', serviceDescriptions: {}
 });
 const toForm = (q: QuotationDetail): Form => ({
@@ -206,7 +207,9 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
   const addPackage = (packageId: string) => setForm(f => {
     const at = f.lines.findIndex(l => l.packageId === packageId);
     if (at >= 0) return { ...f, lines: f.lines.map((l, j) => (j === at ? { ...l, quantity: String((Number(l.quantity) || 0) + 1) } : l)) };
-    const price = catalogById.get(packageId)?.price;
+    const pkg = catalogById.get(packageId), price = pkg?.price;
+    const other = f.lines.findIndex(l => samePlanGroup(catalogById.get(l.packageId), pkg));
+    if (other >= 0) return { ...f, lines: f.lines.map((l, j) => (j === other ? { ...l, packageId, unitPrice: price == null ? '' : String(price), discountPct: '0' } : l)) };
     return { ...f, lines: [...f.lines, { packageId, serviceCode: '', description: '', quantity: '1', unitPrice: price == null ? '' : String(price), discountPct: '0', gstRate: '0' }] };
   });
   const addInterested = () => {
@@ -230,6 +233,10 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
     if (form.lines.some(l => !l.packageId && !l.serviceCode)) return 'Choose a service on every line.';
     if (form.lines.some(l => !(Number(l.quantity) > 0))) return 'Enter a quantity above 0 on every line.';
     if (form.lines.some(l => !l.packageId && (l.unitPrice === '' || Number(l.unitPrice) < 0))) return 'Enter the unit price on every line.';
+    for (const l of form.lines) {
+      const from = l.packageId && catalogById.get(l.packageId)?.price == null ? catalogById.get(l.packageId)?.priceFrom : null;
+      if (from != null && !(Number(l.unitPrice) >= from)) return `${catalogById.get(l.packageId)!.serviceName} starts at ${inr(from)}. Enter its selling price.`;
+    }
     if (source.proposalFirst) {
       for (const l of form.lines) {
         const std = l.packageId ? catalogById.get(l.packageId)?.price : undefined;
@@ -372,7 +379,7 @@ export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | n
         {(catalog.length > 0 || source.proposalFirst) && (
           <div className="mb-4">
             <CatalogCart catalog={catalog} readOnly={ro} gstApplicable={form.gstApplicable}
-              lines={form.lines.map((line, index) => ({ index, line: line as CartLine })).filter(x => x.line.packageId)}
+              lines={form.lines.map((line, index) => ({ index, line: { ...line, name: q?.items.find(i => i.packageId === line.packageId)?.name } as CartLine })).filter(x => x.line.packageId)}
               totals={q && !busy ? { subtotal: q.subtotal, discount: q.discountTotal, tax: q.taxTotal, total: q.total } : est}
               perLine={i => est.per[i]} onAdd={addPackage} onChange={(i, patch) => setLine(i, patch.packageId ? { ...patch, unitPrice: catalogById.get(patch.packageId)?.price?.toString() ?? '' } : patch)}
               onRemove={i => set('lines', form.lines.filter((_, j) => j !== i))}

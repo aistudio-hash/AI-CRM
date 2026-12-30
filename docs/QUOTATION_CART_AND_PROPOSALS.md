@@ -586,3 +586,25 @@ in three tabs, the brands of the client's industry, questions, Your Quotation, A
 * **Before the migration is run:** the Product tab shows the recommended and quoted products only; everything else works.
 * **Known limits:** the CRM stores no client logo before onboarding, so the header shows initials. On the seeded catalogue only the WhatsApp API Panel
   has a confirmed price, so most products read Request Price until prices are confirmed (Settings › Package catalogue).
+
+## The December 2026 price list (20270712000100)
+
+Sources: "Amuwa Price Plans" (customer list), "Amuwa Product Guide Book & Price Plans" (20 pages) and "Amuwa Pricing Plans - Sales and Support". Decisions
+of 30 December 2026: AIQR Enterprise is Rs 25,000 a year (some copies say Rs 15,000); 18 % GST is added on top ("Add GST" starts ticked on a new quotation); a "from" price or a range is set by the
+salesperson and asked for by the client; the message recharge rates stay as they are. Associate (wholesale) prices are not stored anywhere in the catalogue.
+
+* **One price source:** `catalog_packages` prices the builder, the client's three tabs and cart, discounts, the online payment and the invoice. New
+  categories `PRODUCT` (AIQR, WebTara, Appointo, CrocoDial, AI CRM) and `MARKETING` (AI Video, Social Media Handling, Meta Ads Campaign).
+* **New columns:** `price_from` / `price_to` (a start or a range, never a price), `features` (what the client may read), `includes_services` (what a package
+  already contains: it is marked "In your quotation" and not recommended), `price_list`, `retired_at`. `policy_note` is internal and holds what is still to confirm.
+* **14 packages added, 35 duplicate plans retired** (one service listed under Monthly / Semi-Annual / Annual although the list has one price). Retired is not
+  deleted: `is_active = false` and `retired_at`. Saved quotations, published versions, payments and invoices keep their own figures; an extra of a published
+  version keeps its price. A new or edited quotation cannot use a retired plan and says so.
+* **From prices:** any role that quotes types the price in the cart, at or above the start (`private.ba_quote_calc`); a client can only ask for it.
+* **One plan per service:** choosing another duration or plan in the cart changes the line instead of adding a second one.
+* **Product tab:** the price list only. A service that is not on it (Google Business Profile, creatives, shoots) can still be recommended from the research at
+  the price the Business Associate sets; it is not removed from the CRM.
+* **Do not import the old workbook** ("Pricing Plan Amuwa.xlsx") again: an import switches the packages it lists back on.
+* **To confirm with the owner:** are WebTara and Appointo yearly; are the Social Media prices per month; are the Meta Ads setup cost and ad budget included;
+  loyalty points on Startup and Enterprise; Instagram Panel Rs 5,000 a year against Rs 2,000 a month; Rs 8,000 panels for 6 months or for a quarter; Utility
+  11.5 paise and Marketing 76 paise against the floor of 16 paise; the 1 to 2 lakh recharge slab; prices of the six automations, CRM and Petpooja integrations.

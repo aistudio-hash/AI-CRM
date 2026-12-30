@@ -9,6 +9,10 @@
 \set QUIET 1
 \echo '--- 150. Quotation cart and web proposals'
 reset role;
+-- this file walks through the migrations in their order: the catalogue starts as it was before the price list of 20270712000100
+-- (that one has its own file, quotation_price_list_test.sql, which runs it again)
+delete from catalog_packages where price_list = '2026-12';
+delete from research_service_map where note like 'Price list of December 2026%';
 \i supabase/migrations/20270520000100_quotation_cart_proposals.sql
 \i supabase/migrations/20270520000100_quotation_cart_proposals.sql
 \i supabase/migrations/20270521000100_quotation_cart_catalogue.sql

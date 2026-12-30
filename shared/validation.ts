@@ -6276,7 +6276,7 @@ export const crocHrEmployeePdfQuerySchema = z.object({ profileId: uuidSchema, fr
 // ---------------------------------------------------------------------------
 // Inventory quotation cart and web proposals (migration 20270520000100, docs/QUOTATION_CART_AND_PROPOSALS.md)
 // ---------------------------------------------------------------------------
-export const CATALOG_CATEGORIES = ['AUTOMATION', 'CHANNEL', 'RECHARGE', 'ADDON'] as const;
+export const CATALOG_CATEGORIES = ['PRODUCT', 'MARKETING', 'AUTOMATION', 'CHANNEL', 'RECHARGE', 'ADDON'] as const;
 export const CATALOG_PLANS = ['MONTHLY', 'SEMI_ANNUAL', 'ANNUAL', 'ONE_TIME', 'PER_TEMPLATE', 'QUANTITY', 'RECHARGE'] as const;
 /** The lowest rate a recharge may be sold at (Rs a message). Lower rates are policy rows, never sold. */
 export const RECHARGE_MIN_RATE = 0.16;
