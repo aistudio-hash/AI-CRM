@@ -624,3 +624,4 @@ salesperson and asked for by the client; the message recharge rates stay as they
 * **Phones** (under 640 px): no moving row; every logo shows in full, two in a line. Wider screens keep the moving row.
 * **Phones, solutions:** Industry and Expert Recommended show a box for each solution, two in a line, like Product; a tap opens its plans and button.
 * **Phone boxes** end with a plus and "Tap to add", "Tap to explore" or "Tap to view", so it is clear that they open.
+* **Problem cards** turn over on a tap to the Amuwa service that solves them (`fixFor` in `proposalStory.ts`). The heading says "Your business challenges" only when there is research; otherwise "Common challenges".

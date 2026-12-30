@@ -8,7 +8,7 @@ import { ProposalConversation } from './ProposalConversation';
 import { OfferSheet } from './ProposalOfferSheet';
 import { Backdrop, backdropOf } from './ProposalBackdrop';
 import { Emblem } from './ProposalEmblem';
-import { punch } from './proposalHooks';
+import { ProblemCards } from './ProblemCards';
 import { SOLUTION_STYLE, Solutions, productsOf } from './ProposalSolutions';
 import type { Row } from './ProposalSolutions';
 import { Faqs } from './ProposalFaqs';
@@ -380,14 +380,9 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
         </header>
 
         {/* 2. The business's problems: the research and the client's words, as short lines; the trade's common questions only fill up */}
-        <Part theme={t} id="problems" title="Sound familiar?">
-          <ul className={`grid gap-2 sm:grid-cols-2 sm:gap-3 ${problems.length === 3 ? 'lg:grid-cols-3' : problems.length > 3 ? 'lg:grid-cols-4' : ''}`} data-testid="problems">
-            {problems.map((p, i) => { const [setup, joke] = punch(p.line); return (
-              <Reveal tag="li" fx="flip" delay={i * 90} key={p.line} className="pp-card flex flex-col rounded-[14px] px-3.5 py-3 text-white sm:p-4" style={{ backgroundColor: t.deep[0], backgroundImage: `${pattern(look.motif)}, ${deepWash(t)}`, backgroundSize: '32px 32px, 100% 100%, 100% 100%' }}>
-                <p className="pp-display text-[17px] leading-[1.25] sm:text-[20px]" style={display} title={p.detail} data-testid="hook">{setup}{joke && <> <span className="pp-pt inline-block" style={{ ...display, color: ink(t.glow, t.deep[1], '#FFFFFF'), transitionDelay: `${i * 90 + 500}ms` }}>{joke}</span></>}</p>
-                {p.found && <p className="mt-1 text-[13px] leading-snug opacity-85">{p.found}</p>}
-              </Reveal>); })}
-          </ul>
+        <Part theme={t} id="problems" title={hasResearch ? 'Your business challenges' : industry ? `Common challenges for ${industry}` : 'Common business challenges'}>
+          <ProblemCards problems={problems} theme={t} trade={trade} ba={ba} services={products.map(p => p.service)} display={display} highlight={ink(t.glow, t.deep[1], '#FFFFFF')}
+            face={{ backgroundColor: t.deep[0], backgroundImage: `${pattern(look.motif)}, ${deepWash(t)}`, backgroundSize: '32px 32px, 100% 100%, 100% 100%' }} />
         </Part>
 
         {/* 3. Solutions: Industry | Product | Expert Recommended, one tab at a time, one cart */}
