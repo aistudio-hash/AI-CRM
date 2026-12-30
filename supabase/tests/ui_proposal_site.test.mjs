@@ -272,6 +272,7 @@ try {
         && await still.evaluate(() => document.getAnimations().filter(a => a.playState === 'running').length) === 0,
     'reduced motion: nothing waits to be animated in and nothing keeps moving');
   await tab(still, 'Expert Recommended');
+  await still.getByRole('button', { name: /: WhatsApp Chatbot$/ }).click(); // a phone: the box first
   await still.getByRole('button', { name: 'Add to Cart: WhatsApp Chatbot' }).click();
   await still.getByRole('button', { name: 'View Your Offer', exact: true }).last().click();
   await still.getByRole('button', { name: 'Reveal Your Offer' }).click();
@@ -324,7 +325,13 @@ try {
   check((await withBrands([logo('a', 'Lodha', 'lodha')])).join() === 'Lodha' && await phone.locator('#brands .pp-dupe').count() === 0, 'a single brand rests in the middle, once');
   check((await withBrands([logo('a', 'Tanishq', 'tanishq'), logo('b', 'Gone', 'no-such-file')])).join() === 'Tanishq', 'a logo that cannot be loaded leaves the row, never a broken picture');
   check((await withBrands(undefined, 'PNG Jewellers, Kharghar')).join('|') === 'Tanishq|Malabar Gold & Diamonds|Maharaja Jewellers|Sai Ram Jewellers', 'the client never sees its own logo among the brands');
-  await withBrands([logo('a', 'Tanishq', 'tanishq'), logo('b', 'Lodha', 'lodha'), logo('c', 'Raymond', 'raymond')]);
+  const three = [logo('a', 'Tanishq', 'tanishq'), logo('b', 'Lodha', 'lodha'), logo('c', 'Raymond', 'raymond')];
+  await withBrands(three);
+  const layout = () => phone.locator('#brands').evaluate(s => ({ dupes: s.querySelectorAll('.pp-dupe').length, moved: s.querySelector('ul').style.transform,
+    out: [...s.querySelectorAll('li')].filter(e => { const r = e.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth; }).length }));
+  const rest = await layout();
+  check(rest.dupes === 0 && rest.moved === '' && rest.out === 0, 'on a phone every brand rests in full on the screen, once', rest);
+  await phone.setViewportSize({ width: 1280, height: 844 });
   const row = phone.locator('#brands ul');
   await row.scrollIntoViewIfNeeded(); await phone.waitForTimeout(400);
   const at = () => row.evaluate(u => new DOMMatrix(getComputedStyle(u).transform).m41);
@@ -333,7 +340,8 @@ try {
   const before = await at();
   await phone.mouse.move(box.x + 130, box.y + box.height / 2, { steps: 4 }); await phone.waitForTimeout(200);
   const after = await at(); await phone.mouse.up();
-  check(Math.abs((before - after) - 70) < 6, 'the row follows a swipe', { before, after });
+  check(Math.abs((before - after) - 70) < 6, 'on a wide screen the row moves and follows a drag', { before, after });
+  await phone.setViewportSize({ width: 390, height: 844 });
   const posted = [];
   const unpricedOffers = [
     { key: 1, challenge: 'Customers who search for you find no page of your own', benefit: 'A place to see services and send an inquiry', service: 'AI Website', included: false, plan: null, description: null, price: null, gstRate: 18, status: 'REQUEST_PRICE' },
@@ -348,10 +356,16 @@ try {
   await phone.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();
   await tab(phone, 'Expert Recommended');
   const urecs = phone.getByTestId('recommendations');
+  const boxes = await urecs.locator('button').evaluateAll(els => els.map(e => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width)]; }));
+  check(boxes.length === 2 && boxes[0][1] === boxes[1][1] && boxes[1][0] > boxes[0][0] && boxes[0][2] === boxes[1][2], 'on a phone the solutions are boxes of one size, two in a line', boxes);
   check(await urecs.locator('[title="Customers who search for you find no page of your own"]').isVisible() && await urecs.getByText('₹').count() === 0
-    && await urecs.getByRole('button', { name: 'Request price for AI Website' }).isVisible() && await urecs.getByRole('button', { name: /^Add to Cart/ }).count() === 0,
+    && (await urecs.getByRole('button', { name: /: AI Website$/ }).click(), await urecs.getByRole('button', { name: 'Request price for AI Website' }).isVisible()) && await urecs.getByRole('button', { name: /^Add to Cart/ }).count() === 0,
     'a research problem whose service has no price is shown with Request Price, never hidden and never addable');
+  await urecs.getByRole('button', { name: 'Back to all solutions' }).click();
+  await urecs.getByRole('button', { name: /A problem Amuwa has no product for/ }).click();
   check(await urecs.getByText('A problem Amuwa has no product for').first().isVisible() && await urecs.getByText(/will advise you/).isVisible(), 'a problem with no Amuwa product is still shown');
+  await urecs.getByRole('button', { name: 'Back to all solutions' }).click();
+  await urecs.getByRole('button', { name: /: AI Website$/ }).click();
   await urecs.getByRole('button', { name: 'Request price for AI Website' }).click();
   check((await phone.locator('textarea').inputValue()).includes('Please share the price for AI Website.'), 'Request Price opens the message to the Business Associate with the service named');
   await phone.getByRole('button', { name: 'Submit negotiation request' }).click();
@@ -362,6 +376,7 @@ try {
   await phone.goto(`${base}/?t=${'P'.repeat(40)}`);
   await phone.getByRole('heading', { name: 'Ruby Jewellers', level: 1 }).waitFor();
   await tab(phone, 'Expert Recommended');
+  await phone.getByRole('button', { name: /: AI Website$/ }).click();
   await phone.getByRole('button', { name: 'Add to Cart: AI Website' }).click();
   await phone.waitForFunction(() => document.querySelector('[data-testid="quote-total"]')?.textContent?.includes('20,060'), null, { timeout: 4000 }).catch(() => {});
   check(await phone.getByTestId('quote-cart').getByText('AI Website').isVisible() && (await phone.getByTestId('quote-total').innerText()).includes('20,060'),

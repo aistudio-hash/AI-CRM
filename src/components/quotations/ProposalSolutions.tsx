@@ -3,6 +3,7 @@ import { ArrowLeft, Boxes, CalendarCheck, Check, Clapperboard, Globe, Instagram,
 import type { ProposalCatalogueItem } from '../../../shared/contracts';
 import type { Dress } from './proposalPalette';
 import { brief } from './proposalHooks';
+import { usePhone } from './proposalPhone';
 import { FAMILIES, FAMILY_ORDER, familyOf, outcomeOf, outcomesFor, shortName } from './proposalStory';
 import type { FamilyId } from './proposalStory';
 
@@ -113,8 +114,50 @@ const Card: React.FC<{ shop: Shop; i: number; title: string; why?: string; full?
   </li>
 );
 
+type Solution = { id: React.Key; title: string; why?: string; full?: string; name: string; plans: Row[]; included: boolean; family?: FamilyId };
+
+/** A phone's view of a list of solutions: a box each, two in a line, like the products. A tap opens the one box with its plans and button. */
+const Boxed: React.FC<{ shop: Shop; items: Solution[]; testid?: string }> = ({ shop: s, items, testid }) => {
+  const t = s.theme;
+  const [at, setAt] = useState<React.Key | null>(null);
+  const open = items.find(x => x.id === at);
+  if (open) return (
+    <div className="ppx-over pp-card overflow-hidden rounded-[14px] border" style={s.card} data-testid={testid}>
+      <div className="flex items-center gap-2 py-1 pl-1.5 pr-4 text-white" style={{ background: t.primary }}>
+        <button type="button" autoFocus onClick={() => setAt(null)} aria-label="Back to all solutions" className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full"><ArrowLeft className="h-5 w-5" aria-hidden="true" /></button>
+        <p role="heading" aria-level={3} className="pp-display py-1 text-[18px] leading-snug" style={s.display}>{open.title}</p>
+      </div>
+      <div className="flex flex-col p-3.5">
+        {open.title !== open.name && <p className="text-[15px] font-semibold" style={{ color: t.primary }}>{open.name}</p>}
+        {open.why && <p className="mt-1 text-sm leading-snug" style={{ color: t.muted }} title={open.full}>{open.why}</p>}
+        <div className="h-2.5 shrink-0" />
+        <Buy shop={s} plans={open.plans} included={open.included} name={open.name} />
+      </div>
+    </div>
+  );
+  return (
+    <ul className="ppx-turn grid grid-cols-2 gap-2.5" data-testid={testid}>
+      {items.map((x, i) => {
+        const I = ICON[x.family ?? 'more'], inCart = x.plans.find(p => s.picked.includes(p.key)), now = inCart ?? x.plans[0];
+        const price = x.included ? 'In your quotation' : now.price !== null ? plain(s.money(now.price)) : now.from ? `From ${plain(s.money(now.from))}` : 'Price on request';
+        return (
+          <li key={x.id} style={{ ['--i' as string]: i }}>
+            <button type="button" onClick={() => setAt(x.id)} title={x.full} aria-label={`${x.title}: ${x.name}`} className="ppx-tile pp-card flex h-full min-h-[10rem] w-full flex-col items-start rounded-[14px] border p-3 text-left" style={s.card}>
+              <span className="flex w-full items-center justify-between"><I className="h-6 w-6" strokeWidth={1.7} aria-hidden="true" style={{ color: t.accent }} />
+                {(inCart || x.included) && <span className="inline-flex items-center gap-0.5 text-xs font-semibold" style={{ color: t.primary }}><Check className="h-3.5 w-3.5" aria-hidden="true" />{inCart ? 'Added' : ''}</span>}</span>
+              <span className="pp-display mt-2 text-[16px] leading-tight" style={{ ...s.display, color: t.primary }}>{x.title}</span>
+              {x.title !== x.name && <span className="mt-1 text-[13px] leading-snug" style={{ color: t.muted }}>{x.name}</span>}
+              <span className="mt-auto pt-2 text-[14px] font-semibold tabular-nums" style={{ color: t.text }}>{price}</span>
+            </button>
+          </li>);
+      })}
+    </ul>
+  );
+};
+
 export const Solutions: React.FC<{ shop: Shop }> = ({ shop: s }) => {
   const t = s.theme, uid = useId();
+  const phone = usePhone();
   // the tab the client meets first is never an empty one
   const industry = useMemo(() => {
     const used = new Set<string>();
@@ -139,6 +182,10 @@ export const Solutions: React.FC<{ shop: Shop }> = ({ shop: s }) => {
   const count = (items: Product[]) => items.filter(p => p.included || p.plans.some(x => s.picked.includes(x.key))).length;
   // a recommendation is the catalogue's product: with its start price and what it includes
   const expert = s.expert.map(x => { const p = s.products.find(p => p.service.toLowerCase() === x.service.toLowerCase()); return { o: p?.plans.find(q => q.key === x.key) ?? x, p }; });
+  const advice: Solution[] = expert.map(({ o, p }) => ({
+    id: o.key, title: o.noProduct ? brief(o.challenge) : outcomeOf(s.trade, o.service) || shortName(o.service), why: o.noProduct ? undefined : o.challenge ? brief(o.challenge) : o.benefit ? brief(o.benefit) : undefined,
+    full: o.challenge || undefined, name: o.noProduct ? brief(o.challenge) : shortName(o.service), plans: o.price !== null && p ? [o, ...p.plans.filter(x => x.key !== o.key && (x.price !== null || x.from))] : [o], included: false, family: p?.family
+  }));
   return (
     <div>
       <div ref={bar} role="tablist" aria-label="Solutions" onKeyDown={key} className="ppx-tabs mx-auto max-w-xl rounded-xl border p-1" style={{ background: t.surface, borderColor: `${t.primary}26`, borderRadius: 'var(--pp-br)' }}>
@@ -149,7 +196,11 @@ export const Solutions: React.FC<{ shop: Shop }> = ({ shop: s }) => {
         ))}
       </div>
       <div role="tabpanel" id={`${uid}-panel`} aria-labelledby={`${uid}-${tab}`} className="ppx-deck mt-3" data-testid={`solutions-${tab}`} style={{ ['--d' as string]: dir }}>
-        {tab === 'industry' && (industry.length ? <ul key="industry" className={grid(industry.length)}>{industry.map(({ title, p }, i) => {
+        {tab === 'industry' && phone && industry.length > 0 && <Boxed key="industry" shop={s} items={industry.map(({ title, p }) => {
+          const o = s.expert.find(x => x.service.toLowerCase() === p.service.toLowerCase());
+          return { id: p.service, title, why: o?.challenge ? brief(o.challenge) : undefined, full: o?.challenge, name: shortName(p.service), plans: p.plans, included: p.included, family: p.family };
+        })} />}
+        {tab === 'industry' && !(phone && industry.length > 0) && (industry.length ? <ul key="industry" className={grid(industry.length)}>{industry.map(({ title, p }, i) => {
           const o = s.expert.find(x => x.service.toLowerCase() === p.service.toLowerCase());
           return <Card key={p.service} shop={s} i={i} title={title} why={o?.challenge ? brief(o.challenge) : undefined} full={o?.challenge} name={shortName(p.service)} plans={p.plans} included={p.included} />;
         })}</ul> : <p className="text-center text-sm" style={{ color: t.muted }}>Open Product to see everything Amuwa offers.</p>)}
@@ -178,9 +229,8 @@ export const Solutions: React.FC<{ shop: Shop }> = ({ shop: s }) => {
             {[2, 3].map(c => (open.items.length > 1 && open.items.length % c ? Array.from({ length: c - (open.items.length % c) }, (_, k) => <li key={`${c}${k}`} aria-hidden="true" className={c === 2 ? 'hidden sm:block lg:hidden' : 'hidden lg:block'} style={{ background: t.surface }} />) : null))}
           </ul>
         </div>}
-        {tab === 'expert' && (expert.length ? <ul key="expert" className={grid(expert.length)} data-testid="recommendations">{expert.map(({ o, p }, i) => (
-          <Card key={o.key} shop={s} i={i} title={o.noProduct ? brief(o.challenge) : outcomeOf(s.trade, o.service) || shortName(o.service)} why={o.noProduct ? undefined : o.challenge ? brief(o.challenge) : o.benefit ? brief(o.benefit) : undefined}
-            full={o.challenge || undefined} name={o.noProduct ? brief(o.challenge) : shortName(o.service)} plans={o.price !== null && p ? [o, ...p.plans.filter(x => x.key !== o.key && (x.price !== null || x.from))] : [o]} included={false} />))}</ul>
+        {tab === 'expert' && (advice.length ? phone ? <Boxed key="expert" shop={s} items={advice} testid="recommendations" />
+          : <ul key="expert" className={grid(advice.length)} data-testid="recommendations">{advice.map(({ id, family: _, ...x }, i) => <Card key={id} shop={s} i={i} {...x} />)}</ul>
           : <p className="pp-card mx-auto max-w-xl rounded-[14px] border p-4 text-center text-sm" style={{ ...s.card, color: t.muted }}>{s.hasResearch ? `${s.ba} has already put what you need in your quotation.` : `${s.ba} is still reviewing your business. Your quotation is below.`}</p>)}
       </div>
       {tab === 'expert' && expert.length > 0 && <p className="mt-2 flex items-center justify-center gap-1.5 text-[13px]" style={{ color: t.muted }}><LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" /> Chosen for you by {s.ba}</p>}
