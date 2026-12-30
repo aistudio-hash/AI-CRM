@@ -5682,7 +5682,7 @@ await db.query(`alter table public.generated_invoices alter column paid_only set
   check(hrMail('hr.api@amuwa.com', 'Employee Confirmation Review Required — Probation Person').length === 1, 'HR automation: every HR department member is also told');
   check(emails().filter(o => /Employment Confirmation – Amuwa Corporation$/.test(o.body.subject)).length === 0, 'HR automation: nothing confirms the employee by itself');
 
-  // HR is told the day before (20270713000100): all four birthday / anniversary e-mails through the real scheduler endpoint
+  // HR is told the day before (20270714000100): all four birthday / anniversary e-mails through the real scheduler endpoint
   const { rows: [{ tomorrow }] } = await db.query(`select to_char(private.hr_today() + 1, 'YYYY-MM-DD') as tomorrow`);
   await addRecord('HRBD-T1', 'Tomorrow Birthday', 'hrbd.tb@example.com', '2020-01-15', `1990-${tomorrow.slice(5) === '02-29' ? '02-28' : tomorrow.slice(5)}`);
   await addRecord('HRBD-T2', 'Tomorrow Anniversary', 'hrbd.ta@example.com', `${Number(tomorrow.slice(0, 4)) - 3}-${tomorrow.slice(5)}`, '1991-01-01');
@@ -20743,6 +20743,25 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   for (const [who, status] of [['ba1', 403], [null, 401]] as const) check((await api(who, 'GET', '/accounts/online-payments')).status === status, `online payment API: ${who ?? 'nobody'} cannot open the Accounts list (${status})`);
   for (const [k, v] of Object.entries(keep)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
   await new Promise(x => srv.close(x));
+}
+
+// --- Trusted brands of the quotation page (20270714000100): only the catalogue's managers change the list; hidden brands keep their logo ---
+{
+  let r = await api(null, 'GET', '/quotation-brands');
+  check(r.status === 401, 'brand API: the list needs a session (401)', r);
+  r = await api('ba1', 'POST', '/quotation-brands', { name: 'API Brand', trades: ['fitness'], show: true });
+  check(r.status === 403, 'brand API: a Business Associate cannot add a brand (403)', r);
+  r = await api('sa', 'POST', '/quotation-brands', { name: 'API Brand', trades: ['fitness'], show: true, logo: 'https://example.com/logo.png' });
+  check(r.status === 422, 'brand API: an outside image link is refused (422)', r);
+  r = await api('sa', 'POST', '/quotation-brands', { name: 'API Brand', trades: ['fitness'], show: true, logo: 'data:image/png;base64,iVBORw0KGgo=' });
+  check(r.status < 300 && r.json.data.show === true, 'brand API: the Super Admin adds a brand', r);
+  const id = r.json.data.id as string;
+  r = await api('sa', 'PATCH', `/quotation-brands/${id}`, { name: 'API Brand', trades: ['fitness'], show: false });
+  check(r.status < 300 && r.json.data.show === false && r.json.data.logo.startsWith('data:image/png'), 'brand API: hidden, the logo kept', r);
+  r = await api('sa', 'DELETE', `/quotation-brands/${id}`);
+  check(r.status < 300, 'brand API: removed', r);
+  r = await api('sa', 'GET', '/quotation-brands');
+  check(r.status === 200 && r.json.data.items.length === 18, 'brand API: the eighteen brands of the list remain', r);
 }
 
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);

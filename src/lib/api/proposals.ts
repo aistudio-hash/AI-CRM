@@ -1,8 +1,9 @@
-import type {
+import type { BrandRecord,
   CatalogImportResult, CatalogList, CatalogPackage, NegotiationDetail, NegotiationList, PublicNegotiation, PublicPaymentCheckout, PublicPaymentState, ProposalDetail, ProposalInsights, ProposalOfferSettings, ProposalRecommendation, ProposalList, ProposalSummary, ProposalTheme, ProposalWhatsAppRequest,
   PublicProposal, PublicProposalAnswer, PublicProposalExpired
 } from '../../../shared/contracts';
 import { api } from './client';
+import type { BrandSaveInput } from '../../../shared/validation';
 
 /** The package catalogue and web proposals (docs/QUOTATION_CART_AND_PROPOSALS.md). */
 export const catalogApi = {
@@ -10,6 +11,12 @@ export const catalogApi = {
   import: (rows: unknown[]) => api.post<CatalogImportResult>('/catalog/packages/import', { rows }),
   setPrice: (packageId: string, b: { price: number | null; gstRate: number; maxDiscountPct: number | null; isActive: boolean }) =>
     api.patch<CatalogPackage>(`/catalog/packages/${encodeURIComponent(packageId)}`, b)
+};
+
+export const brandsApi = {
+  list: () => api.get<{ items: BrandRecord[] }>('/quotation-brands'),
+  save: (id: string | null, b: BrandSaveInput) => (id ? api.patch<BrandRecord>(`/quotation-brands/${id}`, b) : api.post<BrandRecord>('/quotation-brands', b)),
+  remove: (id: string) => api.delete<{ removed: true }>(`/quotation-brands/${id}`)
 };
 
 export const proposalsApi = {

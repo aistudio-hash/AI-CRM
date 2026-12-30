@@ -73,7 +73,7 @@ try {
   check(heads.length === want.length && want.every((w, i) => heads[i].includes(w)), 'the parts come in the approved order: client, problems, solutions, brands, questions, quotation, accept or negotiate', heads);
   check(await page.getByTestId('client-mark').innerText() === 'RJ' && await page.locator('header').getByText('QT-2026-00099').isVisible(), 'the header: initials where there is no logo (never a guessed one) and the quotation number');
   const brands = await page.locator('#brands [data-brand]').evaluateAll(els => Promise.all(els.map(async e => { const i = e.querySelector('img'); await i.decode().catch(() => {}); const r = i.getBoundingClientRect(); return { name: e.innerText.trim(), drawn: i.naturalWidth > 0, ratio: Math.abs(r.width / r.height / (i.naturalWidth / i.naturalHeight) - 1) < 0.02 }; })));
-  check(brands.map(b => b.name).join('|') === 'Tanishq|Malabar Gold & Diamonds|PNG Jewellers' && brands.every(b => b.drawn && b.ratio), 'a jeweller sees the jewellery brands only, undistorted', brands);
+  check(brands.map(b => b.name).join('|') === 'Tanishq|Malabar Gold & Diamonds|PNG Jewellers|Maharaja Jewellers|Sai Ram Jewellers' && brands.every(b => b.drawn && b.ratio), 'a jeweller sees the jewellery brands only, undistorted', brands);
   const hooks = (await page.getByTestId('hook').allInnerTexts()).map(x => x.replace(/\s+/g, ' ').trim());
   check(hooks.length >= 3 && hooks.length <= 4 && new Set(hooks).size === hooks.length && hooks.every(h => h.split(' ').length <= 13) && await page.locator('#problems [title="Missed customer enquiries"]').count() === 1, 'three or four short problems, the researched ones first', hooks);
   const recs = page.getByTestId('recommendations');
@@ -294,7 +294,7 @@ try {
   await phone.waitForTimeout(300);
   check(Math.abs(await phone.evaluate(() => document.getElementById('solutions').getBoundingClientRect().top)) < 40, 'a #solutions link scrolls to the section once the content has loaded');
   check(!(await phone.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)), 'nothing scrolls sideways at 390 px');
-  check(await phone.locator('#brands [data-brand]').evaluateAll(els => els.length === 3 && els.every(e => e.scrollWidth <= e.clientWidth && e.lastElementChild.scrollWidth <= e.lastElementChild.clientWidth)), 'every brand name fits inside its card on a phone');
+  check(await phone.locator('#brands [data-brand]').evaluateAll(els => els.length === 5 && els.every(e => e.scrollWidth <= e.clientWidth && e.lastElementChild.scrollWidth <= e.lastElementChild.clientWidth)), 'every brand name fits inside its card on a phone');
   check(await phone.getByRole('button', { name: 'View Your Offer', exact: true }).last().isVisible(), 'a compact cart bar stays at the bottom on a phone');
   await phone.route('**/api/v1/public/proposals/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: snapshot({ insights: {}, offers: [] }) }) }));
   await phone.goto(`${base}/?t=${'E'.repeat(40)}`);
@@ -312,6 +312,28 @@ try {
   await phone.goto(`${base}/?t=${'B'.repeat(40)}`);
   await phone.getByRole('heading', { name: 'Steel Works', level: 1 }).waitFor();
   check(await phone.locator('#brands').count() === 0, 'an industry without approved brands has no brands section');
+  // the brand list from the server (20270714000100) replaces the built-in logos
+  const withBrands = async (brands, business) => {
+    await phone.route('**/api/v1/public/proposals/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: snapshot({ brands, ...(business ? { business: { ...snapshot().business, name: business } } : {}) }) }) }));
+    await phone.goto(`${base}/?t=${'L'.repeat(40)}`);
+    await phone.getByRole('heading', { level: 1 }).first().waitFor();
+    return phone.locator('#brands [data-brand]').evaluateAll(els => els.map(e => e.dataset.brand));
+  };
+  const logo = (id, name, file = id) => ({ id, name, logo: `/logos/clients/${file}.png` });
+  check((await withBrands([])).length === 0 && await phone.locator('#brands').count() === 0, 'no brand in the list for the industry: no section, and never the built-in logos instead');
+  check((await withBrands([logo('a', 'Lodha', 'lodha')])).join() === 'Lodha' && await phone.locator('#brands .pp-dupe').count() === 0, 'a single brand rests in the middle, once');
+  check((await withBrands([logo('a', 'Tanishq', 'tanishq'), logo('b', 'Gone', 'no-such-file')])).join() === 'Tanishq', 'a logo that cannot be loaded leaves the row, never a broken picture');
+  check((await withBrands(undefined, 'PNG Jewellers, Kharghar')).join('|') === 'Tanishq|Malabar Gold & Diamonds|Maharaja Jewellers|Sai Ram Jewellers', 'the client never sees its own logo among the brands');
+  await withBrands([logo('a', 'Tanishq', 'tanishq'), logo('b', 'Lodha', 'lodha'), logo('c', 'Raymond', 'raymond')]);
+  const row = phone.locator('#brands ul');
+  await row.scrollIntoViewIfNeeded(); await phone.waitForTimeout(400);
+  const at = () => row.evaluate(u => new DOMMatrix(getComputedStyle(u).transform).m41);
+  const box = await row.locator('xpath=..').boundingBox();
+  await phone.mouse.move(box.x + 200, box.y + box.height / 2); await phone.mouse.down();
+  const before = await at();
+  await phone.mouse.move(box.x + 130, box.y + box.height / 2, { steps: 4 }); await phone.waitForTimeout(200);
+  const after = await at(); await phone.mouse.up();
+  check(Math.abs((before - after) - 70) < 6, 'the row follows a swipe', { before, after });
   const posted = [];
   const unpricedOffers = [
     { key: 1, challenge: 'Customers who search for you find no page of your own', benefit: 'A place to see services and send an inquiry', service: 'AI Website', included: false, plan: null, description: null, price: null, gstRate: 18, status: 'REQUEST_PRICE' },

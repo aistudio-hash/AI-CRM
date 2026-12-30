@@ -39,9 +39,11 @@ const RULES: [RegExp, string][] = [
 
 /** The predefined theme for a business category (the fallback, and the start when there is no AI). */
 export function presetFor(category: string | null | undefined, name?: string | null): ProposalTheme {
-  const text = `${category ?? ''} ${name ?? ''}`;
-  for (const [re, key] of RULES) if (re.test(text)) return { ...PROPOSAL_PRESETS[key] };
-  return { ...PROPOSAL_PRESETS.general };
+  const match = (text: string) => RULES.find(([re]) => re.test(text))?.[1];
+  // the business category decides; the name only helps when the category is empty, unknown or just "shop" ("Golden Gym" with Fitness stays a gym)
+  const own = match(category ?? '');
+  const key = own && own !== 'retail' ? own : match(`${category ?? ''} ${name ?? ''}`) ?? 'general';
+  return { ...PROPOSAL_PRESETS[key] };
 }
 
 const lum = (hex: string) => {

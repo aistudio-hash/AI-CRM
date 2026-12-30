@@ -3,6 +3,7 @@ import { proposalMessageSchema, proposalRespondSchema, proposalTokenSchema } fro
 import { getServiceClient } from '../db/supabase.js';
 import { AppError, fromDatabaseError } from '../http/errors.js';
 import { parse } from '../http/validate.js';
+import { shownBrands } from './brands.js';
 import { industryTheme } from './theme.js';
 
 /**
@@ -19,7 +20,9 @@ async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
 export async function viewProposal(token: string, count = true): Promise<PublicProposal | PublicProposalExpired> {
   const v = await rpc<PublicProposal | PublicProposalExpired>('proposal_public_view', { p_token: parse(proposalTokenSchema, token), p_count: count });
   // the look follows the business category (industryTheme), also for versions published with an older or default preset
-  return { ...v, theme: industryTheme(v.theme, v.business) };
+  const theme = industryTheme(v.theme, v.business);
+  if ('expired' in v && v.expired) return { ...v, theme };
+  return { ...v, theme, brands: await shownBrands(getServiceClient(), theme.preset, v.business?.name) };
 }
 
 export async function answerProposal(token: string, body: unknown): Promise<PublicProposalAnswer> {

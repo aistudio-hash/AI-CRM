@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { CatalogImportResult, CatalogList, CatalogPackage, NegotiationDetail, NegotiationList, ProposalDetail, ProposalList, ProposalOfferSettings, ProposalRecommendation, ProposalSummary } from '../../shared/contracts.js';
+import type { CatalogImportResult, CatalogList, CatalogPackage, NegotiationDetail, NegotiationList, ProposalDetail, ProposalList, ProposalOfferSettings, BrandRecord, TrustedBrand, ProposalRecommendation, ProposalSummary } from '../../shared/contracts.js';
+import { shownBrands } from '../proposals/brands.js';
 import { unwrap } from './base.js';
 
 /** The package catalogue and the web proposals. Who may read, change, publish or send is decided inside the database functions (20270520000100). */
@@ -15,6 +16,11 @@ export class ProposalRepository {
   setPrice(packageId: string, price: number | null, gstRate: number, maxDiscountPct: number | null, isActive: boolean) {
     return this.rpc<CatalogPackage>('catalog_package_set_price', { p_package: packageId, p_price: price, p_gst: gstRate, p_max_discount: maxDiscountPct, p_active: isActive });
   }
+
+  brands() { return this.rpc<{ items: BrandRecord[] }>('quotation_brands_list'); }
+  saveBrand(id: string | null, brand: unknown) { return this.rpc<BrandRecord>('quotation_brand_save', { p_id: id, p_brand: brand }); }
+  deleteBrand(id: string) { return this.rpc<{ removed: true }>('quotation_brand_delete', { p_id: id }); }
+  shownBrands(trade: string, business: string | null | undefined): Promise<TrustedBrand[] | undefined> { return shownBrands(this.db, trade, business); }
 
   list(mine: boolean, offset: number, limit: number) { return this.rpc<ProposalList>('proposal_list', { p_filter: { mine }, p_offset: offset, p_limit: limit }); }
   get(id: string) { return this.rpc<ProposalDetail>('proposal_get', { p_id: id }); }

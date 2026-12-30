@@ -75,6 +75,7 @@ export type ActiveTab =
   | 'sales_onboarding'
   | 'sales_part_payments'
   | 'sales_reports'
+  | 'sales_brands'
   | 'support_tickets'
   | 'support_customers'
   | 'support_issues'
@@ -137,6 +138,8 @@ const WABASTORE_SALES_SUPERADMIN_NAV = [
   { id: 'staff_access' as ActiveTab, label: 'Access Control', icon: ShieldCheck },
   { id: 'sales_team_performance' as ActiveTab, label: 'Team Performance', icon: Award },
   { id: 'leads' as ActiveTab, label: 'Leads', icon: Database },
+  // The brands a client's quotation page shows as "Trusted by"
+  { id: 'sales_brands' as ActiveTab, label: 'Trusted Brands', icon: Handshake },
   NOTIFICATION_TAB // MUST BE LAST!
 ];
 
