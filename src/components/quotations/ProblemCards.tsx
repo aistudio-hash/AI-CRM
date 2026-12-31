@@ -57,7 +57,7 @@ export const ProblemCards: React.FC<{ problems: Problem[]; theme: Dress; service
   // light (ivory) cards carry dark words and a button in the brand colour; deep cards carry white words and a gold button
   const front: React.CSSProperties = t.ivory
     ? { backgroundColor: t.surface, backgroundImage: `linear-gradient(140deg, ${t.surface} 35%, ${t.tints[0]})`, color: t.text }
-    : { ...face, backgroundImage: deepWash(t), color: '#FFFFFF' };
+    : { ...face, backgroundImage: deepWash(t), backgroundSize: 'auto', color: '#FFFFFF' };
   const pill: React.CSSProperties = t.ivory
     ? { backgroundImage: `linear-gradient(120deg, ${t.btn[0]}, ${t.btn[1]})`, color: '#FFFFFF' }
     : { backgroundImage: `linear-gradient(120deg, ${mix(t.accent, '#FFFFFF', 0.62)}, ${mix(t.accent, '#FFFFFF', 0.12)} 55%, ${mix(t.accent, '#FFFFFF', 0.5)})`, color: t.deep[0] };
