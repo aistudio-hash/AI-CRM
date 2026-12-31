@@ -621,7 +621,7 @@ salesperson and asked for by the client; the message recharge rates stay as they
 * **Before the migration** the page shows the same eighteen built-in logos.
 * **Industry rule:** the business category decides; the business name is used only when the category names no industry or just "shop"
   (`server/proposals/theme.ts`). Retail shows no brand until one is given that industry.
-* **Phones** (under 640 px): no moving row; every logo shows in full, two in a line. Wider screens keep the moving row.
+* **Phones** (under 640 px): the brands move in one row too, on smaller cards (31 December 2026). With reduced motion the row is still and is swiped.
 * **Phones, solutions:** Industry and Expert Recommended show a box for each solution, two in a line, like Product; a tap opens its plans and button.
 * **Phone boxes** end with a plus and "Tap to add", "Tap to explore" or "Tap to view", so it is clear that they open.
 * **Problem cards** turn over on a tap to the Amuwa service that solves them (`fixFor` in `proposalStory.ts`). The heading says "Your business challenges" only when there is research; otherwise "Common challenges".

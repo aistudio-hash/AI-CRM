@@ -21,7 +21,7 @@ const edgeFade = { maskImage: 'linear-gradient(90deg, transparent, #000 8%, #000
 function useCarousel(ref: React.RefObject<HTMLUListElement>, count: number): void {
   useEffect(() => {
     const ul = ref.current; const box = ul?.parentElement;
-    if (!ul || !box || count < 2 || reduced() || typeof IntersectionObserver === 'undefined') return;
+    if (!ul || !box || count < 1 || reduced() || typeof IntersectionObserver === 'undefined') return;
     const cards = [...ul.children] as HTMLElement[];
     let raf = 0, last = 0, x = 0, speed = 46, hover = false, held = false, from = 0, half = 0, width = 0, mids: number[] = [];
     const measure = () => { half = cards.length ? cards[cards.length / 2].offsetLeft - cards[0].offsetLeft : 0; width = box.clientWidth; mids = cards.map(c => c.offsetLeft + c.offsetWidth / 2); };
@@ -48,20 +48,19 @@ function useCarousel(ref: React.RefObject<HTMLUListElement>, count: number): voi
   }, [ref, count]);
 }
 
-/** The industry's brands. On a phone all of them rest, two in a line, none cut off. Wider: one row, where a single brand rests in the middle and more of them move (resting on hover; wrapped and still with reduced motion). No brands, no section. */
+/** The industry's brands in one moving row on every screen, a single brand too (resting on hover or touch; still with reduced motion, where a phone swipes the row). No brands, no section. */
 export const TrustedBrands: React.FC<{ theme: ProposalTheme; heading: React.CSSProperties; brands: TrustedBrand[]; industry: string }> = ({ theme: t, heading, brands, industry }) => {
   const rowRef = useRef<HTMLUListElement>(null);
   // a logo that cannot be loaded leaves the row, never a broken picture
   const [broken, setBroken] = useState<string[]>([]);
   const shown = brands.filter(b => !broken.includes(b.id));
   const phone = usePhone();
-  useCarousel(rowRef, phone ? 0 : shown.length);
+  useCarousel(rowRef, shown.length);
   if (!shown.length) return null;
-  const moving = !phone && shown.length > 1;
-  const half = Array.from({ length: moving ? Math.ceil(8 / shown.length) : 1 }).flatMap((_, n) => shown.map(b => ({ b, n })));
+  const half = Array.from({ length: Math.ceil(8 / shown.length) }).flatMap((_, n) => shown.map(b => ({ b, n })));
   const row = (second: boolean) => half.map(({ b, n }) => { const dupe = second || n > 0; return (
     <li key={`${second ? 'd' : 'o'}${n}-${b.id}`} aria-hidden={dupe || undefined} data-brand={dupe ? undefined : b.name}
-      className={`pp-logo rounded-xl border bg-white text-center ${phone ? 'w-[calc(50%-0.25rem)] px-2 py-1.5' : 'mr-3 min-w-[10rem] shrink-0 px-3 pt-2.5 pb-2'}${dupe ? ' pp-dupe' : ''}`} style={{ borderColor: `${t.accent}33` }}>
+      className={`pp-logo rounded-xl border bg-white text-center ${phone ? 'mr-2 w-[8.25rem] shrink-0 px-2 py-1.5' : 'mr-3 min-w-[10rem] shrink-0 px-3 pt-2.5 pb-2'}${dupe ? ' pp-dupe' : ''}`} style={{ borderColor: `${t.accent}33` }}>
       <span className="flex h-12 items-center justify-center">
         <img src={b.logo} alt="" draggable={false} onError={() => setBroken(x => [...x, b.id])} className="h-auto max-h-12 w-auto max-w-full object-contain sm:max-w-[7.5rem]" />
       </span>
@@ -70,8 +69,8 @@ export const TrustedBrands: React.FC<{ theme: ProposalTheme; heading: React.CSSP
   return (
     <section id="brands" aria-labelledby="brands-title" className="pp-reveal py-2 sm:py-6">
       <h2 id="brands-title" className="px-4 text-center text-[19px] leading-snug sm:text-[22px]" style={{ ...heading, color: t.primary }}>Trusted by brands in {industry}</h2>
-      <div className="pp-brandrow mx-auto mt-2 max-w-[70rem] touch-pan-y select-none overflow-hidden" style={moving ? edgeFade : undefined}>
-        <ul ref={rowRef} className={moving ? 'pp-marquee flex w-max py-2' : phone ? 'flex flex-wrap justify-center gap-2 px-4' : 'flex justify-center py-2'}>{row(false)}{moving && row(true)}</ul>
+      <div className="pp-brandrow mx-auto mt-2 max-w-[70rem] touch-pan-y select-none overflow-hidden" style={edgeFade}>
+        <ul ref={rowRef} className="pp-marquee flex w-max py-2">{row(false)}{row(true)}</ul>
       </div>
     </section>
   );
