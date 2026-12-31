@@ -19,18 +19,18 @@ export interface Dress extends ProposalTheme {
 
 type Look = Pick<Dress, 'primary' | 'accent' | 'background' | 'surface' | 'text' | 'muted' | 'deep' | 'glow' | 'tints' | 'btn'>;
 export const PALETTES: Record<string, Look> = {
-  // pearl white, champagne and rose gold
-  jewellery: { primary: '#4A3027', accent: '#C9977E', background: '#FCF9F6', surface: '#FFFEFC', text: '#2A1C17', muted: '#665349', deep: ['#2B1A15', '#6E4738', '#E2BBA4'], glow: '#FFEFE2', tints: ['#F6E9DF', '#FBF3EA', '#F5E6E0'], btn: ['#4A3027', '#94614C'] },
+  // deep rose and champagne gold, after the jewellery banner
+  jewellery: { primary: '#82334B', accent: '#C9A45C', background: '#FDF8F7', surface: '#FFFDFB', text: '#38161F', muted: '#73575F', deep: ['#4A1228', '#82334B', '#A44A63'], glow: '#FBE9C4', tints: ['#FBE7EA', '#F9EEDF', '#FCF1F1'], btn: ['#82334B', '#A44A63'] },
   // monochrome and beige, with a burgundy lining
   fashion: { primary: '#1C1919', accent: '#7E2438', background: '#F9F7F3', surface: '#FFFFFF', text: '#1A1717', muted: '#5C5552', deep: ['#0B0909', '#43141F', '#B9987F'], glow: '#F1E2D2', tints: ['#EFE6DA', '#F3E4E4', '#ECEAE6'], btn: ['#1C1919', '#6B1D2F'] },
   // charcoal, olive green and terracotta
   restaurant: { primary: '#33371F', accent: '#C2603A', background: '#FBF8F1', surface: '#FFFEFA', text: '#22231A', muted: '#5C5B4B', deep: ['#141311', '#3B4022', '#B9683F'], glow: '#FFE1BE', tints: ['#EEF0DC', '#F8E6D8', '#F3EEDF'], btn: ['#2E2C27', '#5A6330'] },
-  // espresso brown, charcoal and cream
-  cafe: { primary: '#432718', accent: '#B88350', background: '#FBF7F0', surface: '#FFFDF9', text: '#2A1A11', muted: '#655142', deep: ['#15110F', '#432A1B', '#BE8E5E'], glow: '#FBE7CB', tints: ['#F4E8D8', '#F8F0E3', '#EFE4D6'], btn: ['#432718', '#7C4A2A'] },
+  // deep teal, brass and cream
+  cafe: { primary: '#123C3A', accent: '#C3A05B', background: '#FAF8F2', surface: '#FFFEFA', text: '#13231F', muted: '#4F605B', deep: ['#051312', '#14453F', '#5FA69A'], glow: '#F9EBC9', tints: ['#E2EFEB', '#F4ECD9', '#EAF2EF'], btn: ['#123C3A', '#246660'] },
   // raspberry, peach icing and vanilla
   bakery: { primary: '#9A2C5B', accent: '#FF9E80', background: '#FFF6F3', surface: '#FFFFFF', text: '#3A1628', muted: '#725160', deep: ['#5E1438', '#B8446F', '#FFB59E'], glow: '#FFF0D6', tints: ['#FFD9E3', '#FFE6CF', '#E9E0FB'], btn: ['#9A2C5B', '#BF3A67'] },
-  // black, rose gold and champagne
-  salon: { primary: '#33272A', accent: '#C08B6E', background: '#FCF8F5', surface: '#FFFEFC', text: '#271D1F', muted: '#64555A', deep: ['#161314', '#4B3633', '#D6A68A'], glow: '#FFE8D8', tints: ['#F7E8DF', '#F3ECE8', '#F8EEEA'], btn: ['#2C2224', '#8C5A47'] },
+  // deep plum, rose and pearl
+  salon: { primary: '#3D1F42', accent: '#C9889F', background: '#FCF8FA', surface: '#FFFDFE', text: '#27182B', muted: '#66556A', deep: ['#150A19', '#46244F', '#B77FAE'], glow: '#FFE4F1', tints: ['#F6E6EF', '#EFE8F4', '#FAEDF1'], btn: ['#3D1F42', '#7A3F70'] },
   // midnight glass and champagne
   realestate: { primary: '#14233F', accent: '#C2A067', background: '#F8F7F2', surface: '#FFFEFB', text: '#131B2A', muted: '#525B69', deep: ['#050A14', '#1A3055', '#CDAE78'], glow: '#F9E8C6', tints: ['#EFE6D2', '#DEE6F1', '#F2EDE0'], btn: ['#14233F', '#33507F'] },
   // soft teal, white and sage
