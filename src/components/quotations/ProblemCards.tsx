@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { Check, MessageCircle } from 'lucide-react';
+import { Check, MessageCircle, Pointer } from 'lucide-react';
 import { ICON } from './ProposalSolutions';
-import type { Dress } from './proposalPalette';
-import { Reveal } from './ProposalMotion';
+import { mix, type Dress } from './proposalPalette';
+import { Reveal, deepWash } from './ProposalMotion';
 import { punch } from './proposalHooks';
 import { fixFor } from './proposalStory';
 import type { Problem } from './proposalStory';
@@ -10,8 +10,10 @@ import type { Problem } from './proposalStory';
 const FLIP_STYLE = `
 .ppq{display:grid;width:100%;height:100%;perspective:1000px;text-align:left;-webkit-tap-highlight-color:transparent}
 .ppq>span{display:grid;transform-style:preserve-3d}
-.ppq>span>span{grid-area:1/1;position:relative;overflow:hidden;display:flex;flex-direction:column;border-radius:18px;backface-visibility:hidden;-webkit-backface-visibility:hidden;box-shadow:0 14px 28px -18px rgba(0,0,0,.55)}
+.ppq>span>span{grid-area:1/1;position:relative;overflow:hidden;display:flex;flex-direction:column;border-radius:18px;backface-visibility:hidden;-webkit-backface-visibility:hidden;box-shadow:inset 0 0 0 1px var(--edge),0 16px 30px -18px rgba(8,12,28,.6)}
 .ppq .ppq-back{transform:rotateY(180deg);visibility:hidden}
+/* a fine second frame, like the lid of a jewel box */
+.ppq-front::before{content:'';position:absolute;inset:5px;border-radius:13px;border:1px solid var(--edge);pointer-events:none}
 .ppq .ppq-front{visibility:visible}
 .ppq[aria-pressed=true]>span{transform:rotateY(180deg)}
 .ppq[aria-pressed=true] .ppq-back{visibility:visible}
@@ -26,10 +28,10 @@ const FLIP_STYLE = `
 /* the first card half-turns once, to show that the cards turn */
 .ppq-peek[aria-pressed=false]>span{animation:ppq-peek 1.5s 1.6s cubic-bezier(.4,0,.2,1) 2}
 @keyframes ppq-peek{0%,100%{transform:none}35%{transform:rotateY(22deg)}60%{transform:rotateY(-7deg)}80%{transform:rotateY(3deg)}}
-.ppq-front::after{content:'';position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.2) 50%,transparent 65%);transform:translateX(-120%);animation:ppq-shine 4.5s ease-in-out infinite;animation-delay:var(--d,0s);pointer-events:none}
+.ppq-front::after{content:'';position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,rgba(255,232,180,.22) 50%,transparent 65%);transform:translateX(-120%);animation:ppq-shine 4.5s ease-in-out infinite;animation-delay:var(--d,0s);pointer-events:none}
 @keyframes ppq-shine{0%{transform:translateX(-120%)}30%,100%{transform:translateX(120%)}}
 .ppq-pill{animation:ppq-ring 1.8s ease-out infinite;animation-delay:var(--d,0s)}
-@keyframes ppq-ring{0%{box-shadow:0 0 0 0 rgba(255,255,255,.55)}70%,100%{box-shadow:0 0 0 9px rgba(255,255,255,0)}}
+@keyframes ppq-ring{0%{box-shadow:0 0 0 0 var(--edge)}70%,100%{box-shadow:0 0 0 9px transparent}}
 .ppq-poke{display:inline-block;animation:ppq-poke 1.4s ease-in-out infinite}
 @keyframes ppq-poke{0%,60%,100%{transform:none}70%{transform:translateY(-3px) rotate(-14deg)}80%{transform:translateY(0) scale(.82)}90%{transform:translateY(-1px)}}
 /* the answer arrives piece by piece once the card has turned */
@@ -52,6 +54,9 @@ const NUDGES = ['Tap to see the solution', 'Tap me, I have a cure', 'Tap before 
 export const ProblemCards: React.FC<{ problems: Problem[]; theme: Dress; services: string[]; trade: string; ba: string; display: React.CSSProperties; face: React.CSSProperties; highlight: string }> = ({ problems, theme: t, services, trade, ba, display, face, highlight }) => {
   const [turned, setTurned] = useState<string[]>([]);
   const used = new Set<string>();
+  // deep cards carry white words and a gold button
+  const front: React.CSSProperties = { ...face, backgroundImage: deepWash(t), backgroundSize: 'auto', color: '#FFFFFF' };
+  const pill: React.CSSProperties = { backgroundImage: `linear-gradient(120deg, ${mix(t.accent, '#FFFFFF', 0.62)}, ${mix(t.accent, '#FFFFFF', 0.12)} 55%, ${mix(t.accent, '#FFFFFF', 0.5)})`, color: t.deep[0] };
   const back = { backgroundColor: t.surface, color: t.text, border: `2px solid ${t.accent}` };
   return (
     <>
@@ -62,14 +67,14 @@ export const ProblemCards: React.FC<{ problems: Problem[]; theme: Dress; service
           const I = fix ? ICON[fix.family] : MessageCircle;
           return (
             <Reveal tag="li" fx="flip" delay={i * 90} key={p.line} className="flex">
-              <button type="button" className={`ppq${i === 0 ? ' ppq-peek' : ''}`} aria-pressed={on} onClick={() => setTurned(x => (on ? x.filter(y => y !== p.line) : [...x, p.line]))} style={{ ['--d' as string]: `${i * 0.5}s` }}>
+              <button type="button" className={`ppq${i === 0 ? ' ppq-peek' : ''}`} aria-pressed={on} onClick={() => setTurned(x => (on ? x.filter(y => y !== p.line) : [...x, p.line]))} style={{ ['--d' as string]: `${i * 0.5}s`, ['--edge' as string]: `${t.accent}8c` }}>
                 <span>
-                  <span className="ppq-front px-3.5 py-2 text-white sm:p-4" style={face}>
-                    <i aria-hidden="true" className="ppq-glow" style={{ background: t.accent }} />
+                  <span className="ppq-front px-3.5 py-2 sm:p-4" style={front}>
+                    <i aria-hidden="true" className="ppq-glow" style={{ background: t.deep[2] }} />
                     <span className="pp-display text-[17px] leading-[1.25] sm:text-[20px]" style={display} title={p.detail} data-testid="hook">{setup}{joke && <> <span className="pp-pt inline-block" style={{ ...display, color: highlight, transitionDelay: `${i * 90 + 500}ms` }}>{joke}</span></>}</span>
                     {p.found && <span className="mt-1 text-[13px] leading-snug opacity-85">{p.found}</span>}
                     <span className="mt-auto pt-1">
-                      <span className="ppq-pill inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-0.5 text-[12.5px] font-bold" style={{ color: t.deep[0] }}>{NUDGES[i % NUDGES.length]}<span className="ppq-poke text-[14px] leading-none" aria-hidden="true">👆</span></span>
+                      <span className="ppq-pill inline-flex items-center gap-1.5 rounded-full px-3 py-0.5 text-[12.5px] font-bold" style={pill}>{NUDGES[i % NUDGES.length]}<span className="ppq-poke leading-none" aria-hidden="true"><Pointer className="h-3.5 w-3.5" /></span></span>
                     </span>
                   </span>
                   <span className="ppq-back px-3.5 py-1.5 sm:p-4" style={back}>
