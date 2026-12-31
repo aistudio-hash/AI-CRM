@@ -14,7 +14,7 @@ function check(ok: unknown, label: string, extra?: unknown) {
 // every entry the HR sidebar can show (Sidebar.tsx hrNav, the shared top entries, Chat and Notifications)
 const ALL = ['my_attendance', 'my_meetings', 'my_notices', 'hr_ceo_availability', 'my_wallet', 'dashboard', 'hr_requests', 'staff_add', 'staff_access', 'hr_ops',
   'hr_recruitment', 'hr_recruitment_portal', 'hr_training', 'hr_probation', 'hr_team_members', 'hr_internships', 'hr_attendance_statement', 'hr_telecaller_performance',
-  'hr_paid_leave', 'hr_issues', 'hr_raise_issue', 'hr_meetings', 'hr_field_tracking', 'hr_recharge_calls', 'hr_reviews', 'hr_ai_studio_reviews', 'hr_ai_studio_performance', 'hr_department_weekly', 'hr_crocodial_activity', 'hr_employee_performance', 'hr_sales_performance', 'hr_bug_reports', 'hr_daily_reports',
+  'hr_paid_leave', 'hr_issues', 'hr_raise_issue', 'hr_meetings', 'hr_field_tracking', 'hr_recharge_calls', 'hr_reviews', 'hr_ai_studio_reviews', 'hr_ai_studio_performance', 'hr_submit_reports', 'hr_department_weekly', 'hr_crocodial_activity', 'hr_employee_performance', 'hr_sales_performance', 'hr_bug_reports', 'hr_daily_reports',
   'client_notices', 'hr_letter_nda', 'hr_letter_offer', 'hr_letter_experience', 'chat', 'notifications'];
 const placed = HR_SECTIONS.flatMap(s => s.ids);
 check(ALL.every(id => placed.filter(x => x === id).length === 1), 'every HR entry is in exactly one section', ALL.filter(id => placed.filter(x => x === id).length !== 1));

@@ -16,6 +16,7 @@ import {
   trainingController as training,
   telecallerController as telecaller,
   aiStudioController as aiStudio,
+  hrMdReportsController as hrMdReports,
   leadUploadsController as leadUploads,
   fieldVisitController as fieldVisit,
   salesHeadController as salesHead,
@@ -592,6 +593,14 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/ai-studio/test-cases/:caseId/remove', handler: aiStudio.removeTestCase },
   { method: 'POST', path: '/ai-studio/tasks/:id/test-runs', handler: aiStudio.recordTestRun },
   { method: 'GET', path: '/ai-studio/test-templates', handler: aiStudio.testTemplates },
+  // 20270719000100: HR's reports to the Super Admin (the named HR member sends, the Super Admin reads; the database decides)
+  { method: 'GET', path: '/hr/md-reports/access', handler: hrMdReports.access },
+  { method: 'GET', path: '/hr/md-reports', handler: hrMdReports.list },
+  { method: 'POST', path: '/hr/md-reports/upload', handler: hrMdReports.beginUpload, options: S },
+  { method: 'POST', path: '/hr/md-reports/link', handler: hrMdReports.sendLink, options: S },
+  { method: 'POST', path: '/hr/md-reports/:id/complete', handler: hrMdReports.completeUpload },
+  { method: 'POST', path: '/hr/md-reports/:id/abort', handler: hrMdReports.abortUpload },
+  { method: 'POST', path: '/hr/md-reports/:id/open', handler: hrMdReports.open },
   // 20270414001500: evidence files of a test result (only the person who recorded the result adds them)
   { method: 'GET', path: '/ai-studio/tasks/:id/test-evidence', handler: aiStudio.testEvidence },
   { method: 'POST', path: '/ai-studio/test-runs/:runId/evidence', handler: aiStudio.beginEvidence, options: S },

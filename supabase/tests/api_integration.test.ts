@@ -5720,7 +5720,7 @@ await db.query(`alter table public.generated_invoices alter column paid_only set
   const mid = emails().length;
   hr = await hrRun();
   await hrRun();
-  check(emails().length === mid && hr.send.sent === 0, 'HR automation: running the scheduler again sends nothing twice');
+  check(emails().length === mid && hr.send.sent === 0, 'HR automation: running the scheduler again sends nothing twice', { mid, now: emails().length, hr, extra: emails().slice(mid).map(o => [o.body.to, o.body.subject]) });
   check((await db.query(`select count(*)::int as n from public.hr_email_events where status = 'SENT' and sent_at is not null`)).rows[0].n === emails().length - before, 'HR automation: every delivered e-mail is recorded once with its time');
 
   // test mode: an address outside the list is held back (recorded as a dry run) and sent once it is allowed
@@ -21914,6 +21914,51 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     await db.query(`delete from public.catalog_packages where package_id = 'WHOLE-1'`);
     await fake.close?.();
   }
+}
+
+// --- HR's reports to the Super Admin (20270719000100): the named HR member sends a file or a Google Sheet, the Super Admin opens it ---
+{
+  const { rows: [team] } = await db.query(`select t.id from public.teams t join public.departments d on d.id = t.department_id where d.slug = 'hr' order by t.created_at limit 1`);
+  const mk = async (email: string, name: string) => (await db.query(`insert into auth.users (email, raw_user_meta_data, raw_app_meta_data) values ($1, $2::jsonb, $3::jsonb) returning id`,
+    [email, JSON.stringify({ full_name: name }), JSON.stringify({ provider: 'email', providers: ['email'], provisioned_by: sa.id, provisioned_role: 'TEAM_MEMBER', provisioned_team_id: team.id })])).rows[0].id as string;
+  const sender = await mk('md.report.sender@example.com', 'MD Report Sender');
+  tokens.set('mdsender', tokenFor(sender));
+  tokens.set('mdother', tokenFor(await mk('md.report.other@example.com', 'MD Report Other')));
+  await db.query(`insert into public.hr_report_senders (profile_id) values ($1)`, [sender]);
+  let r = await api('mdsender', 'GET', '/hr/md-reports/access');
+  check(r.status === 200 && r.json.data.canSend === true && r.json.data.canRead === false, 'HR report API: the named HR member may send', r);
+  const link = { title: 'Weekly sheet', note: null, url: 'https://docs.google.com/spreadsheets/d/abc/edit' };
+  for (const [who, status] of [['mdother', 403], ['a', 403], ['sa', 403], [null, 401]] as const) check((await api(who, 'POST', '/hr/md-reports/link', link)).status === status, `HR report API: ${who ?? 'nobody'} cannot send (${status})`);
+  for (const [who, status] of [['mdother', 403], ['a', 403], [null, 401]] as const) check((await api(who, 'GET', '/hr/md-reports')).status === status, `HR report API: ${who ?? 'nobody'} cannot read the list (${status})`);
+  r = await api('mdsender', 'POST', '/hr/md-reports/link', { ...link, url: 'https://evil.example/sheet' });
+  check(r.status === 422, 'HR report API: only a Google link', r);
+  r = await api('mdsender', 'POST', '/hr/md-reports/link', link);
+  check(r.status === 201 && r.json.data.kind === 'LINK', 'HR report API: a Google Sheet is sent', r);
+  const linkId = r.json.data.id as string;
+  const file = { title: 'Weekly PDF', note: 'Please read', fileName: 'week.pdf', mimeType: 'application/pdf', sizeBytes: PDF.length };
+  r = await api('mdsender', 'POST', '/hr/md-reports/upload', { ...file, mimeType: 'image/png' });
+  check(r.status === 422, 'HR report API: a picture is refused', r);
+  r = await api('mdsender', 'POST', '/hr/md-reports/upload', file);
+  check(r.status === 201 && r.json.data.bucket === 'hr-md-reports', 'HR report API: an upload ticket', r);
+  await put(r.json.data, Buffer.from('MZ not a pdf'));
+  let id = r.json.data.attachment.id as string;
+  r = await api('mdsender', 'POST', `/hr/md-reports/${id}/complete`, {});
+  check(r.status === 422 && /does not match/.test(r.json.error.message), 'HR report API: a file that is not what it says is not sent', r);
+  r = await api('mdsender', 'POST', '/hr/md-reports/upload', file);
+  id = r.json.data.attachment.id;
+  await put(r.json.data, PDF);
+  r = await api('mdsender', 'POST', `/hr/md-reports/${id}/complete`, {});
+  check(r.status === 200 && r.json.data.fileName === 'week.pdf' && r.json.data.sizeBytes === PDF.length, 'HR report API: the PDF is sent', r);
+  r = await api('sa', 'GET', '/hr/md-reports');
+  check(r.status === 200 && r.json.data.total === 2 && r.json.data.unseen === 2 && r.json.data.rows[0].senderName === 'MD Report Sender', 'HR report API: the Super Admin sees both', r);
+  check((await api('mdother', 'POST', `/hr/md-reports/${id}/open`, {})).status === 403, 'HR report API: another HR member cannot open one');
+  r = await api('sa', 'POST', `/hr/md-reports/${id}/open`, { action: 'view' });
+  const body = r.status === 200 ? Buffer.from(await (await fetch(r.json.data.url)).arrayBuffer()) : Buffer.alloc(0);
+  check(body.equals(PDF), 'HR report API: the Super Admin opens the very file that was sent', r);
+  r = await api('sa', 'POST', `/hr/md-reports/${linkId}/open`, {});
+  check(r.status === 200 && r.json.data.url === link.url, 'HR report API: and the Google Sheet', r);
+  r = await api('mdsender', 'GET', '/hr/md-reports');
+  check(r.json.data.unseen === 0 && r.json.data.rows.every((x: { seenAt: string | null }) => x.seenAt), 'HR report API: the sender sees that both were opened', r);
 }
 
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);

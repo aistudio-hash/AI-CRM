@@ -3,7 +3,7 @@ import type { NavWorkspace, RoleMenu } from '../layout/roleNav';
 /** The Super Admin's pages (remembered in the browser, as before). */
 export const SUPER_ADMIN_PAGES = ['overview', 'departments', 'team', 'reports', 'income', 'incentives', 'wallet-admin', 'top-performers', 'report-performance', 'performance',
   'security', 'lead-whatsapp', 'demo-whatsapp', 'crocodial', 'crocodial-activity', 'lead-tags', 'ai-studio', 'chat', 'notifications', 'notification-health', 'email', 'dashboard-explorer',
-  'quotations', 'demo-setup', 'demo-performance', 'support-mapping', 'employee-transfer', 'sales-automation', 'sales-motivation', 'sales-motivation-board', 'sales-performance-settings', 'sales-performance', 'packages'] as const;
+  'quotations', 'demo-setup', 'demo-performance', 'support-mapping', 'employee-transfer', 'sales-automation', 'sales-motivation', 'sales-motivation-board', 'sales-performance-settings', 'sales-performance', 'packages', 'hr-ai-studio-reviews'] as const;
 export type SuperAdminPage = (typeof SUPER_ADMIN_PAGES)[number];
 
 type P = SuperAdminPage;
@@ -28,7 +28,7 @@ export function superAdminMenu(o: { chatUnread?: number }): RoleMenu<P> {
           tab('reports', 'Business reports'), tab('sales-performance', 'Sales performance'), tab('report-performance', 'Reports and performance')] },
         { id: 'demos', tabs: [tab('demo-setup', 'Setup'), tab('demo-performance', 'Performance')] }
       ] },
-      { label: 'AI Studio', workspaces: [one('ai-studio', 'ai-studio')] },
+      { label: 'AI Studio', workspaces: [one('ai-studio', 'ai-studio'), one('hr-ai-studio-reviews', 'hr-ai-studio-reviews')] },
       { label: 'Management', workspaces: [
         { id: 'automations', tabs: [tab('lead-whatsapp', 'Lead WhatsApp'), tab('demo-whatsapp', 'Demo WhatsApp'), tab('lead-tags', 'Lead tags'), tab('crocodial', 'Crocodial'), tab('crocodial-activity', 'Crocodial activity'), tab('sales-automation', 'Sales API'), tab('sales-motivation', 'Sales motivation'), tab('sales-performance-settings', 'Sales performance settings')] },
         { id: 'governance', tabs: [tab('security', 'Audit logs'), tab('dashboard-explorer', 'Dashboard explorer')] },
