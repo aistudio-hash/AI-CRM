@@ -335,13 +335,13 @@ try {
   check((await withBrands(undefined, 'PNG Jewellers, Kharghar')).join('|') === 'Tanishq|Malabar Gold & Diamonds|Maharaja Jewellers|Sai Ram Jewellers', 'the client never sees its own logo among the brands');
   const three = [logo('a', 'Tanishq', 'tanishq'), logo('b', 'Lodha', 'lodha'), logo('c', 'Raymond', 'raymond')];
   await withBrands(three);
-  const layout = () => phone.locator('#brands').evaluate(s => ({ dupes: s.querySelectorAll('.pp-dupe').length, moved: s.querySelector('ul').style.transform,
-    out: [...s.querySelectorAll('li')].filter(e => { const r = e.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth; }).length }));
-  const rest = await layout();
-  check(rest.dupes === 0 && rest.moved === '' && rest.out === 0, 'on a phone every brand rests in full on the screen, once', rest);
+  await phone.locator('#brands ul').evaluate(u => u.scrollIntoView({ block: 'center' })); await phone.waitForTimeout(500);
+  const drift = () => phone.locator('#brands ul').evaluate(u => new DOMMatrix(getComputedStyle(u).transform).m41);
+  const drifted = await drift(); await phone.waitForTimeout(300);
+  check(await phone.locator('#brands .pp-dupe').count() > 0 && (await drift()) !== drifted, 'on a phone the brands move too, in one row');
   await phone.setViewportSize({ width: 1280, height: 844 });
   const row = phone.locator('#brands ul');
-  await row.scrollIntoViewIfNeeded(); await phone.waitForTimeout(400);
+  await row.evaluate(u => u.scrollIntoView({ block: 'center' })); await phone.waitForTimeout(400);
   const at = () => row.evaluate(u => new DOMMatrix(getComputedStyle(u).transform).m41);
   const box = await row.locator('xpath=..').boundingBox();
   await phone.mouse.move(box.x + 200, box.y + box.height / 2); await phone.mouse.down();
