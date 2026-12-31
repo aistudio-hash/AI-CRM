@@ -1,3 +1,4 @@
+import { openHrMdReports } from '../hr/mdReports/hrMdReportEvents';
 import { openReview } from '../hr/reviews/reviewUi';
 import { openHrTab } from '../hr/hrTabEvents';
 import { useEffect } from 'react';
@@ -93,6 +94,8 @@ export function openFromNotification(n: { type: string; entityType: string | nul
   if (n.entityType === 'croc_activity_report') { openHrTab('hr_crocodial_activity'); return true; }
   // (20270504000100) a bug report the Developers team sent: HR's Bugs
   if (n.entityType === 'dev_bug_report') { openHrTab('hr_bug_reports'); return true; }
+  // (20270719000100) a report HR sent: the Super Admin's HR Reviews of AI Studio
+  if (n.entityType === 'hr_md_report') { openHrMdReports(); return true; }
   // AI Studio: a task or a daily report opens its page of the AI Studio dashboard, on that item
   // an attendance reminder (Punch In, lunch, Punch Out) opens the person's own attendance
   if (n.entityType === 'attendance') { openAttendance(); return true; }

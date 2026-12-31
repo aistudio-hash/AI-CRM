@@ -24,6 +24,8 @@ check(['income', 'incentives', 'quotations', 'reports', 'report-performance'].ev
 check(at('demo-setup') === 'demos' && at('demo-performance') === 'demos', 'Demos: Setup, Performance');
 check(['lead-whatsapp', 'lead-tags', 'crocodial', 'crocodial-activity', 'sales-automation'].every(p => at(p as any) === 'automations'), 'Automations: Lead WhatsApp, Lead tags, Crocodial, Crocodial activity, Sales API');
 check(at('security') === 'governance' && at('dashboard-explorer') === 'governance', 'Governance: Audit logs, Dashboard explorer');
+check(at('hr-ai-studio-reviews') === 'hr-ai-studio-reviews' && WORKSPACES['hr-ai-studio-reviews'].label === 'HR Reviews of AI Studio' && m.groups.find(g => g.label === 'AI Studio')!.workspaces.length === 2,
+  'AI Studio: the workspace and HR Reviews of AI Studio');
 const comm = workspaceOfPage(m, 'chat')!;
 check(comm.id === 'communication' && comm.tabs[0].page === 'notifications' && comm.badge === 3, 'Communication opens on Notifications (Chat hides the tab row) and counts unread chat', comm);
 console.log(`=== ${passed} SUPER ADMIN MENU CHECKS PASSED ===`);
