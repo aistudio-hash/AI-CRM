@@ -1527,6 +1527,17 @@ export const aiDesignStudioController = {
 };
 
 // ---- AI Studio ----
+/** HR's reports to the Super Admin (20270719000100) */
+export const hrMdReportsController = {
+  access: (async ctx => ok(await svc(ctx).hrMdReports.access())) as Handler,
+  list: (async ctx => ok(await svc(ctx).hrMdReports.list(ctx.req.query))) as Handler,
+  beginUpload: (async ctx => ok(await svc(ctx).hrMdReports.beginUpload(ctx.req.body), 201)) as Handler,
+  completeUpload: (async ctx => ok(await svc(ctx).hrMdReports.completeUpload(ctx.params.id))) as Handler,
+  abortUpload: (async ctx => ok(await svc(ctx).hrMdReports.abortUpload(ctx.params.id))) as Handler,
+  sendLink: (async ctx => ok(await svc(ctx).hrMdReports.sendLink(ctx.req.body), 201)) as Handler,
+  open: (async ctx => ok(await svc(ctx).hrMdReports.open(ctx.params.id, ctx.req.body))) as Handler
+};
+
 export const aiStudioController = {
   overview: (async ctx => ok(await svc(ctx).aiStudio.overview())) as Handler,
   home: (async ctx => ok(await svc(ctx).aiStudio.home())) as Handler,

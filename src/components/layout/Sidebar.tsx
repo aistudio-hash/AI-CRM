@@ -6,6 +6,7 @@ import { useCrocReportAccess } from '../../lib/crocodialReportAccess';
 import { usePerformanceAccess } from '../../lib/performanceAccess';
 import { useBugReportAccess } from '../../lib/bugReportAccess';
 import { useInternManagerAccess } from '../../lib/internManagerAccess';
+import { useHrMdReportSender } from '../../lib/hrMdReportAccess';
 import { useAuth } from '../../context/AuthContext';
 import { useNotifications } from '../../context/NotificationContext';
 import { SalesLeadsSubNav } from '../departments/wabastore/superadmin/SalesLeadsSubNav';
@@ -102,6 +103,7 @@ export type ActiveTab =
   | 'hr_meetings'
   | 'hr_reviews'
   | 'hr_ai_studio_performance'
+  | 'hr_submit_reports'
   | 'hr_department_weekly'
   | 'hr_crocodial_activity'
   | 'hr_employee_performance'
@@ -351,6 +353,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const bugReportHrAccess = useBugReportAccess(user?.id, key === 'hr').read;
   // HR > Team Members (20270324000100): only for the HR members named for intern management; the database decides
   const internManagerAccess = useInternManagerAccess(user?.id, key === 'hr' && user?.role === 'hr');
+  // (20270719000100) only the HR member named to send reports to the Super Admin (Simran Kumari); the database decides
+  const mdReportSender = useHrMdReportSender(user?.id, key === 'hr' && user?.role === 'hr');
   const chatUnread = useChatNavBadge();
   // Only departments with a hand-built entry in DEPARTMENT_NAV_MAP get that
   // bespoke nav. Every other department - including all newly created ones -
@@ -405,6 +409,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     ...(user?.role !== 'superadmin' ? [{ id: 'hr_reviews' as ActiveTab, label: 'Performance Reviews', icon: ClipboardCheck }] : []),
     // (20270308000100) its own side-panel entry: only the HR employees the Super Admin named (e.g. Simran Kumari) and the Super Admin
     ...(aiStudioHrAccess ? [{ id: 'hr_ai_studio_performance' as ActiveTab, label: 'Daily Reports – AI Studio', icon: BarChart3 }] : []),
+    ...(mdReportSender ? [{ id: 'hr_submit_reports' as ActiveTab, label: 'Submit Reports to Super Admin', icon: Send }] : []),
     ...(dswHrAccess ? [{ id: 'hr_department_weekly' as ActiveTab, label: 'Department Weekly Reports', icon: FileText }] : []),
     ...(crocReportHrAccess ? [{ id: 'hr_crocodial_activity' as ActiveTab, label: 'Crocodial Activity', icon: PhoneCall }] : []),
     ...(perfHrAccess ? [{ id: 'hr_employee_performance' as ActiveTab, label: 'Employee Performance', icon: BarChart3 }] : []),
@@ -450,7 +455,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const COMMUNICATION_IDS = key === 'hr' ? ['chat', 'notifications'] : [];
   const LETTER_IDS: string[] = key === 'hr' ? HR_LETTER_NAV.map(i => i.id) : [];
   // (20270328000100) HR's report pages form a Reports section (each shown only to the HR members who may open it)
-  const REPORT_IDS: string[] = key === 'hr' ? ['hr_ai_studio_performance', 'hr_department_weekly', 'hr_crocodial_activity', 'hr_daily_reports', 'hr_ba_demo_reports', 'hr_employee_performance', 'hr_bug_reports'].filter(id => navItems.some(i => i.id === id)) : [];
+  const REPORT_IDS: string[] = key === 'hr' ? ['hr_ai_studio_performance', 'hr_submit_reports', 'hr_department_weekly', 'hr_crocodial_activity', 'hr_daily_reports', 'hr_ba_demo_reports', 'hr_employee_performance', 'hr_bug_reports'].filter(id => navItems.some(i => i.id === id)) : [];
   // Attendance, Meetings, Notice Board (and CEO Availability in HR) form the unlabelled top section
   const topCount = (key === 'hr' ? 4 : 3) + (user?.role === 'superadmin' ? 0 : 1);
   // HR (project 4, the approved proposal): People, Recruitment, Letters, Reports and Help (hrNav.ts); other departments as before
@@ -541,7 +546,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               >
                 <div className="flex items-center gap-[11px] min-w-0">
                   <Icon className={navStyles.icon(highlighted)} strokeWidth={1.9} />
-                  <span className="truncate">{item.label}</span>
+                  <span className="min-w-0 text-left leading-snug">{item.label}</span>
                 </div>
 
                 {item.id === 'chat' && chatUnread > 0 && (

@@ -33,6 +33,8 @@ export type WorkspaceId =
   | 'payments' | 'finance' | 'client-portal'
   // Super Admin (project 4)
   | 'company' | 'ai-studio' | 'automations' | 'governance' | 'communication'
+  // Super Admin: the reports HR sent about AI Studio (migration 20270719000100)
+  | 'hr-ai-studio-reviews'
   // Accounts: GST and the finance e-mails as their own entries (migration 20270421000100)
   | 'gst' | 'finance-email';
 
@@ -81,6 +83,7 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
   'client-portal': { label: 'Client portal', segment: 'client-portal', icon: FolderOpen },
   company: { label: 'Company', segment: 'company', icon: Building2 },
   'ai-studio': { label: 'AI Studio', segment: 'ai-studio', icon: Sparkles },
+  'hr-ai-studio-reviews': { label: 'HR Reviews of AI Studio', segment: 'hr-ai-studio-reviews', icon: ClipboardCheck },
   automations: { label: 'Automations', segment: 'automations', icon: Workflow },
   governance: { label: 'Governance', segment: 'governance', icon: ShieldCheck },
   communication: { label: 'Communication', segment: 'communication', icon: Megaphone },
