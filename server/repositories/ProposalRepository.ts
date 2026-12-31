@@ -29,6 +29,7 @@ export class ProposalRepository {
     return this.rpc<ProposalSummary>('proposal_prepare', { p_quotation: quotationId, p_insights: insights ?? null, p_theme: theme ?? null, p_theme_source: themeSource });
   }
   recommendations(id: string) { return this.rpc<ProposalRecommendation[]>('proposal_recommendations', { p_id: id }); }
+  clientLogo(id: string, logo: string | null, set: boolean) { return this.rpc<{ logo: string | null }>('proposal_client_logo', { p_id: id, p_logo: logo, p_set: set }); }
   offer(id: string) { return this.rpc<ProposalOfferSettings>('proposal_offer', { p_id: id }); }
   setOffer(id: string, pct: number | null, until: string | null) { return this.rpc<ProposalOfferSettings>('proposal_set_offer', { p_id: id, p_pct: pct, p_until: until }); }
   setRecommendations(id: string, items: unknown[]) { return this.rpc<ProposalRecommendation[]>('proposal_set_recommendations', { p_id: id, p_items: items }); }

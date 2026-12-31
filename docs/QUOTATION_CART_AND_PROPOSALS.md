@@ -625,3 +625,10 @@ salesperson and asked for by the client; the message recharge rates stay as they
 * **Phones, solutions:** Industry and Expert Recommended show a box for each solution, two in a line, like Product; a tap opens its plans and button.
 * **Phone boxes** end with a plus and "Tap to add", "Tap to explore" or "Tap to view", so it is clear that they open.
 * **Problem cards** turn over on a tap to the Amuwa service that solves them (`fixFor` in `proposalStory.ts`). The heading says "Your business challenges" only when there is research; otherwise "Common challenges".
+
+## The client's logo
+
+The Business Associate who owns a proposal can upload the client's own logo (proposal panel, "Client logo"). The client's page then shows it in
+place of the initials, straight away, with no republish. The CRM never fetches a logo from the internet. Migration `20270715000100`; before it is
+run the upload is not offered. Without an upload, a logo file we already hold (`public/logos/clients`) shows by itself when the
+quotation's business has exactly that name and industry (`knownClientLogo`, no migration needed).

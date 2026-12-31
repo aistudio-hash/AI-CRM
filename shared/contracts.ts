@@ -11211,6 +11211,8 @@ export interface PublicProposal {
   /** the quotation date (migration 20270526000100; absent in versions published before it) */
   quotationDate?: string | null;
   business: { name: string; contactName: string | null; category: string | null; city: string | null };
+  /** the client's own logo, when the Business Associate uploaded one (20270715000100) */
+  clientLogo?: string | null;
   theme: ProposalTheme | null;
   insights: ProposalInsights;
   solutions: { name: string; plan: string | null; category: CatalogCategory | null; benefit: string | null }[];

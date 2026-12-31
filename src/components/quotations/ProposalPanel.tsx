@@ -10,6 +10,7 @@ import { ErrorBanner, Spinner } from '../team-member/pipeline/shared';
 import { dateText, tcBtn, tcInput, tcSelect } from '../telecaller/ui';
 import { ProposalView } from './PublicProposalPage';
 import { ProposalOfferEditor } from './ProposalOfferEditor';
+import { ClientLogoField } from './ClientLogoField';
 import { ProposalRecommendations } from './ProposalRecommendations';
 import { confirmAction } from '../feedback/AppFeedback';
 
@@ -206,6 +207,7 @@ export const ProposalPanel: React.FC<{ quotation: QuotationDetail }> = ({ quotat
 
             <ProposalRecommendations proposalId={p.id} editable={p.isMine} onSaved={load} />
             <ProposalOfferEditor proposalId={p.id} editable={p.isMine} />
+            {p.isMine && <ClientLogoField proposalId={p.id} />}
 
             <div className="flex flex-col sm:flex-row sm:items-end gap-2">
               <div className="flex items-center gap-2 flex-1">

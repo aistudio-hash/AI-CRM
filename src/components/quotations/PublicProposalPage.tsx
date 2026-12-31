@@ -16,7 +16,7 @@ import { faqsFor, industryName, outcomesFor, problemsFor, shortName } from './pr
 import { dress, pageTheme } from './proposalPalette';
 import type { Dress } from './proposalPalette';
 import { Reviews, TrustedBrands } from './ProposalProof';
-import { builtInBrands, isOwnBrand } from '../../../shared/brands';
+import { builtInBrands, isOwnBrand, knownClientLogo } from '../../../shared/brands';
 
 /**
  * The client's web proposal (/proposal/<token>): no login, a single-scrolling sales page in the business's own industry theme (the server picks
@@ -150,6 +150,7 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
   const ba = a?.name ?? 'your Business Associate';
   const phone = a?.phone ? a.phone.replace(/\D/g, '').slice(-10) : '';
   const biz = data.business;
+  const clientLogo = data.clientLogo ?? knownClientLogo(biz.name, t.preset);
   const picture = backdropOf(t);
   const display: React.CSSProperties = { fontFamily: stack(look.display, t.font === 'serif'), fontWeight: look.weight };
   const trade = t.preset;
@@ -363,8 +364,8 @@ export const ProposalView: React.FC<{ data: PublicProposal; onAnswer?: ProposalA
             </div>
             {/* who the quotation is for, and nothing else: name, place, trade */}
             <div ref={heroRef} className={`pp-depth relative flex items-center gap-3 sm:gap-5 ${picture ? 'pb-7 pt-3 sm:pb-16 sm:pt-11' : 'pb-7 pt-3 sm:pb-12 sm:pt-7'}`}>
-              <span aria-hidden="true" data-testid="client-mark" className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-[17px] sm:h-16 sm:w-16 sm:text-[22px]"
-                style={{ background: t.surface, color: t.primary, boxShadow: `0 0 0 1px ${t.accent}66`, borderRadius: 'var(--pp-r)' }}><span style={display}>{initials(biz.name)}</span></span>
+              <span aria-hidden="true" data-testid="client-mark" className={`inline-flex h-12 shrink-0 items-center justify-center rounded-xl text-[17px] sm:h-16 sm:text-[22px] ${clientLogo ? 'w-28 sm:w-44' : 'w-12 sm:w-16'}`}
+                style={{ background: clientLogo ? '#FFFFFF' : t.surface, color: t.primary, boxShadow: `0 0 0 1px ${t.accent}66`, borderRadius: 'var(--pp-r)' }}>{clientLogo ? <img src={clientLogo} alt="" className="h-full w-full object-contain p-1" /> : <span style={display}>{initials(biz.name)}</span>}</span>
               <div className={`pp-hero min-w-0 ${picture ? 'max-w-[68%] sm:max-w-[54%] lg:max-w-[44%]' : 'flex-1'}`}>
                 <h1 className={`${nameSize(biz.name)} leading-[1.15]`} style={{ ...display, ['--pp-shine' as string]: shine[0], ['--pp-shine2' as string]: shine[1] }}><CineTitle text={biz.name} delay={120} /></h1>
                 {(biz.city || biz.category) && <p className="mt-1 truncate text-sm leading-snug sm:mt-1.5 sm:whitespace-normal opacity-90 sm:text-[15px]" data-testid="hero-facts">{[biz.category, biz.city].filter(Boolean).join(', ')}</p>}

@@ -44,5 +44,18 @@ const BUILT_IN = [
   built('karamel-salon', 'Karamel Salon', 'salon'),
   built('urban-gym', 'Urban Gym', 'fitness')
 ];
+// logos of clients we quote that are not on the "Trusted by" list: shown only on their own quotation
+const CLIENTS_ONLY = [built('palmonas', 'Palmonas', 'jewellery'), built('palmonas', 'Palmonas Jewellery', 'jewellery'),
+  built('naturally-yours', 'Naturally Yours Salon', 'salon')];
+
+/**
+ * The client's own logo, when we hold it: the quotation's business must carry exactly that name and be of that industry, so that another
+ * business with a similar name never gets it.
+ */
+export const knownClientLogo = (business: string, trade: string): string | null => {
+  const key = (s: string) => s.normalize('NFD').toLowerCase().replace(/[^a-z0-9]/g, '');
+  return [...BUILT_IN, ...CLIENTS_ONLY].find(b => (b.trades as string[]).includes(trade) && key(b.name) === key(business))?.logo ?? null;
+};
+
 export const builtInBrands = (trade: string): TrustedBrand[] =>
   BUILT_IN.filter(b => (b.trades as string[]).includes(trade)).map(({ id, name, logo }) => ({ id, name, logo }));

@@ -22,7 +22,10 @@ export async function viewProposal(token: string, count = true): Promise<PublicP
   // the look follows the business category (industryTheme), also for versions published with an older or default preset
   const theme = industryTheme(v.theme, v.business);
   if ('expired' in v && v.expired) return { ...v, theme };
-  return { ...v, theme, brands: await shownBrands(getServiceClient(), theme.preset, v.business?.name) };
+  const db = getServiceClient();
+  const [brands, logo] = await Promise.all([shownBrands(db, theme.preset, v.business?.name), db.rpc('proposal_public_client_logo', { p_token: token })]);
+  // no logo (also on a database without the column yet) simply leaves the initials
+  return { ...v, theme, brands, clientLogo: logo.error ? null : (logo.data as string | null) };
 }
 
 export async function answerProposal(token: string, body: unknown): Promise<PublicProposalAnswer> {

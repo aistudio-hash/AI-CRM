@@ -6620,3 +6620,6 @@ export const brandSaveSchema = z.object({
   show: z.boolean()
 }).strict();
 export type BrandSaveInput = z.infer<typeof brandSaveSchema>;
+
+// ---- The client's logo on their quotation page (migration 20270715000100) ----
+export const clientLogoSchema = z.object({ logo: brandSaveSchema.shape.logo.unwrap().nullable() }).strict();

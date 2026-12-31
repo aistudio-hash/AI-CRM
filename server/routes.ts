@@ -1409,6 +1409,8 @@ export const routes: RouteDef[] = [
   { method: 'PATCH', path: '/proposals/:id/recommendations', handler: proposals.setRecommendations },
   { method: 'GET', path: '/proposals/:id/offer', handler: proposals.offer },
   { method: 'PATCH', path: '/proposals/:id/offer', handler: proposals.setOffer },
+  { method: 'GET', path: '/proposals/:id/client-logo', handler: proposals.clientLogo },
+  { method: 'PATCH', path: '/proposals/:id/client-logo', handler: proposals.setClientLogo },
   { method: 'POST', path: '/proposals/:id/publish', handler: proposals.publish },
   { method: 'POST', path: '/proposals/:id/shared', handler: proposals.shared },
   { method: 'POST', path: '/proposals/:id/whatsapp', handler: proposals.whatsapp, options: S },

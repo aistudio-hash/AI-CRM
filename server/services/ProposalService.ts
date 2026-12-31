@@ -1,6 +1,6 @@
 import type { CatalogImportResult, CatalogList, CatalogPackage, NegotiationDetail, NegotiationList, ProposalDetail, ProposalList, ProposalOfferSettings, ProposalRecommendation, ProposalSummary, ProposalTheme, PublicProposal, ProposalWhatsAppRequest } from '../../shared/contracts.js';
 import { brandSaveSchema,
-  catalogImportSchema, catalogPackageIdSchema, catalogPriceSchema, negotiationListQuerySchema, negotiationRespondSchema, proposalListQuerySchema, proposalOfferSchema, proposalPrepareSchema, proposalRecommendationsSchema, proposalThemeRequestSchema, proposalWhatsAppSchema, uuidSchema
+  catalogImportSchema, catalogPackageIdSchema, catalogPriceSchema, negotiationListQuerySchema, negotiationRespondSchema, proposalListQuerySchema, clientLogoSchema, proposalOfferSchema, proposalPrepareSchema, proposalRecommendationsSchema, proposalThemeRequestSchema, proposalWhatsAppSchema, uuidSchema
 } from '../../shared/validation.js';
 import { baAiSettings, callAiJson } from '../ba/ai.js';
 import { parse } from '../http/validate.js';
@@ -92,6 +92,11 @@ export class ProposalService {
   recommendations(id: unknown): Promise<ProposalRecommendation[]> { return this.repo.recommendations(parse(uuidSchema, id)); }
   setRecommendations(id: unknown, body: unknown): Promise<ProposalRecommendation[]> {
     return this.repo.setRecommendations(parse(uuidSchema, id), parse(proposalRecommendationsSchema, body).items);
+  }
+  /** The client's logo on their page; the database checks the owner. */
+  clientLogo(id: unknown): Promise<{ logo: string | null }> { return this.repo.clientLogo(parse(uuidSchema, id), null, false); }
+  setClientLogo(id: unknown, body: unknown): Promise<{ logo: string | null }> {
+    return this.repo.clientLogo(parse(uuidSchema, id), parse(clientLogoSchema, body).logo, true);
   }
   /** The client's offer; the database checks the owner, the approved discount limits and the deadline (20270604000300). */
   offer(id: unknown): Promise<ProposalOfferSettings> { return this.repo.offer(parse(uuidSchema, id)); }

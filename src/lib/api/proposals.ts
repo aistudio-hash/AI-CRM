@@ -19,6 +19,11 @@ export const brandsApi = {
   remove: (id: string) => api.delete<{ removed: true }>(`/quotation-brands/${id}`)
 };
 
+export const clientLogoApi = {
+  get: (id: string) => api.get<{ logo: string | null }>(`/proposals/${id}/client-logo`),
+  save: (id: string, logo: string | null) => api.patch<{ logo: string | null }>(`/proposals/${id}/client-logo`, { logo })
+};
+
 export const proposalsApi = {
   list: (q: { mine?: boolean; page?: number; pageSize?: number } = {}) =>
     api.get<ProposalList>('/proposals', { mine: q.mine === false ? 'false' : 'true', page: q.page, pageSize: q.pageSize }),
