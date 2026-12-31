@@ -3,7 +3,7 @@ import { Copy, ExternalLink, Globe2, MessageCircle } from 'lucide-react';
 import type { ProposalDetail, QuotationDetail } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
 import { proposalLink, proposalsApi } from '../../lib/api/proposals';
-import { publishProposal } from '../../lib/proposalFlow';
+import { publishProposal, sendQuotationWhatsApp, whatsAppLabel, whatsAppSent } from '../../lib/proposalFlow';
 import { Card } from '../tasks/head/headParts';
 import { ErrorBanner, Spinner } from '../team-member/pipeline/shared';
 import { dateText, tcBtn } from '../telecaller/ui';
@@ -47,11 +47,12 @@ export const ProposalLinkCard: React.FC<{ quotation: QuotationDetail; reloadKey:
                 await navigator.clipboard.writeText(proposalLink(p.token)); await proposalsApi.shared(p.id); load(); setNotice('Link copied.');
               })}><Copy className="w-4 h-4" aria-hidden="true" /> Copy Link</button>
               <button type="button" className={tcBtn.secondary} disabled={busy !== null} onClick={() => void act('wa', async () => {
-                const r = await proposalsApi.whatsapp(p.id, !!wa && wa.version === p.version);
-                setNotice(`WhatsApp: ${r.status.toLowerCase().replace('_', ' ')}${r.detail ? ` (${r.detail})` : ''}. ${r.delivery.note}`); load();
-              })}><MessageCircle className="w-4 h-4" aria-hidden="true" /> {busy === 'wa' ? 'Sending…' : 'Send via WhatsApp'}</button>
+                const r = await sendQuotationWhatsApp(p);
+                if (!r) return;
+                load(); (r.ok ? setNotice : setError)(r.text);
+              })}><MessageCircle className="w-4 h-4" aria-hidden="true" /> {busy === 'wa' ? 'Sending…' : whatsAppSent(p) ? 'Send again on WhatsApp' : 'Send via WhatsApp'}</button>
             </div>
-            <p className="text-xs text-slate-500">{p.expiresAt ? `Valid until ${dateText(p.expiresAt)} · ` : ''}{p.viewCount} view{p.viewCount === 1 ? '' : 's'}{wa ? ` · WhatsApp ${wa.status.toLowerCase()}` : ''}</p>
+            <p className="text-xs text-slate-500">{p.expiresAt ? `Valid until ${dateText(p.expiresAt)} · ` : ''}{p.viewCount} view{p.viewCount === 1 ? '' : 's'}{wa ? ` · WhatsApp: ${whatsAppLabel(wa.status)}` : ''}</p>
           </>
         ) : (
           <div className="flex flex-col sm:flex-row sm:items-center gap-3">

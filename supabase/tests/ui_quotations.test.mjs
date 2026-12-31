@@ -207,6 +207,7 @@ try {
   // ---- Finalise Quotation: one click saves, finalises and publishes the proposal, then shows the link with its three actions
   who = 'member';
   const baCalls = [];
+  const waCalls = [];
   const detail = (over = {}) => ({ id: 'p-1', quotationNo: 'QT-2026-00099', quotationId: 'q-1', publishedQuotationId: null, customerId: 'lead-1', contactId: 'c1', token: 'T'.repeat(40), version: 0, insights: {}, insightsApproved: false,
     theme: { preset: 'general', primary: '#1e3a8a', accent: '#f59e0b', background: '#f8fafc', surface: '#ffffff', text: '#0f172a', muted: '#475569', font: 'sans' }, themeSource: 'PRESET', lifecycle: 'DRAFT', publishedAt: null, firstPublishedAt: null,
     expiresAt: null, expired: false, sentAt: null, viewCount: 0, lastViewedAt: null, response: 'NONE', responseVersion: null, responseNote: null, responseAt: null, state: 'DRAFT', client: null, total: 0, whatsapp: null, isMine: true,
@@ -227,6 +228,12 @@ try {
     // a category outside the predefined industries asks for a theme designed for it
     if (path === '/quotations/q-1/proposal/theme') { proposal = detail({ themeSource: 'AI', theme: { ...detail().theme, preset: 'general', primary: '#3f3a63' } }); return ok(proposal); }
     if (path === '/proposals/p-1/publish') { proposal = detail({ version: 1, lifecycle: 'PUBLISHED', state: 'PUBLISHED', publishedQuotationId: 'q-1', publishedAt: '2026-12-19T10:00:00Z', expiresAt: '2027-01-03T18:30:00Z', total: 8000 }); return ok(proposal); }
+    if (path === '/proposals/p-1/whatsapp') {
+      waCalls.push(b);
+      const w = waCalls.length === 1 ? { status: 'FAILED', detail: 'The WhatsApp API refused the message: Template name does not exist' } : { status: 'ACCEPTED', detail: null };
+      proposal = { ...proposal, whatsapp: { ...w, attempts: 1, recipient: '98XXXXXX11', version: 1, updatedAt: '2026-12-19T10:00:00Z' } };
+      return ok({ id: 'w-1', ...w, recipient: '98XXXXXX11', version: 1, attempts: 1, delivery: { mode: 'live', ready: true, note: '' } });
+    }
     return route.fallback();
   });
   // reopen the editor so the client list is read through the routes above
@@ -247,6 +254,21 @@ try {
   check(await page.getByRole('link', { name: 'Open Proposal' }).isVisible() && await page.getByRole('button', { name: 'Copy Link' }).isVisible() && await page.getByRole('button', { name: 'Send via WhatsApp' }).isVisible(), 'BA: Open Proposal, Copy Link and Send via WhatsApp are offered');
   const order = ['POST /ba/quotations', 'POST /ba/quotations/q-1/finalize', 'PATCH /quotations/q-1/proposal', 'POST /proposals/p-1/publish'].map(c => baCalls.indexOf(c));
   check(order.every((i, n) => i >= 0 && (n === 0 || i > order[n - 1])), 'BA: one click saves, finalises, prepares and publishes, in that order', baCalls);
+  // WhatsApp: only the click sends; a failure is shown and may be tried again; a second sending asks first
+  check(waCalls.length === 0, 'BA: creating, finalising and publishing send no WhatsApp message');
+  const link = page.getByTestId('proposal-link');
+  await link.getByRole('button', { name: 'Send via WhatsApp' }).click();
+  await link.getByText('WhatsApp: Failed. The WhatsApp API refused the message').waitFor();
+  await link.getByText(/· WhatsApp: Failed/).waitFor();
+  await link.getByRole('button', { name: 'Send via WhatsApp' }).click();
+  await link.getByRole('status').filter({ hasText: 'WhatsApp: Sent.' }).waitFor();
+  await link.getByRole('button', { name: 'Send again on WhatsApp' }).click();
+  await page.getByRole('button', { name: 'Cancel' }).last().click();
+  check(waCalls.length === 2 && waCalls[0].resend === false && waCalls[1].resend === true, 'BA: Failed and Sent are shown, and a second sending is not made when it is cancelled', waCalls);
+  await link.getByRole('button', { name: 'Send again on WhatsApp' }).click();
+  await page.getByRole('button', { name: 'Send again', exact: true }).click();
+  await link.getByRole('status').filter({ hasText: 'WhatsApp: Sent.' }).waitFor();
+  check(waCalls.length === 3 && waCalls[2].resend === true, 'BA: a confirmed second sending is made', waCalls);
   check(errors.length === 0, 'no page errors (BA)', errors);
   await page.close();
 } finally {

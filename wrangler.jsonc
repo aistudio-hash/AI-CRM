@@ -73,7 +73,10 @@
         "AUTOMATION_MODE": "live",
         // demo WhatsApp through the API (docs/DEMO_WHATSAPP.md); it starts once the secret WhatsApp_Access_Token is set
         "WHATSAPP_API_URL": "https://crmdirectapi.1automations.com/api/meta_v2/v19.0",
-        "WHATSAPP_PHONE_NUMBER_ID": "1319489824591982"
+        "WHATSAPP_PHONE_NUMBER_ID": "1319489824591982",
+        // the quotation link's approved Utility template on that number, sent only by "Send via WhatsApp" (docs/QUOTATION_CART_AND_PROPOSALS.md)
+        "QUOTATION_WHATSAPP_TEMPLATE": "quotation_generated",
+        "QUOTATION_WHATSAPP_LANGUAGE": "en"
       },
       "triggers": {
         "crons": ["30 3 * * *", "0 5 * * *", "*/5 * * * *"]

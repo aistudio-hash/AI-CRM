@@ -1,6 +1,7 @@
 import type { ProposalDetail, ProposalInsights } from '../../shared/contracts';
 import { businessAssociateApi } from './api/endpoints';
 import { proposalsApi } from './api/proposals';
+import { confirmAction } from './feedback/feedbackStore';
 import { draftInsights } from './proposalInsights';
 
 /**
@@ -28,4 +29,26 @@ export async function insightsFromResearch(contactId: string): Promise<ProposalI
 export async function publishProposal(quotationId: string): Promise<ProposalDetail> {
   const draft = await prepareProposalDraft(quotationId);
   return proposalsApi.publish(draft.id);
+}
+
+/** Sending, Sent, Failed or Not sent, for a WhatsApp message's stored status. */
+export function whatsAppLabel(status: string): 'Sending' | 'Sent' | 'Failed' | 'Not sent' {
+  if (['ACCEPTED', 'DELIVERED', 'READ'].includes(status)) return 'Sent';
+  if (status === 'FAILED') return 'Failed';
+  return ['SKIPPED', 'DRY_RUN'].includes(status) ? 'Not sent' : 'Sending';
+}
+
+/** The published version's own message, when it was already sent: the next click asks first. */
+export const whatsAppSent = (p: ProposalDetail) => !!p.whatsapp && p.whatsapp.version === p.version && whatsAppLabel(p.whatsapp.status) === 'Sent';
+
+/** The "Send via WhatsApp" click, the only thing that sends the quotation link. Null when the Business Associate cancels a second sending. */
+export async function sendQuotationWhatsApp(p: ProposalDetail): Promise<{ ok: boolean; text: string } | null> {
+  const again = whatsAppSent(p);
+  if (again && !(await confirmAction({ title: 'Send the quotation again?', description: 'The client already got this quotation on WhatsApp. They will get the message once more.', confirmLabel: 'Send again', cancelLabel: 'Cancel' }))) return null;
+  const wa = p.whatsapp;
+  // a message still on its way is never queued again
+  const r = await proposalsApi.whatsapp(p.id, again || (!!wa && wa.version === p.version && whatsAppLabel(wa.status) !== 'Sending'));
+  const label = whatsAppLabel(r.status);
+  const why = r.detail ?? (label === 'Sent' || r.delivery.ready ? null : r.delivery.note);
+  return { ok: label === 'Sent' || (label === 'Sending' && r.delivery.ready), text: `WhatsApp: ${label}${why ? `. ${why}` : '.'}` };
 }

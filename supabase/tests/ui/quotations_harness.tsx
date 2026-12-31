@@ -1,3 +1,4 @@
+import './withAppFeedback';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { QuotationsPage } from '../../../src/components/quotations/QuotationsPage';
