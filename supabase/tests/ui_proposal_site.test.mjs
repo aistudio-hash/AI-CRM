@@ -330,7 +330,7 @@ try {
   };
   const logo = (id, name, file = id) => ({ id, name, logo: `/logos/clients/${file}.png` });
   check((await withBrands([])).length === 0 && await phone.locator('#brands').count() === 0, 'no brand in the list for the industry: no section, and never the built-in logos instead');
-  check((await withBrands([logo('a', 'Lodha', 'lodha')])).join() === 'Lodha' && await phone.locator('#brands .pp-dupe').count() === 0, 'a single brand rests in the middle, once');
+  check((await withBrands([logo('a', 'Lodha', 'lodha')])).join() === 'Lodha' && await phone.locator('#brands .pp-dupe').count() > 0, 'a single brand moves too, named once');
   check((await withBrands([logo('a', 'Tanishq', 'tanishq'), logo('b', 'Gone', 'no-such-file')])).join() === 'Tanishq', 'a logo that cannot be loaded leaves the row, never a broken picture');
   check((await withBrands(undefined, 'PNG Jewellers, Kharghar')).join('|') === 'Tanishq|Malabar Gold & Diamonds|Maharaja Jewellers|Sai Ram Jewellers', 'the client never sees its own logo among the brands');
   const three = [logo('a', 'Tanishq', 'tanishq'), logo('b', 'Lodha', 'lodha'), logo('c', 'Raymond', 'raymond')];
