@@ -17,6 +17,7 @@ import { ChatRoute, useChatNavBadge } from '../chat/ChatRoute';
 import { useOpenChatRequest } from '../chat/chatEvents';
 import { useNegotiationPage } from '../quotations/negotiationShared';
 import { useOpenReportsRequest } from '../reports/reportEvents';
+import { useOpenHrMdReportsRequest } from '../hr/mdReports/hrMdReportEvents';
 import { BusinessReports } from '../reports/BusinessReports';
 import { DepartmentIncome } from '../reports/DepartmentIncome';
 import { IncentiveSetup } from '../income/IncentiveSetup';
@@ -46,6 +47,7 @@ const PackagesAndPrices = lazy(() => import('./PackagesAndPrices').then(m => ({ 
 const WalletAdmin = lazy(() => import('../wallet/WalletAdmin'));
 // Dashboard Explorer: loaded only when opened (the preview frame is a separate bundle, loaded only when a preview starts)
 const DashboardExplorer = lazy(() => import('../dashboard-explorer/DashboardExplorer'));
+const HrAiStudioReviews = lazy(() => import('./HrAiStudioReviews'));
 const AiStudioWorkspace = lazy(() => import('../ai-studio/AiStudioWorkspace').then(m => ({ default: m.AiStudioWorkspace })));
 
 type Page = SuperAdminPage;
@@ -75,6 +77,7 @@ export const SuperAdminDashboard: React.FC = () => {
   useOpenChatRequest(React.useCallback(() => setPage('chat'), []));
   useOpenReportsRequest(React.useCallback(() => setPage('report-performance'), []));
   const negotiation = useNegotiationPage(page === 'quotations', React.useCallback(() => setPage('quotations'), []));
+  useOpenHrMdReportsRequest(React.useCallback(() => setPage('hr-ai-studio-reviews'), []));
 
   // the approved menu (project 4, superAdminNav.ts): workspaces with tabs and five phone tabs
   const menu = useMemo(() => superAdminMenu({ chatUnread }), [chatUnread]);
@@ -165,6 +168,7 @@ export const SuperAdminDashboard: React.FC = () => {
       {page === 'crocodial-activity' && <CrocodialTeamPanel />}
       {page === 'chat' && <ChatRoute />}
       {page === 'notifications' && <NotificationsPage />}
+      {page === 'hr-ai-studio-reviews' && <Suspense fallback={<div role="status" className="p-8 text-sm text-slate-500">Loading</div>}><HrAiStudioReviews /></Suspense>}
       {page === 'email' && <Suspense fallback={<div role="status" className="p-8 text-sm text-slate-500">Loading</div>}><EmailManagement /></Suspense>}
       {page === 'dashboard-explorer' && <Suspense fallback={<div role="status" className="p-8 text-sm text-slate-500">Loading</div>}><DashboardExplorer /></Suspense>}
       {page === 'notification-health' && <Suspense fallback={<div role="status" className="p-8 text-sm text-slate-500">Loading</div>}><NotificationHealth /></Suspense>}

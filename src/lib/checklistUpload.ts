@@ -49,6 +49,8 @@ export async function looksLike(file: File, mime: string): Promise<boolean> {
       return ascii(0, 3) === 'ID3' || (head[0] === 0xff && (head[1] & 0xe0) === 0xe0);
     case 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':
       return head[0] === 0x50 && head[1] === 0x4b && head[2] === 3 && head[3] === 4;
+    case 'application/vnd.ms-excel':
+      return [0xd0, 0xcf, 0x11, 0xe0].every((b, i) => head[i] === b);
     case 'text/csv':
       return head.length > 0 && !head.includes(0);
     default:
