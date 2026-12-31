@@ -29,8 +29,8 @@ export const PALETTES: Record<string, Look> = {
   cafe: { primary: '#123C3A', accent: '#C3A05B', background: '#FAF8F2', surface: '#FFFEFA', text: '#13231F', muted: '#4F605B', deep: ['#051312', '#14453F', '#5FA69A'], glow: '#F9EBC9', tints: ['#E2EFEB', '#F4ECD9', '#EAF2EF'], btn: ['#123C3A', '#246660'] },
   // raspberry, peach icing and vanilla
   bakery: { primary: '#9A2C5B', accent: '#FF9E80', background: '#FFF6F3', surface: '#FFFFFF', text: '#3A1628', muted: '#725160', deep: ['#5E1438', '#B8446F', '#FFB59E'], glow: '#FFF0D6', tints: ['#FFD9E3', '#FFE6CF', '#E9E0FB'], btn: ['#9A2C5B', '#BF3A67'] },
-  // deep plum, rose and pearl
-  salon: { primary: '#3D1F42', accent: '#C9889F', background: '#FCF8FA', surface: '#FFFDFE', text: '#27182B', muted: '#66556A', deep: ['#150A19', '#46244F', '#B77FAE'], glow: '#FFE4F1', tints: ['#F6E6EF', '#EFE8F4', '#FAEDF1'], btn: ['#3D1F42', '#7A3F70'] },
+  // black and champagne gold, after the salon banner
+  salon: { primary: '#1C1917', accent: '#C9A45C', background: '#FBF8F3', surface: '#FFFDF9', text: '#1C1917', muted: '#5F584E', deep: ['#0B0A0A', '#191716', '#38342F'], glow: '#F8E7BC', tints: ['#F4ECD9', '#EFECE6', '#F8F2E5'], btn: ['#141211', '#3A342C'] },
   // midnight glass and champagne
   realestate: { primary: '#14233F', accent: '#C2A067', background: '#F8F7F2', surface: '#FFFEFB', text: '#131B2A', muted: '#525B69', deep: ['#050A14', '#1A3055', '#CDAE78'], glow: '#F9E8C6', tints: ['#EFE6D2', '#DEE6F1', '#F2EDE0'], btn: ['#14233F', '#33507F'] },
   // soft teal, white and sage
