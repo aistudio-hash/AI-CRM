@@ -20,6 +20,8 @@ export const extendable = (r: ReviewRow) => r.cycleType === 'PROBATION' && (r.st
 /** The Extend column: a button for authorized HR on an open record, "No access" for everybody else who can see the list, a dash when it is decided. */
 export const ExtendCell: React.FC<{ r: ReviewRow; canExtend: boolean; disabled: boolean; onExtend: (r: ReviewRow) => void }> = ({ r, canExtend, disabled, onExtend }) => {
   if (!extendable(r)) return <span className="text-slate-400" data-testid="extend-closed">–</span>;
+  // one's own probation is extended by another HR member (the database refuses it too)
+  if (r.self) return <span className="text-slate-400" data-testid="extend-own">–</span>;
   if (!canExtend) return <span className="text-slate-400 whitespace-nowrap" title="Only HR can extend a probation period." data-testid="extend-no-access">No access</span>;
   return (
     <button type="button" className={`${btn.secondary} whitespace-nowrap`} disabled={disabled} onClick={() => onExtend(r)} aria-label={`Extend probation of ${r.employeeName}`} data-testid="extend-employee">

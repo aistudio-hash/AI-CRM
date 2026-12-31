@@ -41,6 +41,8 @@ let mode = 'hr';
 let canConfirmFlag = true;
 let extendFails = false;
 let calls = [];
+let selfConfirm = false;
+let everybody = false; // the answer after 20270716000100: HR's own row and the employees without a record
 let row;
 let evals;
 function detail() {
@@ -68,8 +70,12 @@ function api(req, res, body) {
       || (q.pendingRole === 'HR' && !open) ? [] : [row];
     // the cards are computed from the row like the database does: a confirmed row leaves Overdue / Pending and joins Confirmed
     const isOverdue = row.overall === 'OVERDUE', isConfirmed = row.status === 'CONFIRMING' || row.status === 'APPROVED';
-    return ok(res, { today: '2027-03-10', canManage: true, canConfirm: canConfirmFlag, departments: [{ id: 'd1', name: 'Wabastore' }], rows,
-      cards: { upcoming: 3, due10: 2, due4: 1, pendingDh: 0, pendingCeo: 1, pendingHr: isOverdue ? 1 : 0, overdue: isOverdue ? 1 : 0, confirmed: 5 + (isConfirmed ? 1 : 0), extended: 1, internshipsUpcoming: 0, configIssues: 0 } });
+    return ok(res, { today: '2027-03-10', canManage: true, canConfirm: canConfirmFlag, departments: [{ id: 'd1', name: 'Wabastore' }],
+      rows: everybody ? [...rows, { ...baseRow(), id: '22222222-2222-2222-2222-222222222222', profileId: 'me', employeeName: 'Payal HR', self: true, canSelfConfirm: selfConfirm }] : rows,
+      ...(everybody ? { withoutRecord: [
+        { employeeKey: 'k1', profileId: 'k1', employeeName: 'Old Timer', employeeCode: 'EMP-0001', departmentId: 'd1', department: 'Wabastore', designation: 'Telecaller', employmentType: null, joiningDate: '2024-02-06', sixMonths: '2024-08-06', self: false, reason: 'JOINED_EARLIER' },
+        { employeeKey: 'k2', profileId: 'k2', employeeName: 'No Date', employeeCode: 'EMP-0002', departmentId: 'd1', department: 'Wabastore', designation: null, employmentType: null, joiningDate: null, sixMonths: null, self: false, reason: 'NO_JOINING_DATE' }] } : {}),
+      cards: { ...(everybody ? { withoutRecord: 2 } : {}), upcoming: 3, due10: 2, due4: 1, pendingDh: 0, pendingCeo: 1, pendingHr: isOverdue ? 1 : 0, overdue: isOverdue ? 1 : 0, confirmed: 5 + (isConfirmed ? 1 : 0), extended: 1, internshipsUpcoming: 0, configIssues: 0 } });
   }
   if (p === '/hr/reviews/mine') return ok(res, { today: '2027-03-10', rows: [{ ...row, myRole: 'DH', myStatus: evals.find(e => e.role === 'DH')?.status ?? 'NOT_STARTED', attendance: detail().attendance }] });
   if (p === `/hr/reviews/${ID}` && req.method === 'GET') return ok(res, detail());
@@ -127,6 +133,29 @@ try {
     const errors = [];
     page.on('pageerror', e => errors.push(String(e)));
     page.on('dialog', d => { errors.push('native dialog: ' + d.message()); d.dismiss(); });
+
+    // ---- everybody is on the page (20270716000100)
+    mode = 'hr'; canConfirmFlag = true; everybody = true; row = { ...baseRow(), daysLeft: -4 }; evals = [];
+    await page.goto(base);
+    await page.evaluate(() => window.mountHr('PROBATION'));
+    const everyone = page.getByTestId(label === 'desktop' ? 'review-table' : 'review-list-mobile');
+    await everyone.waitFor();
+    check(await everyone.getByTestId('without-record').count() === 2, `${label}: employees without a record are listed`);
+    check(/Six months completed; no confirmation recorded/.test(await everyone.innerText()) && /Joining date missing/.test(await everyone.innerText()), `${label}: with the reason`);
+    check(await everyone.getByTestId('own-confirmation').count() === 1 && await everyone.getByTestId('confirm-employee').count() === 1 && await everyone.getByTestId('extend-employee').count() === 1,
+      `${label}: HR's own row is shown without Confirm and Extend`);
+    if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-${label}.png`, fullPage: true });
+    await page.getByRole('button', { name: /No confirmation record/ }).click();
+    await page.waitForTimeout(100);
+    check(calls.at(-1)?.query.status === 'NO_RECORD', `${label}: the card filters them on the server`, calls.at(-1));
+    selfConfirm = true;
+    await page.getByRole('button', { name: /No confirmation record/ }).click();
+    await everyone.getByRole('button', { name: 'Confirm Payal HR' }).click();
+    await page.getByText('Confirm your own employment?').waitFor();
+    check(await everyone.getByTestId('extend-employee').count() === 1, `${label}: a named HR member confirms herself after a warning, and still cannot extend herself`);
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    selfConfirm = false;
+    everybody = false;
 
     // ---- HR: Employee Confirmations (HR only)
     mode = 'hr'; canConfirmFlag = true; calls = []; row = { ...baseRow(), daysLeft: -4 }; evals = [];

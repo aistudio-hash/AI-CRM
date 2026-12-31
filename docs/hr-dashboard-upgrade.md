@@ -328,3 +328,14 @@ the new kind, and adds `hr_review_extend`; safe to run twice, deletes nothing). 
 Tests: `hr_review_cycles_test.sql` (refusals for Recruiter, Team Lead, Team Member, Department Head, Operations Head, the employee, internships, stale date, invalid input; overdue stays overdue after a short
 extension and clears after a long one; history, decision log, audit and one e-mail each; duplicate press; Confirm after an extension; extension after confirmation refused), `ui_hr_reviews.test.mjs` (column
 order, modal, calculated date, validation, failure keeps the modal open, request body, "Probation Extended", "No access"), `hr_email_templates.test.ts`, `api_integration.test.ts` (HTTP statuses).
+
+## Employee Confirmations: everybody is on the page (20270716000100)
+
+* **Why names were missing:** a record is opened only for people who joined less than about seven months ago, so longer-serving employees never had a row.
+  `hr_reviews_list` now returns every active employee without a record as `withoutRecord` (HR and Department HR only), with the reason. No record is created
+  for them: it would be overdue at once and send reminders every week. Interns stay on Internship Reviews.
+* **HR's own confirmation** is in their list, marked "You". Opening, confirming and extending it stay refused (`rv_can_view` is unchanged).
+* A decided confirmation no longer leaves the list after 180 days.
+* A record the CRM closed by itself opens again at the next daily check when the account is active again or the joining date is back. What a person closed stays closed.
+* **Self-confirmation** (20270717000100): `hr_self_confirmers` names the HR members who may press Confirm on their own row (only Payal Chinchghare), within 10
+  days of the due date and not when it is on hold. Recorded as "Self-confirmed."; opening, extending and deciding one's own review stay refused.

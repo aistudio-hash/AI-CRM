@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, ClipboardCheck, GraduationCap, Loader2, RefreshCw } from 'lucide-react';
 import { hrReviewsApi } from '../../../lib/api/endpoints';
-import type { ReviewList, ReviewRow } from '../../../../shared/hrUpgrade';
+import type { EmployeeWithoutConfirmation, ReviewList, ReviewRow } from '../../../../shared/hrUpgrade';
 import { confirmAction, toast } from '../../feedback/AppFeedback';
 import { btn, ErrorBanner, inputCls, selectCls, Spinner } from '../../team-member/pipeline/shared';
 import { HrPageHeader } from '../hrUi';
@@ -52,6 +52,7 @@ export const EmployeeReviews: React.FC<{ type: 'PROBATION' | 'INTERNSHIP'; initi
   const c = data?.cards;
   const intern = type === 'INTERNSHIP';
   // shown only when the database says so (20270321000100 run, and the viewer is an HR decision-maker); every press is checked again there
+  const without = (!intern && data?.withoutRecord) || [];
   const canConfirm = !intern && data?.canConfirm === true;
   const [confirming, setConfirming] = useState<string | null>(null);
   const [extending, setExtending] = useState<ReviewRow | null>(null);
@@ -68,8 +69,8 @@ export const EmployeeReviews: React.FC<{ type: 'PROBATION' | 'INTERNSHIP'; initi
     if (confirming) return;
     const late = r.status === 'PENDING' && r.daysLeft < 0 ? -r.daysLeft : 0;
     const ok = await confirmAction({
-      title: 'Are you sure you want to confirm this employee?',
-      description: 'HR\'s confirmation is final: the employee is marked Confirmed and the confirmation e-mail goes out. The joining date and the confirmation due date stay as they are.',
+      title: r.self ? 'Confirm your own employment?' : 'Are you sure you want to confirm this employee?',
+      description: (r.self ? 'This is your own confirmation. It is recorded as self-confirmed and the other HR members are told by e-mail. ' : '') + 'HR\'s confirmation is final: the employee is marked Confirmed and the confirmation e-mail goes out. The joining date and the confirmation due date stay as they are.',
       details: [`${r.employeeName} (${r.employeeCode}) · ${r.department ?? 'No department'}`, `Confirmation due ${fmtDate(r.dueDate)}${late ? ` (${late} day${late === 1 ? '' : 's'} overdue)` : ''}`],
       confirmLabel: 'Confirm Employee',
       cancelLabel: 'Cancel'
@@ -111,6 +112,7 @@ export const EmployeeReviews: React.FC<{ type: 'PROBATION' | 'INTERNSHIP'; initi
           <StatCard label="Overdue" value={c.overdue} tone="danger" active={filters.window === 'OVERDUE'} onClick={() => toggle('window', 'OVERDUE')} />
           {!intern && <StatCard label="Confirmed" value={c.confirmed} active={filters.window === 'CONFIRMED'} onClick={() => toggle('window', 'CONFIRMED')} />}
           <StatCard label={intern ? 'Extended internships' : 'Extended probation'} value={c.extended} active={filters.window === 'EXTENDED'} onClick={() => toggle('window', 'EXTENDED')} />
+          {!intern && (c.withoutRecord ?? 0) > 0 && <StatCard label="No confirmation record" value={c.withoutRecord ?? 0} active={filters.status === 'NO_RECORD'} onClick={() => toggle('status', 'NO_RECORD')} />}
           {c.configIssues > 0 && <StatCard label="Reviewer missing" value={c.configIssues} tone="danger" />}
         </div>
       )}
@@ -127,20 +129,21 @@ export const EmployeeReviews: React.FC<{ type: 'PROBATION' | 'INTERNSHIP'; initi
             <option value="">All</option><option value="UPCOMING">Upcoming</option><option value="IN_REVIEW">In review</option><option value="AWAITING_HR_DECISION">{intern ? 'Awaiting HR decision' : 'Pending'}</option>
             <option value="OVERDUE">Overdue</option><option value="ON_HOLD">On hold</option>
             {intern ? <><option value="COMPLETED">Completed</option><option value="CONVERTED">Converted</option><option value="NOT_CONTINUED">Not continued</option></>
-              : <><option value="CONFIRMING">Confirmed (e-mail queued)</option><option value="APPROVED">Confirmed (e-mail sent)</option><option value="NOT_CONFIRMED">Not confirmed</option></>}
+              : <><option value="CONFIRMING">Confirmed (e-mail queued)</option><option value="APPROVED">Confirmed (e-mail sent)</option><option value="NOT_CONFIRMED">Not confirmed</option><option value="NO_RECORD">No confirmation record</option></>}
           </select></label>
         <label className="text-xs font-semibold text-slate-600">Completed
           <select className={`${selectCls} block mt-1`} value={filters.window === 'COMPLETED' ? 'yes' : ''} onChange={e => setFilters(f => ({ ...f, window: e.target.value ? 'COMPLETED' : undefined }))}>
             <option value="">Any</option><option value="yes">Completed only</option></select></label>
         {Object.values(filters).some(Boolean) && <button type="button" className={btn.secondary} onClick={() => { setEmployee(undefined); setFilters({}); }}>Reset filters</button>}
       </div>
-      {!data ? <Spinner /> : data.rows.length === 0 ? (
+      {!data ? <Spinner /> : data.rows.length === 0 && without.length === 0 ? (
         <p className="text-sm text-slate-500 rounded-2xl border border-dashed border-slate-200 p-6 text-center">No {intern ? 'internship reviews' : 'confirmations'} match these filters.</p>
       ) : (
         <>
           <ul className="sm:hidden space-y-2" data-testid="review-list-mobile">
             {data.rows.map(r => <MobileRow key={r.id} r={r} confirmCell={intern ? null : <ConfirmCell r={r} canConfirm={canConfirm} busy={confirming === r.id} disabled={!!confirming} onConfirm={confirm} />}
               extendCell={intern ? null : <ExtendCell r={r} canExtend={canConfirm} disabled={!!confirming} onExtend={setExtending} />} />)}
+            {without.map(w => <WithoutRecordMobile key={w.employeeKey} w={w} />)}
           </ul>
           <div className="hidden sm:block overflow-x-auto rounded-2xl border border-slate-200 bg-white">
             <table className="min-w-full text-xs" data-testid="review-table">
@@ -151,7 +154,7 @@ export const EmployeeReviews: React.FC<{ type: 'PROBATION' | 'INTERNSHIP'; initi
               </tr></thead>
               <tbody>{data.rows.map(r => (
                 <tr key={r.id} className="border-t border-slate-100 hover:bg-slate-50">
-                  <td className="px-3 py-2">{intern ? <p className="font-semibold text-slate-900">{r.employeeName}</p>
+                  <td className="px-3 py-2">{intern || r.self ? <p className="font-semibold text-slate-900">{r.employeeName}{r.self && <YouTag />}</p>
                     : <button type="button" className="font-semibold text-slate-900 hover:text-indigo-700 hover:underline text-left" onClick={() => openReview(r.id)} title="View details" aria-label={`${r.employeeName}, view details`}>{r.employeeName}</button>}
                     <p className="text-slate-500">{r.employeeCode}</p>
                     {r.configIssue && <p className="text-rose-700">{configIssueText(r.configIssue)}</p>}</td>
@@ -166,6 +169,7 @@ export const EmployeeReviews: React.FC<{ type: 'PROBATION' | 'INTERNSHIP'; initi
                     : <><td className="px-3 py-2"><ExtendCell r={r} canExtend={canConfirm} disabled={!!confirming} onExtend={setExtending} /></td>
                       <td className="px-3 py-2"><ConfirmCell r={r} canConfirm={canConfirm} busy={confirming === r.id} disabled={!!confirming} onConfirm={confirm} /></td></>}
                 </tr>))}
+                {without.map(w => <WithoutRecordRow key={w.employeeKey} w={w} />)}
               </tbody>
             </table>
           </div>
@@ -229,6 +233,7 @@ const ConfirmCell: React.FC<{ r: ReviewRow; canConfirm: boolean; busy: boolean; 
     return <button type="button" disabled className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 whitespace-nowrap cursor-default opacity-90" data-testid="confirmed-label">Confirmed ✓</button>;
   }
   if (r.status !== 'PENDING' && r.status !== 'ON_HOLD') return <span className="text-slate-400">–</span>;
+  if (r.self && !r.canSelfConfirm) return <OwnCell />;
   if (!dueForConfirmation(r)) return <span className="text-slate-500 whitespace-nowrap" data-testid="not-yet-due">Not yet due</span>;
   // not a silent dash: the screen says why there is no button (the database decides, and refuses the call anyway)
   if (!canConfirm) return <span className="text-slate-400 whitespace-nowrap" title="Only HR can confirm an employee. If you work in HR and see this, ask the Super Admin to check your access." data-testid="confirm-no-access">No access</span>;
@@ -240,10 +245,36 @@ const ConfirmCell: React.FC<{ r: ReviewRow; canConfirm: boolean; busy: boolean; 
   );
 };
 
+const YouTag: React.FC = () => <span className="ml-1 rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700">You</span>;
+/** HR's own confirmation: nobody confirms or extends themselves (the database refuses it too). */
+const OwnCell: React.FC = () => <span className="text-slate-500" data-testid="own-confirmation">Another HR member confirms you</span>;
+
+const withoutText = (w: EmployeeWithoutConfirmation) =>
+  w.reason === 'NO_JOINING_DATE' ? 'Joining date missing: add it in the employee profile'
+    : w.reason === 'NOT_OPENED_YET' ? 'Added by the next daily check' : 'Six months completed; no confirmation recorded in the CRM';
+
+/** An active employee without a confirmation record: on the page so nobody is missing; there is nothing to open, extend or confirm. */
+const WithoutRecordRow: React.FC<{ w: EmployeeWithoutConfirmation }> = ({ w }) => (
+  <tr className="border-t border-slate-100" data-testid="without-record">
+    <td className="px-3 py-2"><p className="font-semibold text-slate-900">{w.employeeName}{w.self && <YouTag />}</p><p className="text-slate-500">{w.employeeCode}</p></td>
+    <td className="px-3 py-2">{w.department ?? '–'}</td><td className="px-3 py-2">{w.designation ?? '–'}</td><td className="px-3 py-2">{w.employmentType ?? '–'}</td>
+    <td className="px-3 py-2 whitespace-nowrap">{fmtDate(w.joiningDate)}</td><td className="px-3 py-2 whitespace-nowrap">{fmtDate(w.sixMonths)}</td>
+    <td className="px-3 py-2 text-slate-500">{withoutText(w)}</td><td className="px-3 py-2"><OverallStatus status="NO_RECORD" /></td>
+    <td className="px-3 py-2 text-slate-400">–</td><td className="px-3 py-2 text-slate-400">–</td>
+  </tr>
+);
+const WithoutRecordMobile: React.FC<{ w: EmployeeWithoutConfirmation }> = ({ w }) => (
+  <li className="rounded-2xl border border-slate-200 bg-white p-3 space-y-1" data-testid="without-record">
+    <div className="flex items-start justify-between gap-2"><p className="font-bold text-slate-900 text-sm">{w.employeeName}{w.self && <YouTag />}</p><OverallStatus status="NO_RECORD" /></div>
+    <p className="text-xs text-slate-500">{w.employeeCode} · {w.department ?? '–'} · {w.designation ?? '–'}</p>
+    <p className="text-xs text-slate-700">Joined {fmtDate(w.joiningDate)} · {withoutText(w)}</p>
+  </li>
+);
+
 const MobileRow: React.FC<{ r: ReviewRow; confirmCell: React.ReactNode; extendCell?: React.ReactNode }> = ({ r, confirmCell, extendCell }) => (
   <li className="rounded-2xl border border-slate-200 bg-white p-3 space-y-2">
-    <button type="button" onClick={() => openReview(r.id)} className="w-full text-left space-y-1">
-      <div className="flex items-start justify-between gap-2"><p className="font-bold text-slate-900 text-sm">{r.employeeName}</p><OverallStatus status={confirmCell ? confirmationStatus(r) : r.overall} /></div>
+    <button type="button" disabled={r.self} onClick={() => openReview(r.id)} className="w-full text-left space-y-1">
+      <div className="flex items-start justify-between gap-2"><p className="font-bold text-slate-900 text-sm">{r.employeeName}{r.self && <YouTag />}</p><OverallStatus status={confirmCell ? confirmationStatus(r) : r.overall} /></div>
       <p className="text-xs text-slate-500">{r.employeeCode} · {r.department ?? '–'} · {r.designation ?? '–'}</p>
       <p className="text-xs text-slate-700">Due {fmtDate(r.dueDate)} · {confirmCell ? <RemainingCell r={r} /> : daysText(r)}</p>
       {!confirmCell && <div className="flex flex-wrap gap-1 text-[11px] text-slate-600">DH <ReportStatus status={r.dh.status} /> CEO <ReportStatus status={r.ceo.status} /> HR <ReportStatus status={r.hr.status} /></div>}
