@@ -128,10 +128,15 @@ export class ProposalService {
   /** Queues the message (one per version and number) and tries it at once; the scheduled run retries a busy provider. */
   async whatsapp(id: unknown, body: unknown): Promise<ProposalWhatsAppRequest> {
     const { resend = false } = parse(proposalWhatsAppSchema, body ?? {});
-    const w = await this.repo.requestWhatsApp(parse(uuidSchema, id), resend);
-    if (w.status === 'PENDING') await this.sendNow(w.id).catch(() => undefined);
-    const p = await this.repo.get(parse(uuidSchema, id));
-    const latest = p.whatsapp;
-    return { ...w, status: latest?.status ?? w.status, detail: latest?.detail ?? w.detail, attempts: latest?.attempts ?? w.attempts, delivery: proposalWhatsAppDelivery() };
+    const pid = parse(uuidSchema, id);
+    let w = await this.repo.requestWhatsApp(pid, resend);
+    if (w.status === 'PENDING') {
+      await this.sendNow(w.id).catch(() => undefined);
+      // asked again without resend it only reads this message back (the proposal's newest one may be an answer to a negotiation)
+      w = await this.repo.requestWhatsApp(pid, false).catch(() => w);
+    } else if (resend && ['ACCEPTED', 'DELIVERED', 'READ'].includes(w.status)) {
+      w = { ...w, detail: 'It was sent a moment ago, so it was not sent again. Wait a minute to send it once more.' };
+    }
+    return { ...w, delivery: proposalWhatsAppDelivery() };
   }
 }

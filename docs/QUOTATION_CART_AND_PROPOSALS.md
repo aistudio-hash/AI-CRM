@@ -50,8 +50,17 @@ Price-list lines (`serviceCode`) still work as before.
 
 ## WhatsApp
 
-`proposal_whatsapp_request` queues one message per proposal, version and number (dedupe key); a resend resets a FAILED, SKIPPED or DRY_RUN
-one. The dispatch run sends it through `server/proposals/whatsapp.ts` to `QUOTATION_WHATSAPP_WEBHOOK_URL` (else `WHATSAPP_WEBHOOK_URL`) with
+Only the Business Associate's **Send via WhatsApp** click sends the quotation link; creating, finalising and publishing send nothing.
+`proposal_whatsapp_request` queues one message per proposal, version and number (dedupe key). A resend (after a confirmation in the screen)
+queues it again, also one already sent (20270718000100), but never one still being sent or accepted less than a minute ago. The screen shows
+Sending, Sent (accepted by WhatsApp), Failed or Not sent with the reason.
+
+**With `QUOTATION_WHATSAPP_TEMPLATE` (the test site: `quotation_generated`, Utility)** the link goes only through the WhatsApp API and number of the
+demo messages, in the language `QUOTATION_WHATSAPP_LANGUAGE`, with five variables: client name, quotation link, valid until (date), its time
+(11:59 PM IST of the last valid day), Business Associate. A refusal is shown as Failed; there is no fallback to another template or the webhook.
+The answers to a negotiation do not use this template: they keep the webhook below, and are SKIPPED when none is connected.
+
+**Without it** the dispatch run sends it through `server/proposals/whatsapp.ts` to `QUOTATION_WHATSAPP_WEBHOOK_URL` (else `WHATSAPP_WEBHOOK_URL`) with
 `stage_code = QUOTATION_PROPOSAL`, the customer and business name, the link and the Business Associate. The Appointo demo webhook is not used.
 Mode `AUTOMATION_MODE_PROPOSAL_WHATSAPP` (else `AUTOMATION_MODE`), **dry run by default**; staging posts only to `AUTOMATION_TEST_RECIPIENTS`.
 Busy (408, 429, 5xx, timeout) is retried after 10 and 30 minutes, three attempts; delivery reports arrive on the existing status endpoint with

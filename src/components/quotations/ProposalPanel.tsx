@@ -3,7 +3,7 @@ import { CheckCircle2, Copy, Eye, Globe2, MessageCircle, Palette, RefreshCw, Shi
 import type { BaResearchStatus, ProposalDetail, ProposalInsightSection, ProposalInsights, ProposalState, QuotationDetail } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
 import { proposalLink, proposalsApi } from '../../lib/api/proposals';
-import { insightsFromResearch, prepareProposalDraft } from '../../lib/proposalFlow';
+import { insightsFromResearch, prepareProposalDraft, sendQuotationWhatsApp, whatsAppLabel, whatsAppSent } from '../../lib/proposalFlow';
 import { businessAssociateApi } from '../../lib/api/endpoints';
 import { Card, CardHead } from '../tasks/head/headParts';
 import { ErrorBanner, Spinner } from '../team-member/pipeline/shared';
@@ -137,11 +137,12 @@ export const ProposalPanel: React.FC<{ quotation: QuotationDetail }> = ({ quotat
     load();
     setNotice('Link copied.');
   });
-  const onWhatsApp = (resend: boolean) => act('wa', async () => {
+  const onWhatsApp = () => act('wa', async () => {
     if (!p) return;
-    const r = await proposalsApi.whatsapp(p.id, resend);
-    setNotice(`WhatsApp: ${r.status.toLowerCase().replace('_', ' ')}${r.detail ? ` (${r.detail})` : ''}. ${r.delivery.note}`);
-    load();
+    const r = await sendQuotationWhatsApp(p);
+    if (!r) return;
+    load(); // clears the error first
+    (r.ok ? setNotice : setError)(r.text);
   });
 
   if (p === undefined) return <Card><Spinner label="Loading the proposal…" /></Card>;
@@ -228,14 +229,14 @@ export const ProposalPanel: React.FC<{ quotation: QuotationDetail }> = ({ quotat
               <button type="button" className={tcBtn.primary} disabled={busy !== null || !canPublish} onClick={() => void onPublish()} title={why || undefined}><Globe2 className="w-4 h-4" aria-hidden="true" /> {busy === 'publish' ? 'Publishing…' : p.version > 0 ? 'Publish this revision' : 'Approve and publish'}</button>
               {live && !p.expired && <>
                 <button type="button" className={tcBtn.secondary} disabled={busy !== null} onClick={() => void onCopy()}><Copy className="w-4 h-4" aria-hidden="true" /> Copy link</button>
-                <button type="button" className={tcBtn.secondary} disabled={busy !== null || stale} onClick={() => void onWhatsApp(!!wa && wa.version === p.version)}><MessageCircle className="w-4 h-4" aria-hidden="true" /> {busy === 'wa' ? 'Sending…' : wa && wa.version === p.version ? 'Send again on WhatsApp' : 'Send via WhatsApp'}</button>
+                <button type="button" className={tcBtn.secondary} disabled={busy !== null || stale} onClick={() => void onWhatsApp()}><MessageCircle className="w-4 h-4" aria-hidden="true" /> {busy === 'wa' ? 'Sending…' : whatsAppSent(p) ? 'Send again on WhatsApp' : 'Send via WhatsApp'}</button>
               </>}
               <button type="button" className={tcBtn.link} onClick={load} aria-label="Refresh proposal"><RefreshCw className="w-4 h-4" aria-hidden="true" /></button>
               {why && <span className="text-xs text-amber-700">{why}</span>}
             </div>
             {showPreview && p.preview && <div className="rounded-2xl border-2 border-dashed border-slate-300 overflow-hidden max-h-[80vh] overflow-y-auto" aria-label="Proposal preview"><ProposalView data={{ ...p.preview, expired: false, response: 'NONE', respondedAt: null }} preview /></div>}
             {live && <p className="text-xs text-slate-500 break-all">Link: {proposalLink(p.token)}</p>}
-            {wa && <p className="text-xs text-slate-600">WhatsApp (version {wa.version}): <b>{wa.status}</b>{wa.recipient ? ` to ${wa.recipient}` : ''}{wa.detail ? ` · ${wa.detail}` : ''} · {wa.attempts} attempt{wa.attempts === 1 ? '' : 's'} · {dateText(wa.updatedAt)}</p>}
+            {wa && <p className="text-xs text-slate-600">WhatsApp (version {wa.version}): <b>{whatsAppLabel(wa.status)}</b>{wa.recipient ? ` to ${wa.recipient}` : ''}{wa.detail ? ` · ${wa.detail}` : ''} · {wa.attempts} attempt{wa.attempts === 1 ? '' : 's'} · {dateText(wa.updatedAt)}</p>}
             {p.versions.length > 0 && (
               <details className="text-xs text-slate-600"><summary className="cursor-pointer font-semibold">Versions and responses</summary>
                 <ul className="mt-2 space-y-1">

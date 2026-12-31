@@ -6,7 +6,8 @@
 import { isOwnBrand } from '../../shared/brands.js';
 import { shownBrands } from '../../server/proposals/brands.js';
 import { contrast, industryTheme, presetFor, PROPOSAL_PRESETS, validTheme } from '../../server/proposals/theme.js';
-import { proposalWebhookPayload, proposalWhatsAppDelivery, proposalWhatsAppMode, ProposalWebhookSender, type ProposalWhatsAppJob } from '../../server/proposals/whatsapp.js';
+import { proposalWebhookPayload, proposalWhatsAppDelivery, proposalWhatsAppMode, ProposalWebhookSender, proposalWhatsAppSender, quotationParameters, type ProposalWhatsAppJob } from '../../server/proposals/whatsapp.js';
+import { ProposalService } from '../../server/services/ProposalService.js';
 import { draftInsights } from '../../src/lib/proposalInsights.js';
 import { categoryOf, parseCatalogWorkbook, planOf } from '../../src/lib/catalogWorkbook.js';
 import type { BaResearchReport } from '../../shared/contracts.js';
@@ -148,6 +149,45 @@ await (async () => {
   check((await sender.send(job({ to: '12345' }))).outcome === 'FAILED', 'an invalid number fails without posting');
   const busy = new ProposalWebhookSender('https://hooks.example/wa', async () => new Response('', { status: 503 }));
   check((await busy.send(job())).outcome === 'RETRY', 'a busy service is retried');
+
+  // the approved Utility template through the WhatsApp API (31 Dec 2026)
+  const params = quotationParameters(job());
+  check(params.length === 5 && params[0] === 'Ravi Kumar' && params[1].endsWith(`/proposal/${'A'.repeat(32)}`) && params[4] === 'Priya', 'the template gets the client, the link and the Business Associate', params);
+  check(params[2] === '10 Jan 2027' && params[3] === '11:59 PM IST', 'a link that stops at midnight is valid until 11:59 PM of the last valid day', params);
+  const env = { QUOTATION_WHATSAPP_TEMPLATE: 'quotation_generated', QUOTATION_WHATSAPP_LANGUAGE: 'en', QUOTATION_WHATSAPP_WEBHOOK_URL: 'https://hooks.example/wa',
+    WHATSAPP_API_URL: 'https://api.example/v19.0', WHATSAPP_PHONE_NUMBER_ID: '123', WhatsApp_Access_Token: 'test-token' } as unknown as NodeJS.ProcessEnv;
+  const posts: { url: string; body: any }[] = [];
+  let refuse = false;
+  const doFetch = async (url: string, i: RequestInit) => {
+    posts.push({ url, body: JSON.parse(String(i.body)) });
+    return refuse ? new Response('{"error":{"code":132001,"message":"Template name does not exist"}}', { status: 400 }) : new Response('{"messages":[{"id":"wamid.1"}]}', { status: 200 });
+  };
+  const routed = proposalWhatsAppSender(env, doFetch)!;
+  const sent = await routed.send(job());
+  check(sent.outcome === 'ACCEPTED' && sent.ref === 'wamid.1' && posts.length === 1 && posts[0].url === 'https://api.example/v19.0/123/messages' && posts[0].body.template.name === 'quotation_generated'
+    && posts[0].body.template.language.code === 'en' && posts[0].body.template.components[0].parameters.length === 5, 'the link goes through the API with the template');
+  check((await routed.send(job({ to: '+919999999999' }))).outcome === 'SKIPPED' && posts.length === 1, 'the template too only reaches test recipients');
+  await routed.send(job({ event: 'COUNTER', amount: 2124 }));
+  check(posts.length === 2 && posts[1].url === 'https://hooks.example/wa', 'an answer to a negotiation keeps the webhook');
+  refuse = true;
+  check((await routed.send(job())).outcome === 'FAILED' && posts.length === 3, 'a refused template is a failure: nothing else is tried');
+  const alone = proposalWhatsAppSender({ QUOTATION_WHATSAPP_TEMPLATE: 'quotation_generated', QUOTATION_WHATSAPP_WEBHOOK_URL: 'https://hooks.example/wa' } as unknown as NodeJS.ProcessEnv, doFetch)!;
+  check((await alone.send(job())).outcome === 'FAILED' && posts.length === 3, 'without the API the link never goes to the webhook');
+  check(proposalWhatsAppSender({ QUOTATION_WHATSAPP_WEBHOOK_URL: 'https://hooks.example/wa' } as unknown as NodeJS.ProcessEnv) instanceof ProposalWebhookSender, proposalWhatsAppSender, quotationParameters, 'without the template setting the webhook sends as before');
+
+  // the click: this message's own status, and an honest answer when it was not sent again
+  const id = '00000000-0000-4000-8000-000000000001';
+  const row = (status: string) => ({ id: 'w', status, detail: null, recipient: '98XXXXXX23', version: 1, attempts: 0 });
+  const click = async (answers: string[], resend: boolean) => {
+    let runs = 0; const asked: boolean[] = [];
+    const repo = { requestWhatsApp: async (_: string, r: boolean) => { asked.push(r); return row(answers[asked.length - 1]); } };
+    const r = await new ProposalService(repo as never, {} as never, async () => { runs += 1; }).whatsapp(id, { resend });
+    return { r, runs, asked };
+  };
+  const first = await click(['PENDING', 'ACCEPTED'], false);
+  check(first.runs === 1 && first.r.status === 'ACCEPTED' && first.asked[1] === false, 'a click sends once and reads its own status back');
+  const soon = await click(['ACCEPTED'], true);
+  check(soon.runs === 0 && /not sent again/.test(soon.r.detail ?? ''), 'a resend the database refused is said so');
   if (prev === undefined) delete process.env.AUTOMATION_TEST_RECIPIENTS; else process.env.AUTOMATION_TEST_RECIPIENTS = prev;
 })();
 

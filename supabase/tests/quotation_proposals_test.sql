@@ -22,6 +22,9 @@ delete from research_service_map where note like 'Price list of December 2026%';
 -- the later migration redefines functions the two above set (proposal_publish, proposal_snapshot, ba_quote_calc): re-apply it last, twice
 \i supabase/migrations/20270526000100_ba_quotation_price_edit.sql
 \i supabase/migrations/20270526000100_ba_quotation_price_edit.sql
+-- redefines proposal_whatsapp_request
+\i supabase/migrations/20270718000100_quotation_whatsapp_resend.sql
+\i supabase/migrations/20270718000100_quotation_whatsapp_resend.sql
 grant execute on all functions in schema test to anon, authenticated, service_role;
 set session_replication_role = replica;
 delete from quotation_proposals where customer_id in (select id from customers where name like 'QP %');
@@ -176,6 +179,31 @@ select set_config('request.jwt.claims', '{"role":"service_role"}', false);
 set role service_role;
 select test.check((select jsonb_array_length(proposal_whatsapp_claim(5, 'dry_run')) >= 1), 'the server claims it');
 select test.check((select (proposal_whatsapp_finish(id, 'RETRY', 'busy') ->> 'status') = 'RETRY' from proposal_whatsapp_dispatches where proposal_id = test.qp('p1')), 'a busy provider is retried later');
+
+\echo '   WhatsApp: a sent message is sent again only on purpose'
+reset role;
+set role authenticated;
+select test.login('sq_ba');
+select test.check((select proposal_whatsapp_request(test.qp('p1'), true) ->> 'status' = 'RETRY'), 'a message still on its way is not queued again');
+reset role;
+update proposal_whatsapp_dispatches set status = 'ACCEPTED', accepted_at = now(), provider_ref = 'wamid.1' where proposal_id = test.qp('p1');
+set role authenticated;
+select test.login('sq_ba');
+select test.check((select proposal_whatsapp_request(test.qp('p1'), true) ->> 'status' = 'ACCEPTED'), 'a repeated click just after it was sent does not send it twice');
+reset role;
+update proposal_whatsapp_dispatches set accepted_at = now() - interval '2 minutes' where proposal_id = test.qp('p1');
+set role authenticated;
+select test.login('sq_ba');
+select test.check((select proposal_whatsapp_request(test.qp('p1')) ->> 'status' = 'ACCEPTED'), 'without resend a sent message stays sent');
+select test.login('sq_tm');
+select test.must_fail($$select proposal_whatsapp_request(test.qp('p1'), true)$$, 'another person cannot send it again', 'NOT_FOUND');
+select test.login('sq_ba');
+select test.check((select proposal_whatsapp_request(test.qp('p1'), true) ->> 'status' = 'PENDING'), 'the owner sends it again on purpose');
+reset role;
+select test.check((select count(*) = 1 and bool_and(provider_ref is null and attempts = 0) from proposal_whatsapp_dispatches where proposal_id = test.qp('p1')), 'as the same message, ready for a new attempt');
+update proposal_whatsapp_dispatches set created_at = now() - interval '2 hours' where proposal_id = test.qp('p1');
+\i supabase/migrations/20270718000100_quotation_whatsapp_resend.sql
+select test.check((select status = 'SKIPPED' from proposal_whatsapp_dispatches where proposal_id = test.qp('p1')), 'a link that waited for hours is closed, not sent by itself');
 
 \echo '   delivery failed: the latest WhatsApp message failed and the link was not opened'
 reset role;
