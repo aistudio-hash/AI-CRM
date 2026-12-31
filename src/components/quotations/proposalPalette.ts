@@ -15,14 +15,12 @@ export interface Dress extends ProposalTheme {
   tints: [string, string, string];
   /** the two ends of a filled button; white text sits on both */
   btn: [string, string];
-  /** light problem cards with dark words, instead of deep ones */
-  ivory?: boolean;
 }
 
-type Look = Pick<Dress, 'primary' | 'accent' | 'background' | 'surface' | 'text' | 'muted' | 'deep' | 'glow' | 'tints' | 'btn' | 'ivory'>;
+type Look = Pick<Dress, 'primary' | 'accent' | 'background' | 'surface' | 'text' | 'muted' | 'deep' | 'glow' | 'tints' | 'btn'>;
 export const PALETTES: Record<string, Look> = {
-  // pearl, blush, champagne gold and a deep rose-wine, after the jewellery banner
-  jewellery: { primary: '#6E1F3A', accent: '#C9A45C', background: '#FCF8F5', surface: '#FFFDFB', text: '#35121F', muted: '#6F565E', deep: ['#2A0B16', '#5C1A31', '#A34E6A'], glow: '#FBE9C4', tints: ['#F8E6E6', '#F7EEDC', '#FAF0EE'], btn: ['#5C1A31', '#8E2F4E'], ivory: true },
+  // deep rose and champagne gold, after the jewellery banner
+  jewellery: { primary: '#82334B', accent: '#C9A45C', background: '#FDF8F7', surface: '#FFFDFB', text: '#38161F', muted: '#73575F', deep: ['#4A1228', '#82334B', '#A44A63'], glow: '#FBE9C4', tints: ['#FBE7EA', '#F9EEDF', '#FCF1F1'], btn: ['#82334B', '#A44A63'] },
   // monochrome and beige, with a burgundy lining
   fashion: { primary: '#1C1919', accent: '#7E2438', background: '#F9F7F3', surface: '#FFFFFF', text: '#1A1717', muted: '#5C5552', deep: ['#0B0909', '#43141F', '#B9987F'], glow: '#F1E2D2', tints: ['#EFE6DA', '#F3E4E4', '#ECEAE6'], btn: ['#1C1919', '#6B1D2F'] },
   // charcoal, olive green and terracotta

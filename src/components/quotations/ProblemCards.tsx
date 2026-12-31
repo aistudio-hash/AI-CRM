@@ -28,7 +28,7 @@ const FLIP_STYLE = `
 /* the first card half-turns once, to show that the cards turn */
 .ppq-peek[aria-pressed=false]>span{animation:ppq-peek 1.5s 1.6s cubic-bezier(.4,0,.2,1) 2}
 @keyframes ppq-peek{0%,100%{transform:none}35%{transform:rotateY(22deg)}60%{transform:rotateY(-7deg)}80%{transform:rotateY(3deg)}}
-.ppq-front::after{content:'';position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,var(--shine) 50%,transparent 65%);transform:translateX(-120%);animation:ppq-shine 4.5s ease-in-out infinite;animation-delay:var(--d,0s);pointer-events:none}
+.ppq-front::after{content:'';position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,rgba(255,232,180,.22) 50%,transparent 65%);transform:translateX(-120%);animation:ppq-shine 4.5s ease-in-out infinite;animation-delay:var(--d,0s);pointer-events:none}
 @keyframes ppq-shine{0%{transform:translateX(-120%)}30%,100%{transform:translateX(120%)}}
 .ppq-pill{animation:ppq-ring 1.8s ease-out infinite;animation-delay:var(--d,0s)}
 @keyframes ppq-ring{0%{box-shadow:0 0 0 0 var(--edge)}70%,100%{box-shadow:0 0 0 9px transparent}}
@@ -54,13 +54,9 @@ const NUDGES = ['Tap to see the solution', 'Tap me, I have a cure', 'Tap before 
 export const ProblemCards: React.FC<{ problems: Problem[]; theme: Dress; services: string[]; trade: string; ba: string; display: React.CSSProperties; face: React.CSSProperties; highlight: string }> = ({ problems, theme: t, services, trade, ba, display, face, highlight }) => {
   const [turned, setTurned] = useState<string[]>([]);
   const used = new Set<string>();
-  // light (ivory) cards carry dark words and a button in the brand colour; deep cards carry white words and a gold button
-  const front: React.CSSProperties = t.ivory
-    ? { backgroundColor: t.surface, backgroundImage: `linear-gradient(140deg, ${t.surface} 35%, ${t.tints[0]})`, color: t.text }
-    : { ...face, backgroundImage: deepWash(t), backgroundSize: 'auto', color: '#FFFFFF' };
-  const pill: React.CSSProperties = t.ivory
-    ? { backgroundImage: `linear-gradient(120deg, ${t.btn[0]}, ${t.btn[1]})`, color: '#FFFFFF' }
-    : { backgroundImage: `linear-gradient(120deg, ${mix(t.accent, '#FFFFFF', 0.62)}, ${mix(t.accent, '#FFFFFF', 0.12)} 55%, ${mix(t.accent, '#FFFFFF', 0.5)})`, color: t.deep[0] };
+  // deep cards carry white words and a gold button
+  const front: React.CSSProperties = { ...face, backgroundImage: deepWash(t), backgroundSize: 'auto', color: '#FFFFFF' };
+  const pill: React.CSSProperties = { backgroundImage: `linear-gradient(120deg, ${mix(t.accent, '#FFFFFF', 0.62)}, ${mix(t.accent, '#FFFFFF', 0.12)} 55%, ${mix(t.accent, '#FFFFFF', 0.5)})`, color: t.deep[0] };
   const back = { backgroundColor: t.surface, color: t.text, border: `2px solid ${t.accent}` };
   return (
     <>
@@ -71,11 +67,11 @@ export const ProblemCards: React.FC<{ problems: Problem[]; theme: Dress; service
           const I = fix ? ICON[fix.family] : MessageCircle;
           return (
             <Reveal tag="li" fx="flip" delay={i * 90} key={p.line} className="flex">
-              <button type="button" className={`ppq${i === 0 ? ' ppq-peek' : ''}`} aria-pressed={on} onClick={() => setTurned(x => (on ? x.filter(y => y !== p.line) : [...x, p.line]))} style={{ ['--d' as string]: `${i * 0.5}s`, ['--edge' as string]: `${t.accent}${t.ivory ? 'cc' : '8c'}`, ['--shine' as string]: t.ivory ? `${t.accent}30` : 'rgba(255,232,180,.22)' }}>
+              <button type="button" className={`ppq${i === 0 ? ' ppq-peek' : ''}`} aria-pressed={on} onClick={() => setTurned(x => (on ? x.filter(y => y !== p.line) : [...x, p.line]))} style={{ ['--d' as string]: `${i * 0.5}s`, ['--edge' as string]: `${t.accent}8c` }}>
                 <span>
                   <span className="ppq-front px-3.5 py-2 sm:p-4" style={front}>
-                    <i aria-hidden="true" className="ppq-glow" style={{ background: t.ivory ? t.glow : t.deep[2] }} />
-                    <span className="pp-display text-[17px] leading-[1.25] sm:text-[20px]" style={display} title={p.detail} data-testid="hook">{setup}{joke && <> <span className="pp-pt inline-block" style={{ ...display, color: t.ivory ? t.primary : highlight, transitionDelay: `${i * 90 + 500}ms` }}>{joke}</span></>}</span>
+                    <i aria-hidden="true" className="ppq-glow" style={{ background: t.deep[2] }} />
+                    <span className="pp-display text-[17px] leading-[1.25] sm:text-[20px]" style={display} title={p.detail} data-testid="hook">{setup}{joke && <> <span className="pp-pt inline-block" style={{ ...display, color: highlight, transitionDelay: `${i * 90 + 500}ms` }}>{joke}</span></>}</span>
                     {p.found && <span className="mt-1 text-[13px] leading-snug opacity-85">{p.found}</span>}
                     <span className="mt-auto pt-1">
                       <span className="ppq-pill inline-flex items-center gap-1.5 rounded-full px-3 py-0.5 text-[12.5px] font-bold" style={pill}>{NUDGES[i % NUDGES.length]}<span className="ppq-poke leading-none" aria-hidden="true"><Pointer className="h-3.5 w-3.5" /></span></span>
