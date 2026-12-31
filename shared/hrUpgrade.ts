@@ -123,7 +123,7 @@ export const reviewListQuerySchema = z.object({
   from: isoDate.optional(),
   to: isoDate.optional(),
   status: z.enum(['UPCOMING', 'IN_REVIEW', 'AWAITING_HR_DECISION', 'OVERDUE', 'ON_HOLD', 'CONFIRMING', 'APPROVED', 'NOT_CONFIRMED', 'DISMISSED',
-    'COMPLETED', 'CONVERTED', 'NOT_CONTINUED']).optional(),
+    'COMPLETED', 'CONVERTED', 'NOT_CONTINUED', 'NO_RECORD']).optional(),
   pendingRole: z.enum(['DH', 'CEO', 'HR']).optional(),
   window: z.enum(['UPCOMING', 'DUE_10', 'DUE_4', 'OVERDUE', 'COMPLETED', 'PENDING_DECISION', 'EXTENDED', 'CONFIRMED']).optional()
 }).strict();
@@ -210,6 +210,14 @@ export interface ReviewRow {
   // HR-only confirmation (20270321000100); optional so an older database still works
   confirmedAt?: string | null; confirmedBy?: ReviewPerson | null; confirmedDaysLate?: number | null;
   myRole?: ReviewerRole | null; myStatus?: string; attendance?: AttendanceSummary | null;
+  /** The signed-in HR member's own confirmation (20270716000100): shown, never opened, confirmed or extended by them. */
+  self?: boolean;
+}
+/** An active employee without a confirmation record (20270716000100). */
+export interface EmployeeWithoutConfirmation {
+  employeeKey: string; profileId: string | null; employeeName: string; employeeCode: string; departmentId: string | null; department: string | null;
+  designation: string | null; employmentType: string | null; joiningDate: string | null; sixMonths: string | null; self: boolean;
+  reason: 'JOINED_EARLIER' | 'NO_JOINING_DATE' | 'NOT_OPENED_YET';
 }
 export interface AttendanceSummary {
   from: string; to: string; workingDays: number; presentDays: number; halfDays: number; absentDays: number; approvedLeaveDays: number;
@@ -239,8 +247,9 @@ export interface ReviewDetail extends ReviewRow {
 export interface ReviewCards {
   upcoming: number; due10: number; due4: number; pendingDh: number; pendingCeo: number; pendingHr: number; overdue: number;
   confirmed: number; extended: number; internshipsUpcoming: number; configIssues: number;
+  withoutRecord?: number;
 }
-export interface ReviewList { today: string; cards: ReviewCards; rows: ReviewRow[]; canManage: boolean; canConfirm?: boolean; departments: { id: string; name: string }[] }
+export interface ReviewList { today: string; cards: ReviewCards; rows: ReviewRow[]; canManage: boolean; canConfirm?: boolean; departments: { id: string; name: string }[]; withoutRecord?: EmployeeWithoutConfirmation[] }
 export interface ReviewQueue { today: string; rows: ReviewRow[] }
 export interface OfficeHoliday { day: string; name: string }
 
