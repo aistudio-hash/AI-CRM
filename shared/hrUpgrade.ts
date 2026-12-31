@@ -212,6 +212,8 @@ export interface ReviewRow {
   myRole?: ReviewerRole | null; myStatus?: string; attendance?: AttendanceSummary | null;
   /** The signed-in HR member's own confirmation (20270716000100): shown, never opened, confirmed or extended by them. */
   self?: boolean;
+  /** They are named to confirm themselves, and it is due (20270717000100). */
+  canSelfConfirm?: boolean;
 }
 /** An active employee without a confirmation record (20270716000100). */
 export interface EmployeeWithoutConfirmation {

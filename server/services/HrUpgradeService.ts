@@ -46,7 +46,8 @@ export class HrUpgradeService {
     } catch {
       notice = 'The confirmation e-mail could not be sent just now. It stays queued and goes out with the next automatic run.';
     }
-    const fresh = await this.repo.review(cycleId);
+    // one's own confirmation (20270717000100): the review itself stays closed to them, so the saved row is the answer
+    const fresh = detail.self ? detail : await this.repo.review(cycleId);
     return notice ? { ...fresh, notice } : fresh;
   }
   /**

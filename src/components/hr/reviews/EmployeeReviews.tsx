@@ -69,8 +69,8 @@ export const EmployeeReviews: React.FC<{ type: 'PROBATION' | 'INTERNSHIP'; initi
     if (confirming) return;
     const late = r.status === 'PENDING' && r.daysLeft < 0 ? -r.daysLeft : 0;
     const ok = await confirmAction({
-      title: 'Are you sure you want to confirm this employee?',
-      description: 'HR\'s confirmation is final: the employee is marked Confirmed and the confirmation e-mail goes out. The joining date and the confirmation due date stay as they are.',
+      title: r.self ? 'Confirm your own employment?' : 'Are you sure you want to confirm this employee?',
+      description: (r.self ? 'This is your own confirmation. It is recorded as self-confirmed and the other HR members are told by e-mail. ' : '') + 'HR\'s confirmation is final: the employee is marked Confirmed and the confirmation e-mail goes out. The joining date and the confirmation due date stay as they are.',
       details: [`${r.employeeName} (${r.employeeCode}) · ${r.department ?? 'No department'}`, `Confirmation due ${fmtDate(r.dueDate)}${late ? ` (${late} day${late === 1 ? '' : 's'} overdue)` : ''}`],
       confirmLabel: 'Confirm Employee',
       cancelLabel: 'Cancel'
@@ -233,7 +233,7 @@ const ConfirmCell: React.FC<{ r: ReviewRow; canConfirm: boolean; busy: boolean; 
     return <button type="button" disabled className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 whitespace-nowrap cursor-default opacity-90" data-testid="confirmed-label">Confirmed ✓</button>;
   }
   if (r.status !== 'PENDING' && r.status !== 'ON_HOLD') return <span className="text-slate-400">–</span>;
-  if (r.self) return <OwnCell />;
+  if (r.self && !r.canSelfConfirm) return <OwnCell />;
   if (!dueForConfirmation(r)) return <span className="text-slate-500 whitespace-nowrap" data-testid="not-yet-due">Not yet due</span>;
   // not a silent dash: the screen says why there is no button (the database decides, and refuses the call anyway)
   if (!canConfirm) return <span className="text-slate-400 whitespace-nowrap" title="Only HR can confirm an employee. If you work in HR and see this, ask the Super Admin to check your access." data-testid="confirm-no-access">No access</span>;

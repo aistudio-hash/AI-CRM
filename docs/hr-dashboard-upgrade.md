@@ -337,3 +337,5 @@ order, modal, calculated date, validation, failure keeps the modal open, request
 * **HR's own confirmation** is in their list, marked "You". Opening, confirming and extending it stay refused (`rv_can_view` is unchanged).
 * A decided confirmation no longer leaves the list after 180 days.
 * A record the CRM closed by itself opens again at the next daily check when the account is active again or the joining date is back. What a person closed stays closed.
+* **Self-confirmation** (20270717000100): `hr_self_confirmers` names the HR members who may press Confirm on their own row (only Payal Chinchghare), within 10
+  days of the due date and not when it is on hold. Recorded as "Self-confirmed."; opening, extending and deciding one's own review stay refused.
