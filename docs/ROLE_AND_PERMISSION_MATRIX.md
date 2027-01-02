@@ -307,3 +307,9 @@ Stage 1 has no screen: only database functions. Points and notices are written b
 | Set a salary, finalise, adjust, record a payment | yes | yes, never their own; an adjustment needs a second person | no (403) | no | no (403) |
 | Verify attendance, decide a day or a sandwich case, correct punches | yes | no (403) | yes, never their own | no | no (403) |
 | Switch payroll and the sandwich policy on | yes (audited) | no | no | no | no |
+
+### Amuwa Design Studio's stored invoices (migration 20270722000100, docs/DESIGN_STUDIO_INVOICES.md)
+
+| Capability | Super Admin | Department Head of Amuwa Design Studio | Everybody else (its team, other heads, HR, Accounts) |
+| --- | --- | --- | --- |
+| Upload, list, view, download, delete | yes | yes | no (403) |

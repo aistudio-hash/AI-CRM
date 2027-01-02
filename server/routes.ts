@@ -17,6 +17,7 @@ import {
   telecallerController as telecaller,
   aiStudioController as aiStudio,
   hrMdReportsController as hrMdReports,
+  designInvoicesController as designInvoices,
   leadUploadsController as leadUploads,
   fieldVisitController as fieldVisit,
   salesHeadController as salesHead,
@@ -595,6 +596,13 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/ai-studio/tasks/:id/test-runs', handler: aiStudio.recordTestRun },
   { method: 'GET', path: '/ai-studio/test-templates', handler: aiStudio.testTemplates },
   // 20270719000100: HR's reports to the Super Admin (the named HR member sends, the Super Admin reads; the database decides)
+  // Amuwa Design Studio's stored invoices (20270722000100): its Department Head and the Super Admin
+  { method: 'GET', path: '/design-studio/invoices', handler: designInvoices.list },
+  { method: 'POST', path: '/design-studio/invoices', handler: designInvoices.beginUpload, options: S },
+  { method: 'POST', path: '/design-studio/invoices/:id/complete', handler: designInvoices.completeUpload },
+  { method: 'POST', path: '/design-studio/invoices/:id/abort', handler: designInvoices.abortUpload },
+  { method: 'GET', path: '/design-studio/invoices/:id/file', handler: designInvoices.open },
+  { method: 'DELETE', path: '/design-studio/invoices/:id', handler: designInvoices.remove },
   { method: 'GET', path: '/hr/md-reports/access', handler: hrMdReports.access },
   { method: 'GET', path: '/hr/md-reports', handler: hrMdReports.list },
   { method: 'POST', path: '/hr/md-reports/upload', handler: hrMdReports.beginUpload, options: S },

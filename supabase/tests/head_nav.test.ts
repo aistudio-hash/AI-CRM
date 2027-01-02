@@ -3,7 +3,7 @@
  * the owner): the Accounts Department Head, a head with no side (or a Sales side reaching this dashboard), and the CEOs. Each variant keeps
  * EXACTLY the pages its old menu had (computed below with the old menu's rules), now grouped in workspaces, with the proposal's phone tabs.
  */
-import { departmentHeadMenu } from '../../src/components/tasks/head/headNav.js';
+import { departmentHeadMenu, withDesignInvoices } from '../../src/components/tasks/head/headNav.js';
 import { allPages, validateMenu, workspaceOfPage } from '../../src/components/layout/roleNav.js';
 import { WORKSPACES } from '../../src/components/layout/workspaces.js';
 
@@ -51,4 +51,8 @@ check(workspaceOfPage(acc, 'support')?.id === 'customers', 'Accounts: the Suppor
 const ceo = departmentHeadMenu({ accounts: false, supportSide: false, ceo: true });
 check(workspaceOfPage(ceo, 'operations')?.id === 'home' && workspaceOfPage(ceo, 'telecaller-sheets')?.id === 'sales-settings' && workspaceOfPage(ceo, 'quotations')?.id === 'customers',
   'CEO: Operations under Home, Telecaller sheets and Service prices under Sales settings, Quotations under Customers');
+const plain = departmentHeadMenu({ accounts: false, supportSide: false, ceo: false }), design = withDesignInvoices(plain);
+validateMenu(design);
+check(WORKSPACES['design-invoices'].label === 'Upload Invoice' && workspaceOfPage(design, 'design-invoices')?.id === 'design-invoices' && !workspaceOfPage(plain, 'design-invoices')
+  && same(allPages(design), [...allPages(plain), 'design-invoices']), 'Amuwa Design Studio head: Upload Invoice is its own entry; nothing else changes, and no other head has it');
 console.log(`=== ${passed} DEPARTMENT HEAD MENU CHECKS PASSED ===`);

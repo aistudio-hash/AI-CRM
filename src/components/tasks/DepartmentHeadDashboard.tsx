@@ -24,7 +24,7 @@ import { lazyPage } from '../../lib/lazyPage';
 import { mobileTabItems, pageOfNav, searchTabEntries, toShellGroups, workspaceLabel, workspaceOfPage } from '../layout/roleNav';
 import { WorkspaceTabs } from '../layout/WorkspaceTabs';
 import { supportHeadMenu } from '../support-member/supportNav';
-import { departmentHeadMenu } from './head/headNav';
+import { departmentHeadMenu, withDesignInvoices } from './head/headNav';
 import { CrocodialTeamPanel, useCrocodialNav } from '../crocodial/CrocodialTeamPanel';
 // Pages opened from the menu: their code is downloaded when the page is first opened, not with the dashboard (src/lib/lazyPage.tsx).
 const HandoverBoard = lazyPage(() => import('../handover/HandoverBoard'), 'HandoverBoard');
@@ -50,6 +50,7 @@ const HeadAttendancePage = lazyPage(() => import('../department-head/HeadAttenda
 const HeadLeadsPage = lazyPage(() => import('../department-head/HeadLeadsPage'), 'HeadLeadsPage');
 const HeadInvoicesPage = lazyPage(() => import('../department-head/HeadInvoicesPage'), 'HeadInvoicesPage');
 const RechargesPage = lazyPage(() => import('../recharges/RechargesPage'), 'RechargesPage');
+const DesignInvoices = lazyPage(() => import('../design-invoices/DesignInvoices'), 'default');
 const IncentiveSetup = lazyPage(() => import('../income/IncentiveSetup'), 'IncentiveSetup');
 
 /**
@@ -68,6 +69,7 @@ export const DepartmentHeadDashboard: React.FC = () => {
   const isAccounts = profile?.department?.slug === 'accounts';
   const supportSide = profile?.headDivision === 'SUPPORT';
   const operationsHead = !!profile?.isOperationsHead;
+  const designStudio = profile?.department?.slug === 'designstudio' && !operationsHead;
   const [nav, setNav] = useRememberedPage<HeadPage>('department-head', lastHeadPage ?? (isAccounts ? 'payments' : operationsHead ? 'operations' : 'overview'), HEAD_PAGES);
   const [taskQuery, setTaskQuery] = useState('');
   const [customerQuery, setCustomerQuery] = useState('');
@@ -91,9 +93,10 @@ export const DepartmentHeadDashboard: React.FC = () => {
   const crocodial = useCrocodialNav(null, supportHead);
   const menu = useMemo(() => {
     const badges = { handoversWaiting: waiting || 0, pendingUpdates: updateCounts?.pending || 0, reportsBadge, chatUnread };
-    return supportHead ? supportHeadMenu({ crocodialTeam: crocodial.team, ...badges })
+    const base = supportHead ? supportHeadMenu({ crocodialTeam: crocodial.team, ...badges })
       : departmentHeadMenu({ accounts: isAccounts, supportSide, ceo: operationsHead, ...badges });
-  }, [supportHead, crocodial.team, isAccounts, supportSide, operationsHead, waiting, updateCounts?.pending, reportsBadge, chatUnread]);
+    return designStudio ? withDesignInvoices(base) : base;
+  }, [designStudio, supportHead, crocodial.team, isAccounts, supportSide, operationsHead, waiting, updateCounts?.pending, reportsBadge, chatUnread]);
   const shellGroups = useMemo(() => toShellGroups(menu), [menu]);
   const current = workspaceOfPage(menu, nav);
 
@@ -191,6 +194,7 @@ export const DepartmentHeadDashboard: React.FC = () => {
       {nav === 'incentive-setup' && !isAccounts && (supportSide || operationsHead) && <IncentiveSetup side={operationsHead ? undefined : 'SUPPORT'} />}
       {nav === 'telecaller-sheets' && !supportSide && <ContactSheets />}
       {nav === 'service-prices' && !supportSide && <ServicePrices />}
+      {nav === 'design-invoices' && designStudio && <DesignInvoices />}
       {nav === 'chat' && <ChatRoute />}
       {nav === 'raise-issue' && <IssuesRoute />}
       {nav === 'work-reports' && <ReportsRoute />}

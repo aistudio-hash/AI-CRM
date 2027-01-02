@@ -21984,6 +21984,43 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.json.data.url === 'https://docs.google.com/spreadsheets/d/new/edit', 'HR report API: and the new link');
 }
 
+// --- Amuwa Design Studio's stored invoices (20270722000100): upload, view, download, delete; the department's head and the Super Admin only ---
+{
+  const ds = (await db.query(`select id from public.departments where slug = 'designstudio'`)).rows[0].id as string;
+  let head = (await db.query(`select id from public.profiles where department_id = $1 and role = 'DEPARTMENT_HEAD' and status = 'ACTIVE' and not coalesce(is_operations_head, false) limit 1`, [ds])).rows[0]?.id as string | undefined;
+  if (!head) {
+    head = (await db.query(`insert into auth.users (email, raw_user_meta_data, raw_app_meta_data) values ('ds.invoice.head@example.com', '{"full_name":"DS Invoice Head"}', $1::jsonb) returning id`,
+      [JSON.stringify({ provider: 'email', providers: ['email'], provisioned_by: sa.id, provisioned_role: 'DEPARTMENT_HEAD', provisioned_department_id: ds })])).rows[0].id as string;
+  }
+  tokens.set('dshead', tokenFor(head));
+  const P = '/design-studio/invoices';
+  const file = { title: 'January Client Invoice', invoiceNumber: 'DS-1', clientName: 'Client A', invoiceDate: '2027-01-02', fileName: 'January Client Invoice.pdf', mimeType: 'application/pdf', sizeBytes: PDF.length };
+  for (const [who, status] of [['a', 403], ['mdother', 403], [null, 401]] as const) {
+    check((await api(who, 'GET', P)).status === status && (await api(who, 'POST', P, file)).status === status, `design invoices API: ${who ?? 'nobody'} is refused (${status})`);
+  }
+  check((await api('dshead', 'POST', P, { ...file, mimeType: 'text/csv' })).status === 422, 'design invoices API: only PDF, JPG and PNG');
+  let r = await api('dshead', 'POST', P, file);
+  await put(r.json.data, Buffer.from('MZ not a pdf'));
+  check((await api('dshead', 'POST', `${P}/${r.json.data.attachment.id}/complete`, {})).status === 422, 'design invoices API: a file that is not what it says is not stored');
+  const ids: string[] = [];
+  for (const title of ['January Client Invoice', 'Design Services Invoice']) {
+    r = await api('dshead', 'POST', P, { ...file, title });
+    check(r.status === 201 && r.json.data.bucket === 'design-studio-invoices', `design invoices API: an upload ticket (${title})`, r);
+    await put(r.json.data, PDF);
+    r = await api('dshead', 'POST', `${P}/${r.json.data.attachment.id}/complete`, {});
+    check(r.status === 200 && r.json.data.title === title && !('storage_path' in r.json.data), 'design invoices API: stored', r);
+    ids.push(r.json.data.id);
+  }
+  r = await api('sa', 'GET', P);
+  check(r.status === 200 && r.json.data.total === 2 && r.json.data.rows[0].title === 'Design Services Invoice', 'design invoices API: a second file with the same name replaces nothing; the Super Admin sees both, newest first', r);
+  r = await api('dshead', 'GET', `${P}/${ids[0]}/file?action=download`);
+  check(r.status === 200 && Buffer.from(await (await fetch(r.json.data.url)).arrayBuffer()).equals(PDF), 'design invoices API: the very file that was uploaded', r);
+  for (const [who, status] of [['a', 403], [null, 401]] as const) check((await api(who, 'GET', `${P}/${ids[0]}/file`)).status === status && (await api(who, 'DELETE', `${P}/${ids[0]}`)).status === status, `design invoices API: ${who ?? 'nobody'} cannot open or delete one (${status})`);
+  const link = (await api('dshead', 'GET', `${P}/${ids[0]}/file`)).json.data.url as string;
+  check((await api('dshead', 'DELETE', `${P}/${ids[0]}`)).status === 200, 'design invoices API: deleted');
+  check((await api('dshead', 'GET', `${P}/${ids[0]}/file`)).status === 404 && !(await fetch(link)).ok && (await api('dshead', 'GET', P)).json.data.total === 1, 'design invoices API: gone from the list and from storage; the other stays');
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

@@ -70,3 +70,12 @@ export function departmentHeadMenu(o: HeadMenuOptions): RoleMenu<P> {
     aliases: {}
   };
 }
+
+/**
+ * (20270722000100) Upload Invoice, for the Department Head of Amuwa Design Studio only: its own entry after the first section of whichever menu
+ * that head has. The database refuses everybody else (private.dsw_is_head).
+ */
+export function withDesignInvoices(menu: RoleMenu<P>): RoleMenu<P> {
+  const [first, ...rest] = menu.groups;
+  return { ...menu, groups: [{ ...first, workspaces: [...first.workspaces, one('design-invoices', 'design-invoices')] }, ...rest] };
+}

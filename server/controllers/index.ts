@@ -1783,3 +1783,13 @@ export const leadPricingController = {
   preview: (async ctx => ok(await svc(ctx).leadPricing.preview(ctx.params.id, ctx.req.body))) as Handler,
   savePrice: (async ctx => ok(await svc(ctx).leadPricing.savePrice(ctx.params.id, ctx.req.body), 201)) as Handler
 };
+
+/** Amuwa Design Studio's stored invoices (20270722000100). */
+export const designInvoicesController = {
+  list: (async ctx => ok(await svc(ctx).designInvoices.list(ctx.req.query))) as Handler,
+  beginUpload: (async ctx => ok(await svc(ctx).designInvoices.beginUpload(ctx.req.body), 201)) as Handler,
+  completeUpload: (async ctx => ok(await svc(ctx).designInvoices.completeUpload(ctx.params.id))) as Handler,
+  abortUpload: (async ctx => ok(await svc(ctx).designInvoices.abortUpload(ctx.params.id))) as Handler,
+  open: (async ctx => ok(await svc(ctx).designInvoices.open(ctx.params.id, ctx.req.query))) as Handler,
+  remove: (async ctx => ok(await svc(ctx).designInvoices.remove(ctx.params.id))) as Handler
+};

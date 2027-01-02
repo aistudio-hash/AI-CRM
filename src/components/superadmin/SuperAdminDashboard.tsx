@@ -48,6 +48,7 @@ const SalaryManagement = lazy(() => import('../payroll/SalaryManagement'));
 const WalletAdmin = lazy(() => import('../wallet/WalletAdmin'));
 // Dashboard Explorer: loaded only when opened (the preview frame is a separate bundle, loaded only when a preview starts)
 const DashboardExplorer = lazy(() => import('../dashboard-explorer/DashboardExplorer'));
+const DesignInvoices = lazy(() => import('../design-invoices/DesignInvoices'));
 const HrAiStudioReviews = lazy(() => import('./HrAiStudioReviews'));
 const AiStudioWorkspace = lazy(() => import('../ai-studio/AiStudioWorkspace').then(m => ({ default: m.AiStudioWorkspace })));
 
@@ -170,6 +171,7 @@ export const SuperAdminDashboard: React.FC = () => {
       {page === 'crocodial-activity' && <CrocodialTeamPanel />}
       {page === 'chat' && <ChatRoute />}
       {page === 'notifications' && <NotificationsPage />}
+      {page === 'design-invoices' && <Suspense fallback={<div role="status" className="p-8 text-sm text-slate-500">Loading</div>}><DesignInvoices /></Suspense>}
       {page === 'hr-ai-studio-reviews' && <Suspense fallback={<div role="status" className="p-8 text-sm text-slate-500">Loading</div>}><HrAiStudioReviews /></Suspense>}
       {page === 'email' && <Suspense fallback={<div role="status" className="p-8 text-sm text-slate-500">Loading</div>}><EmailManagement /></Suspense>}
       {page === 'dashboard-explorer' && <Suspense fallback={<div role="status" className="p-8 text-sm text-slate-500">Loading</div>}><DashboardExplorer /></Suspense>}
