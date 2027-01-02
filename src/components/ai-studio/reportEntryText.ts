@@ -21,10 +21,10 @@ const KIND_COUNT: Record<AiStudioTaskUpdateKindForReport, [string, string]> = {
   REOPENED: ['reopening', 'reopenings'], CONTRIBUTION: ['contribution', 'contributions']
 };
 
-const statusText = (e: Pick<AiStudioReportWorkEntry, 'status' | 'progress'>) =>
-  `${e.status === 'COMPLETED' ? 'Completed' : e.status === 'CANCELLED' ? 'Cancelled' : e.status === 'ON_HOLD' ? 'On hold' : 'In progress'} · ${e.progress}%`;
+const statusText = (e: Pick<AiStudioReportWorkEntry, 'status'>) =>
+  `${e.status === 'COMPLETED' ? 'Completed' : e.status === 'CANCELLED' ? 'Cancelled' : e.status === 'ON_HOLD' ? 'On hold' : 'In progress'}`;
 
-/** the line above an entry's note, after its time: "Completed · 100%", "Stage moved · In development → Code review", "Test result" */
+/** the line above an entry's note, after its time: "Completed", "Stage moved · In development → Code review", "Test result" */
 export function entryHeading(e: Pick<AiStudioReportWorkEntry, 'kind' | 'status' | 'progress' | 'stageFrom' | 'stageTo'>): string {
   const kind = e.kind ?? 'PROGRESS';
   if (kind === 'PROGRESS') return statusText(e);

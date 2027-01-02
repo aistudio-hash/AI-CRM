@@ -65,7 +65,7 @@ try {
 
     await mount([task(WITH_KINDS)], { ...base, byKind: { PROGRESS: 1, STAGE: 1, REVIEW: 1, TEST: 1, BLOCKER: 1 } });
     const kinds = await page.getByTestId('work-entry-kind').allInnerTexts();
-    check(JSON.stringify(kinds) === JSON.stringify(['In progress · 40%', 'Stage moved · Planning → In development', 'Review · In development → Code review',
+    check(JSON.stringify(kinds) === JSON.stringify(['In progress', 'Stage moved · Planning → In development', 'Review · In development → Code review',
       'Test result', 'Blocker']), `${label}: each entry says what kind of work it is`, kinds);
     const text = await page.getByTestId('report-task').innerText();
     check(text.indexOf('The form and its checks are done.') < text.indexOf('Submitted for code review (round 1).')
@@ -78,11 +78,11 @@ try {
     // only progress updates, and an answer from before the migration (no kinds): drawn as before
     await mount([task([entry(21, 4, { note: 'Old style update.', progress: 60 }), entry(22, 5, { kind: 'PROGRESS', status: 'ON_HOLD', progress: 60 })])],
       { ...base, updates: 2, byKind: { PROGRESS: 2 } });
-    check(JSON.stringify(await page.getByTestId('work-entry-kind').allInnerTexts()) === JSON.stringify(['In progress · 60%', 'On hold · 60%']),
+    check(JSON.stringify(await page.getByTestId('work-entry-kind').allInnerTexts()) === JSON.stringify(['In progress', 'On hold']),
       `${label}: a progress update reads as before`);
     check(await page.getByTestId('report-summary-kinds').count() === 0, `${label}: only progress updates: no extra line`);
     await mount([task([entry(31, 4, { note: 'Before the migration.' })])], { ...base, updates: 1 });
-    check(await page.getByTestId('report-summary-kinds').count() === 0 && (await page.getByTestId('work-entry-kind').innerText()) === 'In progress · 40%',
+    check(await page.getByTestId('report-summary-kinds').count() === 0 && (await page.getByTestId('work-entry-kind').innerText()) === 'In progress',
       `${label}: before the migration: as before`);
 
     check(errors.length === 0, `${label}: no script errors`, errors);

@@ -117,6 +117,7 @@ export async function buildReportsPdf(input: ReportPdfInput): Promise<Uint8Array
       };
       field('Work Completed', r.workCompleted, true);
       field('Work Pending', r.pendingWork, true);
+      field('Progress Update', r.workDescription, false);
       field('Additional Notes', r.remarks, true);
       // an older report may carry these; shown only when written
       field('Challenges / Blockers', r.blockers, false);
@@ -127,7 +128,7 @@ export async function buildReportsPdf(input: ReportPdfInput): Promise<Uint8Array
         ensure(28);
         write('Assigned tasks', { font: bold, size: 10, gap: 1, indent: 8 });
         const day = indiaDay(r.submittedAt ?? `${r.reportDate}T12:00:00Z`);
-        for (const t of submitted) write(`- ${t.title}: ${t.progress ?? 0}%, ${t.dueDate ? `deadline ${longDay(t.dueDate)}, ` : ''}${deadlineStatus(t, day).toLowerCase()}`, { size: 9.5, gap: 1, indent: 14 });
+        for (const t of submitted) write(`- ${t.title}: ${t.dueDate ? `deadline ${longDay(t.dueDate)}, ` : ''}${deadlineStatus(t, day).toLowerCase()}`, { size: 9.5, gap: 1, indent: 14 });
         y -= 4;
       }
       for (const v of r.hrReviews ?? []) field(`HR review by ${v.reviewerName}, ${stamp(v.createdAt)}`, v.note, true);
@@ -136,7 +137,7 @@ export async function buildReportsPdf(input: ReportPdfInput): Promise<Uint8Array
         ensure(28);
         write('Task completion details', { font: bold, size: 10, gap: 1, indent: 8 });
         for (const t of tasks) {
-          const state = t.status === 'COMPLETED' || t.completedAt ? 'Completed' : t.noUpdate ? 'No update on this day' : `${t.progress}% complete`;
+          const state = t.status === 'COMPLETED' || t.completedAt ? 'Completed' : t.noUpdate ? 'No update on this day' : 'In progress';
           write(`- ${t.title}${t.projectName ? ` (${t.projectName})` : ''}: ${state}${t.dueDate ? `, due ${longDay(t.dueDate)}` : ''}`, { size: 9.5, gap: 1, indent: 14 });
         }
         y -= 4;
