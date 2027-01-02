@@ -16,8 +16,8 @@ import { downloadHrReportPdf, type HrReportPdfInput } from './aiStudioReportPdf'
 import { SendToSuperAdmin } from './SendToSuperAdmin';
 
 /**
- * The reports inside HR > Daily Reports – AI Studio (20270620000100; until 2027 its own "Daily Report Reviews" menu entry): every AI Studio employee with their daily report of a day (or their reports of a period), and three
- * actions: Assign a task, View Report, Add Review. Open to the HR employees the Super Admin named and to the Super Admin; the database checks it on every call.
+ * The reports inside HR > Daily Reports – AI Studio (20270620000100; until 2027 its own "Daily Report Reviews" menu entry): every AI Studio employee with their daily report of a day (or their reports of a period), and its
+ * actions: View Report, Add Review, and on the Super Admin's page Assign a task (HR's page has no Assign; `forward` is HR's page). Open to the HR employees the Super Admin named and to the Super Admin; the database checks it on every call.
  */
 type Person = { id: string; name: string; role: 'Team Lead' | 'Team Member'; leadId: string | null; leadName: string | null };
 type Report = AiStudioHrMemberReport | AiStudioHrLeadReport;
@@ -120,7 +120,7 @@ export const DailyReportReviews: React.FC<{ forward?: boolean }> = ({ forward = 
           <span>{from === to ? dateText(from) : `${dateText(from)} to ${dateText(to)}`}</span>
         </div>
       </Card>
-      {d && !ready && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">Assigning tasks, deadlines and reviews start once the database update for this page has been run.</p>}
+      {d && !ready && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">{forward ? 'Deadlines' : 'Assigning tasks, deadlines'} and reviews start once the database update for this page has been run.</p>}
       {(data.error || problem) && <ErrorBanner message={data.error || problem} onRetry={data.error ? data.reload : undefined} />}
       {data.loading && !d && <Spinner label="Loading the reports…" />}
       {d && (
@@ -143,8 +143,8 @@ export const DailyReportReviews: React.FC<{ forward?: boolean }> = ({ forward = 
                       </>
                     ) : <span className={`${chip} bg-amber-50 text-amber-800`}>Not submitted</span>}
                   </div>
-                  <div className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap">
-                    <button type="button" className={smallBtn} disabled={!ready} onClick={() => setOpen({ kind: 'assign', key: x.key })} aria-label={`Assign a task to ${x.person.name}`}><Plus className="w-4 h-4 -mr-1 max-sm:hidden" aria-hidden="true" />Assign</button>
+                  <div className={`grid ${forward && x.reviews.length === 0 ? 'grid-cols-2' : 'grid-cols-3'} gap-2 sm:flex sm:flex-wrap`}>
+                    {!forward && <button type="button" className={smallBtn} disabled={!ready} onClick={() => setOpen({ kind: 'assign', key: x.key })} aria-label={`Assign a task to ${x.person.name}`}><Plus className="w-4 h-4 -mr-1 max-sm:hidden" aria-hidden="true" />Assign</button>}
                     <button type="button" className={smallBtn} disabled={!x.r} onClick={() => setOpen({ kind: 'view', key: x.key })} aria-label={`View Report of ${x.person.name}`}>View Report</button>
                     {x.reviews.length > 0 && <button type="button" className={smallBtn} onClick={() => setOpen({ kind: 'view', key: x.key })} aria-label={`View Review of ${x.person.name}'s report`}>View Review</button>}
                     <button type="button" className={smallBtn} disabled={!x.r || !ready} onClick={() => setOpen({ kind: 'review', key: x.key })} aria-label={`Add Review for ${x.person.name}`}>Add Review</button>

@@ -160,7 +160,7 @@ says about the Department Head's step for Team Member reports.
 HR > Reports > Daily Report Reviews (`src/components/hr/DailyReportReviews.tsx`): every AI Studio employee with the day's report, or "Not submitted",
 and three actions. Open to the same people as the page above: the HR employees the Super Admin named, and the Super Admin.
 
-* **Assign** (`ai_studio_hr_assign`): title, description, deadline. An ordinary task in the project "HR Tasks" (made when first needed), with history,
+* **Assign** (`ai_studio_hr_assign`), on the Super Admin's page only (HR's page no longer shows it since January 2027): title, description, deadline. An ordinary task in the project "HR Tasks" (made when first needed), with history,
   audit entry and notification; a retry with the same key returns the first task.
 * **View Report**: assigned task and assignment date, deadline, progress, status, Work Completed, Work Pending, reviews; PDF for one report or the
   filtered list.
