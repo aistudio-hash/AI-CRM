@@ -12,7 +12,11 @@ import { useCallback, useEffect, useRef } from 'react';
  */
 export function useLatestRequest(): () => () => boolean {
   const seq = useRef(0);
-  useEffect(() => () => { seq.current = -1; }, []);
+  useEffect(() => {
+    // React's StrictMode closes and reopens every screen once in development: open again, or no answer would ever count
+    if (seq.current < 0) seq.current = 0;
+    return () => { seq.current = -1; };
+  }, []);
   return useCallback(() => {
     if (seq.current < 0) return () => false;
     const mine = ++seq.current;

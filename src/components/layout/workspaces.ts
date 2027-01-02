@@ -36,7 +36,9 @@ export type WorkspaceId =
   // Accounts: GST and the finance e-mails as their own entries (migration 20270421000100)
   | 'gst' | 'finance-email'
   // Accounts: Salary Management (migration 20270721000200)
-  | 'salary';
+  | 'salary'
+  // Amuwa Design Studio's Department Head: Upload Invoice (migration 20270722000100)
+  | 'design-invoices';
 
 export interface WorkspaceDef { label: string; segment: string; icon: React.ElementType }
 
@@ -88,5 +90,6 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
   communication: { label: 'Communication', segment: 'communication', icon: Megaphone },
   gst: { label: 'GST', segment: 'gst', icon: Percent },
   'finance-email': { label: 'Finance Email', segment: 'finance-email', icon: Mail },
-  salary: { label: 'Salary Management', segment: 'salary-management', icon: Wallet }
+  salary: { label: 'Salary Management', segment: 'salary-management', icon: Wallet },
+  'design-invoices': { label: 'Upload Invoice', segment: 'upload-invoice', icon: FileUp }
 };
