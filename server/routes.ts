@@ -600,6 +600,8 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/hr/md-reports/link', handler: hrMdReports.sendLink, options: S },
   { method: 'POST', path: '/hr/md-reports/:id/complete', handler: hrMdReports.completeUpload },
   { method: 'POST', path: '/hr/md-reports/:id/abort', handler: hrMdReports.abortUpload },
+  { method: 'PATCH', path: '/hr/md-reports/:id', handler: hrMdReports.update, options: S },
+  { method: 'POST', path: '/hr/md-reports/:id/replace', handler: hrMdReports.beginReplace, options: S },
   { method: 'POST', path: '/hr/md-reports/:id/open', handler: hrMdReports.open },
   // 20270414001500: evidence files of a test result (only the person who recorded the result adds them)
   { method: 'GET', path: '/ai-studio/tasks/:id/test-evidence', handler: aiStudio.testEvidence },

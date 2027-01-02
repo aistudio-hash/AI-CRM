@@ -21959,6 +21959,29 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 200 && r.json.data.url === link.url, 'HR report API: and the Google Sheet', r);
   r = await api('mdsender', 'GET', '/hr/md-reports');
   check(r.json.data.unseen === 0 && r.json.data.rows.every((x: { seenAt: string | null }) => x.seenAt), 'HR report API: the sender sees that both were opened', r);
+  // editing (20270720000100)
+  for (const [who, status] of [['mdother', 403], ['sa', 403], ['a', 403], [null, 401]] as const) check((await api(who, 'PATCH', `/hr/md-reports/${linkId}`, { title: 'Changed', note: null })).status === status, `HR report API: ${who ?? 'nobody'} cannot edit (${status})`);
+  check((await api('mdsender', 'PATCH', `/hr/md-reports/${linkId}`, { title: 'Changed', note: null, url: 'https://evil.example/x' })).status === 422, 'HR report API: an edited link is checked too');
+  r = await api('mdsender', 'PATCH', `/hr/md-reports/${linkId}`, { title: 'Changed', note: 'new note', url: 'https://docs.google.com/spreadsheets/d/new/edit' });
+  check(r.status === 200 && r.json.data.id === linkId && r.json.data.updatedAt, 'HR report API: title, note and link are edited', r);
+  const csv = Buffer.from('Name,Score\nA,1\n');
+  const next = { title: 'Weekly CSV', note: null, fileName: 'week.csv', mimeType: 'text/csv', sizeBytes: csv.length };
+  check((await api('mdother', 'POST', `/hr/md-reports/${id}/replace`, next)).status === 403, 'HR report API: another HR member cannot replace the file');
+  r = await api('mdsender', 'POST', `/hr/md-reports/${id}/replace`, { ...next, fileName: 'week.pdf', mimeType: 'application/pdf' });
+  await put(r.json.data, csv);
+  check((await api('mdsender', 'POST', `/hr/md-reports/${r.json.data.attachment.id}/complete`, {})).status === 422, 'HR report API: a wrong new file is refused');
+  r = await api('sa', 'POST', `/hr/md-reports/${id}/open`, {});
+  check(Buffer.from(await (await fetch(r.json.data.url)).arrayBuffer()).equals(PDF), 'HR report API: and the old file still opens');
+  r = await api('mdsender', 'POST', `/hr/md-reports/${id}/replace`, next);
+  await put(r.json.data, csv);
+  r = await api('mdsender', 'POST', `/hr/md-reports/${r.json.data.attachment.id}/complete`, {});
+  check(r.status === 200 && r.json.data.id === id && r.json.data.fileName === 'week.csv', 'HR report API: the new file replaces it in the same report', r);
+  r = await api('sa', 'GET', '/hr/md-reports');
+  check(r.json.data.total === 2 && r.json.data.unseen === 2 && r.json.data.rows[0].title === 'Weekly CSV' && r.json.data.rows.every((x: { updatedAt: string | null }) => x.updatedAt), 'HR report API: no duplicates, both updated', r);
+  r = await api('sa', 'POST', `/hr/md-reports/${id}/open`, {});
+  check(Buffer.from(await (await fetch(r.json.data.url)).arrayBuffer()).equals(csv), 'HR report API: the Super Admin opens the new file');
+  r = await api('sa', 'POST', `/hr/md-reports/${linkId}/open`, {});
+  check(r.json.data.url === 'https://docs.google.com/spreadsheets/d/new/edit', 'HR report API: and the new link');
 }
 
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
