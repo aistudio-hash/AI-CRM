@@ -15266,7 +15266,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
         workloadConcerns: 'None', supportRequired: 'New headset', improvementExpectations: '80% within three weeks', remarks: 'Constructive meeting' },
       actionItems: [{ action: 'Replace the headset', owner: 'IT', due: '2026-12-10' }],
       followUpDate: '2026-12-18',
-      plan: { targets: '80% of the adjusted target for 3 weeks', support: 'Daily coaching', commitments: 'Prepare the call list the evening before', deadline: '2026-12-31' }
+      plan: { targets: '80% of the adjusted target for 3 weeks', support: 'Daily coaching', commitments: 'Prepare the call list the evening before', deadline: new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10) }
     };
     r = await api('dh', 'POST', `/performance/weeks/${weekA}/report`, report);
     check(r.status === 403, 'review report API: only HR submits the report', r);
@@ -15289,7 +15289,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     check(r.status === 409, 'review report API: a completed review takes no second report', r);
 
     // --- improvement plans: create / update / close ---
-    r = await api('hr', 'POST', '/performance/plans', { profileId: tcA, targets: 'Another plan for the same concern', deadline: '2026-12-31' });
+    r = await api('hr', 'POST', '/performance/plans', { profileId: tcA, targets: 'Another plan for the same concern', deadline: new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10) });
     check(r.status === 409, 'improvement plan API: no second open plan for the same Telecaller', r);
     r = await api('tcA', 'PATCH', `/performance/plans/${planId}`, { commitments: 'I will do more' });
     check(r.status === 403, 'improvement plan API: the Telecaller cannot change the plan', r);
@@ -15305,11 +15305,11 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     check(r.status === 422, 'improvement plan API: closing needs remarks', r);
     r = await api('hr', 'POST', `/performance/plans/${planId}/close`, { remarks: 'Reached 85% for three weeks' });
     check(r.status === 200 && r.json.data.plans[0].status === 'CLOSED', 'improvement plan API: HR closes the plan with remarks', r);
-    r = await api('th', 'POST', '/performance/plans', { profileId: tcA, targets: 'Reach 90% of the target', deadline: '2027-01-31' });
+    r = await api('th', 'POST', '/performance/plans', { profileId: tcA, targets: 'Reach 90% of the target', deadline: new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10) });
     check(r.status === 403, 'improvement plan API: a Team Lead cannot open a plan', r);
     r = await api('hr', 'POST', '/performance/plans', { profileId: tcB, targets: 'Reach 80% of the adjusted target', startDate: '2026-12-01', deadline: '2026-11-30' });
     check(r.status === 422, 'improvement plan API: the deadline is not before the start', r);
-    r = await api('hr', 'POST', '/performance/plans', { profileId: tcB, targets: 'Reach 80% of the adjusted target', deadline: '2027-01-31', followUpDate: '2027-01-10' });
+    r = await api('hr', 'POST', '/performance/plans', { profileId: tcB, targets: 'Reach 80% of the adjusted target', deadline: new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10), followUpDate: new Date(Date.now() + 8 * 86_400_000).toISOString().slice(0, 10) });
     check(r.status === 200 && r.json.data.profileId === tcB && r.json.data.plans.some((p: any) => p.status === 'OPEN'), 'improvement plan API: HR opens a plan directly', r);
     check((await db.query(`select count(*)::int n from public.audit_logs where action in ('IMPROVEMENT_PLAN_CREATED', 'IMPROVEMENT_PLAN_UPDATED', 'IMPROVEMENT_PLAN_CLOSED')
                             and entity_id in (select id from public.performance_improvement_plans where profile_id = any($1::uuid[]))`, [[tcA, tcB]])).rows[0].n >= 3,
