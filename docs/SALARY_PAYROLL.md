@@ -1,6 +1,6 @@
 # Salary, attendance-based payroll and the Salary Wallet
 
-Migrations, in this order: `20270720000100_paid_leave_monthly_expiry.sql`, `20270720000200_salary_payroll.sql`. Both are additive and safe to run twice.
+Migrations, in this order: `20270721000100_paid_leave_monthly_expiry.sql`, `20270721000200_salary_payroll.sql`. Both are additive and safe to run twice.
 Tests: `supabase/tests/salary_payroll_test.sql` (rules, permissions), `supabase/tests/e2e/run-salary-payroll.sh` (the month end to end in a browser, every role).
 
 ## Switched off until approved

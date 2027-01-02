@@ -1568,7 +1568,7 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/hr/documents', handler: hrDocs.list },
   { method: 'POST', path: '/hr/documents', handler: hrDocs.generate, options: S },
   { method: 'GET', path: '/hr/documents/:id/download', handler: hrDocs.download },
-  // Salary and payroll (20270720000200): Accounts, HR's verification (no amounts), and the employee's own salary (/mine, no employee id)
+  // Salary and payroll (20270721000200): Accounts, HR's verification (no amounts), and the employee's own salary (/mine, no employee id)
   { method: 'GET', path: '/payroll/settings', handler: payroll.settings },
   { method: 'POST', path: '/payroll/settings', handler: payroll.saveSettings, options: S },
   { method: 'POST', path: '/hr/paid-leave/expiry', handler: payroll.paidLeaveExpiry, options: S },

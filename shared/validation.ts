@@ -6917,7 +6917,7 @@ export const salesPerformanceCorrectionSchema = z
   .refine(v => v.preview || (v.reason ?? '').length >= 5, { message: 'Say why the report is corrected (at least 5 characters).', path: ['reason'] });
 
 // ---------------------------------------------------------------------------
-// Salary, attendance-based payroll and the Salary Wallet (migration 20270720000200; docs/SALARY_PAYROLL.md)
+// Salary, attendance-based payroll and the Salary Wallet (migration 20270721000200; docs/SALARY_PAYROLL.md)
 // ---------------------------------------------------------------------------
 const payrollMonth = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-01$/, 'Choose a month.');
 const payrollTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM.');

@@ -1,5 +1,5 @@
 -- =============================================================================
--- Salary, attendance-based payroll and the Salary Wallet (migrations 20270720000100, 20270720000200; docs/SALARY_PAYROLL.md).
+-- Salary, attendance-based payroll and the Salary Wallet (migrations 20270721000100, 20270721000200; docs/SALARY_PAYROLL.md).
 -- Uses sa, acc_m, dh_acc, hr_head, dh_wab, th_wab, tm_a from rls_test.sql; adds its own employees (pr_*). Synthetic data in fixed past months:
 -- February 2023 (28 days), February 2024 (29), June 2026 (30; starts on a Monday), May 2026 (31). Safe to run again on a fresh database.
 -- =============================================================================
@@ -9,10 +9,10 @@
 reset role;
 select set_config('request.jwt.claims', '', false);
 -- earlier suites run older copies of the paid leave functions: these migrations are applied last, twice (they must be safe to run twice)
-\i supabase/migrations/20270720000100_paid_leave_monthly_expiry.sql
-\i supabase/migrations/20270720000200_salary_payroll.sql
-\i supabase/migrations/20270720000100_paid_leave_monthly_expiry.sql
-\i supabase/migrations/20270720000200_salary_payroll.sql
+\i supabase/migrations/20270721000100_paid_leave_monthly_expiry.sql
+\i supabase/migrations/20270721000200_salary_payroll.sql
+\i supabase/migrations/20270721000100_paid_leave_monthly_expiry.sql
+\i supabase/migrations/20270721000200_salary_payroll.sql
 
 select set_config('request.jwt.claims', '{"role":"service_role"}', false);
 select test.create_auth_user(n, replace(n, '_', '.') || '@example.com', jsonb_build_object('full_name', 'Payroll ' || n),

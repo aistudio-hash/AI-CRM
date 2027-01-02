@@ -43,7 +43,7 @@ export function accountsMenu(o: AccountsMenuOptions): RoleMenu<P> {
         { id: 'finance', badge: o.payouts || undefined, tabs: [tab('income', 'Income'), tab('department-income', 'Department Income', undefined, 'department-income'), tab('income-attribution', 'Income by Division', undefined, 'income-by-division'),
           tab('customer-revenue', 'Customer Revenue', undefined, 'customer-revenue'), tab('expenses', 'Expenses', undefined, 'expenses'), tab('payouts', 'Payout Requests', o.payouts, 'payout-requests'),
           tab('wallet-admin', 'Wallet Credits', undefined, 'wallet-credits')] },
-        // (20270720000200) employee salaries and the month's payroll: its own sidebar entry
+        // (20270721000200) employee salaries and the month's payroll: its own sidebar entry
         one('salary', 'salary'),
         // Finance Email, Reports, then Customer and GST (the accountant's desk): each a primary sidebar entry of its own that opens its own page
         one('finance-email', 'finance-mails'),

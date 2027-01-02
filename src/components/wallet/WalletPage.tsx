@@ -186,7 +186,7 @@ const WalletContent: React.FC = () => {
         </div>
       )}
 
-      {/* (20270720000200) the Salary Wallet once payroll is switched on; until then the expected salary, as before */}
+      {/* (20270721000200) the Salary Wallet once payroll is switched on; until then the expected salary, as before */}
       {tab === 'salary' && s && (
         <div role="tabpanel" aria-label="Salary"><SalaryWallet fallback={(
         <div className="space-y-4">

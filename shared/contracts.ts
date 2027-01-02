@@ -6243,7 +6243,7 @@ export interface OnboardingReviewScope {
 // --- Paid leave after probation (migration 20261231000200) -------------------------------------------------------------------------------------
 export type EmploymentStatus = 'PROBATION' | 'CONFIRMATION_PENDING' | 'FULL_TIME' | 'NOT_CONFIRMED' | 'UNKNOWN';
 export interface PaidLeavePolicy { enabled: boolean; monthlyDays: number; creditDay: number; partialMonthRule: 'NEXT_FULL_MONTH' | 'EFFECTIVE_MONTH'; accrualStartMonth: string | null; updatedAt?: string;
-  /** (20270720000100) Unused days of a month expire at its end; absent before that migration. */
+  /** (20270721000100) Unused days of a month expire at its end; absent before that migration. */
   expireAtMonthEnd?: boolean; expiryFromMonth?: string | null }
 export interface PaidLeaveBalance {
   employment: { status: EmploymentStatus; joiningDate?: string; probationEnd?: string; confirmedFrom?: string | null; cycleId?: string };
@@ -12153,10 +12153,10 @@ export interface SalesPerformanceCorrectionPreview {
   after: Omit<SalesPerformanceEvaluated, 'previous' | 'change' | 'report' | 'generatedAt'>;
 }
 
-// --- Salary, attendance-based payroll and the Salary Wallet (migration 20270720000200; docs/SALARY_PAYROLL.md) --------------------------------
+// --- Salary, attendance-based payroll and the Salary Wallet (migration 20270721000200; docs/SALARY_PAYROLL.md) --------------------------------
 export interface PayrollSettings {
   enabled: boolean; startMonth: string | null; sandwichEnabled: boolean; fullDayOut: string; morningHalfOut: string; approvalNote: string | null; canChange: boolean;
-  /** The additional paid leaves expire at the month's end (20270720000100). */
+  /** The additional paid leaves expire at the month's end (20270721000100). */
   paidLeaveExpires: boolean;
 }
 export type PayrollDayStatus = 'FULL_DAY' | 'LATE' | 'HALF_DAY' | 'PAID_LEAVE' | 'HALF_PAID_LEAVE' | 'STATUTORY_LEAVE' | 'UNPAID_LEAVE' | 'ABSENT' | 'WEEKLY_OFF' | 'HOLIDAY'

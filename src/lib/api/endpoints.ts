@@ -1686,7 +1686,7 @@ export const salesPerformanceApi = {
   correct: (id: string, reason: string) => api.post<SalesPerformanceStoredReport>(`/sales-performance/reports/${id}/correct`, { reason })
 };
 
-/** Salary, attendance-based payroll and the Salary Wallet (20270720000200). `mine*` is the signed-in employee's own salary: no employee id is ever sent. */
+/** Salary, attendance-based payroll and the Salary Wallet (20270721000200). `mine*` is the signed-in employee's own salary: no employee id is ever sent. */
 export const payrollApi = {
   settings: () => api.get<PayrollSettings>('/payroll/settings'),
   saveSettings: (body: { enabled: boolean; startMonth: string | null; sandwichEnabled: boolean; fullDayOut: string; morningHalfOut: string; approvalNote?: string | null }) =>

@@ -7,7 +7,7 @@ import { AppError } from '../http/errors.js';
 import { unwrap } from './base.js';
 
 /**
- * Salary and payroll (migration 20270720000200). Each call is one database function, made as the signed-in person: it checks who they are (Accounts, HR, the
+ * Salary and payroll (migration 20270721000200). Each call is one database function, made as the signed-in person: it checks who they are (Accounts, HR, the
  * Super Admin, or the employee for their own salary) and computes every figure. Nothing is calculated or decided here.
  */
 export class PayrollRepository {

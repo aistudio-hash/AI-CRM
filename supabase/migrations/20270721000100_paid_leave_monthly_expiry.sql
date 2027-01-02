@@ -1,6 +1,6 @@
 -- =============================================================================
 -- Additional paid leave by the calendar month (docs/SALARY_PAYROLL.md "Monthly paid leave").
--- Run after 20270719000100. Safe to run twice; nothing is deleted and no existing ledger entry is changed.
+-- Run after 20270720000100. Safe to run twice; nothing is deleted and no existing ledger entry is changed.
 --
 -- The approved company rule: a confirmed employee has 2 additional paid leaves each calendar month, given in full at once (also in the month of the
 -- confirmation), and what is not used expires at the month's end. Until now unused days carried forward (20261231000200).

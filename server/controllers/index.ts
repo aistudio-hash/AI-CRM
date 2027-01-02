@@ -667,7 +667,7 @@ export const hrDocumentController = {
   offerTemplateFileUrl: (async ctx => ok(await svc(ctx).hrDocuments.offerTemplateFileUrl(ctx.params.id))) as Handler
 };
 
-/** Salary, attendance-based payroll and the Salary Wallet (20270720000200). */
+/** Salary, attendance-based payroll and the Salary Wallet (20270721000200). */
 export const payrollController = {
   settings: (async ctx => ok(await svc(ctx).payroll.settings())) as Handler,
   saveSettings: (async ctx => ok(await svc(ctx).payroll.saveSettings(ctx.req.body))) as Handler,

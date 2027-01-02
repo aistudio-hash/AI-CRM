@@ -299,7 +299,7 @@ Stage 1 has no screen: only database functions. Points and notices are written b
 | See the leaderboard, overview, notice delivery and any employee's points history | yes: everybody in Sales | yes: their own department, only if it covers Sales | yes: their own team | no (403) | no (403) |
 | An employee outside the caller's scope | n/a | `NOT_FOUND` | `NOT_FOUND` | | |
 
-### Salary and payroll (migration 20270720000200, docs/SALARY_PAYROLL.md)
+### Salary and payroll (migration 20270721000200, docs/SALARY_PAYROLL.md)
 
 | Capability | Managing Director | Accounts | HR (not recruiters) | Employee | Team Lead, Department Head, Operations Head |
 | --- | --- | --- | --- | --- | --- |

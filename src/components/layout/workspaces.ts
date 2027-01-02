@@ -35,7 +35,7 @@ export type WorkspaceId =
   | 'hr-ai-studio-reviews'
   // Accounts: GST and the finance e-mails as their own entries (migration 20270421000100)
   | 'gst' | 'finance-email'
-  // Accounts: Salary Management (migration 20270720000200)
+  // Accounts: Salary Management (migration 20270721000200)
   | 'salary';
 
 export interface WorkspaceDef { label: string; segment: string; icon: React.ElementType }

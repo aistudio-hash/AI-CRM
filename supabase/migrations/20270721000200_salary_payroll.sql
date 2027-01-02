@@ -1,6 +1,6 @@
 -- =============================================================================
 -- Salary management, attendance-based payroll and the employee's Salary Wallet (docs/SALARY_PAYROLL.md).
--- Run after 20270720000100. Safe to run twice; additive: no existing table, column or record is changed or deleted. Of the existing functions only the three
+-- Run after 20270721000100. Safe to run twice; additive: no existing table, column or record is changed or deleted. Of the existing functions only the three
 -- Wallet reads are touched, and only their marking (section 8).
 --
 -- One calculation (private.payroll_days), used by every screen, built on the existing day engine (private.att_day_rows):

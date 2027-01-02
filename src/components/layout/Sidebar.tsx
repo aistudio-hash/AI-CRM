@@ -393,7 +393,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     ...(user?.profile?.hrSubRole !== 'HR_RECRUITER' ? [{ id: 'hr_telecaller_performance' as ActiveTab, label: 'Telecaller Performance', icon: Headphones }] : []),
     // paid leave of confirmed employees (balances, the ledger, corrections; the policy for the HR Department Head)
     { id: 'hr_paid_leave' as ActiveTab, label: 'Paid Leave', icon: CalendarClock },
-    // (20270720000200) the month's attendance verified for Accounts; no salary amount is shown (the database refuses HR Recruiters)
+    // (20270721000200) the month's attendance verified for Accounts; no salary amount is shown (the database refuses HR Recruiters)
     ...(user?.profile?.hrSubRole !== 'HR_RECRUITER' ? [{ id: 'hr_payroll' as ActiveTab, label: 'Attendance & Payroll Verification', icon: ClipboardCheck }] : []),
     { id: 'hr_issues' as ActiveTab, label: 'Employee Issues', icon: MessageSquareWarning },
     // HR's Raise an Issue (20270128000200): report to the Developer Team, and the employee issues HR received

@@ -213,7 +213,7 @@ const PolicyDialog: React.FC<{ policy: PaidLeavePolicy; onClose: () => void; onS
   );
 };
 
-/** (20270720000100) Two paid leaves a month without carry forward: a switch of its own, which never touches balances from before its first month. */
+/** (20270721000100) Two paid leaves a month without carry forward: a switch of its own, which never touches balances from before its first month. */
 const ExpiryForm: React.FC<{ policy: PaidLeavePolicy; onSaved: () => void }> = ({ policy, onSaved }) => {
   const [from, setFrom] = useState('');
   const [error, setError] = useState<string | null>(null);
