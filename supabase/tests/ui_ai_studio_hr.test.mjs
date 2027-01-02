@@ -67,6 +67,13 @@ const apiScript = (admin) => {
     const u = new URL(url, 'http://localhost');
     const method = (init.method || 'GET').toUpperCase();
     const p = u.pathname.replace('/api/v1', '');
+    // HR's reports to the Super Admin (20270719000100), used by "Send to Super Admin"
+    window.__sent = window.__sent ?? [];
+    if (p === '/hr/md-reports/access') return json({ canSend: !!window.__canSend, canRead: false });
+    if (p === '/hr/md-reports' && method === 'GET') return json({ total: window.__sent.length, unseen: 0, page: 1, pageSize: 20, rows: window.__sent });
+    if (p === '/hr/md-reports/upload') { window.__upload = JSON.parse(init.body); return json({ provider: 'R2', upload: { url: 'https://r2.test/put', headers: {} }, attachment: { id: 'md1' } }, 201); }
+    if (p === '/put' && method === 'PUT') { window.__put = (window.__put ?? 0) + 1; return new Response('', { status: 200 }); }
+    if (p === '/hr/md-reports/md1/complete') { const row = { id: 'md1', title: window.__upload.title, note: window.__upload.note, kind: 'FILE', senderName: 'HR Viewer', sentAt: new Date().toISOString(), seenAt: null }; window.__sent = [row]; return json(row); }
     if (p === '/ai-studio/hr-performance/access') return json(access());
     if (p === '/ai-studio/hr-performance/viewers' && method === 'POST') {
       const b = JSON.parse(init.body); window.__posts.push(b);
@@ -107,11 +114,12 @@ const apiScript = (admin) => {
     return json([]);
   };
 };
-const open = async (mount, viewport = { width: 1280, height: 1000 }, admin = false, reviews = false) => {
+const open = async (mount, viewport = { width: 1280, height: 1000 }, admin = false, reviews = false, canSend = false) => {
   const page = await browser.newPage({ viewport });
   page.on('pageerror', e => { console.error('page error:', e.message); process.exitCode = 1; });
   await page.setContent('<!doctype html><html><head><meta charset="utf-8"><style>' + css + '</style></head><body><div id="root"></div></body></html>');
   await page.evaluate(apiScript, admin);
+  await page.evaluate(v => { window.__canSend = v; }, canSend);
   if (reviews) await page.evaluate(() => { window.__reviews = []; });
   await page.addScriptTag({ content: bundle });
   await page.evaluate(m => window[m](), mount);
@@ -123,26 +131,29 @@ try {
   // ---- HR > AI Studio Performance
   let page = await open('mountHr');
   await page.waitForSelector('[data-testid="ai-studio-hr-performance"]');
-  check(/2\s*Team Member reports/.test(await page.innerText('[data-testid="hr-perf-counts"]')), 'the period counts are shown');
   check(!(await page.isVisible('text=HR access (Super Admin)')), 'a named HR employee does not manage access');
-  // (20270506000100) All Reports (the default): Team Leads' and Team Members' reports in one list, with HR's filters, View Report and PDF
-  let all = page.locator('[data-testid="hr-all-reports"] tbody tr');
-  check((await all.count()) === 3, 'All Reports: the Team Lead report and both member reports');
+  // All Reports (the default) is the review list, with HR's filters, View Report, Add Review and PDF
+  await page.waitForSelector('[data-testid="review-row"]');
   await page.selectOption('select[aria-label="Team Lead or Team Member"]', 'Team Lead');
-  check((await all.count()) === 1 && /Asha Lead/.test(await page.innerText('[data-testid="hr-all-reports"]')), 'filtered to Team Leads');
+  check((await page.locator('[data-testid="review-row"]').count()) === 2, 'filtered to Team Leads');
   await page.selectOption('select[aria-label="Team Lead or Team Member"]', '');
   await page.selectOption('select[aria-label="Employee name"]', { label: 'Ravi Member' });
-  check((await all.count()) === 1, 'filtered by employee name');
-  await page.getByRole('button', { name: 'View Report' }).click();
-  const viewed = await page.innerText('[data-testid="hr-all-reports"]');
-  check(/Work Completed/.test(viewed) && /Work Pending/.test(viewed) && /Additional Notes/.test(viewed) && /Good progress/.test(viewed), 'View Report shows Work Completed, Work Pending and Additional Notes', viewed);
-  check(await page.getByRole('button', { name: /Download PDF of Ravi Member/ }).isVisible(), 'the PDF download button is there');
-  await page.getByRole('tab', { name: 'Team Member Reports' }).click().catch(async () => page.click('text=Team Member Reports'));
+  check((await page.locator('[data-testid="review-row"]').count()) === 1, 'filtered by employee name');
+  await page.getByRole('button', { name: /View Report of Ravi Member/ }).click();
+  const viewed = await page.innerText('[data-testid="review-report"]');
+  check(/Work Completed/.test(viewed) && /Work Pending/.test(viewed) && /Progress Update\s+Built the onboarding screens/.test(viewed) && /Good progress/.test(viewed) && !/\d%/.test(viewed), 'View Report shows every field and no percentage', viewed);
+  await page.locator('[data-testid="review-report"]').getByRole('button', { name: 'Close' }).click();
+  check(/Only the HR member named/.test(await page.innerText('[data-testid="send-to-super-admin"]')) && await page.getByRole('button', { name: 'Send to Super Admin' }).isDisabled(),
+    'HR who is not the named sender cannot send to the Super Admin');
+  await page.getByRole('tab', { name: 'Team Member Reports' }).click();
+  await page.waitForSelector('[data-testid="hr-perf-counts"]');
+  check(/2\s*Team Member reports/.test(await page.innerText('[data-testid="hr-perf-counts"]')), 'the period counts are shown');
   // B. Team Member Reports: Team -> Member -> Project -> report
   check((await page.locator('[data-testid="hr-member"]').count()) === 2, 'Team Member Reports: one entry per member with approved reports');
   await page.locator('[data-testid="hr-member"] summary', { hasText: 'Ravi Member' }).click();
   await page.locator('[data-testid="hr-member-report"] summary').first().click();
   const body = await page.innerText('[data-testid="hr-member-report"]');
+  check(!/\d%/.test(body), 'no percentage in a member report');
   check(/Built the onboarding screens/.test(body) && /Onboarding screens/.test(body) && /Approved by Asha Lead/.test(body) && /Tests/.test(body), 'a report opens with its description, tasks, approval and pending work', body);
   await page.selectOption('select[aria-label="Team"]', 'l2');
   check((await page.locator('[data-testid="hr-member"]').count()) === 1 && /Kiran Member/.test(await page.innerText('[data-testid="ai-studio-hr-performance"]')), 'filtered by team');
@@ -162,11 +173,25 @@ try {
   check(/QR studio/.test(await page.innerText('[data-testid="hr-project-history"]')) || (await page.locator('[data-testid="hr-project-history"] [data-testid="hr-member-report"]').count()) === 1, 'Project-wise: the project\'s history');
   await page.close();
 
+  // Send to Super Admin: preview first, one PDF through HR's existing reports, never twice
+  page = await open('mountHr', { width: 1280, height: 900 }, false, true, true);
+  await page.waitForSelector('[data-testid="review-row"]');
+  await page.getByRole('button', { name: 'Send to Super Admin' }).click();
+  const preview = await page.innerText('[data-testid="send-preview"]');
+  check(/Ravi Member · Asha Lead's team/.test(preview) && /Onboarding screens \(deadline/.test(preview) && /Progress Update/.test(preview) && !/\d%/.test(preview) && !(await page.evaluate(() => window.__upload)),
+    'the selected reports are previewed with names, teams, dates, tasks and deadlines before anything is sent', preview);
+  await page.click('[data-testid="confirm-send"]');
+  await page.waitForSelector('text=Sent to Super Admin on');
+  const up = await page.evaluate(() => ({ ...window.__upload, puts: window.__put }));
+  check(up.mimeType === 'application/pdf' && /Ref AIS-[0-9a-f]{8}$/.test(up.note) && up.sizeBytes > 500 && up.puts === 1, 'one PDF is uploaded and sent', up);
+  check(await page.getByRole('button', { name: 'Send to Super Admin' }).isDisabled(), 'the same reports cannot be sent a second time');
+  await page.close();
+
   // ---- (20270308000100) Simran's side-panel section is "Daily Reports – AI Studio"
   page = await open('mountHr');
   await page.waitForSelector('[data-testid="ai-studio-hr-performance"]');
-  check(await page.getByRole('heading', { name: 'Daily Reports – AI Studio' }).isVisible() && /comes straight to HR as soon as it is submitted/.test(await page.innerText('[data-testid="ai-studio-hr-performance"]')),
-    'the section is "Daily Reports – AI Studio" and says the reports come straight to HR on submission');
+  check(await page.getByRole('heading', { name: 'Daily Reports – AI Studio' }).isVisible() && /view, review, download and send to the Super Admin/.test(await page.innerText('[data-testid="ai-studio-hr-performance"]')),
+    'the section is "Daily Reports – AI Studio" and says what HR can do there');
   await page.close();
 
   // ---- the AI Studio weekly report: the Team Lead writes it for the Super Admin
@@ -222,7 +247,7 @@ try {
     await page.close();
   }
 
-  // ---- Reports > Daily Report Reviews (20270620000100)
+  // ---- the review list inside Daily Reports – AI Studio (20270620000100)
   const SHOTS = process.env.SHOTS_DIR;
   for (const width of [1280, 390, 320]) {
     page = await open('mountReviews', { width, height: 900 }, false, true);
@@ -237,8 +262,8 @@ try {
     // View Report
     await rowOf('Ravi Member').getByRole('button', { name: /View Report/ }).click();
     const table = await page.innerText('[data-testid="report-task-table"]');
-    check(/Assigned task\s+Deadline\s+Progress\s+Status/i.test(table) && /Onboarding screens[\s\S]*100%\s+Completed/.test(table) && /Dashboard layout[\s\S]*40%\s+Overdue/.test(table) && /Assigned \d/.test(table),
-      `${width}px: the report's tasks with assignment date, deadline, progress and status`, table);
+    check(/Assigned task\s+Deadline\s+Status/i.test(table) && /Dashboard layout[\s\S]*Overdue/.test(table) && !/\d%/.test(table) && /Assigned \d/.test(table),
+      `${width}px: the report's tasks with assignment date, deadline and status, no percentage`, table);
     const view = await page.innerText('[data-testid="review-report"]');
     check(/Work Completed\s+Onboarding screens/.test(view) && /Work Pending\s+Tests/.test(view) && /Not reviewed yet/.test(view), `${width}px: what was completed and what is pending`, view);
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `hr-report-${width}.png`) });
@@ -301,8 +326,8 @@ try {
   page = await open('mountForm');
   await page.waitForSelector('[data-testid="report-word-fields"]');
   const formText = await page.innerText('form[aria-label="Daily report"]').catch(() => page.innerText('body'));
-  check(/Work Completed/.test(formText) && /Work Pending/.test(formText) && !/Additional Note/.test(formText) && !/Daily work description/.test(formText)
-    && !/Additional information/.test(formText) && !/Tomorrow/.test(formText) && !/Challenges/.test(formText), 'only the two fields are asked (no note, description or additional-work section)', formText.slice(0, 600));
+  check(/Work Completed/.test(formText) && /Work Pending/.test(formText) && /Progress Update/.test(formText) && /Additional Note/.test(formText) && !/Daily work description/.test(formText)
+    && !/Additional information/.test(formText) && !/Tomorrow/.test(formText) && !/Challenges/.test(formText), 'Work Completed, Work Pending, Progress Update and an optional note are asked', formText.slice(0, 600));
   await page.fill('#ai-dr-workCompleted', 'Worked on the onboarding screens');
   check((await page.innerText('[data-testid="report-count-workCompleted"]')) === '5 / 150 words', 'the counter counts words');
   await page.click('[data-testid="daily-submit"]');
@@ -318,7 +343,7 @@ try {
   await page.click('[data-testid="daily-submit"]');
   await page.waitForFunction(() => window.__posts.length === 1);
   const sent = await page.evaluate(() => window.__posts[0]);
-  check(sent.submit === true && sent.workCompleted === 'Worked on the onboarding screens and fixed the two layout bugs' && sent.pendingWork === 'Tests for the screens' && !sent.workDescription, 'both are sent with the report, without a confirmation', sent);
+  check(sent.submit === true && sent.workCompleted === 'Worked on the onboarding screens and fixed the two layout bugs' && sent.pendingWork === 'Tests for the screens' && !('taskProgress' in sent), 'they are sent with the report, without a confirmation', sent);
   await page.close();
 } finally {
   await browser.close();

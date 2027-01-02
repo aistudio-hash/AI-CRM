@@ -234,7 +234,7 @@ export const ReportDialog: React.FC<{ id: string; onClose: () => void; onChanged
           )}
           {r.workDescription && (
             <div data-testid="ai-report-description">
-              <div className="text-xs font-semibold text-slate-500 mb-1">Daily work description</div>
+              <div className="text-xs font-semibold text-slate-500 mb-1">Progress Update</div>
               <p className="text-sm text-slate-800 whitespace-pre-wrap break-words">{r.workDescription}</p>
             </div>
           )}

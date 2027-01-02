@@ -61,7 +61,6 @@ const TaskBlock: React.FC<{ t: AiStudioReportWorkTask; frozen?: boolean; onOpenT
       <summary className="flex flex-wrap items-center gap-2 px-4 py-3 cursor-pointer list-none">
         <span className="font-bold text-slate-900 break-words min-w-0">{t.title}</span>
         <TaskStatusBadge status={t.status} />
-        <span className="text-xs font-semibold text-slate-600">{t.progressBefore != null && t.progressBefore !== t.progress ? `${t.progressBefore}% → ${t.progress}%` : `${t.progress}%`}</span>
         {t.crossTeam && <span className="inline-flex px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700">Cross-team</span>}
         {t.helping && <span className="inline-flex px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-800" data-testid="report-task-helping">{helpingText(t.assigneeName)}</span>}
       </summary>
@@ -70,7 +69,6 @@ const TaskBlock: React.FC<{ t: AiStudioReportWorkTask; frozen?: boolean; onOpenT
           <span>Assigned by {t.assignedByName ?? '-'} · {dateText(t.assignedAt)}</span>
           {t.dueDate && <span>Deadline {dateText(t.dueDate)}</span>}
           {t.completedAt && <span className="text-emerald-700 font-semibold">Completed {dateTimeText(t.completedAt)}</span>}
-          {frozen && t.currentProgress !== t.progress && <span>Now {t.currentProgress}% (after this report)</span>}
         </div>
         {t.noUpdate ? (
           <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-amber-800 flex flex-wrap items-center gap-2" role="note">

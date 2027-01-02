@@ -21,7 +21,7 @@ export const DeadlineBadge: React.FC<{ status: DeadlineStatus }> = ({ status }) 
   <span className={`inline-flex px-2 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap ${STYLE[status]}`}>{status}</span>
 );
 
-/** A report's tasks: Assigned task | Deadline | Progress | Status, as they were when it was submitted. */
+/** A report's tasks: Assigned task | Deadline | Status, as they were when it was submitted. */
 export const ReportTaskTable: React.FC<{ tasks: AiStudioHrTask[]; day: string }> = ({ tasks, day }) => tasks.length === 0
   ? <p className="text-sm text-slate-500">No specific task.</p>
   : (
@@ -29,7 +29,7 @@ export const ReportTaskTable: React.FC<{ tasks: AiStudioHrTask[]; day: string }>
       <TableWrap>
         <table className="w-full text-xs sm:text-sm" data-testid="report-task-table">
           <thead className="border-b border-slate-100 text-left text-[11px] sm:text-xs text-slate-500">
-            <tr>{['Assigned task', 'Deadline', 'Progress', 'Status'].map(h => <th key={h} className="px-1.5 sm:px-4 py-2 font-semibold">{h}</th>)}</tr>
+            <tr>{['Assigned task', 'Deadline', 'Status'].map(h => <th key={h} className="px-1.5 sm:px-4 py-2 font-semibold">{h}</th>)}</tr>
           </thead>
           <tbody className="divide-y divide-slate-100 text-slate-700">
             {tasks.map((t, i) => (
@@ -39,7 +39,6 @@ export const ReportTaskTable: React.FC<{ tasks: AiStudioHrTask[]; day: string }>
                   {t.assignedAt && <span className="block text-xs text-slate-500">Assigned {dateText(indiaDay(t.assignedAt))}</span>}
                 </td>
                 <td className="px-1.5 sm:px-4 py-2.5">{t.dueDate ? dateText(t.dueDate) : 'None'}</td>
-                <td className="px-1.5 sm:px-4 py-2.5 tabular-nums">{t.progress ?? 0}%</td>
                 <td className="px-1.5 sm:px-4 py-2.5"><DeadlineBadge status={deadlineStatus(t, day)} /></td>
               </tr>
             ))}

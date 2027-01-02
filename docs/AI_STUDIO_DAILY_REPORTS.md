@@ -362,3 +362,14 @@ and tickets joining the report are unchanged.
   the task had when it was run; their progress still comes from the day's history.
 * **Status against the deadline** (`deadlineStatus`): Completed, Overdue, Due today, On track, No deadline. In a report it is the day of the submission.
 * Before the migration the options carry no `progressInForm`: the form shows no deadline and no progress and saves as before.
+
+## The report form and HR's forwarding (no migration)
+
+* The form asks: Assigned task (optional), Work Completed, Work Pending, Progress Update, Additional Note. **Progress Update is stored in
+  `work_description`** (up to 2,000 characters). No progress percentage is asked; task progress stays in the task screens.
+* AI Studio report views and PDFs show no percentages.
+* HR > Daily Reports – AI Studio holds the review list (View Report, Add Review, View Review, PDF). The separate "Daily Report Reviews" menu entry
+  is gone; old links to it open the same page.
+* **Send to Super Admin** (`SendToSuperAdmin.tsx`) turns the filtered reports into one PDF, grouped by team and employee, and sends it through
+  `hr_md_reports` (see `HR_REPORTS_TO_SUPER_ADMIN.md`). Only the named sender can use it. A fingerprint in the note (`Ref AIS-…`) stops the same
+  reports being sent twice; this is checked by the screen, not by the database.

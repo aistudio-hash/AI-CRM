@@ -148,29 +148,24 @@ try {
     for (const t of [/Blockers to be found/, /Website Development/, /Not started yet/]) await page.getByRole('checkbox', { name: t }).check();
     await page.getByLabel(/^Work Completed/).fill('Finished the website development and the leads report for the client');
     await page.getByLabel(/^Work Pending/).fill('Write the tests');
-    const progress = page.getByTestId('daily-progress');
-    check(await progress.locator('li').count() === 3 && await progress.locator('input[type=number]').count() === 2 && /100%/.test(await progress.locator('li', { hasText: 'Blockers to be found' }).innerText()),
-      `${label}: the ticked tasks' progress is in the same page; a completed task's cannot be moved`);
-    const order = await page.evaluate(() => ['#ai-dr-tasks', '#ai-dr-workCompleted', '#ai-dr-pendingWork', '#ai-dr-progress', '[data-testid="daily-submit"]'].map(q => document.querySelector(q).getBoundingClientRect().top));
-    check(order.every((y, i) => i === 0 || y > order[i - 1]), `${label}: tasks, Work Completed, Work Pending, progress, Submit, in that order`, order);
-    await page.getByLabel('Progress of Website Development in percent').fill('95');
-    check(await page.getByLabel('Progress of Website Development', { exact: true }).inputValue() === '95', `${label}: the number and the slider move together`);
-    await page.getByLabel('Progress of Not started yet in percent').fill('250');
-    check(await page.getByLabel('Progress of Not started yet in percent').inputValue() === '100', `${label}: never above 100%`);
-    await page.getByLabel('Progress of Not started yet in percent').fill('0');
+    await page.getByLabel('Progress Update', { exact: true }).fill('Website is ready for testing');
+    await page.getByLabel(/^Additional Note/).fill('Client call tomorrow');
+    check(await page.getByTestId('daily-progress').count() === 0 && await page.locator('input[type=number], input[type=range]').count() === 0, `${label}: no progress percentage is asked`);
+    const order = await page.evaluate(() => ['#ai-dr-tasks', '#ai-dr-workCompleted', '#ai-dr-pendingWork', '#ai-dr-update', '#ai-dr-remarks', '[data-testid="daily-submit"]'].map(q => document.querySelector(q).getBoundingClientRect().top));
+    check(order.every((y, i) => i === 0 || y > order[i - 1]), `${label}: task, Work Completed, Work Pending, Progress Update, Additional Note, Submit, in that order`, order);
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `daily-report-form-${label.replace(' ', '-')}.png`), fullPage: true });
 
     // refused by the server: said in the page, nothing typed is lost
     refuseOnce = true;
     await page.getByRole('button', { name: 'Submit Report' }).click();
     await page.getByText('Task not found.').waitFor();
-    check(await page.getByLabel(/^Work Pending/).inputValue() === 'Write the tests' && await page.getByLabel('Progress of Website Development in percent').inputValue() === '95', `${label}: a refused report keeps what was typed`);
+    check(await page.getByLabel(/^Work Pending/).inputValue() === 'Write the tests' && await page.getByLabel('Progress Update', { exact: true }).inputValue() === 'Website is ready for testing', `${label}: a refused report keeps what was typed`);
     await page.getByRole('button', { name: 'Submit Report' }).click();
     await page.waitForFunction(() => !!window.done);
     const post = calls.filter(c => c.method === 'POST').pop();
-    check(JSON.stringify(post.body.taskIds) === JSON.stringify([id(1), id(2), id(3)]) && JSON.stringify(post.body.taskProgress) === JSON.stringify([{ taskId: id(2), progress: 95 }])
+    check(JSON.stringify(post.body.taskIds) === JSON.stringify([id(1), id(2), id(3)]) && !('taskProgress' in post.body) && post.body.workDescription === 'Website is ready for testing' && post.body.remarks === 'Client call tomorrow'
       && post.body.workCompleted === 'Finished the website development and the leads report for the client' && post.body.pendingWork === 'Write the tests' && post.body.submit === true,
-      `${label}: one click sends the tasks, the two texts and only the progress that was changed`, post.body);
+      `${label}: one click sends the tasks and the texts, and no percentage`, post.body);
     check(await page.getByRole('dialog').count() === 0 && !calls.some(c => c.path.endsWith('/preview')), `${label}: no pop-up and no preview on the way`);
     await page.getByTestId('toast-success').waitFor();
     check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${label}: no sideways scrolling`);
@@ -187,14 +182,24 @@ try {
     check(!('taskProgress' in calls.filter(c => c.method === 'POST').pop().body), `${label}: and the report is sent as before`);
     migrated = true;
 
+    // with no task at all, Progress Update is still there and the report goes
+    await page.goto(base);
+    await page.evaluate(() => { window.done = null; window.mountForm(); });
+    await page.getByLabel(/^Work Completed/).fill('Finished the website development and the leads report for the client');
+    await page.getByLabel('Progress Update', { exact: true }).fill('Research in progress');
+    await page.getByRole('button', { name: 'Submit Report' }).click();
+    await page.waitForFunction(() => !!window.done);
+    const bare = calls.filter(c => c.method === 'POST').pop().body;
+    check(bare.taskIds.length === 0 && bare.workDescription === 'Research in progress', `${label}: submitted without an assigned task`, bare);
+
     // the employee's report with HR's review (20270620000100): the submission's deadline and progress, and the review
     withReview = true;
     await page.goto(base);
     await page.evaluate(id => window.mountReport(id), REPORT_ID);
     await page.getByTestId('hr-review-list').waitFor();
     const mine = await page.getByRole('dialog').innerText();
-    check(/Please add the test results/.test(mine) && /HR One/.test(mine) && /25 Nov 2026/.test(mine) && /80%/.test(mine) && /Overdue/.test(mine) && !/Now 100%/.test(await page.getByTestId('report-task-table').innerText()),
-      `${label}: the author reads HR's review, and the tasks as they were submitted`, mine);
+    check(/Please add the test results/.test(mine) && /HR One/.test(mine) && /25 Nov 2026/.test(mine) && !/\d%/.test(mine) && /Overdue/.test(mine),
+      `${label}: the author reads HR's review and the tasks with deadlines, no percentage`, mine);
     if (SHOTS && label !== 'phone 320') await page.screenshot({ path: path.join(SHOTS, `daily-report-own-${label.replace(' ', '-')}.png`) });
     withReview = false;
 
@@ -206,7 +211,7 @@ try {
     const dlgText = await dlg.innerText();
     check(/AI Member 1A · Team Member · AI Studio Team/.test(dlgText) && /Project 1 · AI CRM/i.test(dlgText) && /Project 2 · AI Website/i.test(dlgText),
       `${label}: the reviewer sees who, their team, and the work project by project`, dlgText.slice(0, 400));
-    check(/Now 100% \(after this report\)/.test(dlgText) && /50% → 80%/.test(dlgText), `${label}: a submitted report keeps its day's progress and says where the task is now`);
+    check(!/\d%/.test(dlgText), `${label}: no percentage is shown in the report`, dlgText);
     check(/AI Member 1A's report/.test(dlgText) && /Write the tests/.test(dlgText) && /Final testing/.test(dlgText), `${label}: the employee's own fields are shown apart from the task work`);
     check(await dlg.getByRole('button', { name: 'Approve (final)' }).isVisible(), `${label}: the existing review buttons are there`);
     check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${label}: the report has no sideways scrolling`);

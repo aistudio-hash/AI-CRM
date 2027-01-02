@@ -5,7 +5,7 @@ import { dateText, dateTimeText } from '../ai-studio/ui';
 /** One AI Studio daily report as HR downloads it (20270506000100). Built in the browser from the report HR already loaded: no extra access. */
 export interface HrReportPdfInput {
   name: string; role: 'Team Lead' | 'Team Member'; team: string; reportDate: string; status: string;
-  workCompleted: string | null; pendingWork: string | null; remarks: string | null; tasks: AiStudioHrTask[];
+  workCompleted: string | null; pendingWork: string | null; progressUpdate?: string | null; remarks: string | null; tasks: AiStudioHrTask[];
   /** 20270620000100 */
   submittedAt?: string | null; reviews?: AiStudioHrReview[];
 }
@@ -16,8 +16,7 @@ const safe = (s: string | null | undefined) =>
     .replace(/\t/g, ' ').replace(/\r/g, '').replace(/[^\x20-\x7E\xA1-\xFF\n]/g, '');
 
 /** One report, or every report of HR's current list (each starts on its own page). */
-export async function downloadHrReportPdf(input: HrReportPdfInput | HrReportPdfInput[], fileHint?: string): Promise<void> {
-  const reports = Array.isArray(input) ? input : [input];
+export async function buildHrReportPdf(reports: HrReportPdfInput[], cover?: { title: string; lines: string[] }): Promise<Uint8Array> {
   const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib');
   const doc = await PDFDocument.create();
   const regular = await doc.embedFont(StandardFonts.Helvetica);
@@ -45,8 +44,9 @@ export async function downloadHrReportPdf(input: HrReportPdfInput | HrReportPdfI
     }
     y -= gap;
   };
+  if (cover) { write(cover.title, bold, 16, 10); for (const line of cover.lines) write(line, regular, 11, 2); }
   for (const [n, r] of reports.entries()) {
-  if (n > 0) { page = doc.addPage([W, H]); y = H - M; }
+  if (n > 0 || cover) { page = doc.addPage([W, H]); y = H - M; }
   write('AI Studio Daily Report', bold, 16, 8);
   write(`${r.name} (${r.role}) - ${r.team}`, regular, 11);
   write(`Report date: ${dateText(r.reportDate)}   Status: ${r.status}`, regular, 10, r.submittedAt ? 2 : 12);
@@ -54,12 +54,13 @@ export async function downloadHrReportPdf(input: HrReportPdfInput | HrReportPdfI
   const section = (title: string, body: string | null) => { write(title, bold, 12, 2); write(body?.trim() ? body : 'Not provided.', regular, 10, 10); };
   section('Work Completed', r.workCompleted);
   section('Work Pending', r.pendingWork);
+  section('Progress Update', r.progressUpdate ?? null);
   if (r.remarks?.trim()) section('Additional Notes', r.remarks);
   if (r.tasks.length) {
     write('Tasks', bold, 12, 2);
     const day = indiaDay(r.submittedAt ?? `${r.reportDate}T12:00:00Z`);
     for (const t of r.tasks) {
-      write(`- ${t.title}: ${t.completed ? 'Completed' : `${t.progress ?? 0}%`}`, regular, 10, 0);
+      write(`- ${t.title}${t.completed ? ': Completed' : ''}`, regular, 10, 0);
       // (absent before migration 20270620000100: the deadline is not known here)
       if (t.dueDate !== undefined) write(`   Assigned ${t.assignedAt ? dateText(indiaDay(t.assignedAt)) : 'not recorded'}, deadline ${t.dueDate ? dateText(t.dueDate) : 'not set'}, ${deadlineStatus(t, day).toLowerCase()}`, regular, 9, 4);
     }
@@ -70,7 +71,12 @@ export async function downloadHrReportPdf(input: HrReportPdfInput | HrReportPdfI
     for (const v of r.reviews) { write(v.note, regular, 10, 0); write(`${v.reviewerName}, ${dateTimeText(v.createdAt)}`, regular, 9, 6); }
   }
   }
-  const bytes = await doc.save();
+  return doc.save();
+}
+
+export async function downloadHrReportPdf(input: HrReportPdfInput | HrReportPdfInput[], fileHint?: string): Promise<void> {
+  const reports = Array.isArray(input) ? input : [input];
+  const bytes = await buildHrReportPdf(reports);
   const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/pdf' }));
   const a = document.createElement('a');
   a.href = url;

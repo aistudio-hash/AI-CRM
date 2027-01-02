@@ -3699,7 +3699,7 @@ export const aiStudioDailyReportSchema = z
     /** Only what is NOT already in the tasks: additional work, pending work, blockers, tomorrow's plan, remarks. */
     workCompleted: aiDailyPart, pendingWork: aiDailyPart, blockers: aiDailyPart, tomorrowPlan: aiDailyPart, remarks: aiDailyPart,
     /** 20270302000100: the Daily Work Description, 10-150 words to submit (a draft may hold less). */
-    workDescription: z.preprocess(v => (v === '' ? null : v), z.string().trim().max(2000, 'The daily work description can have at most 150 words.').nullable().optional()),
+    workDescription: z.preprocess(v => (v === '' ? null : v), z.string().trim().max(2000, 'The progress update can have at most 2,000 characters.').nullable().optional()),
     submit: z.boolean().default(false),
     /** The history entries the person saw in the preview when they submitted: if the tasks changed since, the database refuses and the form refreshes. */
     expectedUpdateIds: z.array(uuidSchema).max(1000).optional(),

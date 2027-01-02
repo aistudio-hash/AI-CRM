@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ClipboardCheck, Download, Plus } from 'lucide-react';
+import { Download, Plus } from 'lucide-react';
 import { AI_STUDIO_REPORT_STATUS_LABELS } from '../../../shared/contracts';
 import type { AiStudioHrAccess, AiStudioHrLeadReport, AiStudioHrMemberReport, AiStudioHrPerformance as Data, AiStudioHrReview } from '../../../shared/contracts';
 import { aiStudioHrAssignSchema, aiStudioHrReviewSchema } from '../../../shared/validation';
@@ -13,10 +13,10 @@ import { HrReviewList, ReportTaskTable, deadlineStatus, indiaDay } from '../ai-s
 import { dateText, dateTimeText, todayIso, useLoad } from '../ai-studio/ui';
 import { rangeOf, type PeriodMode } from '../crocodial/reports/period';
 import { downloadHrReportPdf, type HrReportPdfInput } from './aiStudioReportPdf';
-import { HrPageHeader } from './hrUi';
+import { SendToSuperAdmin } from './SendToSuperAdmin';
 
 /**
- * HR > Reports > Daily Report Reviews (20270620000100): every AI Studio employee with their daily report of a day (or their reports of a period), and three
+ * The reports inside HR > Daily Reports – AI Studio (20270620000100; until 2027 its own "Daily Report Reviews" menu entry): every AI Studio employee with their daily report of a day (or their reports of a period), and three
  * actions: Assign a task, View Report, Add Review. Open to the HR employees the Super Admin named and to the Super Admin; the database checks it on every call.
  */
 type Person = { id: string; name: string; role: 'Team Lead' | 'Team Member'; leadId: string | null; leadName: string | null };
@@ -46,13 +46,13 @@ const rowsOf = (d: Data): Row[] => {
 };
 const pdfOf = (x: Row, d: Data): HrReportPdfInput => ({
   name: x.person.name, role: x.person.role, team: x.r!.teamName, reportDate: x.r!.reportDate, status: AI_STUDIO_REPORT_STATUS_LABELS[x.r!.status], workCompleted: x.r!.workCompleted,
-  pendingWork: x.r!.pendingWork, remarks: x.r!.remarks, tasks: x.r!.tasks, submittedAt: x.submittedAt, reviews: d.reviews ? x.reviews : undefined
+  pendingWork: x.r!.pendingWork, progressUpdate: x.r!.description, remarks: x.r!.remarks, tasks: x.r!.tasks, submittedAt: x.submittedAt, reviews: d.reviews ? x.reviews : undefined
 });
 
 const chip = 'inline-flex px-2 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap';
 const smallBtn = `${ghostBtn} !h-10 !px-3 !text-[13px]`;
 
-export const DailyReportReviews: React.FC = () => {
+export const DailyReportReviews: React.FC<{ forward?: boolean }> = ({ forward = true }) => {
   const access = useLoad<AiStudioHrAccess>(() => aiStudioApi.hrAccess(), []);
   const allowed = !!access.data?.allowed;
   const today = todayIso();
@@ -61,7 +61,7 @@ export const DailyReportReviews: React.FC = () => {
   const [custom, setCustom] = useState({ from: today, to: today });
   const [from, to] = period === 'custom' ? [custom.from, custom.to] : rangeOf(period, day);
   const data = useLoad<Data | null>(() => (allowed ? aiStudioApi.hrPerformance(from, to) : Promise.resolve(null)), [allowed, from, to]);
-  const [f, setF] = useState({ person: '', lead: '', review: '', overdue: false });
+  const [f, setF] = useState({ person: '', lead: '', role: '', review: '', overdue: false });
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<{ kind: 'assign' | 'view' | 'review'; key: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -69,14 +69,15 @@ export const DailyReportReviews: React.FC = () => {
   const d = data.data;
   const all = useMemo(() => (d ? rowsOf(d) : []), [d]);
   const people = useMemo(() => [...new Map(all.map(x => [x.person.id, x.person])).values()].sort((a, b) => a.name.localeCompare(b.name)), [all]);
-  const rows = all.filter(x => (!f.person || x.person.id === f.person) && (!f.lead || x.person.leadId === f.lead) && (!f.overdue || x.overdue)
+  const rows = all.filter(x => (!f.person || x.person.id === f.person) && (!f.lead || x.person.leadId === f.lead) && (!f.role || x.person.role === f.role) && (!f.overdue || x.overdue)
     && (!f.review || (f.review === 'missing' ? !x.r : !!x.r && (f.review === 'reviewed') === x.reviews.length > 0)));
   const set = (patch: Partial<typeof f>) => { setF(v => ({ ...v, ...patch })); setPage(1); };
   const withReport = rows.filter(x => x.r);
+  const forwarded = useMemo(() => (d ? withReport.map(x => pdfOf(x, d)) : []), [d, f, all]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (access.loading && !access.data) return <Spinner label="Opening Daily Report Reviews…" />;
+  if (access.loading && !access.data) return <Spinner label="Opening the reports…" />;
   if (access.error) return <ErrorBanner message={access.error} onRetry={access.reload} />;
-  if (!allowed) return <Card className="p-8 text-center text-sm text-slate-500" label="No access">Daily Report Reviews is open only to the HR employees the Super Admin named, and the Super Admin.</Card>;
+  if (!allowed) return <Card className="p-8 text-center text-sm text-slate-500" label="No access">Daily Reports – AI Studio is open only to the HR employees the Super Admin named, and the Super Admin.</Card>;
 
   // before migration 20270620000100 the reports are listed; assigning and reviewing wait for it
   const ready = !!d?.reviews;
@@ -86,11 +87,12 @@ export const DailyReportReviews: React.FC = () => {
     try { await downloadHrReportPdf(list.map(x => pdfOf(x, d!)), hint); } catch (e) { setProblem(errorMessage(e)); } finally { setBusy(false); }
   };
   return (
-    <section className="space-y-4" aria-label="Daily Report Reviews" data-testid="daily-report-reviews">
-      <HrPageHeader as="h2" icon={ClipboardCheck} title="Daily Report Reviews" subtitle="AI Studio's daily reports: who has submitted, what they did, and HR's feedback."
-        actions={<button type="button" className={ghostBtn} disabled={busy || withReport.length === 0} onClick={() => void download(withReport, `${from}-to-${to}`)}><Download className="w-4 h-4" aria-hidden="true" />{busy ? 'Preparing…' : 'Download PDF'}</button>} />
+    <section className="space-y-4" aria-label="AI Studio daily reports" data-testid="daily-report-reviews">
+      <div className="flex justify-end">
+        <button type="button" className={ghostBtn} disabled={busy || withReport.length === 0} onClick={() => void download(withReport, `${from}-to-${to}`)}><Download className="w-4 h-4" aria-hidden="true" />{busy ? 'Preparing…' : 'Download PDF'}</button>
+      </div>
       <Card className="p-3 sm:p-4">
-        <div className="grid grid-cols-2 gap-2 lg:grid-cols-[repeat(3,minmax(0,1fr))_repeat(3,minmax(0,1.2fr))]">
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
           <select aria-label="Period" className={fieldCls} value={period} onChange={e => { setPeriod(e.target.value as PeriodMode); setPage(1); }}>
             <option value="day">Daily</option><option value="week">Weekly</option><option value="month">Monthly</option><option value="custom">Custom dates</option>
           </select>
@@ -105,6 +107,9 @@ export const DailyReportReviews: React.FC = () => {
           </select>
           <select aria-label="Team Lead" className={fieldCls} value={f.lead} onChange={e => set({ lead: e.target.value })}>
             <option value="">All Team Leads</option>{d?.teams.filter(t => t.leadId).map(t => <option key={t.leadId} value={t.leadId!}>{t.leadName}</option>)}
+          </select>
+          <select aria-label="Team Lead or Team Member" className={fieldCls} value={f.role} onChange={e => set({ role: e.target.value })}>
+            <option value="">Team Leads and Team Members</option><option value="Team Lead">Team Leads</option><option value="Team Member">Team Members</option>
           </select>
           <select aria-label="Review status" className={fieldCls} value={f.review} onChange={e => set({ review: e.target.value })}>
             <option value="">All reports</option><option value="pending">Review pending</option><option value="reviewed">Reviewed</option><option value="missing">Not submitted</option>
@@ -141,6 +146,7 @@ export const DailyReportReviews: React.FC = () => {
                   <div className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap">
                     <button type="button" className={smallBtn} disabled={!ready} onClick={() => setOpen({ kind: 'assign', key: x.key })} aria-label={`Assign a task to ${x.person.name}`}><Plus className="w-4 h-4 -mr-1 max-sm:hidden" aria-hidden="true" />Assign</button>
                     <button type="button" className={smallBtn} disabled={!x.r} onClick={() => setOpen({ kind: 'view', key: x.key })} aria-label={`View Report of ${x.person.name}`}>View Report</button>
+                    {x.reviews.length > 0 && <button type="button" className={smallBtn} onClick={() => setOpen({ kind: 'view', key: x.key })} aria-label={`View Review of ${x.person.name}'s report`}>View Review</button>}
                     <button type="button" className={smallBtn} disabled={!x.r || !ready} onClick={() => setOpen({ kind: 'review', key: x.key })} aria-label={`Add Review for ${x.person.name}`}>Add Review</button>
                   </div>
                 </li>
@@ -150,6 +156,7 @@ export const DailyReportReviews: React.FC = () => {
           {rows.length > PAGE && <div className="p-4 border-t border-slate-100"><Pager page={page} pageSize={PAGE} total={rows.length} noun="rows" onPage={setPage} /></div>}
         </Card>
       )}
+      {d && forward && <SendToSuperAdmin reports={forwarded} from={from} to={to} disabled={data.loading} />}
       {current && open?.kind === 'assign' && <AssignDialog person={current.person} onClose={() => setOpen(null)} />}
       {current?.r && open?.kind === 'review' && <ReviewDialog x={current} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); data.reload(); }} />}
       {current?.r && open?.kind === 'view' && (
@@ -169,6 +176,7 @@ const ReportView: React.FC<{ x: Row; busy: boolean; ready: boolean; onClose: () 
       <ReportTaskTable tasks={x.r!.tasks} day={x.submittedAt ? indiaDay(x.submittedAt) : x.r!.reportDate} />
       <Part label="Work Completed" text={x.r!.workCompleted} />
       <Part label="Work Pending" text={x.r!.pendingWork} />
+      {x.r!.description?.trim() && <Part label="Progress Update" text={x.r!.description} />}
       {x.r!.remarks?.trim() && <Part label="Additional Note" text={x.r!.remarks} />}
       {x.r!.blockers?.trim() && <Part label="Challenges" text={x.r!.blockers} />}
       {ready && <section className="space-y-1.5" aria-label="HR reviews"><h3 className="text-xs font-semibold text-slate-500">HR review</h3>
