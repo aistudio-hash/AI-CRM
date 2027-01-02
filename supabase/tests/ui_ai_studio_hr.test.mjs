@@ -256,7 +256,8 @@ try {
     check(await page.locator('[data-testid="review-row"]').count() === 5 && /Not submitted/.test(await rowOf('Neha Member').innerText()) && /Submitted/.test(await rowOf('Ravi Member').innerText())
       && /Overdue task/.test(await rowOf('Ravi Member').innerText()) && !/Overdue task/.test(await rowOf('Kiran Member').innerText()), `${width}px: every AI Studio employee with the report's status, and who has an overdue task`);
     check(await rowOf('Neha Member').getByRole('button', { name: /Add Review/ }).isDisabled() && await rowOf('Neha Member').getByRole('button', { name: /View Report/ }).isDisabled()
-      && await rowOf('Neha Member').getByRole('button', { name: /Assign/ }).isEnabled(), `${width}px: without a report there is nothing to view or review, a task can still be assigned`);
+      && await rowOf('Neha Member').getByRole('button').count() === 2 && await page.getByRole('button', { name: /Assign/ }).count() === 0 && await page.getByRole('button', { name: 'Send to Super Admin' }).isVisible(),
+      `${width}px: HR has View Report, Add Review and Send to Super Admin, no Assign; without a report there is nothing to view or review`);
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `hr-reviews-${width}.png`), fullPage: true });
 
     // View Report
@@ -282,17 +283,6 @@ try {
     check(/^AI-Studio-Daily-Report-Ravi-Member-.*\.pdf$/.test(pdf.suggestedFilename()), `${width}px: the report downloads as a PDF`, pdf.suggestedFilename());
     await page.locator('[data-testid="review-report"]').getByRole('button', { name: 'Close' }).click();
 
-    // Assign
-    await rowOf('Neha Member').getByRole('button', { name: /Assign/ }).click();
-    await page.fill('#hr-assign-title', 'Update the profile page');
-    await page.click('text=Assign Task');
-    check(/Choose the deadline\./.test(await page.innerText('[role="dialog"]')) && await page.evaluate(() => window.__posts.length) === 1, `${width}px: a task needs a deadline`, await page.innerText("[role=dialog]"));
-    await page.fill('#hr-assign-due', '2099-01-01');
-    await page.click('text=Assign Task');
-    await page.waitForFunction(() => window.__posts.length === 2);
-    const given = await page.evaluate(() => window.__posts[1]);
-    check(given.assigneeId === 'aaaaaaaa-0000-4000-8000-0000000000a2' && given.title === 'Update the profile page' && given.dueDate === '2099-01-01', `${width}px: the task goes to that employee`, given);
-
     // filters
     const names = async () => (await page.locator('[data-testid="review-row"]').allInnerTexts()).map(t => t.split('\n')[0]).sort().join();
     await page.getByLabel('Team Lead', { exact: true }).selectOption('l2');
@@ -315,10 +305,24 @@ try {
     check(await fits(page), `${width}px: no sideways scrolling`);
     await page.close();
   }
+  // the Super Admin's page keeps Assign, and has no Send to Super Admin
+  page = await open('mountReviewsAdmin', { width: 1280, height: 900 }, false, true);
+  await page.waitForSelector('[data-testid="review-row"]');
+  check(await page.getByRole('button', { name: 'Send to Super Admin' }).count() === 0, 'Super Admin: nothing to send to themselves');
+  await page.locator('[data-testid="review-row"]', { hasText: 'Neha Member' }).first().getByRole('button', { name: /Assign/ }).click();
+  await page.fill('#hr-assign-title', 'Update the profile page');
+  await page.click('text=Assign Task');
+  check(/Choose the deadline\./.test(await page.innerText('[role="dialog"]')) && await page.evaluate(() => window.__posts.length) === 0, `Super Admin: a task needs a deadline`, await page.innerText("[role=dialog]"));
+  await page.fill('#hr-assign-due', '2099-01-01');
+  await page.click('text=Assign Task');
+  await page.waitForFunction(() => window.__posts.length === 1);
+  const given = await page.evaluate(() => window.__posts[0]);
+  check(given.assigneeId === 'aaaaaaaa-0000-4000-8000-0000000000a2' && given.title === 'Update the profile page' && given.dueDate === '2099-01-01', `Super Admin: the task goes to that employee`, given);
+  await page.close();
   // before the migration: the reports are listed, the two new actions wait for it
   page = await open('mountReviews');
   await page.waitForSelector('[data-testid="review-row"]');
-  check(/database update for this page/.test(await page.innerText('body')) && await page.getByRole('button', { name: /^Add Review/ }).first().isDisabled() && await page.getByRole('button', { name: /^Assign/ }).first().isDisabled(),
+  check(/database update for this page/.test(await page.innerText('body')) && await page.getByRole('button', { name: /^Add Review/ }).first().isDisabled(),
     'before the migration the page lists the reports and says what is not on yet');
   await page.close();
 
