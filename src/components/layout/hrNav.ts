@@ -12,7 +12,7 @@ export const HR_SECTIONS: { label?: string; ids: string[] }[] = [
   { ids: ['my_attendance', 'my_meetings', 'my_notices', 'hr_ceo_availability', 'my_wallet'] },
   // the Dashboard alone: no heading (a one-entry section that could be folded away would only hide it)
   { ids: ['dashboard'] },
-  { label: 'People', ids: ['hr_requests', 'hr_probation', 'hr_internships', 'hr_paid_leave', 'hr_issues', 'hr_team_members', 'hr_attendance_statement', 'hr_ops', 'staff_add',
+  { label: 'People', ids: ['hr_requests', 'hr_probation', 'hr_internships', 'hr_paid_leave', 'hr_payroll', 'hr_issues', 'hr_team_members', 'hr_attendance_statement', 'hr_ops', 'staff_add',
     'staff_access', 'hr_meetings'] },
   { label: 'Recruitment', ids: ['hr_recruitment', 'hr_recruitment_portal', 'hr_training'] },
   { label: 'Letters', ids: ['hr_letter_nda', 'hr_letter_offer', 'hr_letter_experience'] },

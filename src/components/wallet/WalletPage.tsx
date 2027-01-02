@@ -10,6 +10,7 @@ import { Empty, Notice, Section, Tile, TransactionList, dayText, timeText } from
 import { confirmAction } from '../feedback/AppFeedback';
 import { WalletPinGate } from './WalletPinGate';
 import { ClaimIncentive } from './ClaimIncentive';
+import { SalaryWallet } from '../payroll/SalaryWallet';
 
 /**
  * The Wallet, in the side panel of every employee dashboard (20270207000100; docs/EMPLOYEE_WALLET.md). Every figure is read from the database for the
@@ -185,8 +186,10 @@ const WalletContent: React.FC = () => {
         </div>
       )}
 
+      {/* (20270720000200) the Salary Wallet once payroll is switched on; until then the expected salary, as before */}
       {tab === 'salary' && s && (
-        <div className="space-y-4" role="tabpanel" aria-label="Salary">
+        <div role="tabpanel" aria-label="Salary"><SalaryWallet fallback={(
+        <div className="space-y-4">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <Tile label="Monthly salary" testId="wallet-salary" value={money(s.salary.monthly)} hint={s.salary.monthlyText && s.salary.monthly == null ? `HR record: ${s.salary.monthlyText}` : s.salary.source ? 'From your HR record' : 'HR has not recorded it'} />
             <Tile label="Expected salary" value={money(s.salary.expected)} hint="For this month" tone="muted" />
@@ -203,6 +206,7 @@ const WalletContent: React.FC = () => {
           </Section>
           <Section title="Salary history"><Empty>No salary credits yet.</Empty></Section>
         </div>
+              )} /></div>
       )}
 
       {tab === 'withdrawals' && s && w && (

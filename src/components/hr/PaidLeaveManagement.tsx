@@ -3,7 +3,7 @@ import { CalendarCheck, CheckCircle2, Search } from 'lucide-react';
 import type { PaidLeaveDetail, PaidLeaveList, PaidLeavePolicy } from '../../../shared/contracts';
 import { paidLeaveAdjustSchema, paidLeavePolicySchema } from '../../../shared/validation';
 import { errorMessage } from '../../lib/api/client';
-import { hrApi } from '../../lib/api/endpoints';
+import { hrApi, payrollApi } from '../../lib/api/endpoints';
 import { fmtDay } from '../../lib/support';
 import { btn, Card, Dialog, ErrorBanner, Field, inputCls, Pill, Spinner, useDebounced } from '../team-member/pipeline/shared';
 import { HrPageHeader, hrBtn } from './hrUi';
@@ -22,7 +22,7 @@ const STATUS: Record<string, { label: string; tone: 'green' | 'orange' | 'indigo
   NOT_CONFIRMED: { label: 'Not confirmed', tone: 'red' },
   UNKNOWN: { label: 'Not recorded', tone: 'slate' }
 };
-const ENTRY: Record<string, string> = { MONTHLY_CREDIT: 'Monthly credit', LEAVE_DEBIT: 'Approved paid leave', LEAVE_REVERSAL: 'Returned', OPENING_BALANCE: 'Opening balance', CORRECTION: 'Correction' };
+const ENTRY: Record<string, string> = { MONTHLY_CREDIT: 'Monthly credit', LEAVE_DEBIT: 'Approved paid leave', LEAVE_REVERSAL: 'Returned', MONTHLY_EXPIRY: 'Expired at the month\'s end', OPENING_BALANCE: 'Opening balance', CORRECTION: 'Correction' };
 const monthText = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
 
 export const PaidLeaveManagement: React.FC = () => {
@@ -42,14 +42,19 @@ export const PaidLeaveManagement: React.FC = () => {
   return (
     <section className="space-y-5" aria-label="Paid leave" data-testid="hr-paid-leave">
       <HrPageHeader as="h2" icon={CalendarCheck} title="Paid Leave"
-        subtitle="Confirmed full-time employees earn paid leave every month; unused days carry forward. Employees on probation, or waiting for their confirmation, earn none. A paid request reserves its days and is deducted once, at HR's final approval."
+        subtitle={`Confirmed full-time employees earn paid leave every month; unused days ${p?.expireAtMonthEnd ? 'expire at the month’s end' : 'carry forward'}. Employees on probation, or waiting for their confirmation, earn none. A paid request reserves its days and is deducted once, at HR's final approval.`}
         actions={data?.canChangePolicy && <button type="button" className={hrBtn.secondary} onClick={() => setPolicyOpen(true)}>Policy settings</button>} />
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <div role="status" className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2"><CheckCircle2 className="w-4 h-4" /> {notice}</div>}
       {p && (
         <Card className={`p-4 text-xs ${p.enabled ? '' : 'border-amber-300 bg-amber-50/60'}`}>
           {p.enabled ? (
-            <p>
+            p.expireAtMonthEnd ? (
+              <p>
+                <b>On:</b> {days(p.monthlyDays)} days each calendar month for employees with six months completed and HR's confirmation, also in the month of the confirmation. Unused days
+                expire at the month's end{p.expiryFromMonth ? `, from ${monthText(p.expiryFromMonth)}` : ''}; earlier balances are kept.
+              </p>
+            ) : <p>
               <b>On:</b> {days(p.monthlyDays)} days a month, credited on day {p.creditDay}, from {p.partialMonthRule === 'NEXT_FULL_MONTH' ? 'the first full month after' : 'the month of'} the confirmation date
               {p.accrualStartMonth ? `, nothing before ${monthText(p.accrualStartMonth)}` : ''}.
             </p>
@@ -78,7 +83,7 @@ export const PaidLeaveManagement: React.FC = () => {
                 <tr>
                   <th className="px-4 py-2 font-semibold">Employee</th>
                   <th className="px-4 py-2 font-semibold">Status</th>
-                  <th className="px-4 py-2 font-semibold text-right">Carried forward</th>
+                  <th className="px-4 py-2 font-semibold text-right">{p?.expireAtMonthEnd ? 'Kept from before' : 'Carried forward'}</th>
                   <th className="px-4 py-2 font-semibold text-right">This month</th>
                   <th className="px-4 py-2 font-semibold text-right">Used</th>
                   <th className="px-4 py-2 font-semibold text-right">Reserved</th>
@@ -203,6 +208,34 @@ const PolicyDialog: React.FC<{ policy: PaidLeavePolicy; onClose: () => void; onS
           <button type="submit" className={btn.primary} disabled={busy}>{busy ? 'Saving…' : 'Save policy'}</button>
         </div>
       </form>
+      {policy.expireAtMonthEnd !== undefined && <ExpiryForm policy={policy} onSaved={onSaved} />}
     </Dialog>
+  );
+};
+
+/** (20270720000100) Two paid leaves a month without carry forward: a switch of its own, which never touches balances from before its first month. */
+const ExpiryForm: React.FC<{ policy: PaidLeavePolicy; onSaved: () => void }> = ({ policy, onSaved }) => {
+  const [from, setFrom] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const save = async (on: boolean) => {
+    if (on && !from) { setError('Choose the first month whose unused leave expires.'); return; }
+    setBusy(true); setError(null);
+    try { await payrollApi.paidLeaveExpiry({ on, fromMonth: on ? `${from}-01` : null }); onSaved(); } catch (err) { setError(errorMessage(err)); } finally { setBusy(false); }
+  };
+  return (
+    <section className="border-t border-slate-200 pt-3 space-y-2 text-xs" aria-label="Expiry at the month's end">
+      <h3 className="font-bold text-slate-900">Unused days expire at the month's end</h3>
+      {error && <ErrorBanner message={error} />}
+      {policy.expireAtMonthEnd ? (
+        <div className="flex flex-wrap items-center justify-between gap-2"><p>On{policy.expiryFromMonth ? ` since ${monthText(policy.expiryFromMonth)}` : ''}.</p><button type="button" className={btn.danger} disabled={busy} onClick={() => void save(false)}>Switch off</button></div>
+      ) : (
+        <>
+          <p className="text-slate-600">Off: unused days carry forward. When on, each confirmed employee has the month's full days from the 1st (or the day HR confirms them), and what is left expires. Balances from before the first month are kept.</p>
+          <div className="flex items-end gap-2"><Field label="First month" htmlFor="pe-from"><input id="pe-from" type="month" className={inputCls} value={from} onChange={e => setFrom(e.target.value)} /></Field>
+            <button type="button" className={btn.secondary} disabled={busy || !policy.enabled} title={policy.enabled ? undefined : 'Switch the monthly credit on first'} onClick={() => void save(true)}>Switch on</button></div>
+        </>
+      )}
+    </section>
   );
 };

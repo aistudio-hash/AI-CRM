@@ -75,7 +75,8 @@ async function handleAuth(req, res, path, url) {
   if (path === '/token' && req.method === 'POST') {
     const { rows } = await db.query('select * from auth.users where email = $1', [body.email]);
     if (!rows[0] || passwords.get(body.email) !== body.password) return json(res, 400, { error: 'invalid_grant' });
-    const token = signJwt({ sub: rows[0].id, role: 'authenticated', email: rows[0].email });
+    // session_id: a real Supabase token has one (the Wallet PIN is kept per session); here one per person is enough
+    const token = signJwt({ sub: rows[0].id, role: 'authenticated', email: rows[0].email, session_id: rows[0].id });
     return json(res, 200, { access_token: token, token_type: 'bearer', expires_in: 3600, refresh_token: 'x', user: userJson(rows[0]) });
   }
   // "Set your password" link: opens the app signed in (tokens in the URL hash, like Supabase Auth)
@@ -88,7 +89,7 @@ async function handleAuth(req, res, path, url) {
       return res.end();
     }
     const { rows } = await db.query('select * from auth.users where id = $1', [id]);
-    const token = signJwt({ sub: id, role: 'authenticated', email: rows[0].email });
+    const token = signJwt({ sub: id, role: 'authenticated', email: rows[0].email, session_id: id });
     res.writeHead(303, { location: `${to}#access_token=${token}&expires_at=${Math.floor(Date.now() / 1000) + 3600}&expires_in=3600&refresh_token=x&token_type=bearer&type=recovery` });
     return res.end();
   }
@@ -98,7 +99,7 @@ async function handleAuth(req, res, path, url) {
     recoveryTokens.delete(body.token_hash);
     if (!id) return json(res, 403, { code: 403, error_code: 'otp_expired', msg: 'Email link is invalid or has expired' });
     const { rows } = await db.query('select * from auth.users where id = $1', [id]);
-    const token = signJwt({ sub: id, role: 'authenticated', email: rows[0].email });
+    const token = signJwt({ sub: id, role: 'authenticated', email: rows[0].email, session_id: id });
     return json(res, 200, { access_token: token, token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: 'x', user: userJson(rows[0]) });
   }
   if (path === '/user' && req.method === 'PUT') {

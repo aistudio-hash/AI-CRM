@@ -13,7 +13,7 @@ function check(ok: unknown, label: string, extra?: unknown) {
   passed++;
   console.log(`ok - ${label}`);
 }
-const OLD = (desk: boolean) => ['overview', 'confirmations', 'client-logins', 'business-verification', 'part-payments', 'invoices', 'recharges', 'plans', 'income',
+const OLD = (desk: boolean) => ['overview', 'salary', 'confirmations', 'client-logins', 'business-verification', 'part-payments', 'invoices', 'recharges', 'plans', 'income',
   'department-income', 'income-attribution', 'customer-revenue', 'finance-mails', 'expenses', ...(desk ? ['gst', 'customers'] : []), 'payouts', 'wallet-admin', 'business-reports',
   'work-reports', 'raise-issue', 'chat', 'notifications'];
 const same = (a: string[], b: string[]) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
@@ -34,7 +34,7 @@ for (const desk of [true, false]) {
   check(desk ? workspaceOfPage(m, 'customers')?.id === 'customers' && workspaceOfPage(m, 'customers')?.tabs.length === 1 : workspaceOfPage(m, 'customers') === undefined,
     desk ? 'Customers is its own sidebar entry for the desk' : 'no Customers entry without the desk');
   const order = m.groups[0].workspaces.map(w => w.id);
-  const want = ['home', 'payments', 'finance', 'finance-email', 'reports', ...(desk ? ['customers', 'gst'] : [])];
+  const want = ['home', 'payments', 'finance', 'salary', 'finance-email', 'reports', ...(desk ? ['customers', 'gst'] : [])];
   check(JSON.stringify(order) === JSON.stringify(want), `sidebar order: ${want.join(', ')}`, order);
   check(!workspaceOfPage(m, 'expenses')?.tabs.some(t => t.page === 'customers'), 'Customers is no longer a Finance tab');
   check(workspaceOfPage(m, 'business-reports')?.id === 'reports' && workspaceOfPage(m, 'work-reports')?.id === 'reports', 'Reports: Business reports and Daily reports');

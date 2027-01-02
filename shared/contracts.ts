@@ -6242,7 +6242,9 @@ export interface OnboardingReviewScope {
 
 // --- Paid leave after probation (migration 20261231000200) -------------------------------------------------------------------------------------
 export type EmploymentStatus = 'PROBATION' | 'CONFIRMATION_PENDING' | 'FULL_TIME' | 'NOT_CONFIRMED' | 'UNKNOWN';
-export interface PaidLeavePolicy { enabled: boolean; monthlyDays: number; creditDay: number; partialMonthRule: 'NEXT_FULL_MONTH' | 'EFFECTIVE_MONTH'; accrualStartMonth: string | null; updatedAt?: string }
+export interface PaidLeavePolicy { enabled: boolean; monthlyDays: number; creditDay: number; partialMonthRule: 'NEXT_FULL_MONTH' | 'EFFECTIVE_MONTH'; accrualStartMonth: string | null; updatedAt?: string;
+  /** (20270720000100) Unused days of a month expire at its end; absent before that migration. */
+  expireAtMonthEnd?: boolean; expiryFromMonth?: string | null }
 export interface PaidLeaveBalance {
   employment: { status: EmploymentStatus; joiningDate?: string; probationEnd?: string; confirmedFrom?: string | null; cycleId?: string };
   policy: PaidLeavePolicy;
@@ -6261,7 +6263,7 @@ export interface PaidLeaveBalance {
   /** Balance minus the days of paid requests still waiting for approval. */
   available: number;
 }
-export interface PaidLeaveEntry { type: 'MONTHLY_CREDIT' | 'LEAVE_DEBIT' | 'LEAVE_REVERSAL' | 'OPENING_BALANCE' | 'CORRECTION'; days: number; month: string; note: string | null; leaveRequestId: string | null; at: string; by: string | null }
+export interface PaidLeaveEntry { type: 'MONTHLY_CREDIT' | 'MONTHLY_EXPIRY' | 'LEAVE_DEBIT' | 'LEAVE_REVERSAL' | 'OPENING_BALANCE' | 'CORRECTION'; days: number; month: string; note: string | null; leaveRequestId: string | null; at: string; by: string | null }
 export interface PaidLeaveDetail extends PaidLeaveBalance { profileId: string; fullName: string; entries: PaidLeaveEntry[] }
 export interface PaidLeaveListItem extends PaidLeaveBalance { profileId: string; fullName: string; department: string | null }
 export interface PaidLeaveList { policy: PaidLeavePolicy; canChangePolicy: boolean; items: PaidLeaveListItem[] }
@@ -12150,3 +12152,66 @@ export interface SalesPerformanceCorrectionPreview {
   before: Omit<SalesPerformanceEvaluated, 'previous' | 'change'>;
   after: Omit<SalesPerformanceEvaluated, 'previous' | 'change' | 'report' | 'generatedAt'>;
 }
+
+// --- Salary, attendance-based payroll and the Salary Wallet (migration 20270720000200; docs/SALARY_PAYROLL.md) --------------------------------
+export interface PayrollSettings {
+  enabled: boolean; startMonth: string | null; sandwichEnabled: boolean; fullDayOut: string; morningHalfOut: string; approvalNote: string | null; canChange: boolean;
+  /** The additional paid leaves expire at the month's end (20270720000100). */
+  paidLeaveExpires: boolean;
+}
+export type PayrollDayStatus = 'FULL_DAY' | 'LATE' | 'HALF_DAY' | 'PAID_LEAVE' | 'HALF_PAID_LEAVE' | 'STATUTORY_LEAVE' | 'UNPAID_LEAVE' | 'ABSENT' | 'WEEKLY_OFF' | 'HOLIDAY'
+  | 'SANDWICH_LEAVE' | 'HR_VERIFICATION' | 'IN_PROGRESS' | 'NOT_STARTED' | 'UPCOMING' | 'NOT_JOINED' | 'NOT_EMPLOYED';
+export type PayrollIssue = 'MISSING_PUNCH_OUT' | 'LEAVE_BUT_PUNCHED_IN' | 'PUNCH_IN_AFTER_3PM' | 'LEFT_EARLY' | 'CORRECTION_WAITING' | 'LEAVE_WAITING';
+export type PayrollBlocker = 'SALARY_NOT_SET' | 'LAST_DAY_MISSING' | 'ATTENDANCE_PENDING' | 'SANDWICH_PENDING' | 'SANDWICH_WAITING' | 'MONTH_RUNNING' | 'HR_NOT_VERIFIED'
+  | 'ADJUSTMENT_PENDING' | 'NEGATIVE_PAYABLE' | 'OWN_ATTENDANCE';
+export type PayrollAdjustmentCategory = 'STATUTORY' | 'ALLOWANCE' | 'RECOVERY' | 'CORRECTION' | 'OTHER';
+export type PayrollPaymentMethod = 'BANK_TRANSFER' | 'UPI' | 'CHEQUE' | 'CASH' | 'OTHER';
+export type PayrollDayClassification = 'FULL_DAY' | 'HALF_DAY' | 'UNPAID_ABSENCE' | 'STATUTORY_LEAVE';
+export interface PayrollPerson {
+  profileId: string; name: string; active: boolean; employeeCode: string; departmentId: string | null; department: string | null; designation: string;
+  joiningDate: string | null; lastWorkingDay: string | null; employment: PaidLeaveBalance['employment'];
+}
+/** One calendar day. The amounts are absent in HR's answers. earned / deduction are null while the day is not decided. */
+export interface PayrollDay {
+  date: string; status: PayrollDayStatus; units: number | null; late: boolean; issue: PayrollIssue | null; punchIn: string | null; punchOut: string | null; holiday: string | null;
+  note: string | null; reviewed: boolean; sandwich: 'CANDIDATE' | 'WAITING' | 'APPROVED' | 'REJECTED' | null; paidLeave: number;
+  daySalary?: number | null; earned?: number | null; deduction?: number | null;
+}
+export interface PayrollCounts {
+  calendarDays: number; fullDays: number; halfDays: number; lateArrivals: number; paidWeeklyOffs: number; paidHolidays: number; paidLeaveDays: number; statutoryLeaveDays: number;
+  unpaidDays: number; sandwichDays: number; sandwichCandidates: number; pendingVerification: number; employedDays: number;
+}
+export interface PayrollStatement extends PayrollCounts {
+  month: string; monthlySalary: number | null; salaryRevised: boolean; perDay: number | null; halfDay: number | null;
+  /** The salary of the days employed in the month, before deductions. */
+  eligibleSalary: number;
+  attendanceSalary: number; earnedToDate: number; pendingAmount: number;
+  deductions: { total: number; halfDay: number; sandwich: number; unpaid: number; late: number };
+  adjustments: number; payable: number; finalised: boolean; finalisedAt: string | null; payrollId: string | null; verified: boolean;
+  payment: { amount: number; paidOn: string; method: PayrollPaymentMethod; reference: string | null } | null;
+}
+export interface PayrollRow extends PayrollPerson, PayrollStatement { blockers: PayrollBlocker[]; verificationOutdated: boolean; changedAfterFinal: number | null }
+export interface PayrollReport { month: string; settings: PayrollSettings; departments: { id: string; name: string }[]; items: PayrollRow[] }
+export interface PayrollAdjustment {
+  id: string; category: PayrollAdjustmentCategory; amount: number; description: string; status: 'PENDING' | 'APPROVED' | 'REJECTED'; at: string; by: string | null; decidedBy: string | null;
+  note: string | null; canDecide: boolean;
+}
+export interface PayrollEmployeeMonth extends PayrollRow { days: PayrollDay[]; adjustmentItems: PayrollAdjustment[] }
+export interface PayrollSalaryRow extends PayrollPerson {
+  monthlySalary: number | null; effectiveFrom: string | null; perDay: number | null; halfDay: number | null; next: { monthlySalary: number; effectiveFrom: string } | null;
+  hrRecordText: string | null; self: boolean;
+}
+export interface PayrollSalaryList { settings: PayrollSettings; calendarDays: number; departments: { id: string; name: string }[]; items: PayrollSalaryRow[] }
+export interface PayrollSalaryRevision { id: string; monthlySalary: number; effectiveFrom: string; reason: string | null; at: string; by: string | null; replaced: boolean; change: number | null }
+export interface PayrollBatchResult { month: string; finalised?: number; verified?: number; skipped: { profileId: string; name: string; blockers: PayrollBlocker[] }[] }
+export interface PayrollHistoryMonth { month: string; employees: number; payable: number; paid: number; deductions: number }
+export interface PayrollHrRow extends PayrollPerson, PayrollCounts {
+  finalised: boolean; verified: boolean; verificationOutdated: boolean; verifiedAt: string | null; verifiedBy: string | null; self: boolean; blockers: PayrollBlocker[];
+  paidLeave: { available: number; used: number; credited: number };
+}
+export interface PayrollHrMonth { month: string; settings: PayrollSettings; departments: { id: string; name: string }[]; items: PayrollHrRow[] }
+export interface PayrollHrEmployee extends PayrollHrRow { month: string; sandwichEnabled: boolean; days: PayrollDay[] }
+export type SalaryWallet = { active: false } | {
+  active: true; startMonth: string; person: PayrollPerson; statement: PayrollStatement; days: PayrollDay[];
+  adjustmentItems: Pick<PayrollAdjustment, 'category' | 'amount' | 'description'>[]; paidLeave: PaidLeaveBalance; history: { month: string; payable: number; paidOn: string | null }[];
+};

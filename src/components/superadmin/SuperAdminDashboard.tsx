@@ -44,6 +44,7 @@ const SuperAdminPerformance = lazy(() => import('./performance/SuperAdminPerform
 const NotificationHealth = lazy(() => import('../notifications/NotificationHealth'));
 const EmailManagement = lazy(() => import('../email/EmailManagement'));
 const PackagesAndPrices = lazy(() => import('./PackagesAndPrices').then(m => ({ default: m.PackagesAndPrices })));
+const SalaryManagement = lazy(() => import('../payroll/SalaryManagement'));
 const WalletAdmin = lazy(() => import('../wallet/WalletAdmin'));
 // Dashboard Explorer: loaded only when opened (the preview frame is a separate bundle, loaded only when a preview starts)
 const DashboardExplorer = lazy(() => import('../dashboard-explorer/DashboardExplorer'));
@@ -110,7 +111,7 @@ export const SuperAdminDashboard: React.FC = () => {
       searchExtra={searchTabEntries(menu)}
       user={{ name: user?.name || 'Managing Director', role: 'Managing Director' }}
       onSignOut={() => void logout()}
-      wide={page === 'overview' || page === 'sales-performance' || page === 'security' || page === 'reports' || page === 'income' || page === 'incentives' || page === 'top-performers' || page === 'report-performance' || page === 'performance' || page === 'team' || page === 'notification-health' || page === 'email' || page === 'dashboard-explorer'}
+      wide={page === 'overview' || page === 'payroll' || page === 'sales-performance' || page === 'security' || page === 'reports' || page === 'income' || page === 'incentives' || page === 'top-performers' || page === 'report-performance' || page === 'performance' || page === 'team' || page === 'notification-health' || page === 'email' || page === 'dashboard-explorer'}
       flush={page === 'chat'}
       topActions={
         <>
@@ -155,6 +156,7 @@ export const SuperAdminDashboard: React.FC = () => {
       {page === 'quotations' && <QuotationsPage key={negotiation.key} canApprove negotiationFor={negotiation.negotiationFor} />}
       {page === 'packages' && <Suspense fallback={<div role="status" className="p-8 text-sm text-slate-500">Loading</div>}><PackagesAndPrices /></Suspense>}
       {page === 'incentives' && <IncentiveSetup />}
+      {page === 'payroll' && <Suspense fallback={<div role="status" className="p-8 text-sm text-slate-500">Loading</div>}><SalaryManagement overview /></Suspense>}
       {page === 'wallet-admin' && <Suspense fallback={<div role="status" className="p-8 text-sm text-slate-500">Loading</div>}><WalletAdmin /></Suspense>}
       {page === 'top-performers' && <TopPerformersPage mode="COMPANY" />}
       {page === 'report-performance' && <Suspense fallback={<div role="status" className="p-8 text-sm text-slate-500">Loading</div>}><ReportPerformance /></Suspense>}

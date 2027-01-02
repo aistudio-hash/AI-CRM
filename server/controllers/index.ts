@@ -667,6 +667,35 @@ export const hrDocumentController = {
   offerTemplateFileUrl: (async ctx => ok(await svc(ctx).hrDocuments.offerTemplateFileUrl(ctx.params.id))) as Handler
 };
 
+/** Salary, attendance-based payroll and the Salary Wallet (20270720000200). */
+export const payrollController = {
+  settings: (async ctx => ok(await svc(ctx).payroll.settings())) as Handler,
+  saveSettings: (async ctx => ok(await svc(ctx).payroll.saveSettings(ctx.req.body))) as Handler,
+  paidLeaveExpiry: (async ctx => ok(await svc(ctx).payroll.paidLeaveExpiry(ctx.req.body))) as Handler,
+  salaries: (async ctx => ok(await svc(ctx).payroll.salaries(ctx.req.query))) as Handler,
+  salaryHistory: (async ctx => ok(await svc(ctx).payroll.salaryHistory(ctx.params.id))) as Handler,
+  setSalary: (async ctx => ok(await svc(ctx).payroll.setSalary(ctx.params.id, ctx.req.body))) as Handler,
+  report: (async ctx => ok(await svc(ctx).payroll.report(ctx.req.query))) as Handler,
+  employeeMonth: (async ctx => ok(await svc(ctx).payroll.employeeMonth(ctx.params.id, ctx.req.query))) as Handler,
+  statement: (async ctx => ok(await svc(ctx).payroll.statement(ctx.params.id, ctx.req.query))) as Handler,
+  finalise: (async ctx => ok(await svc(ctx).payroll.finalise(ctx.req.body))) as Handler,
+  addAdjustment: (async ctx => ok(await svc(ctx).payroll.addAdjustment(ctx.params.id, ctx.req.body))) as Handler,
+  decideAdjustment: (async ctx => ok(await svc(ctx).payroll.decideAdjustment(ctx.params.id, ctx.req.body))) as Handler,
+  recordPayment: (async ctx => ok(await svc(ctx).payroll.recordPayment(ctx.params.id, ctx.req.body))) as Handler,
+  voidPayment: (async ctx => ok(await svc(ctx).payroll.voidPayment(ctx.params.id, ctx.req.body))) as Handler,
+  history: (async ctx => ok(await svc(ctx).payroll.history(ctx.req.query))) as Handler,
+  hrMonth: (async ctx => ok(await svc(ctx).payroll.hrMonth(ctx.req.query))) as Handler,
+  hrEmployee: (async ctx => ok(await svc(ctx).payroll.hrEmployee(ctx.params.id, ctx.req.query))) as Handler,
+  reviewDay: (async ctx => ok(await svc(ctx).payroll.reviewDay(ctx.params.id, ctx.req.body))) as Handler,
+  correctAttendance: (async ctx => ok(await svc(ctx).payroll.correctAttendance(ctx.params.id, ctx.req.body))) as Handler,
+  decideSandwich: (async ctx => ok(await svc(ctx).payroll.decideSandwich(ctx.params.id, ctx.req.body))) as Handler,
+  setLastDay: (async ctx => ok(await svc(ctx).payroll.setLastDay(ctx.params.id, ctx.req.body))) as Handler,
+  verify: (async ctx => ok(await svc(ctx).payroll.verify(ctx.req.body))) as Handler,
+  mySalary: (async ctx => ok(await svc(ctx).payroll.mySalary(ctx.req.query))) as Handler,
+  myDays: (async ctx => ok(await svc(ctx).payroll.myDays(ctx.req.query))) as Handler,
+  myStatement: (async ctx => ok(await svc(ctx).payroll.myStatement(ctx.req.query))) as Handler
+};
+
 export const payoutController = {
   slip: (async ctx => ok(await svc(ctx).payouts.slip(ctx.params.id))) as Handler,
   razorpayStatus: (async ctx => ok(svc(ctx).payouts.razorpayStatus())) as Handler,
