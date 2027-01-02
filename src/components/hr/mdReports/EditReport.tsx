@@ -53,7 +53,7 @@ export const EditReport: React.FC<{ report: HrMdReport; onClose: () => void; onS
 
   return (
     <SideDrawer title="Edit report" subtitle={typeText(report)} onClose={close}>
-      <form onSubmit={save} className="space-y-4" noValidate>
+      <form onSubmit={save} className="space-y-4 px-5 py-4" noValidate>
         <label className="block text-xs font-semibold text-slate-700">Report title
           <input className={input} value={title} maxLength={150} disabled={busy} onChange={e => setTitle(e.target.value)} />
         </label>
