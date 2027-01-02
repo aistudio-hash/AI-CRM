@@ -5684,7 +5684,7 @@ await db.query(`alter table public.generated_invoices alter column paid_only set
 
   // HR-only employee records (the same table the HR dashboard reads)
   await addRecord('HRBD-1', 'Birthday Person', 'hrbd.one@example.com', '2020-01-15', `1990-${md}`);
-  await addRecord('HRBD-2', 'Anniversary Person', 'hrbd.two@example.com', `2021-${md}`, '1991-01-01');
+  await addRecord('HRBD-2', 'Anniversary Person', 'hrbd.two@example.com', `${Number(new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 4)) - 5}-${md}`, '1991-01-01');
   await addRecord('HRBD-3', 'Probation Person', 'hrbd.prob@example.com', await joinForProbationEnd(7), '1992-01-01');
 
   const before = emails().length;
