@@ -1,16 +1,14 @@
 import React, { useRef, useState } from 'react';
 import { FileUp, Link2, Loader2, Send, Upload, X } from 'lucide-react';
-import { HR_MD_REPORT_EXTENSIONS, HR_MD_REPORT_MAX_BYTES, hrMdReportLinkSchema, hrMdReportUploadSchema } from '../../../../shared/hrMdReports';
+import { hrMdReportLinkSchema, hrMdReportUploadSchema } from '../../../../shared/hrMdReports';
 import { hrMdReportsApi } from '../../../lib/api/hrMdReports';
 import { errorMessage } from '../../../lib/api/client';
-import { looksLike } from '../../../lib/checklistUpload';
-import { uploadToTicket } from '../../../lib/uploadToTicket';
 import { toast } from '../../../lib/feedback/feedbackStore';
 import { sizeText } from '../../ai-studio/evidenceText';
 import { hrBtn, hrCard, HrPageHeader } from '../hrUi';
 import { ReportList } from './ReportList';
+import { REPORT_ACCEPT, reportFileProblem, reportMime, uploadReportFile } from './reportFile';
 
-const mimeOf = (name: string) => HR_MD_REPORT_EXTENSIONS[name.split('.').pop()?.toLowerCase() ?? ''];
 const input = 'mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300';
 
 /**
@@ -31,9 +29,8 @@ const SubmitReports: React.FC = () => {
   const choose = (f: File | undefined) => {
     if (!f) return;
     setError('');
-    if (!mimeOf(f.name)) { setError('Upload an Excel file (.xlsx, .xls), a CSV or a PDF.'); return; }
-    if (!f.size) { setError('This file is empty.'); return; }
-    if (f.size > HR_MD_REPORT_MAX_BYTES) { setError('The file can be at most 10 MB.'); return; }
+    const problem = reportFileProblem(f);
+    if (problem) { setError(problem); return; }
     setFile(f);
     if (!title.trim()) setTitle(f.name.replace(/\.[^.]+$/, '').slice(0, 150));
   };
@@ -45,27 +42,20 @@ const SubmitReports: React.FC = () => {
     if (mode === 'file' && !file) { setError('Choose the file to send.'); return; }
     const body = mode === 'link'
       ? hrMdReportLinkSchema.safeParse({ title, note, url })
-      : hrMdReportUploadSchema.safeParse({ title, note, fileName: file!.name, mimeType: mimeOf(file!.name), sizeBytes: file!.size });
+      : hrMdReportUploadSchema.safeParse({ title, note, fileName: file!.name, mimeType: reportMime(file!.name), sizeBytes: file!.size });
     if (!body.success) { setError(body.error.issues[0].message); return; }
     setBusy(true);
-    let pending: string | null = null;
     try {
       if ('url' in body.data) await hrMdReportsApi.sendLink(body.data);
       else {
-        const mime = body.data.mimeType;
-        if (!(await looksLike(file!, mime))) throw new Error(`${file!.name} is not a real ${file!.name.split('.').pop()?.toUpperCase()} file.`);
-        const ticket = await hrMdReportsApi.beginUpload(body.data);
-        pending = ticket.attachment.id;
-        await uploadToTicket(ticket, file!, mime);
-        await hrMdReportsApi.completeUpload(pending);
-        pending = null;
+        const upload = body.data;
+        await uploadReportFile(file!, upload.mimeType, () => hrMdReportsApi.beginUpload(upload));
       }
       toast.success('The report was sent to the Super Admin.');
       setTitle(''); setNote(''); setUrl(''); setFile(null);
       setSent(n => n + 1);
     } catch (err) {
       setError(errorMessage(err));
-      if (pending) void hrMdReportsApi.abortUpload(pending).catch(() => undefined);
     } finally {
       setBusy(false);
     }
@@ -85,7 +75,7 @@ const SubmitReports: React.FC = () => {
         </div>
         {mode === 'file' ? (
           <div>
-            <input ref={picker} type="file" hidden accept=".xlsx,.xls,.csv,.pdf" aria-label="Report file" data-testid="report-file"
+            <input ref={picker} type="file" hidden accept={REPORT_ACCEPT} aria-label="Report file" data-testid="report-file"
               onChange={e => { choose(e.target.files?.[0]); e.target.value = ''; }} />
             {file ? (
               <div className="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5">

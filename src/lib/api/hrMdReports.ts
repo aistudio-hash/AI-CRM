@@ -9,6 +9,8 @@ export const hrMdReportsApi = {
   completeUpload: (id: string) => api.post<HrMdReport>(`/hr/md-reports/${id}/complete`, {}),
   abortUpload: (id: string) => api.post<null>(`/hr/md-reports/${id}/abort`, {}),
   sendLink: (body: { title: string; note: string | null; url: string }) => api.post<HrMdReport>('/hr/md-reports/link', body),
+  update: (id: string, body: { title: string; note: string | null; url?: string }) => api.patch<HrMdReport>(`/hr/md-reports/${id}`, body),
+  beginReplace: (id: string, body: { title: string; note: string | null; fileName: string; mimeType: string; sizeBytes: number }) => api.post<HrMdReportTicket>(`/hr/md-reports/${id}/replace`, body),
   /** A POST because the Super Admin opening a report marks it as seen. */
   open: (id: string, action: 'view' | 'download') => api.post<{ url: string }>(`/hr/md-reports/${id}/open`, { action })
 };

@@ -22,6 +22,8 @@ export const hrMdReportLinkSchema = z.object({
   url: z.string().trim().max(1000, 'This link is too long.')
     .regex(/^https:\/\/(docs|drive)\.google\.com\/[^\s<>"]+$/, 'Paste the link of the Google Sheet. It starts with https://docs.google.com/ or https://drive.google.com/.')
 }).strict();
+/** an edit without a new file; url only for a Google Sheet (left out = the link stays) */
+export const hrMdReportUpdateSchema = z.object({ title, note, url: hrMdReportLinkSchema.shape.url.optional() }).strict();
 export const hrMdReportListSchema = z.object({ page: z.coerce.number().int().min(1).max(10000).default(1) }).strict();
 export const hrMdReportOpenSchema = z.object({ action: z.enum(['view', 'download']).default('view') }).strict();
 
@@ -29,6 +31,10 @@ export interface HrMdReportAccess { canSend: boolean; canRead: boolean }
 export interface HrMdReport {
   id: string; title: string; note: string | null; kind: 'FILE' | 'LINK'; fileName: string | null; mimeType: string | null; sizeBytes: number | null;
   senderName: string; sentAt: string; seenAt: string | null;
+  /** last edited (20270720000100); null = never, absent = the database cannot edit yet */
+  updatedAt?: string | null;
+  /** the Google Sheet link, for its own sender only */
+  url?: string | null;
 }
 export interface HrMdReportList { total: number; unseen: number; page: number; pageSize: number; rows: HrMdReport[] }
 export type HrMdReportTicket = RechargeUploadTicket;

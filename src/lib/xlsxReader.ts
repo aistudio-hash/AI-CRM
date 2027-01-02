@@ -29,7 +29,28 @@ function columnIndex(ref: string): number {
   return n - 1;
 }
 
-export async function readXlsx(file: Blob): Promise<Workbook> {
+/** How numbers of each cell style are shown: dates and percentages. Only for viewing (readXlsx formatted); imports get the plain values. */
+function numberFormats(styles: Document): ('date' | 'percent' | null)[] {
+  const custom = new Map(all(styles, 'numFmt').map(f => [Number(f.getAttribute('numFmtId')), f.getAttribute('formatCode') ?? '']));
+  const xfs = all(styles, 'cellXfs')[0];
+  return (xfs ? all(xfs, 'xf') : []).map(x => {
+    const id = Number(x.getAttribute('numFmtId') ?? 0);
+    // quoted words, colours and escaped characters are not part of the pattern
+    const code = (custom.get(id) ?? '').replace(/"[^"]*"|\[[^\]]*\]|\\./g, '');
+    if ((id >= 14 && id <= 22) || (id >= 45 && id <= 47) || /[dyhs]|mmm/i.test(code)) return 'date';
+    return id === 9 || id === 10 || code.includes('%') ? 'percent' : null;
+  });
+}
+function shownNumber(n: number, format: 'date' | 'percent' | null | undefined, date1904: boolean): Cell {
+  if (format === 'percent') return `${Number((n * 100).toFixed(2))}%`;
+  if (format !== 'date') return Number(n.toPrecision(12));
+  const d = new Date(Math.round((n + (date1904 ? 1462 : 0) - 25569) * 86400) * 1000);
+  const time = n % 1 ? d.toLocaleTimeString('en-IN', { timeZone: 'UTC', hour: 'numeric', minute: '2-digit' }) : '';
+  return n < 1 ? time || '0:00' : `${d.toLocaleDateString('en-IN', { timeZone: 'UTC', day: '2-digit', month: 'short', year: 'numeric' })}${time ? ` ${time}` : ''}`;
+}
+
+/** `formatted`: for showing a workbook to a person, dates and percentages come as text instead of Excel's raw numbers. */
+export async function readXlsx(file: Blob, { formatted = false }: { formatted?: boolean } = {}): Promise<Workbook> {
   // fetched outside the try: a failed download of the reader must not be reported as "this is not an Excel file"
   const zipLib = await loadJsZip();
   let zip: JSZip;
@@ -55,6 +76,10 @@ export async function readXlsx(file: Blob): Promise<Workbook> {
     }
   }
 
+  const stylesXml = formatted ? await read('xl/styles.xml') : null;
+  const formats = stylesXml ? numberFormats(xml(stylesXml)) : [];
+  const date1904 = /^(1|true)$/.test(all(xml(wbXml), 'workbookPr')[0]?.getAttribute('date1904') ?? '');
+
   const sheets: Workbook['sheets'] = [];
   for (const s of all(xml(wbXml), 'sheet')) {
     const rid = s.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id') ?? s.getAttribute('r:id') ?? '';
@@ -73,7 +98,7 @@ export async function readXlsx(file: Blob): Promise<Workbook> {
           else if (type === 'inlineStr') value = textOf(c);
           else if (type === 'str' || type === 'e') value = v;
           else if (type === 'b') value = v === '1' ? 'TRUE' : 'FALSE';
-          else if (v !== null && v !== '') value = Number(v);
+          else if (v !== null && v !== '') value = formatted ? shownNumber(Number(v), formats[Number(c.getAttribute('s') ?? 0)], date1904) : Number(v);
           if (typeof value === 'string') value = value.trim() || null;
           out[columnIndex(c.getAttribute('r') ?? '')] = value;
         }

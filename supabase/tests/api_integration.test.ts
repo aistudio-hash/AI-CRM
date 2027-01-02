@@ -5684,7 +5684,7 @@ await db.query(`alter table public.generated_invoices alter column paid_only set
 
   // HR-only employee records (the same table the HR dashboard reads)
   await addRecord('HRBD-1', 'Birthday Person', 'hrbd.one@example.com', '2020-01-15', `1990-${md}`);
-  await addRecord('HRBD-2', 'Anniversary Person', 'hrbd.two@example.com', `2021-${md}`, '1991-01-01');
+  await addRecord('HRBD-2', 'Anniversary Person', 'hrbd.two@example.com', `${Number(new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 4)) - 5}-${md}`, '1991-01-01');
   await addRecord('HRBD-3', 'Probation Person', 'hrbd.prob@example.com', await joinForProbationEnd(7), '1992-01-01');
 
   const before = emails().length;
@@ -15266,7 +15266,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
         workloadConcerns: 'None', supportRequired: 'New headset', improvementExpectations: '80% within three weeks', remarks: 'Constructive meeting' },
       actionItems: [{ action: 'Replace the headset', owner: 'IT', due: '2026-12-10' }],
       followUpDate: '2026-12-18',
-      plan: { targets: '80% of the adjusted target for 3 weeks', support: 'Daily coaching', commitments: 'Prepare the call list the evening before', deadline: '2026-12-31' }
+      plan: { targets: '80% of the adjusted target for 3 weeks', support: 'Daily coaching', commitments: 'Prepare the call list the evening before', deadline: new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10) }
     };
     r = await api('dh', 'POST', `/performance/weeks/${weekA}/report`, report);
     check(r.status === 403, 'review report API: only HR submits the report', r);
@@ -15289,7 +15289,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     check(r.status === 409, 'review report API: a completed review takes no second report', r);
 
     // --- improvement plans: create / update / close ---
-    r = await api('hr', 'POST', '/performance/plans', { profileId: tcA, targets: 'Another plan for the same concern', deadline: '2026-12-31' });
+    r = await api('hr', 'POST', '/performance/plans', { profileId: tcA, targets: 'Another plan for the same concern', deadline: new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10) });
     check(r.status === 409, 'improvement plan API: no second open plan for the same Telecaller', r);
     r = await api('tcA', 'PATCH', `/performance/plans/${planId}`, { commitments: 'I will do more' });
     check(r.status === 403, 'improvement plan API: the Telecaller cannot change the plan', r);
@@ -15305,11 +15305,11 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     check(r.status === 422, 'improvement plan API: closing needs remarks', r);
     r = await api('hr', 'POST', `/performance/plans/${planId}/close`, { remarks: 'Reached 85% for three weeks' });
     check(r.status === 200 && r.json.data.plans[0].status === 'CLOSED', 'improvement plan API: HR closes the plan with remarks', r);
-    r = await api('th', 'POST', '/performance/plans', { profileId: tcA, targets: 'Reach 90% of the target', deadline: '2027-01-31' });
+    r = await api('th', 'POST', '/performance/plans', { profileId: tcA, targets: 'Reach 90% of the target', deadline: new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10) });
     check(r.status === 403, 'improvement plan API: a Team Lead cannot open a plan', r);
     r = await api('hr', 'POST', '/performance/plans', { profileId: tcB, targets: 'Reach 80% of the adjusted target', startDate: '2026-12-01', deadline: '2026-11-30' });
     check(r.status === 422, 'improvement plan API: the deadline is not before the start', r);
-    r = await api('hr', 'POST', '/performance/plans', { profileId: tcB, targets: 'Reach 80% of the adjusted target', deadline: '2027-01-31', followUpDate: '2027-01-10' });
+    r = await api('hr', 'POST', '/performance/plans', { profileId: tcB, targets: 'Reach 80% of the adjusted target', deadline: new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10), followUpDate: new Date(Date.now() + 8 * 86_400_000).toISOString().slice(0, 10) });
     check(r.status === 200 && r.json.data.profileId === tcB && r.json.data.plans.some((p: any) => p.status === 'OPEN'), 'improvement plan API: HR opens a plan directly', r);
     check((await db.query(`select count(*)::int n from public.audit_logs where action in ('IMPROVEMENT_PLAN_CREATED', 'IMPROVEMENT_PLAN_UPDATED', 'IMPROVEMENT_PLAN_CLOSED')
                             and entity_id in (select id from public.performance_improvement_plans where profile_id = any($1::uuid[]))`, [[tcA, tcB]])).rows[0].n >= 3,
@@ -21959,6 +21959,29 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 200 && r.json.data.url === link.url, 'HR report API: and the Google Sheet', r);
   r = await api('mdsender', 'GET', '/hr/md-reports');
   check(r.json.data.unseen === 0 && r.json.data.rows.every((x: { seenAt: string | null }) => x.seenAt), 'HR report API: the sender sees that both were opened', r);
+  // editing (20270720000100)
+  for (const [who, status] of [['mdother', 403], ['sa', 403], ['a', 403], [null, 401]] as const) check((await api(who, 'PATCH', `/hr/md-reports/${linkId}`, { title: 'Changed', note: null })).status === status, `HR report API: ${who ?? 'nobody'} cannot edit (${status})`);
+  check((await api('mdsender', 'PATCH', `/hr/md-reports/${linkId}`, { title: 'Changed', note: null, url: 'https://evil.example/x' })).status === 422, 'HR report API: an edited link is checked too');
+  r = await api('mdsender', 'PATCH', `/hr/md-reports/${linkId}`, { title: 'Changed', note: 'new note', url: 'https://docs.google.com/spreadsheets/d/new/edit' });
+  check(r.status === 200 && r.json.data.id === linkId && r.json.data.updatedAt, 'HR report API: title, note and link are edited', r);
+  const csv = Buffer.from('Name,Score\nA,1\n');
+  const next = { title: 'Weekly CSV', note: null, fileName: 'week.csv', mimeType: 'text/csv', sizeBytes: csv.length };
+  check((await api('mdother', 'POST', `/hr/md-reports/${id}/replace`, next)).status === 403, 'HR report API: another HR member cannot replace the file');
+  r = await api('mdsender', 'POST', `/hr/md-reports/${id}/replace`, { ...next, fileName: 'week.pdf', mimeType: 'application/pdf' });
+  await put(r.json.data, csv);
+  check((await api('mdsender', 'POST', `/hr/md-reports/${r.json.data.attachment.id}/complete`, {})).status === 422, 'HR report API: a wrong new file is refused');
+  r = await api('sa', 'POST', `/hr/md-reports/${id}/open`, {});
+  check(Buffer.from(await (await fetch(r.json.data.url)).arrayBuffer()).equals(PDF), 'HR report API: and the old file still opens');
+  r = await api('mdsender', 'POST', `/hr/md-reports/${id}/replace`, next);
+  await put(r.json.data, csv);
+  r = await api('mdsender', 'POST', `/hr/md-reports/${r.json.data.attachment.id}/complete`, {});
+  check(r.status === 200 && r.json.data.id === id && r.json.data.fileName === 'week.csv', 'HR report API: the new file replaces it in the same report', r);
+  r = await api('sa', 'GET', '/hr/md-reports');
+  check(r.json.data.total === 2 && r.json.data.unseen === 2 && r.json.data.rows[0].title === 'Weekly CSV' && r.json.data.rows.every((x: { updatedAt: string | null }) => x.updatedAt), 'HR report API: no duplicates, both updated', r);
+  r = await api('sa', 'POST', `/hr/md-reports/${id}/open`, {});
+  check(Buffer.from(await (await fetch(r.json.data.url)).arrayBuffer()).equals(csv), 'HR report API: the Super Admin opens the new file');
+  r = await api('sa', 'POST', `/hr/md-reports/${linkId}/open`, {});
+  check(r.json.data.url === 'https://docs.google.com/spreadsheets/d/new/edit', 'HR report API: and the new link');
 }
 
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
