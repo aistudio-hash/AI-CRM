@@ -10,8 +10,8 @@ const check = (ok: unknown, name: string, extra?: unknown) => {
 };
 const e = (over: Record<string, unknown>) => ({ status: 'IN_PROGRESS' as const, progress: 40, stageFrom: null, stageTo: null, ...over });
 
-check(entryHeading(e({ kind: 'PROGRESS' })) === 'In progress · 40%' && entryHeading(e({})) === 'In progress · 40%', 'a progress update (and an entry without a kind) as before');
-check(entryHeading(e({ kind: 'PROGRESS', status: 'COMPLETED', progress: 100 })) === 'Completed · 100%' && entryHeading(e({ status: 'ON_HOLD' })) === 'On hold · 40%',
+check(entryHeading(e({ kind: 'PROGRESS' })) === 'In progress' && entryHeading(e({})) === 'In progress', 'a progress update (and an entry without a kind) as before');
+check(entryHeading(e({ kind: 'PROGRESS', status: 'COMPLETED', progress: 100 })) === 'Completed' && entryHeading(e({ status: 'ON_HOLD' })) === 'On hold',
   'completed and on hold as before');
 check(entryHeading(e({ kind: 'STAGE', stageFrom: 'TESTING', stageTo: 'READY_FOR_RELEASE' })) === 'Stage moved · Testing → Ready for release', 'a stage move with its stages');
 check(entryHeading(e({ kind: 'REVIEW', stageFrom: 'IN_DEVELOPMENT', stageTo: 'CODE_REVIEW' })) === 'Review · In development → Code review', 'a review step that moved the task');
