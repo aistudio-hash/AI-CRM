@@ -14,8 +14,8 @@ import { DeadlineBadge, deadlineStatus } from './reportTasks';
 import { dateText, todayIso, useLoad } from './ui';
 
 /**
- * The daily report on one page (20270620000100): tick the tasks, write Work Completed and Work Pending, set each task's progress, submit. The report and
- * the progress are saved together by the database. Nothing about stages, reviews, tests, releases or sign-off is asked: those records stay on the tasks.
+ * The daily report on one page: tick a task if there is one, write Work Completed, Work Pending, Progress Update and an optional note, submit.
+ * No progress percentage is asked: task progress stays in the task screens. Stages, reviews, tests, releases and sign-off are not asked either.
  * The work recorded on the tasks (and the person's ticket updates of the day) still joins the report by itself.
  */
 type Extra = Record<'workCompleted' | 'pendingWork' | 'blockers' | 'tomorrowPlan' | 'remarks', string>;
@@ -30,9 +30,10 @@ export const DailyReportForm: React.FC<{ existing?: AiStudioReportDetail; onDone
   const [editing, setEditing] = useState<AiStudioReportDetail | undefined>(existing);
   const [date, setDate] = useState(existing?.reportDate ?? todayIso());
   const [selected, setSelected] = useState<string[]>(() => existing?.work?.map(w => w.taskId) ?? []);
-  // what an older report has besides the two fields (a note, challenges, tomorrow's plan, a description) is sent back unchanged, never asked for
+  // what an older report has besides these fields (challenges, tomorrow's plan) is sent back unchanged, never asked for
   const [text, setText] = useState<Extra>(() => extraOf(existing));
-  const [progress, setProgress] = useState<Record<string, number>>({});
+  // "Progress Update" is the report's work description column (20270302000100), so it needs no database change
+  const [update, setUpdate] = useState(existing?.workDescription ?? '');
   const [attempted, setAttempted] = useState(false);
   const [search, setSearch] = useState('');
   const [saving, setSaving] = useState(false);
@@ -51,11 +52,7 @@ export const DailyReportForm: React.FC<{ existing?: AiStudioReportDetail; onDone
   const tasks = options.data?.tasks ?? [];
   const q = search.trim().toLowerCase();
   const shown = useMemo(() => tasks.filter(t => !q || t.title.toLowerCase().includes(q) || t.projectName.toLowerCase().includes(q)), [tasks, q]);
-  const chosen = tasks.filter(t => selected.includes(t.id));
-  // before the migration the database does not take the progress with the report: the section is not shown
-  const asksProgress = !!options.data?.progressInForm;
   const toggle = (id: string) => { setError(''); setSelected(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])); };
-  const setTask = (id: string, value: number) => { setError(''); setProgress(p => ({ ...p, [id]: Math.min(100, Math.max(0, Math.round(value) || 0)) })); };
 
   const openExisting = async (id: string) => {
     try {
@@ -64,17 +61,14 @@ export const DailyReportForm: React.FC<{ existing?: AiStudioReportDetail; onDone
       setEditing(r);
       setSelected(r.work?.map(w => w.taskId) ?? []);
       setText(extraOf(r));
+      setUpdate(r.workDescription ?? '');
       setError('');
     } catch (err) { setError(errorMessage(err)); }
   };
 
   const submit = async () => {
     setAttempted(true);
-    const body = {
-      reportDate: date, taskIds: selected, ...text, workDescription: editing?.workDescription ?? undefined, submit: true,
-      // only what the person changed: a task somebody updated meanwhile is not set back
-      ...(asksProgress ? { taskProgress: chosen.filter(t => !t.helping && !closed(t) && (progress[t.id] ?? t.progress) !== t.progress).map(t => ({ taskId: t.id, progress: progress[t.id] })) } : {})
-    };
+    const body = { reportDate: date, taskIds: selected, ...text, workDescription: update, submit: true };
     const parsed = aiStudioDailyReportSchema.safeParse(body);
     if (!parsed.success) { setError(parsed.error.issues[0]?.message ?? 'Please check the form.'); return; }
     setSaving(true);
@@ -107,7 +101,7 @@ export const DailyReportForm: React.FC<{ existing?: AiStudioReportDetail; onDone
           <h2 className="text-base font-bold text-slate-900">{editing && editing.status !== 'DRAFT' ? 'Correct your daily report' : 'Daily report'}</h2>
           <label className="flex items-center gap-2 text-xs font-semibold text-slate-600">Date
             <input id="ai-dr-date" type="date" aria-label="Report date" className={`${fieldCls} !w-auto`} value={date} min={new Date(Date.now() - 60 * 86400000).toISOString().slice(0, 10)}
-              max={ctx.data?.today ?? todayIso()} disabled={!!editing && editing.status !== 'DRAFT'} onChange={e => { if (e.target.value) { setError(''); setProgress({}); setDate(e.target.value); } }} />
+              max={ctx.data?.today ?? todayIso()} disabled={!!editing && editing.status !== 'DRAFT'} onChange={e => { if (e.target.value) { setError(''); setDate(e.target.value); } }} />
           </label>
         </div>
         {existingId && (
@@ -119,7 +113,7 @@ export const DailyReportForm: React.FC<{ existing?: AiStudioReportDetail; onDone
 
         <section className="space-y-2" aria-labelledby="ai-dr-tasks">
           <div className="flex items-baseline justify-between gap-2">
-            <h3 id="ai-dr-tasks" className="text-sm font-bold text-slate-900">Assigned tasks</h3>
+            <h3 id="ai-dr-tasks" className="text-sm font-bold text-slate-900">Assigned task (optional)</h3>
             <span className="text-xs text-slate-500">{selected.length} selected</span>
           </div>
           {tasks.length > 8 && (
@@ -156,30 +150,13 @@ export const DailyReportForm: React.FC<{ existing?: AiStudioReportDetail; onDone
         <ReportWordFields idPrefix="ai-dr" only={['workCompleted', 'pendingWork']} values={text} inputClassName={textareaCls} showMinimum={attempted}
           onChange={(k, v) => { setText(t => ({ ...t, [k]: v })); setError(''); }} />
 
-        {asksProgress && chosen.length > 0 && (
-          <section className="space-y-3" aria-labelledby="ai-dr-progress" data-testid="daily-progress">
-            <h3 id="ai-dr-progress" className="text-sm font-bold text-slate-900">Task progress</h3>
-            <ul className="space-y-4">
-              {chosen.map(t => {
-                const locked = closed(t) || !!t.helping;
-                const value = locked ? t.progress : progress[t.id] ?? t.progress;
-                return (
-                  <li key={t.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5">
-                    <span className="text-sm font-semibold text-slate-800 break-words">{t.title}</span>
-                    {locked ? <span className="text-sm font-semibold text-slate-500">{value}%</span> : (
-                      <label className="flex items-center gap-1.5 text-sm text-slate-600">
-                        <input type="number" inputMode="numeric" min={0} max={100} aria-label={`Progress of ${t.title} in percent`} className={`${fieldCls} !w-20 !px-2 text-right tabular-nums`}
-                          value={value} onFocus={e => e.target.select()} onChange={e => setTask(t.id, Number(e.target.value))} />%
-                      </label>
-                    )}
-                    {!locked && <input type="range" min={0} max={100} step={5} aria-label={`Progress of ${t.title}`} className="col-span-2 w-full h-6 accent-blue-700" value={value}
-                      onChange={e => setTask(t.id, Number(e.target.value))} />}
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        )}
+        <div>
+          <label htmlFor="ai-dr-update" className="mb-1 block text-xs font-semibold text-slate-700">Progress Update</label>
+          <textarea id="ai-dr-update" className={textareaCls} rows={3} maxLength={2000} value={update} placeholder="Where the work stands now" onChange={e => { setUpdate(e.target.value); setError(''); }} />
+        </div>
+
+        <ReportWordFields idPrefix="ai-dr" only={['remarks']} values={text} inputClassName={textareaCls}
+          onChange={(k, v) => { setText(t => ({ ...t, [k]: v })); setError(''); }} />
 
         {tickets > 0 && <p className="text-xs text-slate-500" data-testid="report-tickets-count">{tickets} ticket update{tickets === 1 ? '' : 's'} of this day {tickets === 1 ? 'is' : 'are'} added by {tickets === 1 ? 'itself' : 'themselves'}.</p>}
         {error && <ErrorBanner message={error} />}

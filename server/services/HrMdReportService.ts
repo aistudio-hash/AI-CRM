@@ -1,4 +1,4 @@
-import { hrMdReportLinkSchema, hrMdReportListSchema, hrMdReportOpenSchema, hrMdReportUploadSchema, type HrMdReport, type HrMdReportAccess, type HrMdReportList, type HrMdReportTicket } from '../../shared/hrMdReports.js';
+import { hrMdReportLinkSchema, hrMdReportListSchema, hrMdReportOpenSchema, hrMdReportUpdateSchema, hrMdReportUploadSchema, type HrMdReport, type HrMdReportAccess, type HrMdReportList, type HrMdReportTicket } from '../../shared/hrMdReports.js';
 import { uuidSchema } from '../../shared/validation.js';
 import { AppError } from '../http/errors.js';
 import { parse } from '../http/validate.js';
@@ -27,7 +27,22 @@ export class HrMdReportService {
 
   async beginUpload(body: unknown): Promise<HrMdReportTicket> {
     const i = parse(hrMdReportUploadSchema, body);
-    const row = await this.repo.beginUpload(i.title, i.note, i.fileName, i.mimeType, i.sizeBytes);
+    return this.ticket(await this.repo.beginUpload(i.title, i.note, i.fileName, i.mimeType, i.sizeBytes), i);
+  }
+
+  /** Edits a sent report without a new file. */
+  update(id: string, body: unknown): Promise<HrMdReport> {
+    const i = parse(hrMdReportUpdateSchema, body);
+    return this.repo.update(parse(uuidSchema, id), i.title, i.note, i.url ?? null);
+  }
+
+  /** A new file for a sent report: the same upload and completeUpload; the report changes only when the new file was checked. */
+  async beginReplace(id: string, body: unknown): Promise<HrMdReportTicket> {
+    const i = parse(hrMdReportUploadSchema, body);
+    return this.ticket(await this.repo.beginReplace(parse(uuidSchema, id), i.title, i.note, i.fileName, i.mimeType, i.sizeBytes), i);
+  }
+
+  private async ticket(row: HrMdReportRow, i: { fileName: string; mimeType: string }): Promise<HrMdReportTicket> {
     try {
       const target = await this.storage.createUploadTarget(row.id, row.storage_bucket, row.storage_path, i.mimeType, TABLE);
       return {

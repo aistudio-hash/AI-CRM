@@ -38,5 +38,11 @@ export class HrMdReportRepository {
   completeUpload(id: string, size: number, etag: string | null) { return this.rpc<HrMdReport>('hr_md_report_complete_upload', { p_id: id, p_size: size, p_etag: etag }); }
   async abortUpload(id: string): Promise<void> { await this.rpc('hr_md_report_abort_upload', { p_id: id }); }
   sendLink(title: string, note: string | null, url: string) { return this.rpc<HrMdReport>('hr_md_report_send_link', { p_title: title, p_note: note, p_url: url }); }
+  update(id: string, title: string, note: string | null, url: string | null) {
+    return this.rpc<HrMdReport>('hr_md_report_update', { p_id: id, p_title: title, p_note: note, p_url: url });
+  }
+  beginReplace(id: string, title: string, note: string | null, fileName: string, mime: string, size: number) {
+    return this.rpc<HrMdReportRow>('hr_md_report_begin_replace', { p_id: id, p_title: title, p_note: note, p_file_name: fileName, p_mime: mime, p_size: size });
+  }
   open(id: string) { return this.rpc<HrMdReportRow>('hr_md_report_open', { p_id: id }); }
 }

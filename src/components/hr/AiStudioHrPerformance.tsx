@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { BarChart3, Download, ShieldCheck } from 'lucide-react';
-import { downloadHrReportPdf } from './aiStudioReportPdf';
-import { AI_STUDIO_REPORT_STATUS_LABELS } from '../../../shared/contracts';
+import { BarChart3, ShieldCheck } from 'lucide-react';
+import { DailyReportReviews } from './DailyReportReviews';
 import type { AiStudioHrAccess, AiStudioHrLeadReport, AiStudioHrMemberReport, AiStudioHrPerformance as Data, AiStudioHrTask } from '../../../shared/contracts';
 import { aiStudioApi } from '../../lib/api/aiStudio';
 import { errorMessage } from '../../lib/api/client';
@@ -28,7 +27,7 @@ export const AiStudioHrPerformance: React.FC = () => {
   const [to, setTo] = useState(todayIso());
   const [from, setFrom] = useState(minusDays(todayIso(), 29));
   const allowed = !!access.data?.allowed;
-  const data = useLoad<Data | null>(() => (allowed ? aiStudioApi.hrPerformance(from, to) : Promise.resolve(null)), [allowed, from, to]);
+  const data = useLoad<Data | null>(() => (allowed && view !== 'all' ? aiStudioApi.hrPerformance(from, to) : Promise.resolve(null)), [allowed, view, from, to]);
 
   if (access.loading && !access.data) return <Spinner label="Opening Daily Reports – AI Studio…" />;
   if (access.error) return <ErrorBanner message={access.error} onRetry={access.reload} />;
@@ -40,8 +39,11 @@ export const AiStudioHrPerformance: React.FC = () => {
     <section className="space-y-5" aria-label="Daily Reports – AI Studio" data-testid="ai-studio-hr-performance">
       {/* (20270506000100) AI Studio's Team Members and Team Leads submit straight to HR: a report is here as soon as it is submitted */}
       <HrPageHeader as="h2" icon={BarChart3} title="Daily Reports – AI Studio"
-        subtitle="Every AI Studio Team Member and Team Lead daily report comes straight to HR as soon as it is submitted: view, filter and download each report." />
+        subtitle="Every AI Studio Team Member and Team Lead daily report: view, review, download and send to the Super Admin." />
       {access.data?.canManage && <AccessManager access={access.data} onChanged={access.reload} />}
+      <Tabs<View> label="Daily Reports – AI Studio views" value={view} options={VIEWS} onChange={setView} />
+      {/* All Reports has its own date and employee filters, reviews and "Send to Super Admin" */}
+      {view === 'all' ? <DailyReportReviews /> : (<>
       <Card className="p-4">
         <div className="flex flex-wrap items-end gap-3">
           <label className="text-xs font-semibold text-slate-600">From
@@ -60,14 +62,13 @@ export const AiStudioHrPerformance: React.FC = () => {
           )}
         </div>
       </Card>
-      <Tabs<View> label="Daily Reports – AI Studio views" value={view} options={VIEWS} onChange={setView} />
       {data.error && <ErrorBanner message={data.error} onRetry={data.reload} />}
       {data.loading && !d && <Spinner label="Loading the reports…" />}
-      {d && view === 'all' && <AllReports d={d} />}
       {d && view === 'leads' && <LeadReports d={d} />}
       {d && view === 'members' && <MemberReports d={d} />}
       {d && view === 'teams' && <TeamWise d={d} />}
       {d && view === 'projects' && <ProjectWise d={d} />}
+      </>)}
     </section>
   );
 };
@@ -83,14 +84,14 @@ const projectsOf = (tasks: AiStudioHrTask[]) => [...new Set(tasks.map(t => t.pro
 const ReportBody: React.FC<{ r: AiStudioHrMemberReport | AiStudioHrLeadReport; projectId?: string }> = ({ r, projectId }) => {
   const tasks = projectId ? r.tasks.filter(t => t.projectId === projectId) : r.tasks;
   // the report's three fields (20270308000100); a description or challenges are shown only on an older report that has them
-  const parts: [string, string | null][] = [['Work Completed', r.workCompleted], ['Work Pending', r.pendingWork], ['Additional Notes', r.remarks], ['Daily work description', r.description], ['Challenges', r.blockers]];
+  const parts: [string, string | null][] = [['Work Completed', r.workCompleted], ['Work Pending', r.pendingWork], ['Progress Update', r.description], ['Additional Notes', r.remarks], ['Challenges', r.blockers]];
   return (
     <div className="space-y-3 text-sm">
       {tasks.length > 0 && (
         <ul className="space-y-1">
           {tasks.map((t, i) => (
             <li key={`${t.taskId}-${i}`} className="flex flex-wrap items-center gap-2">
-              <span className={`text-[11px] font-bold rounded-full px-2 py-0.5 ${t.completed ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>{t.completed ? 'Completed' : t.progress != null ? `${t.progress}%` : 'Pending'}</span>
+              <span className={`text-[11px] font-bold rounded-full px-2 py-0.5 ${t.completed ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>{t.completed ? 'Completed' : 'Pending'}</span>
               <span className="font-semibold text-slate-800">{t.title}</span>
               <span className="text-xs text-slate-500">{t.projectName ?? ''}</span>
               {t.notes.length > 0 && <span className="text-xs text-slate-500 basis-full pl-2 break-words">{t.notes.join(' · ')}</span>}
@@ -116,75 +117,6 @@ const MemberReportRow: React.FC<{ r: AiStudioHrMemberReport; projectId?: string 
     <div className="mt-3"><ReportBody r={r} projectId={projectId} /></div>
   </details>
 );
-
-// ------------------------------------------------------------------------------------------------ All reports (20270506000100): one list, HR's filters
-type Row = { id: string; name: string; personId: string; role: 'Team Lead' | 'Team Member'; team: string; r: AiStudioHrMemberReport | AiStudioHrLeadReport };
-const AllReports: React.FC<{ d: Data }> = ({ d }) => {
-  const [role, setRole] = useState<'' | 'Team Lead' | 'Team Member'>('');
-  const [person, setPerson] = useState('');
-  const [open, setOpen] = useState<string | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [problem, setProblem] = useState('');
-  const all = useMemo<Row[]>(() => [
-    ...d.leadReports.map(r => ({ id: r.id, name: r.leadName, personId: r.leadId, role: 'Team Lead' as const, team: r.teamName, r })),
-    ...d.memberReports.map(r => ({ id: r.id, name: r.memberName, personId: r.memberId, role: 'Team Member' as const, team: r.teamName, r }))
-  ].sort((a, b) => b.r.reportDate.localeCompare(a.r.reportDate) || a.name.localeCompare(b.name)), [d]);
-  const people = useMemo(() => [...new Map(all.filter(x => !role || x.role === role).map(x => [x.personId, x.name])).entries()].sort((a, b) => a[1].localeCompare(b[1])), [all, role]);
-  const rows = all.filter(x => (!role || x.role === role) && (!person || x.personId === person));
-  const pdf = async (x: Row) => {
-    setBusy(x.id); setProblem('');
-    try {
-      await downloadHrReportPdf({ name: x.name, role: x.role, team: x.team, reportDate: x.r.reportDate, status: AI_STUDIO_REPORT_STATUS_LABELS[x.r.status], workCompleted: x.r.workCompleted,
-        pendingWork: x.r.pendingWork, remarks: x.r.remarks, tasks: x.r.tasks,
-        submittedAt: d.submittedAt?.[x.id], reviews: d.reviews?.filter(v => v.reportId === x.id) });
-    } catch (e) { setProblem(errorMessage(e)); } finally { setBusy(null); }
-  };
-  return (
-    <Card>
-      <div className="p-4 border-b border-slate-100 flex flex-wrap gap-2">
-        <select aria-label="Department" className={`${fieldCls} !w-auto min-w-[10rem]`} value="ai-studio" disabled><option value="ai-studio">AI Studio</option></select>
-        <select aria-label="Team Lead or Team Member" className={`${fieldCls} !w-auto min-w-[12rem]`} value={role} onChange={e => { setRole(e.target.value as typeof role); setPerson(''); }}>
-          <option value="">Team Leads and Team Members</option><option value="Team Lead">Team Leads</option><option value="Team Member">Team Members</option>
-        </select>
-        <select aria-label="Employee name" className={`${fieldCls} !w-auto min-w-[12rem]`} value={person} onChange={e => setPerson(e.target.value)}>
-          <option value="">All employees</option>{people.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-        </select>
-      </div>
-      {problem && <div className="p-3"><ErrorBanner message={problem} /></div>}
-      {rows.length === 0 ? <p className="p-8 text-center text-sm text-slate-500">No AI Studio report matches in this period.</p> : (
-        <TableWrap>
-          <table className="w-full min-w-[48rem]" data-testid="hr-all-reports">
-            <thead className="border-b border-slate-100"><tr>
-              <th className={thCls}>Employee</th><th className={thCls}>Role</th><th className={thCls}>Team</th><th className={thCls}>Date</th><th className={thCls}>Status</th><th className={thCls}>Report</th>
-            </tr></thead>
-            <tbody className="divide-y divide-slate-100">
-              {rows.map(x => (
-                <React.Fragment key={x.id}>
-                  <tr>
-                    <td className={`${tdCls} font-bold text-slate-900`}>{x.name}</td>
-                    <td className={tdCls}>{x.role}</td>
-                    <td className={tdCls}>{x.team}</td>
-                    <td className={tdCls}>{dateText(x.r.reportDate)}</td>
-                    <td className={tdCls}><ReportStatusBadge status={x.r.status} /></td>
-                    <td className={tdCls}>
-                      <div className="flex flex-wrap gap-2">
-                        <button type="button" className={ghostBtn} aria-expanded={open === x.id} onClick={() => setOpen(open === x.id ? null : x.id)}>{open === x.id ? 'Hide Report' : 'View Report'}</button>
-                        <button type="button" className={ghostBtn} disabled={busy === x.id} onClick={() => void pdf(x)} aria-label={`Download PDF of ${x.name}'s report`}>
-                          <Download className="w-3.5 h-3.5 inline" aria-hidden="true" /> {busy === x.id ? 'Preparing…' : 'PDF'}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                  {open === x.id && <tr><td colSpan={6} className="px-4 pb-4 bg-slate-50"><div className="pt-3"><ReportBody r={x.r} /></div></td></tr>}
-                </React.Fragment>
-              ))}
-            </tbody>
-          </table>
-        </TableWrap>
-      )}
-    </Card>
-  );
-};
 
 // ------------------------------------------------------------------------------------------------ A. Team Lead reports
 const LeadReports: React.FC<{ d: Data }> = ({ d }) => {

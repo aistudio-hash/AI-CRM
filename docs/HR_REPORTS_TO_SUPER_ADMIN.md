@@ -12,8 +12,16 @@ none or several match; it says so). To add another: `insert into public.hr_repor
 convenience: every function checks the caller. A sender reads their own reports, the Super Admin all of them, nobody else any.
 
 **Files** are private (bucket `hr-md-reports`), uploaded with a signed single-use link, checked by size and first bytes, and opened through a 2-minute
-link. A report is sent only after its file was checked. Sent reports are never changed or deleted. **A Google Sheet stays in Google Drive:** the CRM
+link. A report is sent only after its file was checked. Sent reports are never deleted. **A Google Sheet stays in Google Drive:** the CRM
 keeps the link only, so the sender must share the sheet with the Super Admin's Google account.
+
+**Editing** (migration `20270720000100_hr_reports_edit.sql`): the sender edits their own report (title, note, Google Sheet link, or a new file). It stays
+the same report with the same submission date; "Last updated" changes, it is unseen again and the Super Admins are notified. A new file is uploaded as a
+PENDING row with `replaces_id` and changes places with the old one only after it was checked. The earlier version is kept privately as `REPLACED`; the CRM
+does not list it. Until this migration is run the Edit button stays hidden.
+
+**Open:** a PDF and a Google Sheet open in a new tab, an .xlsx or CSV file in the CRM (`SheetViewer.tsx`: values only, first 500 rows). An old .xls file
+can only be downloaded.
 
 **Before the migration is run** the HR menu entry stays hidden and the Super Admin's page says it is not switched on yet.
 

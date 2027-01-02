@@ -406,7 +406,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     // weekly department reports approved by the Operations Head: individual reviews and the consolidated report (the Super Admin has her own page)
     ...(user?.role !== 'superadmin' ? [{ id: 'hr_reviews' as ActiveTab, label: 'Performance Reviews', icon: ClipboardCheck }] : []),
     // (20270308000100) its own side-panel entry: only the HR employees the Super Admin named (e.g. Simran Kumari) and the Super Admin
-    ...(aiStudioHrAccess ? [{ id: 'hr_ai_studio_reviews' as ActiveTab, label: 'Daily Report Reviews', icon: ClipboardCheck }, { id: 'hr_ai_studio_performance' as ActiveTab, label: 'Daily Reports – AI Studio', icon: BarChart3 }] : []),
+    ...(aiStudioHrAccess ? [{ id: 'hr_ai_studio_performance' as ActiveTab, label: 'Daily Reports – AI Studio', icon: BarChart3 }] : []),
     ...(mdReportSender ? [{ id: 'hr_submit_reports' as ActiveTab, label: 'Submit Reports to Super Admin', icon: Send }] : []),
     ...(dswHrAccess ? [{ id: 'hr_department_weekly' as ActiveTab, label: 'Department Weekly Reports', icon: FileText }] : []),
     ...(crocReportHrAccess ? [{ id: 'hr_crocodial_activity' as ActiveTab, label: 'Crocodial Activity', icon: PhoneCall }] : []),

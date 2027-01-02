@@ -1591,6 +1591,8 @@ export const hrMdReportsController = {
   completeUpload: (async ctx => ok(await svc(ctx).hrMdReports.completeUpload(ctx.params.id))) as Handler,
   abortUpload: (async ctx => ok(await svc(ctx).hrMdReports.abortUpload(ctx.params.id))) as Handler,
   sendLink: (async ctx => ok(await svc(ctx).hrMdReports.sendLink(ctx.req.body), 201)) as Handler,
+  update: (async ctx => ok(await svc(ctx).hrMdReports.update(ctx.params.id, ctx.req.body))) as Handler,
+  beginReplace: (async ctx => ok(await svc(ctx).hrMdReports.beginReplace(ctx.params.id, ctx.req.body), 201)) as Handler,
   open: (async ctx => ok(await svc(ctx).hrMdReports.open(ctx.params.id, ctx.req.body))) as Handler
 };
 
