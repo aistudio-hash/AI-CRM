@@ -45,7 +45,7 @@ export const PaidLeaveCard: React.FC<{ b: PaidLeaveBalance }> = ({ b }) => {
         <p className="text-[11px] text-slate-600">Paid leave ({b.policy.monthlyDays} days a month) starts once HR confirms you as a full-time employee after your probation. Unpaid leave is available as always.</p>
       ) : (
         <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-[11px]" data-testid="paid-leave-breakdown">
-          <dt className="text-slate-500">Previous balance (carried forward)</dt><dd className="text-right font-semibold text-slate-800">{fmtDays(b.carriedForward)}</dd>
+          <dt className="text-slate-500">{b.policy.expireAtMonthEnd ? 'Kept from before' : 'Previous balance (carried forward)'}</dt><dd className="text-right font-semibold text-slate-800">{fmtDays(b.carriedForward)}</dd>
           <dt className="text-slate-500">Credited this month</dt><dd className="text-right font-semibold text-slate-800">+{fmtDays(b.creditedThisMonth)}</dd>
           {Number(b.adjustedThisMonth) !== 0 && (<><dt className="text-slate-500">HR adjustment this month</dt><dd className="text-right font-semibold text-slate-800">{Number(b.adjustedThisMonth) > 0 ? '+' : ''}{fmtDays(b.adjustedThisMonth)}</dd></>)}
           <dt className="text-slate-500">Approved leave used this month</dt><dd className="text-right font-semibold text-slate-800">-{fmtDays(b.usedThisMonth)}</dd>
@@ -53,6 +53,7 @@ export const PaidLeaveCard: React.FC<{ b: PaidLeaveBalance }> = ({ b }) => {
           <dt className="text-slate-500">Waiting for approval (reserved)</dt><dd className="text-right font-semibold text-slate-800">{fmtDays(b.pendingPaidDays)}</dd>
           <dt className="text-slate-500">Paid leave used in total</dt><dd className="text-right font-semibold text-slate-800">{fmtDays(b.totalUsed)}</dd>
           <dt className="text-slate-500">Requests waiting</dt><dd className="text-right font-semibold text-slate-800">{b.pendingRequests}</dd>
+          {b.policy.expireAtMonthEnd && <dt className="col-span-2 text-slate-600">Unused days of a month expire at its end.</dt>}
         </dl>
       )}
     </section>

@@ -200,3 +200,8 @@ AI Studio only; every other department keeps its chain. The Super Admin is AI St
 * AI Studio's daily reports already reach Payal and Simran directly (20270506000100); nothing was changed for them here.
 
 Tests: `supabase/tests/ai_studio_leave_parallel_test.sql`, `supabase/tests/ui_ai_studio_leave.test.mjs`.
+
+## Two paid leaves a calendar month, without carry forward (migration 20270721000100)
+
+A switch on top of "Paid leave after probation" above, off by default (HR > Paid Leave > Policy settings > Unused days expire at the month's end). The rules,
+what happens to earlier balances and the tests are in [SALARY_PAYROLL.md](SALARY_PAYROLL.md) "Monthly paid leave".

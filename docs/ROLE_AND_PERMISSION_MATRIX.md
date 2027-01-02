@@ -298,3 +298,12 @@ Stage 1 has no screen: only database functions. Points and notices are written b
 | Read the demo targets | yes | their own departments | those that apply to their own team | no list (403); a Business Associate sees their own number as progress | HR staff: yes; others no (403) |
 | See the leaderboard, overview, notice delivery and any employee's points history | yes: everybody in Sales | yes: their own department, only if it covers Sales | yes: their own team | no (403) | no (403) |
 | An employee outside the caller's scope | n/a | `NOT_FOUND` | `NOT_FOUND` | | |
+
+### Salary and payroll (migration 20270721000200, docs/SALARY_PAYROLL.md)
+
+| Capability | Managing Director | Accounts | HR (not recruiters) | Employee | Team Lead, Department Head, Operations Head |
+| --- | --- | --- | --- | --- | --- |
+| See salaries and the month's payroll | yes | yes | no: attendance without amounts | own only, behind the Wallet PIN | no (403) |
+| Set a salary, finalise, adjust, record a payment | yes | yes, never their own; an adjustment needs a second person | no (403) | no | no (403) |
+| Verify attendance, decide a day or a sandwich case, correct punches | yes | no (403) | yes, never their own | no | no (403) |
+| Switch payroll and the sandwich policy on | yes (audited) | no | no | no | no |

@@ -34,7 +34,9 @@ export type WorkspaceId =
   // Super Admin: the reports HR sent about AI Studio (migration 20270719000100)
   | 'hr-ai-studio-reviews'
   // Accounts: GST and the finance e-mails as their own entries (migration 20270421000100)
-  | 'gst' | 'finance-email';
+  | 'gst' | 'finance-email'
+  // Accounts: Salary Management (migration 20270721000200)
+  | 'salary';
 
 export interface WorkspaceDef { label: string; segment: string; icon: React.ElementType }
 
@@ -85,5 +87,6 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
   governance: { label: 'Governance', segment: 'governance', icon: ShieldCheck },
   communication: { label: 'Communication', segment: 'communication', icon: Megaphone },
   gst: { label: 'GST', segment: 'gst', icon: Percent },
-  'finance-email': { label: 'Finance Email', segment: 'finance-email', icon: Mail }
+  'finance-email': { label: 'Finance Email', segment: 'finance-email', icon: Mail },
+  salary: { label: 'Salary Management', segment: 'salary-management', icon: Wallet }
 };

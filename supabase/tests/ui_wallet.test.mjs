@@ -81,6 +81,7 @@ try {
 
     // ---- salary: expected only
     await page.getByTestId('wallet-tab-salary').click();
+    await page.getByTestId('wallet-salary').waitFor();   // the tab first asks whether payroll is switched on (20270721000200)
     const sal = await text(page, '[role="tabpanel"]');
     check(/Monthly salary ₹25,000/i.test(sal) && /Approved salary Not recorded/i.test(sal) && /Salary credited Not recorded/i.test(sal), `${label}: salary: the HR figure is expected; approved and credited are not recorded`, sal.slice(0, 300));
     check(/never withdrawable/.test(sal) && /No salary credits yet/.test(sal) && /not recorded in the CRM yet/.test(sal), `${label}: salary: says it is not withdrawable, has no history, and what is not recorded`);

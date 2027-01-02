@@ -6915,3 +6915,48 @@ export const salesPerformanceCorrectionSchema = z
   .object({ preview: z.boolean().default(false), reason: z.string().trim().max(500, 'At most 500 characters.').optional() })
   .strict()
   .refine(v => v.preview || (v.reason ?? '').length >= 5, { message: 'Say why the report is corrected (at least 5 characters).', path: ['reason'] });
+
+// ---------------------------------------------------------------------------
+// Salary, attendance-based payroll and the Salary Wallet (migration 20270721000200; docs/SALARY_PAYROLL.md)
+// ---------------------------------------------------------------------------
+const payrollMonth = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-01$/, 'Choose a month.');
+const payrollTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM.');
+const payrollReason = (min = 5, max = 500) => z.string().trim().min(min, 'Give the reason.').max(max, `At most ${max} characters.`);
+export const payrollQuerySchema = z
+  .object({ month: payrollMonth.optional(), departmentId: uuidSchema.optional(), search: trimmed(120).optional(), export: z.enum(['XLSX', 'CSV']).optional() })
+  .strict();
+export const payrollMonthQuerySchema = z.object({ month: payrollMonth.optional() }).strict();
+export const payrollHistoryQuerySchema = z.object({ months: z.coerce.number().int().min(1).max(36).default(12) }).strict();
+export const payrollDaysQuerySchema = z.object({ from: isoDate, to: isoDate }).strict().refine(v => v.from <= v.to, { message: 'The last day is before the first day.', path: ['to'] });
+export const payrollSettingsSchema = z
+  .object({ enabled: z.boolean(), startMonth: payrollMonth.nullable(), sandwichEnabled: z.boolean(), fullDayOut: payrollTime, morningHalfOut: payrollTime, approvalNote: trimmed(1000).nullable().optional() })
+  .strict()
+  .refine(v => !v.enabled || !!v.startMonth, { message: 'Choose the first payroll month.', path: ['startMonth'] });
+export const payrollSalarySchema = z
+  .object({ monthlySalary: money2.refine(n => n <= 99_999_999, 'That amount is too large.'), effectiveFrom: isoDate, reason: trimmed(500).optional(), requestId: uuidSchema })
+  .strict();
+/** At most 50 people a request: a whole company is sent in batches, so no request runs into the database's time limit. */
+export const PAYROLL_BATCH = 50;
+export const payrollBatchSchema = z.object({ month: payrollMonth, profileIds: z.array(uuidSchema).min(1, 'Choose the employees.').max(PAYROLL_BATCH) }).strict();
+export const payrollAdjustmentSchema = z
+  .object({
+    month: payrollMonth, category: z.enum(['STATUTORY', 'ALLOWANCE', 'RECOVERY', 'CORRECTION', 'OTHER']),
+    amount: z.coerce.number({ invalid_type_error: 'Enter the amount.' }).min(-99_999_999).max(99_999_999).refine(n => n !== 0, 'Enter the amount.').refine(n => Math.abs(n * 100 - Math.round(n * 100)) < 1e-4, 'Use at most 2 decimal places.'),
+    description: z.string().trim().min(5, 'Say what the adjustment is for.').max(300), requestId: uuidSchema
+  })
+  .strict();
+export const payrollDecisionSchema = z.object({ approve: z.boolean(), note: trimmed(500).optional() }).strict();
+export const payrollPaymentSchema = z
+  .object({ paidOn: isoDate, method: z.enum(['BANK_TRANSFER', 'UPI', 'CHEQUE', 'CASH', 'OTHER']), reference: trimmed(120).optional(), note: trimmed(500).optional(), expectedAmount: z.number().min(0) })
+  .strict();
+export const payrollReasonSchema = z.object({ reason: payrollReason() }).strict();
+export const payrollDayReviewSchema = z
+  .object({ day: isoDate, classification: z.enum(['FULL_DAY', 'HALF_DAY', 'UNPAID_ABSENCE', 'STATUTORY_LEAVE']), reason: payrollReason() })
+  .strict();
+export const payrollCorrectionSchema = z
+  .object({ day: isoDate, punchIn: payrollTime, punchOut: payrollTime.nullable(), reason: payrollReason(5, 400) })
+  .strict()
+  .refine(v => !v.punchOut || v.punchOut > v.punchIn, { message: 'The Punch Out is after the Punch In.', path: ['punchOut'] });
+export const payrollSandwichSchema = z.object({ day: isoDate, approve: z.boolean(), reason: payrollReason() }).strict();
+export const payrollLastDaySchema = z.object({ day: isoDate.nullable(), reason: payrollReason(3) }).strict();
+export const paidLeaveExpirySchema = z.object({ on: z.boolean(), fromMonth: payrollMonth.nullable() }).strict().refine(v => !v.on || !!v.fromMonth, { message: 'Choose the first month whose unused leave expires.', path: ['fromMonth'] });

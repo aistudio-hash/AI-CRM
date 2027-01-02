@@ -88,3 +88,9 @@ Design: `docs/superpowers/specs/2026-11-26-wallet-pin-design.md`.
 - **The Managing Director** has no employee wallet and no PIN. Accounts' and HR's wallet screens (credits, report) are not behind a PIN.
 - **Not yet behind the PIN:** My Income and its withdrawals; they move into the Wallet in the next change and then share the same lock.
 - Tests: `supabase/tests/wallet_pin_test.sql`, the Wallet PIN block of `api_integration.test.ts`, the PIN section of `ui_wallet.test.mjs`.
+
+## Salary (migration 20270721000200)
+
+Once payroll is switched on, the Wallet's Salary tab is the **Salary Wallet** ([SALARY_PAYROLL.md](SALARY_PAYROLL.md)); until then it shows the expected salary as
+before. Salary is not wallet money: it is in no balance, no ledger row and no withdrawal. The same migration marks `wallet_summary`, `wallet_transactions` and
+`wallet_monthly` volatile: marked stable they fail through PostgREST, because the PIN check renews the unlock (ENGINEERING_LEARNINGS.md).

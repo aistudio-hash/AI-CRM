@@ -1,4 +1,4 @@
-// Browser test of the Accounts dashboard's navigation and the Other card's name: the sidebar order (Home, Payments, Finance, Finance Email,
+// Browser test of the Accounts dashboard's navigation and the Other card's name: the sidebar order (Home, Payments, Finance, Salary Management, Finance Email,
 // Reports, GST, Customers), Finance as an expanding parent with its seven pages in the required order, no horizontal Finance tabs, every
 // page with its own address (direct address, refresh, Back and Forward), Finance open when a Finance page is opened by address, GST and
 // Customers only for the desk, the phone menu, and renaming the Other card (validation, saved, kept after a reload, refused rename).
@@ -64,8 +64,8 @@ try {
     const { ctx, page } = await open();
     const labels = await top(page);
     const at = n => labels.indexOf(n);
-    const inOrder = ['Attendance', 'Meetings', 'Notice Board', 'Wallet', 'Home', 'Payments', 'Finance', 'Finance Email', 'Reports', 'Customer', 'GST'].every((n, i, all) => at(n) >= 0 && (i === 0 || at(all[i - 1]) < at(n)));
-    check(inOrder && at('Finance Email') === at('Finance') + 1 && at('Customer') === at('Reports') + 1 && at('GST') === at('Customer') + 1, 'sidebar: Attendance, Meetings, Notice Board, Wallet, Home, Payments, Finance, Finance Email, Reports, Customer, GST', labels);
+    const inOrder = ['Attendance', 'Meetings', 'Notice Board', 'Wallet', 'Home', 'Payments', 'Finance', 'Salary Management', 'Finance Email', 'Reports', 'Customer', 'GST'].every((n, i, all) => at(n) >= 0 && (i === 0 || at(all[i - 1]) < at(n)));
+    check(inOrder && at('Finance Email') === at('Finance') + 2 && at('Customer') === at('Reports') + 1 && at('GST') === at('Customer') + 1, 'sidebar: Attendance, Meetings, Notice Board, Wallet, Home, Payments, Finance, Salary Management, Finance Email, Reports, Customer, GST', labels);
     const fin = side(page).getByRole('button', { name: 'Finance', exact: true });
     check((await fin.getAttribute('aria-expanded')) === 'false', 'Finance starts collapsed on Home');
     await fin.click();

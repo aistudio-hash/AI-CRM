@@ -1,7 +1,7 @@
 import type { NavWorkspace, RoleMenu } from '../layout/roleNav';
 
 /** The pages of the Accounts dashboard (remembered in the browser, as before). */
-export const ACCOUNTS_PAGES = ['overview', 'wallet-admin', 'income', 'confirmations', 'client-logins', 'business-verification', 'invoices', 'recharges', 'plans', 'part-payments',
+export const ACCOUNTS_PAGES = ['overview', 'salary', 'wallet-admin', 'income', 'confirmations', 'client-logins', 'business-verification', 'invoices', 'recharges', 'plans', 'part-payments',
   'department-income', 'income-attribution', 'customer-revenue', 'finance-mails', 'business-reports', 'expenses', 'gst', 'customers', 'payouts', 'chat', 'raise-issue', 'work-reports',
   'notifications'] as const;
 export type AccountsPage = (typeof ACCOUNTS_PAGES)[number];
@@ -43,6 +43,8 @@ export function accountsMenu(o: AccountsMenuOptions): RoleMenu<P> {
         { id: 'finance', badge: o.payouts || undefined, tabs: [tab('income', 'Income'), tab('department-income', 'Department Income', undefined, 'department-income'), tab('income-attribution', 'Income by Division', undefined, 'income-by-division'),
           tab('customer-revenue', 'Customer Revenue', undefined, 'customer-revenue'), tab('expenses', 'Expenses', undefined, 'expenses'), tab('payouts', 'Payout Requests', o.payouts, 'payout-requests'),
           tab('wallet-admin', 'Wallet Credits', undefined, 'wallet-credits')] },
+        // (20270721000200) employee salaries and the month's payroll: its own sidebar entry
+        one('salary', 'salary'),
         // Finance Email, Reports, then Customer and GST (the accountant's desk): each a primary sidebar entry of its own that opens its own page
         one('finance-email', 'finance-mails'),
         { id: 'reports', badge: o.reportsBadge || undefined, tabs: [tab('business-reports', 'Business reports'), tab('work-reports', 'Daily reports', o.reportsBadge, 'work-reports')] },

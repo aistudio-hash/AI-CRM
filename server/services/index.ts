@@ -41,6 +41,8 @@ import { AuditService } from './AuditService.js';
 import { ClientService } from './ClientService.js';
 import { CustomerService } from './CustomerService.js';
 import { HrService } from './HrService.js';
+import { PayrollService } from './PayrollService.js';
+import { PayrollRepository } from '../repositories/PayrollRepository.js';
 import { GeneratedInvoiceService } from './GeneratedInvoiceService.js';
 import { NotificationService } from './NotificationService.js';
 import { EmailAdminService } from './EmailAdminService.js';
@@ -170,6 +172,7 @@ export function createServices(db: SupabaseClient) {
     users: new UserService(new ProfileRepository(db), undefined, new HrRepository(db), new AiStudioRepository(db)),
     employees: new EmployeeApprovalService(new EmployeeApprovalRepository(db)),
     hr: new HrService(new HrRepository(db)),
+    payroll: new PayrollService(new PayrollRepository(db)),
     hrDocuments: new HrDocumentService(new HrDocumentRepository(db), new StorageRepository()),
     payouts: new PayoutService(new PayoutRepository(db)),
     performance: new PerformanceService(new PerformanceRepository(db)),

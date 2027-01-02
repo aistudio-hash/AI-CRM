@@ -659,3 +659,7 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
 ### L-50 A browser test that reads the screen right after a success message (verified, 28 Dec 2026)
 * **Trap:** the message ("saved", "removed") shows before the list is read again, and one of the save before can still be on the screen. Reading the list or the last request at that moment fails now and then on a busy machine.
   **Rule:** wait for the thing itself (the changed line, the request), then check it. To prove such a fix, delay every answer of the fake API by 150 ms: the old test then fails each time.
+
+### L-51 A stable function that calls something which writes works in SQL and fails through the API (verified, 2 Jan 2027)
+* **Trap:** PostgREST runs a function marked `stable` in a read-only transaction. `wallet_summary`, `wallet_transactions` and `wallet_monthly` were stable and called `private.wallet_me()`, which renews the PIN unlock: every SQL test
+  passed, and the Wallet answered "cannot execute UPDATE in a read-only transaction" in the real stack. Fixed in `20270721000200`. **Rule:** a function is volatile if anything it calls writes, and a screen is tried once through PostgREST.

@@ -31,6 +31,10 @@ import type { CrocodialLeadEventsCreated, CrocodialLeadEventsLink } from '../../
 import type { CareerEmployeePrefill } from '../../../shared/contracts';
 import type { EmployeeReassignWorkImpact, EmployeeReassignWorkResult, EmployeeTransferDestinations, EmployeeTransferHistoryList, EmployeeTransferImpact, EmployeeTransferList, EmployeeTransferPlan, EmployeeTransferResult } from '../../../shared/contracts';
 import type { PaidLeaveBalance, PaidLeaveDetail, PaidLeaveList, PaidLeavePolicy } from '../../../shared/contracts';
+import type {
+  PayrollAdjustmentCategory, PayrollBatchResult, PayrollDay, PayrollDayClassification, PayrollEmployeeMonth, PayrollHistoryMonth, PayrollHrEmployee, PayrollHrMonth, PayrollPaymentMethod,
+  PayrollReport, PayrollSalaryList, PayrollSalaryRevision, PayrollSettings, SalaryWallet
+} from '../../../shared/contracts';
 import type { OnboardingReviewScope } from '../../../shared/contracts';
 import type { DemoMessageStatus, DemoWhatsAppSettings, DemoWhatsAppTemplate } from '../../../shared/contracts';
 import type { SupportMappingOverview, SupportMappingPreview, SupportMappingSaved } from '../../../shared/contracts';
@@ -1680,4 +1684,38 @@ export const salesPerformanceApi = {
   /** what the report would become; nothing is written */
   previewCorrection: (id: string) => api.post<SalesPerformanceCorrectionPreview>(`/sales-performance/reports/${id}/correct`, { preview: true }),
   correct: (id: string, reason: string) => api.post<SalesPerformanceStoredReport>(`/sales-performance/reports/${id}/correct`, { reason })
+};
+
+/** Salary, attendance-based payroll and the Salary Wallet (20270721000200). `mine*` is the signed-in employee's own salary: no employee id is ever sent. */
+export const payrollApi = {
+  settings: () => api.get<PayrollSettings>('/payroll/settings'),
+  saveSettings: (body: { enabled: boolean; startMonth: string | null; sandwichEnabled: boolean; fullDayOut: string; morningHalfOut: string; approvalNote?: string | null }) =>
+    api.post<PayrollSettings>('/payroll/settings', body),
+  paidLeaveExpiry: (body: { on: boolean; fromMonth: string | null }) => api.post<PaidLeavePolicy>('/hr/paid-leave/expiry', body),
+
+  salaries: (q: { search?: string; departmentId?: string }) => api.get<PayrollSalaryList>('/payroll/salaries', q),
+  salaryHistory: (id: string) => api.get<PayrollSalaryRevision[]>(`/payroll/salaries/${id}`),
+  setSalary: (id: string, body: { monthlySalary: number; effectiveFrom: string; reason?: string; requestId: string }) => api.post<PayrollSalaryRevision[]>(`/payroll/salaries/${id}`, body),
+  report: (q: { month: string; search?: string; departmentId?: string; export?: 'XLSX' | 'CSV' }) => api.get<PayrollReport>('/payroll/report', q),
+  employee: (id: string, month: string) => api.get<PayrollEmployeeMonth>(`/payroll/employees/${id}`, { month }),
+  statement: (id: string, month: string) => api.get<{ fileName: string; contentBase64: string }>(`/payroll/employees/${id}/statement`, { month }),
+  finalise: (month: string, profileIds: string[]) => api.post<PayrollBatchResult>('/payroll/finalise', { month, profileIds }),
+  addAdjustment: (id: string, body: { month: string; category: PayrollAdjustmentCategory; amount: number; description: string; requestId: string }) => api.post<PayrollEmployeeMonth>(`/payroll/employees/${id}/adjustments`, body),
+  decideAdjustment: (id: string, approve: boolean, note?: string) => api.post<PayrollEmployeeMonth>(`/payroll/adjustments/${id}/decision`, { approve, note: note || undefined }),
+  recordPayment: (payrollId: string, body: { paidOn: string; method: PayrollPaymentMethod; reference?: string; note?: string; expectedAmount: number }) =>
+    api.post<PayrollEmployeeMonth>(`/payroll/records/${payrollId}/payment`, body),
+  voidPayment: (payrollId: string, reason: string) => api.post<PayrollEmployeeMonth>(`/payroll/records/${payrollId}/payment/void`, { reason }),
+  history: () => api.get<PayrollHistoryMonth[]>('/payroll/history'),
+
+  hrMonth: (q: { month: string; search?: string; departmentId?: string }) => api.get<PayrollHrMonth>('/payroll/hr', q),
+  hrEmployee: (id: string, month: string) => api.get<PayrollHrEmployee>(`/payroll/hr/${id}`, { month }),
+  reviewDay: (id: string, body: { day: string; classification: PayrollDayClassification; reason: string }) => api.post<PayrollHrEmployee>(`/payroll/hr/${id}/day`, body),
+  correctAttendance: (id: string, body: { day: string; punchIn: string; punchOut: string | null; reason: string }) => api.post<PayrollHrEmployee>(`/payroll/hr/${id}/attendance`, body),
+  decideSandwich: (id: string, body: { day: string; approve: boolean; reason: string }) => api.post<PayrollHrEmployee>(`/payroll/hr/${id}/sandwich`, body),
+  setLastDay: (id: string, body: { day: string | null; reason: string }) => api.post<PayrollHrEmployee>(`/payroll/hr/${id}/last-day`, body),
+  verify: (month: string, profileIds: string[]) => api.post<PayrollBatchResult>('/payroll/hr/verify', { month, profileIds }),
+
+  mine: (month?: string) => api.get<SalaryWallet>('/payroll/mine', { month }),
+  mineDays: (from: string, to: string) => api.get<PayrollDay[]>('/payroll/mine/days', { from, to }),
+  mineStatement: (month: string) => api.get<{ fileName: string; contentBase64: string }>('/payroll/mine/statement', { month })
 };

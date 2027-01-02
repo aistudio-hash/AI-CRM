@@ -47,6 +47,7 @@ const InternshipReviewsRoute = lazy(() => import('./components/hr/internships/In
 const TeamMembersRoute = lazy(() => import('./components/hr/internships/TeamMembers').then(m => ({ default: m.TeamMembers })));
 const TelecallerPerformance = lazy(() => import('./components/hr/performance/TelecallerPerformance').then(m => ({ default: m.TelecallerPerformance })));
 const RechargeReminderCalls = lazy(() => import('./components/hr/RechargeReminderCalls').then(m => ({ default: m.RechargeReminderCalls })));
+const PayrollVerification = lazy(() => import('./components/payroll/PayrollVerification').then(m => ({ default: m.PayrollVerification })));
 const PaidLeaveManagement = lazy(() => import('./components/hr/PaidLeaveManagement').then(m => ({ default: m.PaidLeaveManagement })));
 const AiStudioHrPerformance = lazy(() => import('./components/hr/AiStudioHrPerformance').then(m => ({ default: m.AiStudioHrPerformance })));
 // (20270328000100) the departments' weekly reports forwarded to HR
@@ -709,6 +710,8 @@ const MainAppContent: React.FC = () => {
               <Suspense fallback={<ScreenLoader />}><TelecallerPerformance /></Suspense>
             ) : currentActiveTab === 'hr_paid_leave' && currentDeptId === 'hr' ? (
               <Suspense fallback={<ScreenLoader />}><PaidLeaveManagement /></Suspense>
+            ) : currentActiveTab === 'hr_payroll' && currentDeptId === 'hr' ? (
+              <Suspense fallback={<ScreenLoader />}><PayrollVerification /></Suspense>
             ) : currentActiveTab === 'hr_issues' && currentDeptId === 'hr' ? (
               <Suspense fallback={<ScreenLoader />}><EmployeeIssuesManagement /></Suspense>
             ) : currentActiveTab === 'hr_raise_issue' && currentDeptId === 'hr' ? (
